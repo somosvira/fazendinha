@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { formatarLancamento } from "./data-lancamento";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CustosDiretos } from "../custos/CustosDiretos";
@@ -223,7 +224,7 @@ export function DetalheFato({
     <dd>{naFicha ? (formatarLancamento(fato.criadoEm) ?? "Data não informada") : fato.criadoEm?.slice(0, 10) ?? "—"} ·{" "}
       {fato.criadoPorId == null ? "Autoria histórica não informada" : `Usuário ${fato.criadoPorId}`}</dd>
   </div>;
-  const observacao = <p className="text-sm whitespace-pre-wrap">{fato.motivo ?? fato.observacao ?? fato.anotacaoOriginal ?? "Sem observação"}</p>;
+  const observacao = <p className="text-sm whitespace-pre-wrap">{textoIdeagri(fato.motivo || fato.observacao || fato.anotacaoOriginal) || "Sem observação"}</p>;
   const conteudo = (
       <div className="space-y-4">
         {!naFicha && <Pill>{status}</Pill>}
@@ -351,6 +352,8 @@ export function DetalheFato({
     ["Nova IATF", fato.decisaoIatf ? decisoesIatf[fato.decisaoIatf] : undefined],
     ["Retorno", formatarDia(fato.retornoEm)],
   ];
+  const anotacao = textoIdeagri(fato.anotacaoOriginal);
+  const observacoes = textoIdeagri(fato.observacao);
   const campos: Campo[] = [
     ...(tentativa ? camposTentativa : infoPorGrupo),
     ...(fato.grupo === "Avaliação" ? camposAvaliacao : []),
@@ -360,9 +363,9 @@ export function DetalheFato({
     ["Data do lançamento", formatarLancamento(fato.criadoEm)],
     ["Origem do registro", origemRegistro],
     ["Situação do registro", status],
-    ["Motivo", fato.motivo],
-    ["Anotação original", fato.anotacaoOriginal],
-    [fato.reversao ? "Justificativa" : "Observações", fato.observacao],
+    ["Motivo", textoIdeagri(fato.motivo)],
+    ["Anotação original", anotacao === observacoes ? undefined : anotacao],
+    [fato.reversao ? "Justificativa" : "Observações", observacoes],
   ];
   const valoresAtribuidos = podeVerValores && [fato.valorProdutoAtribuido, fato.valorServicoAtribuido].filter(valor => valor != null);
   const custoAtribuido = valoresAtribuidos && valoresAtribuidos.length ? brl(valoresAtribuidos.reduce((total, valor) => total + Number(valor), 0)) : undefined;

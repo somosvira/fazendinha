@@ -104,6 +104,20 @@ describe("correção e consultas da qualidade", () => {
     expect(await listarAmostrasQualidade(3, { animalId: uid(6), inicio: "2026-10-01", pagina: 2, tamanho: 10 })).toEqual({ propriedadeId: 3, consolidado: false, itens: [], total: 0, pagina: 2, tamanho: 10 });
     expect(m.tx.amostraQualidadeLeite.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 3, exameAnimal: { animalId: uid(6) }, data: { gte: new Date("2026-10-01") } }, skip: 10, take: 10 }));
   });
+  it("preserva o laudo individual anterior a uma página inteira sem resultado", async () => {
+    const animalId = uid(6);
+    const registro = { ...amostra(), sujeito: "ANIMAL", exameAnimal: { ...amostra(), animalId, animal: { id: animalId } } };
+    m.tx.amostraQualidadeLeite.findMany.mockResolvedValue([{ ...registro, exameAnimal: { ...registro.exameAnimal, resultados: [] } }]);
+    m.tx.amostraQualidadeLeite.count.mockResolvedValue(2);
+    m.tx.amostraQualidadeLeite.findFirst.mockResolvedValue(registro);
+    const r = await listarAmostrasQualidade(1, { sujeito: "ANIMAL", animalId, fim: "2026-10-20", pagina: 1, tamanho: 1 });
+    expect(r.ultimoResultado?.resultados[0].valor).toBe("0");
+    expect(r.itens[0].resultados).toHaveLength(0);
+    expect(m.tx.amostraQualidadeLeite.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      propriedadeId: 1, sujeito: "ANIMAL", data: { lte: new Date("2026-10-20") },
+      exameAnimal: { animalId, status: "VALIDO", resultados: { some: { vigente: true } } },
+    } }));
+  });
   it("Consolidado lista amostras de todos os sítios ativos com o nome do sítio", async () => {
     m.tx.propriedade.findMany.mockResolvedValue([{ id: 3, nome: "Sede" }, { id: 4, nome: "Arrendado" }]);
     m.tx.amostraQualidadeLeite.findMany.mockResolvedValue([]); m.tx.amostraQualidadeLeite.count.mockResolvedValue(0);

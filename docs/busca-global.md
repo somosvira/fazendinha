@@ -107,7 +107,7 @@ A situação sanitária de **Registrar tentativa** é calculada na ficha a parti
 
 ### Assistente Terrano
 
-Conversas privadas e propostas temporárias de pesagem não são indexadas na busca global: pertencem ao usuário e ao recorte de permissões da conversa, não a uma página pública de registros. São retomadas pelo Histórico do próprio assistente. O catálogo inclui IA Terrano (`/assistente`), Radar (`/assistente?aba=radar`) e Metas (`/metas`), para usuários reais ativos. `/ia` e o legado continuam desativados. O antigo atalho `/assistente?aba=metas` é normalizado para `/metas`. A pesagem confirmada pertence à ficha exata do animal (`/pecuaria/rebanho/animais/:id`), que já é pesquisável por identificação e sítio. Pesagens individuais ainda não têm fonte específica na busca: o resultado do animal abre sua ficha e o histórico de peso, sem prometer localizar uma pesagem pelo texto do chat.
+Conversas privadas e propostas temporárias de pesagem não são indexadas na busca global: pertencem ao usuário e ao recorte de permissões da conversa, não a uma página pública de registros. São retomadas pelo Histórico do próprio assistente. A busca oculta IA Terrano (`/assistente`), Radar (`/assistente?aba=radar`) e Metas (`/metas`) para todos os perfis enquanto `ACESSO_IA_METAS_ATIVO` estiver desligada. O catálogo mantém as entradas para reativação futura. `/ia` e o legado continuam desativados. O antigo atalho `/assistente?aba=metas` é normalizado para `/metas`. A pesagem confirmada pertence à ficha exata do animal (`/pecuaria/rebanho/animais/:id`), que já é pesquisável por identificação e sítio. Pesagens individuais ainda não têm fonte específica na busca: o resultado do animal abre sua ficha e o histórico de peso, sem prometer localizar uma pesagem pelo texto do chat.
 
 
 Metas individuais e medições ainda não têm fonte de registros na busca: a projeção versionada e os gates conservadores por indicador precisam de integração própria antes de indexar títulos com segurança. Nesta versão, a busca abre a página Metas, onde a lista é filtrada no servidor; não promete abrir uma meta exata a partir de seu título. Snapshots privados do Radar também não são indexados. Fontes do Radar e das medições automáticas abrem as consultas operacionais já filtradas, respeitando sítio e guarda de navegação.
@@ -160,7 +160,12 @@ A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso
 
 A reversão de gestação e a definição de situação inicial dependem da matriz, do sítio, da autorização para lançar e dos fatos válidos atuais. A busca por animal continua levando à ficha. Essas ações ficam na aba Reprodução, sem atalhos globais para operações que podem estar indisponíveis ou depender de uma conferência.
 
-
-### Pessoas e folha de pagamento
+## Pessoas e folha de pagamento
 
 Colaboradores sem papel comercial aparecem apenas em Pessoas, pelo nome e no sítio autorizado. A busca global exclui seus documentos, contatos e endereços. Quem também é cliente ou fornecedor continua acessível pelo cadastro comercial. Configurar folha exige acesso à folha e permissão para lançar. O atalho de Contas financeiras segue a disponibilidade do modo Contas.
+
+## Lactação e produção de leite
+
+A busca por planilha, Excel e total diário leva a **Leite → Ordenhas**. É preciso selecionar o sítio para informar o total. A busca por aviso de secagem leva à configuração geral de alertas reprodutivos. As correções, reversões e aberturas exigem a ficha da matriz selecionada e o sítio autorizado na data. Por isso, ficam dentro da ficha em vez de serem ações avulsas na busca. Valores e motivos individuais não são indexados.
+
+A busca pelo brinco ou nome leva à ficha do animal. Em **Produção**, a pessoa consulta aferições, qualidade e carência. O cadastro, a correção e a anulação de uma aferição dependem da matriz, da lactação, da data e da permissão de lançamento em Pecuária. Por isso essas ações, os volumes e os resultados de laboratório ficam fora do índice global. Os documentos anteriores continuam em **Geral → Histórico e auditoria → Consultar controles históricos de leite**.

@@ -1,8 +1,9 @@
+import { ACESSO_IA_METAS_ATIVO } from "./featureFlags";
 import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
-import { areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
-import { pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
+import { pecuariaSomenteLeitura, areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
+import { isNovoAnimalRebanho, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
 import { modoAppAtivo, somenteConsulta, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
@@ -55,11 +56,14 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   if ((tab === "recorrentes" || tab === "pessoas") && usuario.id <= 0) return false;
   const admin = dono || usuario.flags.includes("gerenciarAcessos");
   const gestao = admin || !usuario.flags.includes("restringirGestao");
-  if (tab === "assistente" || tab === "metas") return gestao && usuario.id > 0 && usuario.status === "ATIVO";
+  if (tab === "assistente" || tab === "metas") return ACESSO_IA_METAS_ATIVO && gestao && usuario.id > 0 && usuario.status === "ATIVO";
   if (tab === "config") return gestao;
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
   if (tab === "acessos" || tab === "sitios") return admin;
-  if (tab === "gerencial") return temAcessoArea(usuario.areas,"pecuaria",dono) || (temAcessoArea(usuario.areas,"financeiro",dono) && (dono || usuario.abas.includes("dashboard")));
+  if (tab === "gerencial") return gestao && (
+    temAcessoArea(usuario.areas, "pecuaria", dono) ||
+    (temAcessoArea(usuario.areas, "financeiro", dono) && (dono || usuario.abas.includes("dashboard")))
+  );
   if (tab === "estoque") return temAcessoEstoque(usuario.areas, dono);
 
   const area = areaDaTab(tab);
@@ -79,6 +83,7 @@ export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boo
   const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
   const tablet = /^\/pecuaria\/sanidade\/tablet(?:\/(aprovacao|templates))?\/?$/.exec(url.pathname);
+  if (pecuariaSomenteLeitura(usuario) && (tablet || isNovoAnimalRebanho(url.pathname) || /^\/pecuaria\/visitas\/nova\/?$/.test(url.pathname))) return false;
   if (tablet) {
     const flag = tablet[1] === "aprovacao" ? "revisarAplicacoesTablet" : tablet[1] === "templates" ? "gerenciarTemplatesTablet" : "enviarAplicacoesTablet";
     return usuario.id > 0 && podeAcessarTab(usuario, "pec-sanidade") && (!!usuario.dono || usuario.flags.includes(flag));

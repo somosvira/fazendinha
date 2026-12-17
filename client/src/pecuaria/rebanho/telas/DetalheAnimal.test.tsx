@@ -31,7 +31,7 @@ const resumoAlertas: ConsultaAlertas = {
 
 vi.mock("../manejo/ManejoAnimal", () => ({ ManejoAnimal: vi.fn(() => null), reqManejo: vi.fn().mockResolvedValue([]) }));
 
-vi.mock("../reproducao/LactacaoIndividual", () => ({ LactacaoIndividual: vi.fn(({ compor }: LactacaoIndividualProps) => compor ? compor(<span>Lactação da produção</span>, null) : <span>Lactação da produção</span>) }));
+vi.mock("../reproducao/LactacaoIndividual", () => ({ LactacaoIndividual: vi.fn(({ compor, renderFicha }: LactacaoIndividualProps) => renderFicha ? renderFicha(null, <span>Lactação da produção</span>) : compor ? compor(<span>Lactação da produção</span>, null) : <span>Lactação da produção</span>) }));
 
 vi.mock("../reproducao/Reproducao", () => ({ ReproducaoAnimal: vi.fn(() => null) }));
 
@@ -740,9 +740,9 @@ it("coloca a lactação em Produção com contexto e permissão da ficha", async
  fireEvent.click(screen.getByRole("tab", { name: "Produção" }));
  const producao = screen.getByRole("tabpanel", { name: "Produção" });
  expect(within(producao).getByText("Lactação da produção")).toBeTruthy();
- expect(within(producao).getByRole("heading", { name: "Produção individual" })).toBeTruthy();
- expect(within(producao).getByRole("heading", { name: "Qualidade do leite" })).toBeTruthy();
- expect(within(producao).getByRole("heading", { name: "Controles históricos" })).toBeTruthy();
+ expect(within(producao).getByRole("heading", { name: "Aferições individuais" })).toBeTruthy();
+ expect(within(producao).getByRole("button", { name: /Qualidade do leite.*Carência do leite/ })).toBeTruthy();
+ expect(within(producao).queryByText("Controles históricos")).toBeNull();
  expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0].animalId).toBe(base.id);
  expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0].podeLancar).toBe(true);
  fireEvent.click(screen.getByRole("tab", { name: "Reprodução" }));
@@ -753,4 +753,28 @@ it("origem Comprado abre a compra exata e não repete a linha Comprado na", asyn
   const comprado = screen.getByRole("button", { name: "Comprado · abrir a operação #2" });
   expect(comprado.closest("div")?.textContent).toContain("(compra cancelada)");
   expect(screen.queryByText("Comprado na")).toBeNull();
+});
+
+it("mantém os controles documentais no histórico geral, separados das aferições", async () => {
+  await montar({ ...base, sexo: "F" } as AnimalFicha);
+  fireEvent.click(screen.getByRole("tab", { name: "Geral" }));
+  fireEvent.click(screen.getByRole("button", { name: "Consultar controles históricos de leite" }));
+  expect(await screen.findByRole("dialog", { name: "Controles históricos de leite" })).toBeTruthy();
+});
+
+it.each([
+  { filtro: null, busca: "", consulta: null, acao: 1 },
+  { filtro: 1, busca: "", consulta: 1, acao: 1 },
+  { filtro: null, busca: "?sitio=2", consulta: 2, acao: 2 },
+])("separa histórico e local da ação em Produção com $filtro e $busca", async ({ filtro, busca, consulta, acao }) => {
+  setPropriedadeAtiva(filtro);
+  try {
+    window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a" + busca + "#producao");
+    vi.mocked(buscarFichaAnimal).mockResolvedValue(base);
+    render(<DetalheAnimal id={base.id} onVoltar={vi.fn()} />, { wrapper: Wrapper });
+    await screen.findByText("Lactação da produção");
+    expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0]).toMatchObject({ propriedadeConsulta: consulta, propriedadeId: acao });
+  } finally {
+    setPropriedadeAtiva(null);
+  }
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { exigeAba, exigeQualquerArea } from "./permissao.js";
+import { exigeAba, exigeQualquerArea, exigeAcessoRebanho } from "./permissao.js";
 import type { UsuarioContexto } from "../services/auth/sessao.js";
 
 const usuario = (p: Partial<UsuarioContexto>): UsuarioContexto => ({
@@ -44,5 +44,31 @@ describe("exigeQualquerArea", () => {
   });
   it("dono sempre passa, mesmo sem áreas", async () => {
     expect((await appQualquerArea(usuario({ dono: true, areas: [] })).request("/x")).status).toBe(200);
+  });
+});
+
+describe("Pecuária somente para consulta", () => {
+  const base = "/api/pecuaria/rebanho";
+  function rebanho(u: UsuarioContexto) {
+    return new Hono().use("*", async (c, next) => {
+      c.set("usuario" as never, u as never);
+      await next();
+    }).use(base + "/*", exigeAcessoRebanho).all("*", c => c.text("ok"));
+  }
+  const consulta = rebanho(usuario({ areas: ["financeiro", "pecuaria"], flags: ["lancar", "pecuariaSomenteLeitura"] }));
+  it("permite consultar todos os módulos da Pecuária", async () => {
+    for (const path of ["/painel", "/animais", "/animais/a", "/lotes/l/resumo", "/sanidade/exames", "/reproducao", "/leite", "/alertas", "/relatorios"]) {
+      expect((await consulta.request(base + path)).status).toBe(200);
+    }
+    expect((await consulta.request(base + "/visitas/selecoes/previa", { method: "POST" })).status).toBe(200);
+  });
+  it("não estende o lançamento financeiro à pecuária, inclusive alertas e tablet", async () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      for (const path of ["/animais/a", "/alertas/regras", "/sanidade/tablet/envios", "/leite", "/reproducao"]) {
+        expect((await consulta.request(base + path, { method })).status).toBe(403);
+      }
+    }
+    expect((await rebanho(usuario({ areas: ["financeiro"] })).request(base + "/animais")).status).toBe(403);
+    expect((await rebanho(usuario({ areas: ["pecuaria"], flags: ["lancar"] })).request(base + "/reproducao", { method: "POST" })).status).toBe(200);
   });
 });

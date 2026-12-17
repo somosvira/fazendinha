@@ -6,6 +6,7 @@ import { registrarEccEntradaTx } from "./ecc-entrada.js";
 import { lerEscoreCorporal, TIPO_EXAME_ESCORE_CORPORAL } from "../reproducao/escore-corporal.calc.js";
 import { sincronizarLocalizacoesBezerreiroTx } from '../bezerreiro/localizacao.js';
 import { completarContextoCartoes } from "./contexto-cartao.js";
+import { reconciliarAvisoSecagemAnimalTx } from "../reproducao/alertas/produtor.js";
 import { reavaliarContinuidadeAnimalTx } from "../sanidade/alertas/continuidade.js";
 import { ordenarPorPeso } from "./ordenacao-peso.calc.js";
 import { obterContextosAnimaisNaDataTx } from "../reproducao/contexto-animal.js";
@@ -1494,6 +1495,7 @@ export async function mudarDestino(input: MudarDestinoInput & { animalId: string
     await conferirFinalidadesComProducaoTx(tx, animalId, new Date(input.data));
     if (input.papelReprodutivo && input.papelReprodutivo !== papel.papel) await registrarPapelReprodutivoTx(tx, { animalId: input.animalId, tipo: input.papelReprodutivo, inicio: new Date(plano.abrir.desde), destinoOrigemId: novo.id, usuarioId });
     await auditar(tx, { entidade: "FinalidadeAnimal", entidadeId: novo.id, animalId: input.animalId, acao: "MUDANCA_DESTINO", usuarioId, antes: atual, depois: novo });
+    await reconciliarAvisoSecagemAnimalTx(tx, animalId, usuarioId);
   });
 
   return buscarFicha(animalId, null).then((f) => f as AnimalResumo);
@@ -1696,6 +1698,7 @@ export async function desfazerDestino(animalId: string, usuarioId: number | null
     const reaberta = { ...anterior, ate: null };
 
     await auditar(tx, { entidade: "FinalidadeAnimal", entidadeId: removida.id, animalId, acao: "DESFAZER", usuarioId, antes: { removida, anteriorFechada: anterior }, depois: { reaberta } });
+    await reconciliarAvisoSecagemAnimalTx(tx, animalId, usuarioId);
   });
 
   return buscarFicha(animalId, null).then((f) => f as AnimalResumo);

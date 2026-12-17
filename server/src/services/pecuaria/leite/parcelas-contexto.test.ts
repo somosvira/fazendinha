@@ -36,7 +36,7 @@ describe("critério versionado de colostro", () => {
     await expect(conferirContextoParcelaTx(tx, 1, data, null, configuracao, parcela)).rejects.toMatchObject({ campo: "primeiraOrdenhaColostro" });
     const resultado = await conferirContextoParcelaTx(tx, 1, data, null, configuracao, { ...parcela, primeiraOrdenhaColostro: true });
     expect(resultado.snapshot).toEqual({ configuracaoId: id(4), criterio: { tipo: "PRIMEIRA_ORDENHA" }, partos: [{ id: id(1), versao: 4, animalId: id(2), data: "2026-10-24" }], primeiraOrdenhaColostro: true });
-    expect(f.origens).toHaveBeenCalledWith(tx, 1, data, [id(2)]);
+    expect(f.origens).toHaveBeenCalledWith(tx, 1, data, [id(2)], null);
     mocks.partoAnimal.findMany.mockResolvedValue([]);
     await expect(conferirContextoParcelaTx(tx, 1, data, null, configuracao, { ...parcela, primeiraOrdenhaColostro: true })).rejects.toMatchObject({ campo: "declaracaoDireta" });
   });

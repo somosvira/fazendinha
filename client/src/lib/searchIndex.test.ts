@@ -112,6 +112,7 @@ it("encontra configurações de reprodução pelos destinos administrativos exat
     ["modelos de protocolos reprodutivos", "/configuracoes/pecuaria/reproducao/protocolos"],
     ["previsão de parto", "/configuracoes/pecuaria/reproducao/previsao-parto"],
     ["catálogo avaliação", "/configuracoes/pecuaria/reproducao/avaliacao"],
+    ["aviso de secagem", "/configuracoes/pecuaria/reproducao/alertas"],
     ["alertas operacionais", "/configuracoes/pecuaria/reproducao/alertas"],
     ["impactos protocolos", "/configuracoes/pecuaria/reproducao/regras-sanitarias"],
   ];
@@ -144,4 +145,9 @@ it("localiza os destinos da central financeira com as permissões correspondente
     tab: "cadastros", caminho: "/financeiro/configuracoes?aba=contas",
   });
   expect(ids("colaboradores")).toContain("gestao-pessoas");
+});
+
+it("encontra o registro da planilha de leite na rotina de ordenhas", () => {
+  expect(buscar(COMANDOS, "planilha").find(c => c.id === "leite-ordenhas")?.caminho)
+    .toBe("/pecuaria/leite?leiteSecao=ordenhas");
 });

@@ -1,98 +1,209 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HistoricoProdutivoLeite } from "./HistoricoProdutivoLeite";
-import { consultarLeite } from "./operacoes-api";
-import type { HistoricoProdutivo } from "./historico-types";
-vi.mock("./operacoes-api", () => ({ consultarLeite: vi.fn() }));
-afterEach(cleanup);
-const resumo = { litros: 0, esperadas: 2, medidas: 1, naoOrdenhadas: 0, pendentes: 1, resolvidas: 1, completa: false };
-const dados: HistoricoProdutivo = { propriedadeId: 1, animal: { id: "animal", brinco: "123", nome: null }, periodo: { inicio: "2026-10-01", fim: "2026-10-03" },
-  itens: [{ participanteId: "p", dataOperacional: "2026-10-01", finalidade: { estado: "COMPROVADA", finalidadeId: "f", aptidao: "LEITE", dataOperacional: "2026-10-01", regra: "FINALIDADE_LEITE_V1" }, lactacao: { id: "l", inicio: "2026-10-01", encerradaEm: null }, del: 0, convencaoDel: "D0", excluidoEm: null, motivoExclusao: null, totais: resumo,
-    medicoes: [{ id: "m", posicaoId: "manha", nomeOrdenha: "Manhã", estado: "MEDIDO", litros: 0, motivo: null }, { id: null, posicaoId: "noite", nomeOrdenha: "Noite", estado: "PENDENTE", litros: null, motivo: null }] }],
-  total: 1, pagina: 1, tamanho: 20, totaisPeriodo: resumo, coberturaPeriodo: { diasCalendario: 3, diasComRegistro: 1, diasSemRegistro: 2 },
-  carenciaLeite: { disponibilidade: "DISPONIVEL", dataReferencia: "2026-10-03", leite: { estado: "NAO_INFORMADO" }, revisaoLeitePendente: true, revisaoAdministracaoPendente: false } };
-beforeEach(() => { window.history.replaceState(null, "", "/"); localStorage.clear(); localStorage.setItem("terrano:leite:sessao:animalProducaoVisualizacao", "tabela"); vi.clearAllMocks(); vi.mocked(consultarLeite).mockResolvedValue(dados); });
-it("preserva zero, D0, pendências e carência em revisão nos detalhes", async () => {
-  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
-  fireEvent.click(await screen.findByRole("button", { name: "Detalhes" }));
-  const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByText("0 dias em lactação")).toBeTruthy();
-  expect(within(dialog).getAllByText("0 L").length).toBeGreaterThan(0);
-  expect(within(dialog).getByText("Medição pendente")).toBeTruthy();
-  expect(screen.getByText("Carência em revisão — confira os registros sanitários.")).toBeTruthy();
-  expect(screen.queryByText("Leite liberado")).toBeNull();
+import { RegistrarAfericaoFicha } from "./ModalAfericaoFicha";
+import { AfericoesHistoricoFicha, HISTORICO_TOTAL } from "./AfericoesHistoricoFicha";
+import { type AfericaoFicha } from "./afericoes-ficha";
+import { hojeOperacional } from "./modelo";
+import type { LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
+
+const atual = { id: "atual", animalId: "vaca", propriedadeId: 2, inicio: "2026-01-01", encerradaEm: null };
+const previa = { id: "anterior", animalId: "vaca", propriedadeId: 2, inicio: "2025-01-01", encerradaEm: "2025-12-30" };
+const contexto = {
+  animal: { animalId: "vaca", brinco: "2271", nome: "Brisa", situacao: "VAZIA", situacaoProdutiva: "LACTANTE" as const, del: 16,
+    partos: 1, tentativasCiclo: 0, restricoes: [], gestacao: null },
+  lactacoes: [atual, previa], gestacao: null, acoes: null,
+};
+vi.mock("../reproducao/LactacaoIndividual", () => ({
+  LactacaoIndividual: (props: LactacaoIndividualProps) => props.renderFicha?.(contexto, null, false),
+}));
+vi.mock("./CarenciaQualidadeV7", () => ({ CarenciaQualidadeV7: () => null }));
+
+const item = (attrs: Partial<AfericaoFicha> = {}): AfericaoFicha => ({
+  id: "uma", animalId: "vaca", propriedadeId: 2, lactacaoId: "atual", data: "2026-01-17", del: 16,
+  litros: 8.6, origem: "FICHA", estado: "MEDIDO", versao: 1, nomeOrdenha: null, comparabilidade: "FICHA", podeAlterar: true,
+  ...attrs,
 });
-it("ausência não vira produção zero ou secagem", async () => {
-  vi.mocked(consultarLeite).mockResolvedValue({ ...dados, itens: [], total: 0, totaisPeriodo: { ...resumo, litros: null } });
-  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
-  await screen.findByText("Nenhuma aferição no período");
-  expect(screen.queryByRole("region", { name: "Volume conhecido" })).toBeNull();
+const json = (dados: unknown, status = 200) => new Response(JSON.stringify(dados), { status, headers: { "Content-Type": "application/json" } });
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
-it("recolhe produção inteira, incluindo a carência, e esconde suas ações", async () => {
-  vi.mocked(consultarLeite).mockResolvedValue({ ...dados, controleIndividual: { quantidade: 1, unidade: "MESES", ultimaAfericao: null, proximaAfericao: null } });
-  const { container } = render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
-  await screen.findByText("A cada 1 mês");
-  fireEvent.click(screen.getByRole("button", { name: "Produção individual" }));
-  expect(container.querySelector("#historico-produtivo-leite-conteudo")!.hasAttribute("hidden")).toBe(true);
-  expect(screen.queryByRole("button", { name: "Abrir controle individual" })).toBeNull();
-  expect(screen.queryByRole("region", { name: "Carência do leite" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Produção individual" }));
-  expect(screen.getByRole("region", { name: "Carência do leite" })).toBeTruthy();
-  expect(screen.getByText("1 de 3 dias")).toBeTruthy();
+
+it("abre a mesma aferição pelo resumo ou pela tabela e habilita o gráfico após gravar a segunda", async () => {
+  const itens = [item()];
+  const fetcher = vi.fn(async (_caminho: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      const entrada = JSON.parse(String(init.body));
+      expect(entrada).toEqual({ data: hojeOperacional(), litros: 9.2, chaveIdempotencia: expect.any(String) });
+      itens.unshift(item({ id: "duas", data: entrada.data, litros: entrada.litros }));
+      return json(itens[0], 201);
+    }
+    return json({ itens, pagina: 1, tamanho: 100, total: itens.length, controleIndividual: null, podeRegistrar: true,
+      propriedadeIdParaRegistrar: 2, secagemPrevista: null, carenciaLeite: null });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<HistoricoProdutivoLeite animalId="vaca" propriedadeId={2} lactacao={{ propriedadeId: 2, podeLancar: true }} />);
+  const tabela = await screen.findByRole("table", { name: /Aferições · Lactação atual/ });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "Tabela" }).getAttribute("aria-pressed")).toBe("true");
+  expect(within(tabela).getAllByRole("columnheader").map(c => c.textContent)).toEqual(["Data", "DEL", "Volume"]);
+  fireEvent.click(within(tabela).getByRole("button", { name: "17/01/2026" }));
+  let detalhe = await screen.findByRole("dialog", { name: "Aferição individual" });
+  expect(within(detalhe).getByText("16 dias")).toBeTruthy();
+  fireEvent.click(within(detalhe).getAllByRole("button", { name: "Fechar" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: /Última aferição/ }));
+  detalhe = await screen.findByRole("dialog", { name: "Aferição individual" });
+  expect(within(detalhe).getByText("8,6 L")).toBeTruthy();
+  fireEvent.click(within(detalhe).getAllByRole("button", { name: "Fechar" })[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Registrar aferição" }));
+  const modal = await screen.findByRole("dialog", { name: "Registrar aferição" });
+  fireEvent.change(within(modal).getByRole("textbox", { name: /Volume medido/ }), { target: { value: "9,2" } });
+  fireEvent.click(within(modal).getByRole("button", { name: "Salvar aferição" }));
+  await screen.findByText("Aferição salva.");
+  expect(await screen.findByText("+7,0 %")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(false);
+  expect(screen.getByRole("group", { name: "Volume por aferição em litros" })).toBeTruthy();
+  expect(fetcher.mock.calls.filter(([url]) => url.includes("lactacaoId=atual"))).toHaveLength(2);
 });
-it("falha não aparece como ausência e permite tentar novamente", async () => {
-  vi.mocked(consultarLeite).mockRejectedValueOnce(new Error("Consulta indisponível"));
-  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
-  await screen.findByText("Consulta indisponível");
-  expect(screen.queryByText("Nenhuma aferição no período")).toBeNull();
-  fireEvent.click(screen.getByText("Tentar novamente"));
-  await screen.findByRole("button", { name: "Detalhes" });
+
+it("reenvia com a mesma chave quando o servidor pede confirmar outra aferição na data", async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(json({ code: "AFERICAO_DUPLICADA", error: "Confira outra aferição na data." }, 409))
+    .mockResolvedValueOnce(json(item({ litros: 0 }), 201));
+  vi.stubGlobal("fetch", fetcher);
+  const salvo = vi.fn();
+  render(<RegistrarAfericaoFicha animalId="vaca" propriedadeId={2} inicio="2026-01-01" itens={[]} fechar={vi.fn()} salvo={salvo} />);
+  const campo = screen.getByRole<HTMLInputElement>("textbox", { name: /Volume medido/ });
+  fireEvent.change(campo, { target: { value: "0" } });
+  const salvar = screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aferição" });
+  fireEvent.click(salvar);
+  await screen.findByRole("alert");
+  expect(campo.value).toBe("0");
+  expect(salvar.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Registrar outra/ }));
+  fireEvent.click(salvar);
+  await waitFor(() => expect(salvo).toHaveBeenCalledOnce());
+  const [primeira, segunda] = fetcher.mock.calls.map(([, req]) => JSON.parse(req.body));
+  expect(segunda).toEqual({ ...primeira, confirmarDuplicidade: true });
 });
-it("aplica período somente após confirmação e conserva o sítio", async () => {
-  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={7}/>);
-  await screen.findByRole("button", { name: "Detalhes" });
-  const chamadas = vi.mocked(consultarLeite).mock.calls.length;
-  fireEvent.click(screen.getByRole("button", { name: /Período da produção/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Período personalizado" }));
-  fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-10-01" } });
-  fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-10-03" } });
-  expect(consultarLeite).toHaveBeenCalledTimes(chamadas);
-  fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
-  await screen.findByRole("button", { name: "Detalhes" });
-  expect(consultarLeite).toHaveBeenLastCalledWith("/animais/animal?inicio=2026-10-01&fim=2026-10-03&pagina=1&tamanho=100", 7);
+
+it("agrupa o histórico por lactação e só mostra o gráfico onde há dois pontos válidos", () => {
+  const itens = [item(), item({ id: "anterior-a", lactacaoId: previa.id, data: "2025-02-10", litros: 0 })];
+  const props = { lactacoes: [atual, previa], periodo: HISTORICO_TOTAL, selecionar: vi.fn(), abrir: vi.fn(),
+    erro: null, carregando: false, tentarNovamente: vi.fn() };
+  const { rerender } = render(<AfericoesHistoricoFicha {...props} itens={itens} />);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(true);
+  expect(screen.getAllByRole("table")).toHaveLength(2);
+  rerender(<AfericoesHistoricoFicha {...props} itens={[...itens, item({ id: "anterior-b", lactacaoId: previa.id, data: "2025-02-01", litros: 1, comparabilidade: "ORDENHA:posicao" })]} />);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(false);
+  expect(within(screen.getByRole("region", { name: "Lactação anterior" })).getByRole("group", { name: /Volume por aferição/ })).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Lactação atual" })).getByRole("table")).toBeTruthy();
 });
-it("busca em todas as páginas, sem incluir excluídas nos indicadores", async () => {
-  const excluida = { ...dados.itens[0], participanteId: "ex", dataOperacional: "2026-10-02", excluidoEm: "2026-10-03", totais: { ...resumo, litros: 999 } };
-  vi.mocked(consultarLeite).mockImplementation(async url => ({ ...dados, total: 2, tamanho: 1, itens: url.includes("pagina=2") ? [excluida] : dados.itens, seriePeriodo: [
-    { participanteId: "p", data: "2026-10-01", litros: 0, completa: false, excluido: false, lactacaoId: "l", comparabilidade: "manha:MEDIDO", finalidade: "COMPROVADA" },
-    { participanteId: "ex", data: "2026-10-02", litros: 999, completa: false, excluido: true, lactacaoId: "l", comparabilidade: "manha:MEDIDO", finalidade: "COMPROVADA" },
-  ] }));
-  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
-  await screen.findByText("999 L");
-  expect(within(screen.getByRole("region", { name: "Última aferição" })).getByText("0 L")).toBeTruthy();
-  const chamadas = vi.mocked(consultarLeite).mock.calls.length;
-  fireEvent.change(screen.getByRole("textbox", { name: "Buscar aferição" }), { target: { value: "02/10" } });
-  expect(screen.getAllByRole("button", { name: "Detalhes" })).toHaveLength(1);
+
+it("preserva a diferença em litros com base zero e omite variação entre origens incompatíveis", () => {
+  const anterior = item({ id: "anterior", data: "2026-01-04", litros: 0 });
+  const props = { lactacoes: [atual], periodo: atual.id, selecionar: vi.fn(), abrir: vi.fn(),
+    erro: null, carregando: false, tentarNovamente: vi.fn() };
+  const { rerender } = render(<AfericoesHistoricoFicha {...props} itens={[item(), anterior]} />);
+  expect(screen.getByText("Base de 0 L")).toBeTruthy();
+  rerender(<AfericoesHistoricoFicha {...props} itens={[item(), { ...anterior, comparabilidade: "ORDENHA:posicao" }]} />);
+  expect(screen.getByText("Sem comparação equivalente")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(false);
+});
+
+it("mantém o escopo, carrega a lactação em páginas e distingue falha de ausência", async () => {
+  const diaInicial = item({ id: "inicio", data: "2026-01-01", del: 0, litros: 0 });
+  let falha = true;
+  const fetcher = vi.fn(async (caminho: string, req: RequestInit) => {
+    expect((req.headers as Record<string, string>)["X-Propriedade-Id"]).toBe("3");
+    expect(caminho).toContain("lactacaoId=atual");
+    if (falha) return json({ error: "Consulta indisponível" }, 500);
+    const pagina = caminho.includes("pagina=1") ? 1 : 2;
+    return json({ itens: pagina === 1 ? [item()] : [diaInicial], pagina, tamanho: 1, total: 2, podeRegistrar: false });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<HistoricoProdutivoLeite animalId="vaca" propriedadeId={2} sitioConsulta={3} lactacao={{ propriedadeId: 3, podeLancar: false }} />);
+  expect((await screen.findByRole("alert")).textContent).toBe("Consulta indisponível");
+  expect(screen.queryByText("Sem aferições nesta lactação")).toBeNull();
+  const situacao = within(screen.getByRole("region", { name: "Situação produtiva" }));
+  expect(situacao.queryByText("Primeira aferição")).toBeNull();
+  expect(situacao.queryByText("A programar")).toBeNull();
+  expect(situacao.queryByText("Sem previsão")).toBeNull();
+  expect(situacao.getAllByText("Indisponível")).toHaveLength(2);
+  falha = false;
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await screen.findByRole("group", { name: /Volume por aferição/ });
+  fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
+  const antiga = screen.getByRole("button", { name: "01/01/2026" });
+  expect(within(antiga.closest("tr")!).getAllByRole("cell").map(c => c.textContent)).toEqual(["01/01/2026", "0", "0,0 L"]);
+  expect(screen.queryByRole("button", { name: "Registrar aferição" })).toBeNull();
+});
+
+it("anula a aferição da ficha com versão e motivo e volta ao modo tabela quando resta um ponto", async () => {
+  let itens = [item(), item({ id: "outra", data: "2026-01-01", del: 0 })];
+  const fetcher = vi.fn(async (_caminho: string, req: RequestInit) => {
+    if (req.method === "DELETE") {
+      expect(JSON.parse(String(req.body))).toEqual({ versaoEsperada: 1, motivo: "Aferição duplicada" });
+      const removida = { ...itens[0], estado: "EXCLUIDO" as const, versao: 2 };
+      itens = [removida, itens[1]];
+      return json(removida);
+    }
+    return json({ itens, pagina: 1, tamanho: 100, total: itens.length, podeRegistrar: false });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<HistoricoProdutivoLeite animalId="vaca" propriedadeId={2} lactacao={{ propriedadeId: 2, podeLancar: true }}/>);
+  fireEvent.click(await screen.findByRole("button", { name: /Última aferição/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Anular aferição" }));
+  fireEvent.change(screen.getByRole("textbox", { name: /Motivo/ }), { target: { value: "Aferição duplicada" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar anulação" }));
+  await screen.findByText("Aferição anulada.");
+  expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Gráfico" })).disabled).toBe(true);
   expect(screen.getByText("Excluída")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Gráfico" }));
-  expect(screen.getByText(/Nenhum volume conhecido para o gráfico/)).toBeTruthy();
-  expect(consultarLeite).toHaveBeenCalledTimes(chamadas);
 });
-it("descarta resposta antiga ao trocar o animal", async () => {
-  let concluir!: (r: HistoricoProdutivo) => void;
-  vi.mocked(consultarLeite).mockImplementationOnce(() => new Promise(resolve => { concluir = resolve; }));
-  const { rerender } = render(<HistoricoProdutivoLeite animalId="antigo" propriedadeId={1}/>);
-  rerender(<HistoricoProdutivoLeite animalId="novo" propriedadeId={1}/>);
-  await screen.findByRole("button", { name: "Detalhes" });
-  concluir({ ...dados, itens: [], total: 0 });
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(screen.getByRole("button", { name: "Detalhes" })).toBeTruthy();
+
+it("oferece os pontos de uma série densa e limita o número de rótulos", () => {
+  const itens = Array.from({ length: 100 }, (_, i) => {
+    const dia = new Date(Date.UTC(2026, 0, 100 - i)).toISOString().slice(0, 10);
+    return item({ id: `amostra-${i}`, data: dia, del: 99 - i, litros: 8 + i / 10 });
+  });
+  render(<AfericoesHistoricoFicha lactacoes={[atual]} periodo={atual.id} selecionar={vi.fn()} itens={itens}
+    abrir={vi.fn()} erro={null} carregando={false} tentarNovamente={vi.fn()}/>);
+  const grafico = screen.getByRole("group", { name: "Volume por aferição em litros" });
+  expect(within(grafico).getAllByRole("button")).toHaveLength(100);
+  expect(grafico.querySelectorAll('time[data-rotulo-estreito="true"]')).toHaveLength(4);
+  expect(grafico.querySelectorAll('time[data-rotulo="true"]').length).toBeLessThanOrEqual(8);
 });
-it("mantém a evidência de finalidade pendente dentro do detalhe", async () => {
-  vi.mocked(consultarLeite).mockResolvedValue({ ...dados, itens: dados.itens.map(d => ({ ...d, finalidade: { ...d.finalidade, estado: "PENDENTE_CONCILIACAO" }, totais: { ...d.totais, litros: 18.5 } })) });
-  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
-  fireEvent.click(await screen.findByRole("button", { name: "Detalhes" }));
-  expect(within(screen.getByRole("dialog")).getByText("18,5 L")).toBeTruthy();
-  expect(screen.getByText("Finalidade histórica a conciliar")).toBeTruthy();
+
+it("identifica aferições repetidas na tabela, no detalhe e na anulação", async () => {
+  const itens = [item({ id: "aaaaaaaa-1" }), item({ id: "bbbbbbbb-2" })];
+  vi.stubGlobal("fetch", vi.fn(async () => json({ itens, pagina: 1, tamanho: 100, total: 2 })));
+  render(<HistoricoProdutivoLeite animalId="vaca" propriedadeId={2} lactacao={{ propriedadeId: 2, podeLancar: true }}/>);
+  fireEvent.click(await screen.findByRole("button", { name: "Tabela" }));
+  expect(screen.getByRole("button", { name: /17\/01\/2026 Ref\. aaaaaaaa/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /17\/01\/2026 Ref\. bbbbbbbb/ }));
+  expect(within(await screen.findByRole("dialog", { name: "Aferição individual" })).getByText("bbbbbbbb")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Anular aferição" }));
+  expect(within(await screen.findByRole("dialog", { name: "Anular aferição" })).getByText("bbbbbbbb")).toBeTruthy();
+});
+
+it.each(["total", "duplicidade"] as const)("descarta o histórico parcial se houver inconsistência de %s durante a paginação", async (inconsistencia) => {
+  const primeira = item();
+  const segunda = item({ id: "dois", data: "2026-01-03", del: 2, litros: 0 });
+  let consistente = false;
+  vi.stubGlobal("fetch", vi.fn(async (caminho: string) => {
+    if (caminho.includes("pagina=1")) return json({ itens: [primeira], pagina: 1, tamanho: 1, total: 2 });
+    return json({ itens: [!consistente && inconsistencia === "duplicidade" ? primeira : segunda], pagina: 2, tamanho: 1,
+      total: !consistente && inconsistencia === "total" ? 3 : 2 });
+  }));
+  render(<HistoricoProdutivoLeite animalId="vaca" propriedadeId={2} lactacao={{ propriedadeId: 2, podeLancar: true }}/>);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/histórico foi alterado durante a consulta/);
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Última aferição/ })).toBeNull();
+  consistente = true;
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  const grafico = await screen.findByRole("group", { name: "Volume por aferição em litros" });
+  expect(within(grafico).getAllByRole("button")).toHaveLength(2);
 });

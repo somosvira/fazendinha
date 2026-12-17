@@ -126,8 +126,34 @@ it("preserva operações e estoque sem abrir IA, metas ou configurações pela U
   }
   expect(podeAcessarTab(restrito, "estoque")).toBe(true);
   expect(podeAcessarTab(restrito, "lancar")).toBe(true);
-  for (const tab of ["assistente", "metas", "config"] as const) {
-    expect(podeAcessarTab(usuarioFinanceiro, tab)).toBe(true);
-    expect(podeAcessarTab({ ...restrito, flags: [...restrito.flags, "gerenciarAcessos"] }, tab)).toBe(true);
+  expect(podeAcessarTab(usuarioFinanceiro, "config")).toBe(true);
+  expect(podeAcessarTab({ ...restrito, flags: [...restrito.flags, "gerenciarAcessos"] }, "config")).toBe(true);
+});
+
+it("suspende IA, Radar e Metas inclusive para administradores e o dono", () => {
+  for (const usuario of [usuarioFinanceiro, usuarioPecuaria, { ...usuarioFinanceiro, flags: ["gerenciarAcessos"] }, { ...usuarioFinanceiro, dono: true }]) {
+    for (const caminho of ["/assistente", "/assistente?aba=radar", "/assistente?aba=metas", "/metas"]) {
+      expect(podeAcessarCaminho(usuario, caminho)).toBe(false);
+      expect(destinoDepoisDoLogin(caminho, usuario)).toBe(paginaInicialAutorizada(usuario));
+    }
+    expect(podeAcessarTab(usuario, "config")).toBe(true);
+  }
+});
+
+it("restringir gestão bloqueia o painel sem tirar a visão geral financeira", () => {
+  const usuario = { ...usuarioFinanceiro, areas: ["financeiro", "pecuaria"], abas: ["dashboard"], flags: ["restringirGestao"] };
+  expect(podeAcessarCaminho(usuario, "/gerencial")).toBe(false);
+  expect(destinoDepoisDoLogin("/gerencial", usuario)).toBe("/financeiro");
+  expect(podeAcessarTab(usuario, "dashboard")).toBe(true);
+  expect(podeAcessarTab({ ...usuario, flags: ["gerenciarAcessos"] }, "gerencial")).toBe(true);
+});
+
+it("consulta da Pecuária mantém relatórios financeiros e recusa atalhos de lançamento", () => {
+  const u = { ...usuarioFinanceiro, areas: ["financeiro", "pecuaria"], abas: ["dashboard", "lancar", "relatorio"], flags: ["restringirGestao", "lancar", "pecuariaSomenteLeitura"] };
+  for (const path of ["/pecuaria/rebanho", "/pecuaria/rebanho/animais", "/pecuaria/reproducao", "/pecuaria/sanidade", "/financeiro/relatorios", "/financeiro/operacoes/nova"]) {
+    expect(podeAcessarCaminho(u, path), path).toBe(true);
+  }
+  for (const path of ["/gerencial", "/pecuaria/rebanho/animais/novo", "/pecuaria/visitas/nova", "/configuracoes/pecuaria", "/metas", "/assistente"]) {
+    expect(podeAcessarCaminho(u, path), path).toBe(false);
   }
 });

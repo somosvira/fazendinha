@@ -1,3 +1,4 @@
+import { destinoControleIndividual, parametrosControleIndividual } from "./destino-controle-individual";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import { Clock3, House, Milk, MinusCircle } from "lucide-react";
@@ -76,10 +77,11 @@ export function ControleIndividualConsolidado({ acoesContainer }: { acoesContain
     return [...porNome].sort((a, b) => a[1] - b[1]).map(([nome]) => nome);
   }, [folhas]);
 
+  const destino = useMemo(() => destinoControleIndividual(params), [params]);
   const termo = normalizar(busca.trim());
   const linhas = useMemo<Linha[]>(() => (folhas ?? []).flatMap(({ sitio, folha }) => folha.animais
-    .filter(a => !termo || normalizar(`${a.nome ?? ""} ${a.brinco}`).includes(termo))
-    .map(animal => ({ sitio, folha, animal }))), [folhas, termo]);
+    .filter(a => destino ? destino(a.animalId, sitio.id) : !termo || normalizar(`${a.nome ?? ""} ${a.brinco}`).includes(termo))
+    .map(animal => ({ sitio, folha, animal }))), [folhas, termo, destino]);
   const paginas = Math.max(1, Math.ceil(linhas.length / ANIMAIS_POR_PAGINA));
   const atual = Math.min(pagina, paginas);
   const daPagina = linhas.slice((atual - 1) * ANIMAIS_POR_PAGINA, atual * ANIMAIS_POR_PAGINA);
@@ -91,8 +93,8 @@ export function ControleIndividualConsolidado({ acoesContainer }: { acoesContain
     animais: t.animais + folha.animais.length,
   }), { litros: null as number | null, medidas: 0, esperadas: 0, pendentes: 0, naoOrdenhadas: 0, animais: 0 }), [folhas]);
 
-  function abrirNoSitio({ sitio }: Linha) {
-    atualizar({ leiteModo: "individual", dataOperacional: data, leiteBusca: null, leitePagina: null });
+  function abrirNoSitio({ sitio, animal }: Linha) {
+    atualizar({ ...parametrosControleIndividual(animal, sitio.id, data), leitePagina: null });
     pedirTrocaSitio(sitio.id);
   }
 
@@ -110,7 +112,7 @@ export function ControleIndividualConsolidado({ acoesContainer }: { acoesContain
     {acoesContainer && createPortal(<DatePicker somenteIcone className="leite-data-icone" aria-label="Dia das ordenhas" value={data} onChange={escolherDia} />, acoesContainer)}
     <BarraConsulta>
       {!acoesContainer && <DatePicker aria-label="Dia das ordenhas" value={data} onChange={escolherDia} />}
-      <BuscaLista rotulo="Buscar animal" placeholder="Buscar animal por nome ou brinco" valor={busca} onChange={valor => atualizar({ leiteBusca: valor, leitePagina: null })} />
+      <BuscaLista rotulo="Buscar animal" placeholder="Buscar animal por nome ou brinco" valor={busca} onChange={valor => atualizar({ leiteBusca: valor, leitePagina: null, leiteAnimalId: null, leiteSitioId: null })} />
     </BarraConsulta>
     {erro ? <div role="alert" className="grid justify-items-start gap-3 p-5">{erro}<Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></div>
       : folhas == null ? <EsqueletoTabela label="Carregando o controle individual" className="p-5" />

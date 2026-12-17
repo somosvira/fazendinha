@@ -36,3 +36,11 @@ export function normalizarAreas(areas: string[] | undefined): AreaId[] | undefin
   }
   return [...resultado];
 }
+
+export function pecuariaSomenteLeitura(u: { dono?: boolean; flags: string[] } | null): boolean {
+  return !!u && !u.dono && u.flags.includes("pecuariaSomenteLeitura");
+}
+
+export function podeLancarPecuaria(u: { dono?: boolean; flags: string[] } | null): boolean {
+  return !!u && (u.dono || (u.flags.includes("lancar") && !pecuariaSomenteLeitura(u)));
+}

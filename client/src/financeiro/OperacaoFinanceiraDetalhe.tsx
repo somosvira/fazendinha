@@ -8,7 +8,7 @@ import { PagamentoFolhaDetalhe } from "./folha/PagamentoFolhaDetalhe";
 import { LinkFolhaCompromisso } from "./LinkFolhaCompromisso";
 import { getUsuario } from "../lib/auth";
 import { podeAcessarTab } from "../navegacaoAuth";
-import { podeVerValoresFinanceiros } from "./permissoes";
+import { bloquearAlteracaoAnimal, podeVerValoresFinanceiros } from "./permissoes";
 import { modoAppAtivo } from "../lib/modoApp";
 import { useFocoDaUrl } from "../lib/focoDaUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -121,6 +121,7 @@ function DocumentosDaOperacao({ operacao, podeLancar }: { operacao: Operacao; po
 }
 
 export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCorrigir, podeLancar: permiteLancar = true, rotuloVoltar = "Voltar para operações", urlVoltar = "/financeiro/operacoes", cobertura, config }: { operacaoId: string; onVoltar: () => void; onAbrir: (id: string) => void; onCorrigir: (operacao: Operacao) => void; podeLancar?: boolean; rotuloVoltar?: string; urlVoltar?: string; cobertura?: CoberturaModosFinanceiros | null; config?: ConfiguracoesFinanceiras | null }) {
+  const podeAlterarAnimal = !bloquearAlteracaoAnimal();
   const podeVerValores = podeVerValoresFinanceiros();
   const podeLancar = permiteLancar && podeVerValores;
   const valorVisivel = (valor: Parameters<typeof brl>[0]) => brl(podeVerValores ? valor : null);
@@ -236,7 +237,8 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
     return [[`${propriedadeId}:${competencia.slice(0, 7)}`, itemFolha] as const];
   }));
   const precisaRetirarDaFolha = podeLancar && !origemDaFolha && !operacaoDePagamentoFolha && folhasVinculadas.size > 0 && operacao.status === "CONFIRMADA";
-  const podeCancelarOperacao = podeLancar && !origemDaFolha && !precisaRetirarDaFolha && operacao.status === "CONFIRMADA";
+  const podeCancelarOperacao = podeLancar && (podeAlterarAnimal || !operacao.itens.some(item => item.animalId))
+    && !origemDaFolha && !precisaRetirarDaFolha && operacao.status === "CONFIRMADA";
   const gastouSemConta = modoDoRegistro === "GASTOS" || operacao.compromissos.some(item => item.parcelaImediata) || operacao.transacoes.some(t => t.semMovimentoConta);
   const mostraDadosBancarios = podeVerValores && dadosBancariosVigentes && modoDoRegistro === "CONTAS";
   const liquidacoesConfirmadas = operacao.transacoes.filter(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo));
@@ -309,9 +311,9 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
         {preparacaoFolha && podeVerFolha && operacao.propriedadeId != null && <LinkFolhaCompromisso item={{ folha: { competencia: preparacaoFolha.competencia, propriedadeId: operacao.propriedadeId } }} />}
         {precisaRetirarDaFolha && podeVerFolha && [...folhasVinculadas].map(([chave, item]) => <LinkFolhaCompromisso key={chave} item={item}
           rotulo={folhasVinculadas.size > 1 ? `Ver folha de ${nomeMes(item.folha.competencia.slice(0, 7))}` : undefined} />)}
-        {podeLancar && podeAcessarArea("pecuaria") && operacao.status === "CONFIRMADA" && operacao.tipo === "COMPRA_ANIMAIS" && itensDeAnimal(operacao).some((item) => situacaoDoAnimal(item, operacao.id)?.estado === "ATIVO") && <Button onClick={() => setDevolvendo(true)}>Devolver cabeças</Button>}
+        {podeLancar && podeAlterarAnimal && podeAcessarArea("pecuaria") && operacao.status === "CONFIRMADA" && operacao.tipo === "COMPRA_ANIMAIS" && itensDeAnimal(operacao).some((item) => situacaoDoAnimal(item, operacao.id)?.estado === "ATIVO") && <Button onClick={() => setDevolvendo(true)}>Devolver cabeças</Button>}
         {podeCancelarOperacao && <Button variant="outline" className="fin-ficha-cancelar" onClick={() => setCancelando(true)}><CircleAlert size={16} aria-hidden />{operacaoDePagamentoFolha ? "Estornar pagamento de folha" : "Cancelar operação"}</Button>}
-        {podeLancar && !origemDaFolha && !operacaoDePagamentoFolha && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
+        {podeLancar && !origemDaFolha && !operacaoDePagamentoFolha && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (podeAlterarAnimal && operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
       </>}>
         {operacao.corrigeOperacao && <Button variant="ghost" onClick={() => onAbrir(operacao.corrigeOperacao!.id)} className="mt-2 h-auto whitespace-normal p-0 text-xs font-semibold text-primary">Correção da {codigoOperacao(operacao.corrigeOperacao.numero)}</Button>}
         {operacao.correcoes?.map(correcao => <Button variant="ghost" key={correcao.id} onClick={() => onAbrir(correcao.id)} className="mt-2 h-auto whitespace-normal p-0 block text-xs font-semibold text-primary">Corrigida pela {codigoOperacao(correcao.numero)}</Button>)}

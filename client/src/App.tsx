@@ -57,7 +57,7 @@ import { getToken, getUsuario, setSessao, clearSessao, type UsuarioSessao } from
 import { fetchMe, logout } from "./api/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, returnToInterna, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
-import { temAcessoArea, TODAS_AREAS } from "./lib/areas";
+import { podeLancarPecuaria, temAcessoArea, TODAS_AREAS } from "./lib/areas";
 import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
@@ -433,7 +433,10 @@ export function App() {
     // segunda execução (StrictMode, remontagem) montaria o destino a partir do
     // `/signin?returnTo=…` que ela mesma gravou e descartaria o returnTo.
     if (interpretarRotaAuth(window.location.pathname, window.location.search)) return;
-    const destino = urlSigninPara(window.location.pathname, window.location.search);
+    const { pathname, search, hash } = window.location;
+    const ancoraFicha = pathname.startsWith("/pecuaria/rebanho/animais/") &&
+      ["#producao", "#producao-leite", "#sanidade"].includes(hash) ? hash : "";
+    const destino = urlSigninPara(pathname, search + ancoraFicha);
     if (window.location.pathname + window.location.search === destino) return;
     window.history.replaceState(null, "", destino);
     setLocationRevision((valor) => valor + 1);
@@ -711,6 +714,7 @@ export function App() {
     setPropriedadeAtiva(escopo); setPropAtiva(escopo); setDeepLinkFiltros(null); navegarPara(caminho);
   }); };
   const centralLegada = tab === "cadastros" && !paginaConfiguracaoAtual();
+  const lancarPecuaria = !somenteConsulta() && podeLancarPecuaria(effectiveUser);
   const conteudo = !podeAcessarCaminho(usuario, window.location.pathname)
     ? <GatedTab user={effectiveUser} abaLabel="esta área" />
     : tab === "metas"
@@ -720,21 +724,21 @@ export function App() {
     : tab === "assistente"
     ? <PaginaIATerrano propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
     : tab === "pec-rebanho" || tab === "pec-alertas"
-    ? <RebanhoContent podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <RebanhoContent podeLancar={lancarPecuaria} />
     : tab === "pec-sanidade"
-    ? <Sanidade podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <Sanidade podeLancar={lancarPecuaria} />
     : tab === "pec-reproducao"
-    ? <Reproducao onSelecionarSitio={trocarPropriedade} podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <Reproducao onSelecionarSitio={trocarPropriedade} podeLancar={lancarPecuaria} />
     : tab === "pec-relatorios"
-    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={lancarPecuaria} />
     : tab === "pec-visitas"
-    ? <Visitas podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <Visitas podeLancar={lancarPecuaria} />
     : tab === "pec-nutricao"
-    ? <Nutricao podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <Nutricao podeLancar={lancarPecuaria} />
     : tab === "pec-bezerreiro"
-    ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={podeLancarNaSessao(effectiveUser)} />
+    ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={lancarPecuaria} />
     : tab === "pec-leite"
-    ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={podeLancarNaSessao(effectiveUser)} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
+    ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={lancarPecuaria} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
@@ -757,7 +761,7 @@ export function App() {
             pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
             folhaHref={podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
             podePecuaria={canAccessTab("config") && canAccessTab("pec-rebanho")}
-            podeLancarPecuaria={podeLancarNaSessao(effectiveUser)}
+            podeLancarPecuaria={lancarPecuaria}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
           />
         )}

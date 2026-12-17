@@ -68,6 +68,7 @@ beforeEach(() => {
     nome: null,
     sexo: "F",
     baixas: [],
+    destinos: [],
   });
   m.local.mockResolvedValue({ propriedadeId: 1 });
   m.necessidades.mockResolvedValue([]);

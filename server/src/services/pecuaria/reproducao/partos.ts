@@ -15,7 +15,7 @@ export function normalizarDetalhesParto(input: DetalhesParto, data: string, ante
   const dificuldade = input.dificuldade !== undefined ? input.dificuldade : tipoLegado === "NORMAL" ? false : tipoLegado === "DISTOCICO" ? true : anterior?.dificuldade ?? null;
   if (tipoLegado && input.desfecho != null && (tipoLegado === "ABORTO") !== (input.desfecho === "ABORTO")) erro("Tipo e desfecho do parto são incompatíveis", "desfecho");
   if ((tipoLegado === "NORMAL" && dificuldade === true) || (tipoLegado === "DISTOCICO" && dificuldade === false)) erro("Tipo e dificuldade do parto são incompatíveis", "dificuldade");
-  const tipo = desfecho === "ABORTO" ? "ABORTO" : (tipoLegado === "NATIMORTO" || (!tipoLegado && anterior?.tipo === "NATIMORTO")) ? "NATIMORTO" : dificuldade === true ? "DISTOCICO" : dificuldade === false ? "NORMAL" : tipoLegado ?? anterior?.tipo ?? "NASCIMENTO";
+  const tipo = desfecho === "ABORTO" ? "ABORTO" : (tipoLegado === "NATIMORTO" || (!tipoLegado && anterior?.tipo === "NATIMORTO")) ? "NATIMORTO" : dificuldade === true ? "DISTOCICO" : dificuldade === false ? "NORMAL" : tipoLegado ?? (desfecho === "NASCIMENTO" && anterior?.tipo === "ABORTO" ? "NASCIMENTO" : anterior?.tipo) ?? "NASCIMENTO";
   const ocorridoEm = input.ocorridoEm === undefined ? anterior?.ocorridoEm ?? null : input.ocorridoEm ? new Date(input.ocorridoEm) : null;
   const horarioEstimado = input.horarioEstimado ?? anterior?.horarioEstimado ?? false;
   if (horarioEstimado && !ocorridoEm) erro("Horário estimado exige informar o horário do parto", "horarioEstimado");

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../../db.js";
 import { exigirBancoIntegracaoPecuaria } from "../../../../lib/banco-pecuaria-integration.fixture.js";
-import { reconciliarAlertasReprodutivosAnimalTx } from "./produtor.js";
+import { reconciliarAlertasReprodutivosAnimalTx, reconciliarAvisoSecagemAnimalTx } from "./produtor.js";
 import {
   conferirImpactosTx,
   aplicarImpactosTx,
@@ -133,6 +133,58 @@ async function fixture(tx: Prisma.TransactionClient) {
 banco(
   "P4 — integridade SQL e atomicidade, fixtures próprias revertidas",
   () => {
+    it("aviso de secagem acompanha a transferência, a secagem tardia e a reversão sem duplicar", () =>
+      isolado(async (tx) => {
+        const { animal, usuario, sitio } = await fixture(tx);
+        const animalId = animal.id;
+        const atual = await tx.configuracaoAvisoSecagem.findFirst({ orderBy: { versao: "desc" } });
+        await tx.configuracaoAvisoSecagem.create({
+          data: { versao: (atual?.versao ?? 0) + 1, ativo: true, antecedenciaDias: 60, criadoPorId: usuario.id },
+        });
+        await tx.finalidadeAnimal.create({ data: { animalId, aptidao: "LEITE", desde: animal.dataEntrada } });
+        const lactacao = await tx.lactacaoAnimal.create({
+          data: { animalId, propriedadeId: sitio.id, inicio: dia("2026-01-01"), criadoPorId: usuario.id },
+        });
+        await tx.gestacaoAnimal.create({
+          data: { animalId, propriedadeId: sitio.id, confirmadaEm: dia("2026-05-01"), previsaoParto: dia("2026-12-04") },
+        });
+        const consultar = () => tx.alerta.findMany({ where: { sujeitoId: animalId, tipo: "SECAGEM_PREVISTA" } });
+        const avaliar = (data: string) => reconciliarAvisoSecagemAnimalTx(tx, animalId, usuario.id, dia(data));
+        await reconciliarAlertasReprodutivosAnimalTx(tx, animalId, usuario.id, dia("2026-10-05"));
+        await avaliar("2026-10-05");
+        const avisos = await consultar();
+        expect(avisos).toHaveLength(1);
+        expect(avisos[0]).toMatchObject({
+          propriedadeId: sitio.id, revisao: 1, situacao: "PENDENTE", dataReferencia: dia("2026-10-05"),
+        });
+
+        const destino = await tx.propriedade.create({ data: { nome: "qa-secagem-" + randomUUID() } });
+        await tx.localizacaoAnimal.updateMany({
+          where: { animalId, ate: null }, data: { ate: dia("2026-10-07") },
+        });
+        await tx.localizacaoAnimal.create({
+          data: { animalId, propriedadeId: destino.id, desde: dia("2026-10-07") },
+        });
+        await avaliar("2026-10-07");
+        expect(await consultar()).toMatchObject([{ id: avisos[0].id, propriedadeId: destino.id, revisao: 2 }]);
+
+        await tx.lactacaoAnimal.update({
+          where: { id: lactacao.id },
+          data: { encerradaEm: dia("2026-10-10"), encerramentoPropriedadeId: destino.id, motivoEncerramento: "Secagem" },
+        });
+        await avaliar("2026-12-01");
+        expect(await consultar()).toMatchObject([{ id: avisos[0].id, situacao: "RESOLVIDO", ciclo: "ENCERRADO" }]);
+        await tx.lactacaoAnimal.update({
+          where: { id: lactacao.id },
+          data: { encerradaEm: null, encerramentoPropriedadeId: null, motivoEncerramento: null },
+        });
+        await avaliar("2026-12-01");
+        expect(await consultar()).toMatchObject([{ id: avisos[0].id, situacao: "PENDENTE", ciclo: "ABERTO", revisao: 4 }]);
+        const eventos = await tx.eventoAlerta.findMany({
+          where: { alertaId: avisos[0].id }, orderBy: { revisao: "asc" },
+        });
+        expect(eventos.map(e => e.comando)).toEqual(["PUBLICAR", "PUBLICAR", "ENCERRAR", "REABRIR"]);
+      }));
     it("decisão exige motivo/autoria/data/destino e tarefa do mesmo animal", () =>
       isolado(async (tx) => {
         const f = await fixture(tx);

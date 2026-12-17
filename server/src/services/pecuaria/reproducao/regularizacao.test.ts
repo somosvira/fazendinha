@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventoRegularizacao } from "./regularizacao.js";
+import { eventoRegularizacao, listarSubstitutosTx } from "./regularizacao.js";
 import { criteriosVisitaSchema, regularizacaoSchema } from "./schemas.js";
 const input = { propriedadeId:1, chave:"10000000-0000-4000-8000-000000000001", motivo:"Erro de registro comprovado", acao:"REABRIR" as const, cienciaNaoExecutado:true };
 describe("regularização preserva efeitos e histórico",()=>{
@@ -17,4 +17,18 @@ describe("regularização preserva efeitos e histórico",()=>{
     expect(criteriosVisitaSchema.safeParse({diasPartoMin:10,diasPartoMax:9}).success).toBe(false);
     expect(criteriosVisitaSchema.safeParse({diasGestacaoMin:-1}).success).toBe(false);
   });
+});
+
+it("identifica o exame substituto pelo resultado e mantém anotações manuais", async () => {
+  const tx = { avaliacaoReprodutiva: {
+    findFirst: async () => ({ data: new Date("2026-10-29") }),
+    findMany: async () => [
+      { id: "a", origem: "IDEAGRI", resultado: "POSITIVO", anotacaoOriginal: '{"CDREPRODUCAO":1}' },
+      { id: "b", origem: "MANUAL", resultado: "POSITIVO", anotacaoOriginal: "Exame de retorno" },
+    ],
+  } } as unknown as Parameters<typeof listarSubstitutosTx>[0];
+  expect(await listarSubstitutosTx(tx, "AvaliacaoReprodutiva", "anterior", "animal", 1)).toEqual([
+    { id: "a", descricao: "Positivo · 29/10/2026" },
+    { id: "b", descricao: "Exame de retorno · 29/10/2026" },
+  ]);
 });

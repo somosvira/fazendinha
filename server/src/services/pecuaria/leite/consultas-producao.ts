@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../../db.js";
 import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
+import { consultarPlantelLeiteTx } from "./indicadores-plantel.js";
+import { calcularMediaPlantelDia, resumirMediaPlantel, type MediaPlantelDia } from "./indicadores-plantel.calc.js";
 import { folhaLeiteDTO } from "./producao.js";
 import { resumirProducao } from "./producao.calc.js";
 import { dataLeiteSchema } from "./schemas.js";
@@ -35,6 +37,18 @@ async function calcularSitioTx(tx: Prisma.TransactionClient, propriedadeId: numb
     }, orderBy: { dataOperacional: "asc" } });
     const folhas = dias.map(folhaLeiteDTO);
     const populacao = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId);
+    // Animal, turno ou natureza recortam o volume. A média do plantel exige o dia inteiro.
+    const plantel = filtro.animalId || filtro.posicaoId || filtro.natureza ? null
+      : await consultarPlantelLeiteTx(tx, [propriedadeId], filtro.inicio, filtro.fim);
+    // O total da planilha já inclui o bezerreiro e exclui o colostro. É uma
+    // fonte alternativa da média, sem criar ordenha nem movimentar o tanque.
+    const declarados = new Map<string, number>();
+    if (plantel) {
+      const registros = await tx.totalDiarioLeite.findMany({
+        where: { propriedadeId, data: where.dataOperacional }, select: { data: true, litros: true },
+      });
+      for (const registro of registros) declarados.set(registro.data.toISOString().slice(0, 10), registro.litros.toNumber());
+    }
     const individuais = folhas.filter(f => !!filtro.animalId || f.configuracao?.fonteProducao !== "GERAL").flatMap(f => f.animais.flatMap(a => a.medicoes.map(m => ({
       fonte: "INDIVIDUAL" as const, tanqueId: null, data: f.dataOperacional, animalId: a.animalId, brinco: a.brinco, nome: a.nome, finalidade: a.finalidade,
       posicaoId: m.posicaoId, ordenha: f.sessoes.find(s => s.posicaoId === m.posicaoId)?.nome ?? "Ordenha",
@@ -55,7 +69,11 @@ async function calcularSitioTx(tx: Prisma.TransactionClient, propriedadeId: numb
       const estado: EstadoDia = pendente ? "FINALIDADE_PENDENTE" : !temFolha
         ? contexto.estado === "SEM_ANIMAIS_ELEGIVEIS" ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_FOLHA"
         : !celulas.length ? !geral && contexto.estado === "SEM_ANIMAIS_ELEGIVEIS" ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_PARTICIPANTES" : totais.completa ? "COMPLETA" : "PARCIAL";
-      ritmo.push({ data, ...totais, estado });
+      const contagem = plantel?.get(data);
+      const litrosDeclarados = declarados.get(data) ?? null;
+      const litrosMedidosSemColostro = litrosSemColostro(celulas);
+      ritmo.push({ data, ...totais, estado, litrosDeclarados, litrosMedidosSemColostro, plantel: contagem
+        ? calcularMediaPlantelDia(contagem, litrosDeclarados ?? litrosMedidosSemColostro, litrosDeclarados !== null || estado === "COMPLETA") : null });
     }
     // Posições e rótulos vêm de cada folha histórica. Nenhum turno é fixado no cliente.
     const ordenhas = [...new Map(folhas.flatMap(f => f.sessoes.map(s => [s.posicaoId, {
@@ -66,6 +84,33 @@ async function calcularSitioTx(tx: Prisma.TransactionClient, propriedadeId: numb
 type LinhaProducao = Awaited<ReturnType<typeof calcularSitioTx>>["linhas"][number];
 type DiaRitmo = Awaited<ReturnType<typeof calcularSitioTx>>["ritmo"][number];
 type Ordenha = Awaited<ReturnType<typeof calcularSitioTx>>["ordenhas"][number];
+
+function somarConhecidos(valores: Array<number | null>) {
+  const conhecidos = valores.filter((v): v is number => v !== null);
+  return conhecidos.length ? conhecidos.reduce((s, v) => s.plus(v), new Prisma.Decimal(0)).toNumber() : null;
+}
+
+function litrosSemColostro(linhas: ReadonlyArray<{ estado: string; litros: number | null; natureza: string }>) {
+  const medidas = linhas.filter(l => l.estado === "MEDIDO" && l.litros !== null);
+  // Parcela positiva ainda sem natureza pode ser colostro. Deixar pendente até classificar.
+  if (!medidas.length || medidas.some(l => l.natureza === "A_CLASSIFICAR" && l.litros !== 0)) return null;
+  return medidas.filter(l => l.natureza !== "COLOSTRO")
+    .reduce((total, l) => total.plus(l.litros!), new Prisma.Decimal(0)).toNumber();
+}
+
+function consolidarPlantel(dias: DiaRitmo[]) {
+  const contagens = dias.flatMap(d => d.plantel ? [d.plantel] : []);
+  if (!contagens.length || contagens.length !== dias.length) return null;
+  // Cada sítio conta apenas vacas com uma única localização comprovada na data.
+  // Sítio sem lactantes e sem volume não exige uma folha vazia para o consolidado.
+  return calcularMediaPlantelDia({
+    data: contagens[0].data,
+    vacasLactantes: contagens.reduce((total,d) => total + d.vacasLactantes, 0),
+    horarioEstimado: contagens.some(d => d.horarioEstimado),
+    emRevisao: contagens.some(d => d.emRevisao),
+  }, somarConhecidos(contagens.map(d => d.litrosPlantel)), dias.every(d => d.plantel?.estado === "APURADO" ||
+    (d.plantel?.vacasLactantes === 0 && (d.litrosDeclarados === 0 || (d.litrosDeclarados === null && d.litros === null)))));
+}
 
 /** Agrupamentos, cobertura e paginação a partir das linhas já filtradas (um sítio ou vários). */
 function montarConsulta(filtro: FiltroProducao, linhas: LinhaProducao[], ritmo: DiaRitmo[], ordenhas: Ordenha[], exportacao: boolean) {
@@ -88,8 +133,14 @@ function montarConsulta(filtro: FiltroProducao, linhas: LinhaProducao[], ritmo: 
       const vacasOrdenhadas = filtro.agrupamento === "MES" || !origensComprovadas ? null : new Set(medidas.flatMap(l => l.fonte === "INDIVIDUAL" ? [l.animalId!] : "animaisOrigem" in l ? l.animaisOrigem : [])).size;
       const resumo = resumirProducao(selecionadas);
       const completa = diasGrupo.every(d => d.estado === "COMPLETA" || d.estado === "SEM_ANIMAIS_ELEGIVEIS");
-      const mediaPorVaca = completa && vacasOrdenhadas !== null && vacasOrdenhadas > 0 && resumo.litros !== null ? new Prisma.Decimal(resumo.litros).div(vacasOrdenhadas).toNumber() : null;
-      return { periodo, ...resumo, vacasOrdenhadas, mediaPorVaca, completa,
+      const mediaPorVacaOrdenhada = completa && vacasOrdenhadas !== null && vacasOrdenhadas > 0 && resumo.litros !== null ? new Prisma.Decimal(resumo.litros).div(vacasOrdenhadas).toNumber() : null;
+      const diarios = diasGrupo.map(d => d.plantel).filter((p): p is MediaPlantelDia => p !== null);
+      const plantel = diarios.length ? resumirMediaPlantel(diarios) : null;
+      const vacasLactantes = filtro.agrupamento === "MES" ? null : diarios[0]?.vacasLactantes ?? null;
+      return { periodo, ...resumo, vacasOrdenhadas, mediaPorVacaOrdenhada, vacasLactantes, plantel,
+        litrosDeclarados: somarConhecidos(diasGrupo.map(d => d.litrosDeclarados)),
+        litrosMedidosSemColostro: somarConhecidos(diasGrupo.map(d => d.litrosMedidosSemColostro)),
+        mediaPorVaca: plantel?.mediaPorLactante ?? null, completa,
         turnos: ordenhas.filter(o => !filtro.posicaoId || filtro.posicaoId === o.posicaoId).map(o => ({
           ...o, ...resumirProducao(selecionadas.filter(l => l.posicaoId === o.posicaoId)),
         })),
@@ -148,10 +199,16 @@ export async function consultarProducaoLeite(propriedadeId: number | null, input
     const ordenhas = [...turnos.values()].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
     const linhas = porSitioCalculado.flatMap(c => c.linhas).filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId)
       .sort((a, b) => a.data.localeCompare(b.data) || a.ordenha.localeCompare(b.ordenha) || a.sitio.localeCompare(b.sitio) || a.brinco.localeCompare(b.brinco));
-    const ritmo = (porSitioCalculado[0]?.ritmo ?? []).map(dia => ({
-      data: dia.data, ...resumirProducao(linhas.filter(l => l.data === dia.data)),
-      estado: combinarEstadosDia(porSitioCalculado.map(c => c.ritmo.find(r => r.data === dia.data)!.estado)),
-    }));
+    const ritmo = (porSitioCalculado[0]?.ritmo ?? []).map((dia, i) => {
+      const linhasDia = linhas.filter(l => l.data === dia.data);
+      const dias = porSitioCalculado.map(s => s.ritmo[i]);
+      return { data: dia.data, ...resumirProducao(linhasDia),
+        estado: combinarEstadosDia(dias.map(d => d.estado)),
+        litrosDeclarados: filtro.posicaoId ? null : somarConhecidos(dias.map(d => d.litrosDeclarados)),
+        litrosMedidosSemColostro: litrosSemColostro(linhasDia),
+        plantel: filtro.posicaoId ? null : consolidarPlantel(dias),
+      };
+    });
     return { propriedadeId: null, consolidado: true as const, ...montarConsulta(filtro, linhas, ritmo, ordenhas, exportacao),
       porSitio: porSitioCalculado.map(c => ({ propriedadeId: c.sitio.id, nome: c.sitio.nome, ...resumirProducao(c.linhas.filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId)) })) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });

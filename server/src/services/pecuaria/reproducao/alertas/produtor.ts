@@ -1,3 +1,5 @@
+import { contextoSecagem, projetarAvisoSecagem, selecaoSecagem, type MatrizSecagem } from "./secagem.calc.js";
+import { obterConfiguracaoAvisoSecagem } from "./secagem.js";
 import { projetarRetornos, gestacaoEncerradaNaData } from "../retornos-avaliacao.calc.js";
 import { diaIatf } from "../horarios.calc.js";
 import { registrarDecisaoDemandaTx } from "../decisao-demanda.js";
@@ -176,16 +178,7 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
     await Promise.all([
       tx.animal.findUnique({
         where: { id: animalId },
-        select: {
-          brinco: true,
-          nome: true,
-          sexo: true,
-          baixas: {
-            where: { estornadaEm: null },
-            select: { id: true },
-            take: 1,
-          },
-        },
+        select: selecaoSecagem(hoje),
       }),
       tx.localizacaoAnimal.findFirst({
         where: { animalId, ate: null },
@@ -243,7 +236,6 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       }),
     ]);
   if (!animal) return;
-  const baixado = animal.baixas.length > 0;
   const candidatos: Candidato[] = [];
   const dispositivos = await tx.aplicacaoProduto.findMany({
     where: filtroInsercoesRetirada(animalId),
@@ -577,6 +569,39 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       });
     }
   }
+  await reconciliarCandidatosTx(tx, animalId, usuarioId, hoje, animal, existentes, candidatos);
+}
+
+/** Alterações estritamente leiteiras não reprocessam tarefas e exames de Reprodução. */
+export async function reconciliarAvisoSecagemAnimalTx(
+  tx: Tx,
+  animalId: string,
+  usuarioId: number | null,
+  hoje = hojeFazendaDate(),
+) {
+  await travarAnimais(tx, [animalId]);
+  const [animal, existentes] = await Promise.all([
+    tx.animal.findUnique({ where: { id: animalId }, select: selecaoSecagem(hoje) }),
+    tx.necessidadeReprodutiva.findMany({ where: { animalId, tipo: "SECAGEM_PREVISTA" } }),
+  ]);
+  if (animal) await reconciliarCandidatosTx(tx, animalId, usuarioId, hoje, animal, existentes, []);
+}
+
+async function reconciliarCandidatosTx(
+  tx: Tx,
+  animalId: string,
+  usuarioId: number | null,
+  hoje: Date,
+  animal: MatrizSecagem,
+  existentes: NecessidadeReprodutiva[],
+  candidatos: Candidato[],
+) {
+  const baixado = animal.baixas.length > 0;
+  const contexto = contextoSecagem(animal, hoje);
+  if (contexto) {
+    const aviso = projetarAvisoSecagem(animalId, contexto, await obterConfiguracaoAvisoSecagem(tx), hoje);
+    if (aviso) candidatos.push(aviso);
+  }
   for (const c of candidatos) {
     // O calendário de atenção opera em dias civis; a tarefa conserva sua hora original.
     c.dataReferencia = dia(c.dataReferencia.toISOString().slice(0, 10));
@@ -619,7 +644,8 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       await publicarTx(tx, reunidas.origem, animal, usuarioId, hoje);
     }
     // Prazos operacionais congelados seguem a regra da primeira adoção. Tarefa/demanda têm revisão própria explícita.
-    const congelar = !c.tarefaId && !c.demandaId ? anterior : undefined;
+    // A secagem acompanha a previsão de parto, inclusive após mudança da configuração geral.
+    const congelar = c.tipo !== "SECAGEM_PREVISTA" && !c.tarefaId && !c.demandaId ? anterior : undefined;
     const previstaPara = congelar ? congelar.previstaPara : c.previstaPara,
       regraSnapshot = congelar ? json(congelar.regraSnapshot) : c.regraSnapshot;
     let situacao = c.resolvida
@@ -647,7 +673,9 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
     )
       situacao = anterior.decisao === "SUSPENDER" ? "SUSPENSO" : "ADIADO";
     const motivo =
-      c.tipo === "DISPOSITIVO_SEM_RETIRADA"
+      c.tipo === "SECAGEM_PREVISTA" && c.motivo
+        ? c.motivo
+        : c.tipo === "DISPOSITIVO_SEM_RETIRADA"
         ? "Sem retirada física registrada para a inserção documentada"
         : situacao === "PLANEJAMENTO_PENDENTE"
           ? "Planejamento pendente: prazo ou regra não definido"
@@ -744,11 +772,14 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
             select: { id: true },
           })
         : null;
+    const secagem = n.tipo === "SECAGEM_PREVISTA" && animal.LactacaoAnimal.some(
+      (l) => l.id === n.origemId && l.encerradaEm && l.encerradaEm <= hoje && !l.encerramentoPorPartoId,
+    );
     const salva = await tx.necessidadeReprodutiva.update({
       where: { id: n.id },
       data: {
-        situacao: retirada ? "RESOLVIDO" : "ENCERRADO",
-        motivo: retirada
+        situacao: retirada || secagem ? "RESOLVIDO" : "ENCERRADO",
+        motivo: secagem ? "Secagem registrada" : retirada
           ? "Retirada física válida registrada"
           : "Contexto de origem substituído ou inválido",
         revisao: { increment: 1 },

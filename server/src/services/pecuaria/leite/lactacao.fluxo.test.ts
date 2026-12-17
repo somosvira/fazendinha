@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({
   matriz: vi.fn(),
   tx: { $executeRaw: vi.fn(), lactacaoAnimal: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     controleHistoricoLeite: { findMany: vi.fn() },
+    afericaoReferenciaLeite: { findFirst: vi.fn() },
     vinculoPesagemSecagem: { findFirst: vi.fn() },
     $queryRaw: vi.fn(), participanteProducaoLeite: { findMany: vi.fn() }, auditoriaPecuaria: { create: vi.fn() } },
 }));
@@ -18,6 +19,7 @@ beforeEach(() => {
   mocks.tx.lactacaoAnimal.findMany.mockResolvedValue([]);
   mocks.tx.vinculoPesagemSecagem.findFirst.mockResolvedValue(null);
   mocks.tx.controleHistoricoLeite.findMany.mockResolvedValue([]);
+  mocks.tx.afericaoReferenciaLeite.findFirst.mockResolvedValue(null);
   mocks.tx.$queryRaw.mockResolvedValue([]);
   mocks.tx.participanteProducaoLeite.findMany.mockResolvedValue([{ lactacaoId: "lactacao", dia: { dataOperacional: dia("2026-10-01") } }]);
 });

@@ -6,7 +6,7 @@ const evidenciaOrigem = z.object({
   animalId: z.string(), finalidadeId: z.string(), localizacaoId: z.string(), lactacaoId: z.string().nullable(),
 });
 type LinhaOrigemGeral = {
-  animalId: string; propriedadeId: number; data: Date; entradaId: string | null; evidencia: unknown;
+  animalId: string; propriedadeId: number; data: Date; horario: string | null; entradaId: string | null; evidencia: unknown;
 };
 
 /** A projeção acontece no banco: nunca transporta a composição dos demais animais do tanque.
@@ -16,7 +16,7 @@ export async function consultarOrigensGeraisTx(tx: Prisma.TransactionClient, ani
   const ids = [...new Set(animalIds)];
   if (!ids.length) return [];
   const linhas = await tx.$queryRaw<LinhaOrigemGeral[]>(Prisma.sql`
-    SELECT pedido."animalId", d."propriedadeId", d."dataOperacional" AS data,
+    SELECT pedido."animalId", d."propriedadeId", d."dataOperacional" AS data, s.horario,
       e.id AS "entradaId", vinculo.evidencia
     FROM unnest(${ids}::text[]) AS pedido("animalId")
     JOIN pecuaria."MedicaoGeralLeite" g ON g."animaisOrigem" @> jsonb_build_array(pedido."animalId")
@@ -35,10 +35,10 @@ export async function consultarOrigensGeraisTx(tx: Prisma.TransactionClient, ani
       ${ate ? Prisma.sql`AND d."dataOperacional"<${ate}::date` : Prisma.empty}
   `);
   return linhas.filter(l => ids.includes(l.animalId)).map(l => {
-    if (l.entradaId == null) return { animalId: l.animalId, propriedadeId: l.propriedadeId, data: l.data, evidencias: [] };
+    if (l.entradaId == null) return { animalId: l.animalId, propriedadeId: l.propriedadeId, data: l.data, horario: l.horario, evidencias: [] };
     const evidencia = evidenciaOrigem.safeParse(l.evidencia);
     if (!evidencia.success || evidencia.data.animalId !== l.animalId)
       throw new RebanhoError("CONFLITO", "A origem confirmada não tem evidência histórica válida; regularize a entrada antes de alterar o animal");
-    return { animalId: l.animalId, propriedadeId: l.propriedadeId, data: l.data, evidencias: [evidencia.data] };
+    return { animalId: l.animalId, propriedadeId: l.propriedadeId, data: l.data, horario: l.horario, evidencias: [evidencia.data] };
   });
 }

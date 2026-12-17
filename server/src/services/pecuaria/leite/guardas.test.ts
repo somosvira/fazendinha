@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 import { conferirLactacaoComProducaoTx } from "./guardas.js";
 const findMany = vi.fn(), lactacoes = vi.fn(), gerais = vi.fn(), controles = vi.fn();
-const tx = { controleHistoricoLeite: { findMany: controles }, $queryRaw: gerais, participanteProducaoLeite: { findMany }, lactacaoAnimal: { findMany: lactacoes } } as unknown as Prisma.TransactionClient;
+const afericoesFicha = vi.fn();
+const tx = { afericaoReferenciaLeite: { findFirst: afericoesFicha }, controleHistoricoLeite: { findMany: controles }, $queryRaw: gerais, participanteProducaoLeite: { findMany }, lactacaoAnimal: { findMany: lactacoes } } as unknown as Prisma.TransactionClient;
 const dia = (data: string) => new Date(`${data}T00:00:00Z`);
-beforeEach(() => { controles.mockResolvedValue([]); gerais.mockResolvedValue([]); findMany.mockResolvedValue([]); lactacoes.mockResolvedValue([]); });
+beforeEach(() => { afericoesFicha.mockResolvedValue(null); controles.mockResolvedValue([]); gerais.mockResolvedValue([]); findMany.mockResolvedValue([]); lactacoes.mockResolvedValue([]); });
 describe("lactação com produção medida", () => {
   it("recusa fim no mesmo dia de uma medição preservada e não apaga a origem", async () => {
     findMany.mockResolvedValue([{ lactacaoId: "lactacao", dia: { dataOperacional: dia("2026-10-01") } }]);
@@ -16,7 +17,7 @@ describe("lactação com produção medida", () => {
   });
   it("permite intervalo que conserva as medições e reabertura sem fim", async () => {
     await expect(conferirLactacaoComProducaoTx(tx, "animal", "lactacao", dia("2026-01-01"), null)).resolves.toBeUndefined();
-    expect(findMany.mock.lastCall?.[0].where.OR).toHaveLength(1);
+    expect(findMany.mock.lastCall?.[0].where.OR).toHaveLength(2);
   });
   it("não confunde produção de lactação posterior com a lactação encerrada", async () => {
     findMany.mockResolvedValue([{ lactacaoId: null, dia: { dataOperacional: dia("2026-10-01") } }]);
@@ -66,4 +67,15 @@ describe("lactação protege controles documentais vinculados", () => {
       await expect(conferirLactacaoComProducaoTx(tx, "animal", "lactacao", dia("2026-10-20"), fim)).resolves.toBeUndefined();
     expect(controles).toHaveBeenCalledWith({ where: { lactacaoId: "lactacao" }, select: { id: true, inicio: true, fim: true } });
   });
+});
+
+
+it("protege a aferição de referência ativa contra uma secagem no dia da medição", async () => {
+  afericoesFicha.mockResolvedValueOnce({ id: "afericao" });
+  const fim = dia("2026-10-20");
+  await expect(conferirLactacaoComProducaoTx(tx, "animal", "lactacao", dia("2026-01-01"), fim))
+    .rejects.toMatchObject({ code: "CONFLITO", campo: "encerradaEm" });
+  expect(afericoesFicha).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+    lactacaoId: "lactacao", anuladaEm: null, OR: expect.arrayContaining([{ dataOperacional: { gte: fim } }]),
+  }) }));
 });

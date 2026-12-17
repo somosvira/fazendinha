@@ -8,9 +8,9 @@ export interface DiaHistoricoProdutivo {
   participanteId: string; dataOperacional: string;
   finalidade: EvidenciaFinalidadeLeite;
   lactacao: { id: string; inicio: string; encerradaEm: string | null } | null;
-  del: number | null; convencaoDel: "D0";
+  lactacoesDistintas?: boolean; del: number | null; convencaoDel: "D0";
   excluidoEm: string | null; motivoExclusao: string | null;
-  medicoes: { id: string | null; posicaoId: string; nomeOrdenha: string; estado: EstadoMedicao; litros: number | null; motivo: string | null }[];
+  medicoes: { id: string | null; lactacaoId?: string | null; del?: number | null; posicaoId: string; nomeOrdenha: string; estado: EstadoMedicao; litros: number | null; motivo: string | null }[];
   totais: ResumoLeite;
 }
 export interface AfericaoIndividual {
@@ -20,7 +20,9 @@ export interface AfericaoIndividual {
 export interface HistoricoProdutivo {
   controlesDocumentais?: ControleHistoricoLeite[];
   seriePeriodo?: AfericaoIndividual[];
-  controleIndividual?: { quantidade: number; unidade: "DIAS" | "MESES"; ultimaAfericao: string | null; proximaAfericao: string | null };
+  controleIndividual?: { quantidade: number; unidade: "DIAS" | "MESES"; ultimaAfericao: string | null; proximaAfericao: string | null;
+    referencia?: { exigidas: number; aferidas: number; litros: number | null; ordenha: string | null; lactacaoId: string };
+  };
   propriedadeId: number; animal: { id: string; brinco: string; nome: string | null };
   periodo: { inicio: string; fim: string }; itens: DiaHistoricoProdutivo[];
   total: number; pagina: number; tamanho: number; totaisPeriodo: ResumoLeite;

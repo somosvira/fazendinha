@@ -12,6 +12,7 @@ const camposPrazo = new Set([
   "tipoExameVersao",
   "publico",
   "referencia",
+  "previsaoParto",
   "dataReferencia",
   "intervalo",
   "unidade",
@@ -112,7 +113,7 @@ export async function detalheAlertaReprodutivoTx(
     }),
   ]);
   const escrever =
-    temPermissao(usuario, "lancar") &&
+    temPermissao(usuario, "lancar") && n.tipo !== "SECAGEM_PREVISTA" &&
     !["RESOLVIDO", "ENCERRADO", "DISPENSADO"].includes(n.situacao);
   return {
     alertaId: alertaAtual.id,

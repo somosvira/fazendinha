@@ -73,7 +73,7 @@ export async function consultarContextoParcelasTx(tx: Prisma.TransactionClient, 
 export async function conferirContextoParcelaTx(tx: Prisma.TransactionClient, propriedadeId: number, data: Date,
   horario: string | null, configuracao: { id: string; criterioColostro?: unknown },
   parcela: Pick<ParcelaOrdenhaInput, "natureza" | "animaisOrigem" | "declaracaoDireta" | "primeiraOrdenhaColostro">, propriaMedicaoId?: string) {
-  const origens = await conferirAnimaisOrigemGeralTx(tx, propriedadeId, data, parcela.animaisOrigem);
+  const origens = await conferirAnimaisOrigemGeralTx(tx, propriedadeId, data, parcela.animaisOrigem, horario);
   const carencia = await conferirCarenciaProducaoTx(tx, { data, horario, animalIds: parcela.animaisOrigem });
   const criterio = lerCriterioColostro(configuracao.criterioColostro);
   const partos = parcela.natureza === "COLOSTRO"

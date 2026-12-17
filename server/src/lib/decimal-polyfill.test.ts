@@ -39,6 +39,23 @@ describe("completarDecimal", () => {
     expect(custoEstoqueRepresentavel(d("1.12345"))).toBe(false);
   });
 
+  it("vale também para valores da classe base, que é o que o banco devolve", () => {
+    const Base = Object.getPrototypeOf(DecimalWorker) as new (v: string) => Qualquer;
+    expect(Base).not.toBe(Object.getPrototypeOf(Function));
+    const lido = new Base("12.5");
+    expect(lido.isFinite()).toBe(true);
+    expect(String(lido.floor())).toBe("12");
+    expect(quantidadeEstoqueRepresentavel(lido as never)).toBe(true);
+  });
+
+  it("tem Decimal.min, max e sum como o decimal.js do Node", () => {
+    const W = DecimalWorker as unknown as Qualquer, N = DecimalNode as unknown as Qualquer;
+    for (const args of [["3", "1.5", "-2"], ["0.001", 0, "7"], [new DecimalWorker("4"), "4.0001"]]) {
+      for (const m of ["min", "max", "sum"]) expect(String(W[m](...args)), `${m}`).toBe(String(N[m](...args.map(String))));
+    }
+    expect((W.max("1", "2") as unknown as Qualquer).isFinite()).toBe(true);
+  });
+
   it("não sobrescreve métodos que já existem", () => {
     const antes = (DecimalNode.prototype as unknown as Qualquer).floor;
     completarDecimal(DecimalNode as never);

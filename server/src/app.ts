@@ -12,7 +12,7 @@ import { logger } from "hono/logger";
 import { env } from "./env.js";
 import { comPrismaPorRequisicao } from "./db.js";
 import { authMiddleware } from "./middleware/auth.js";
-import { exigeArea, exigeQualquerArea } from "./middleware/permissao.js";
+import { exigeArea, exigeQualquerArea, exigeAcessoRebanho } from "./middleware/permissao.js";
 import { pessoasRouter } from "./routes/pessoas.js";
 import { folhaRoutes } from "./routes/folha.js";
 import { folhaRecorrenciaRouter } from "./routes/folha-recorrencia.js";
@@ -31,7 +31,7 @@ import { relatoriosFinanceirosRouter } from "./routes/relatorios-financeiros.js"
 import { buscaRouter } from "./routes/busca.js";
 import { assistenteRouter } from "./routes/assistente.js";
 import { whatsappRouter } from "./routes/whatsapp.js";
-import { ASSISTENTE_ATIVO, rotaDoAssistente } from "./featureFlags.js";
+import { ACESSO_IA_METAS_ATIVO, ASSISTENTE_ATIVO, rotaDoAssistente } from "./featureFlags.js";
 
 export const app = new Hono();
 
@@ -70,9 +70,11 @@ app.use(
     origin: corsOrigins && corsOrigins.length > 0 ? corsOrigins : "*",
   })
 );
-// Suspensão temporária e reversível do assistente. As rotas continuam montadas
-// abaixo, mas nenhum canal aceita chamadas enquanto a chave estiver desligada.
+// Suspensão temporária e reversível por canal.
 app.use("/api/*", async (c, next) => {
+  if (!ACESSO_IA_METAS_ATIVO && /^\/api\/(?:assistente|metas)(?:\/|$)/.test(c.req.path)) {
+    return c.json({ error: "Recurso temporariamente indisponível", code: "FEATURE_DISABLED" }, 503);
+  }
   if (!ASSISTENTE_ATIVO && rotaDoAssistente(new URL(c.req.url).pathname)) {
     return c.json({ error: "Assistente temporariamente indisponível", code: "FEATURE_DISABLED" }, 503);
   }
@@ -87,7 +89,7 @@ app.route("/api", authPublicoRouter);
 app.use("/api/*", authMiddleware);
 
 // Autorização por domínio: o frontend também esconde os módulos, mas este gate
-app.use("/api/pecuaria/rebanho/*", exigeArea("pecuaria"));
+app.use("/api/pecuaria/rebanho/*", exigeAcessoRebanho);
 for (const path of [
   "/api/financeiro", "/api/financeiro/*",
 ]) app.use(path, exigeArea("financeiro"));
@@ -110,5 +112,5 @@ app.route("/api", estoqueRouter);
 app.route("/api", relatorioGerencialRouter);
 app.route("/api", relatoriosFinanceirosRouter);
 app.route("/api", buscaRouter);
-app.route("/api", assistenteRouter);
+if (ACESSO_IA_METAS_ATIVO) app.route("/api", assistenteRouter);
 app.route("/api", notificacoesRouter);

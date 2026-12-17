@@ -18,7 +18,7 @@ export async function pesagensSecagem(c: Contexto) {
   ];
   for (const [numero, pesoSecagem] of secagens) {
     const nome = `secagem:${numero}`;
-    await c.acao(nome, async () => !!await prisma.lactacaoAnimal.findFirst({ where: { animalId: c.id(`animal:${numero}`), encerradaEm: { not: null }, inicio: { gte: new Date(`${c.dias(-460)}T00:00:00Z`) } } }), async () => {
+    await c.acao(nome, async () => !!await prisma.lactacaoAnimal.findFirst({ where: { animalId: c.id(`animal:${numero}`), encerradaEm: { not: null }, inicio: { gte: new Date(`${c.dias(-700)}T00:00:00Z`) } } }), async () => {
       const lactacao = await lactacaoDe(c, numero, true);
       await encerrarLactacao(lactacao.id, propriedadeId, hoje, 'Secagem demonstrativa com peso registrado.', uid, { chave: chave(nome), pesoSecagem });
     });

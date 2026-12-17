@@ -1,4 +1,4 @@
-vi.mock("./alertas/produtor.js",()=>({reconciliarAlertasReprodutivosAnimalTx:vi.fn()}));
+vi.mock("./alertas/produtor.js",()=>({reconciliarAlertasReprodutivosAnimalTx:vi.fn(),reconciliarAvisoSecagemAnimalTx:vi.fn()}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../sanidade/alertas/protocolos.js",()=>({reconciliarParticipacaoAlertaTx:vi.fn()}));
 import type { Prisma } from "@prisma/client";
@@ -10,6 +10,7 @@ vi.mock("../../../db.js", () => ({ prisma: new Proxy({}, { get: (_alvo, campo) =
   : Reflect.get(banco.tx, campo) }) }));
 vi.mock("../fatos.js", () => ({ conferirAnimalNoFato: vi.fn(async () => ({ sexo: "F" })) }));
 import { executarTarefaTx } from "./iatf.js";
+import { reconciliarAvisoSecagemAnimalTx } from "./alertas/produtor.js";
 import { atualizarPrevisao, prepararAvaliacaoTx, preverPartoPorTentativa } from "./registros.js";
 import { avaliacaoSchema } from "./schemas.js";
 import { confirmarAtividadeTx, contextoAnimalVisitaTx, previaAtividade } from "./visitas.js";
@@ -153,6 +154,7 @@ describe("ocorrência de acompanhamento na execução real da tarefa e da visita
     const create = vi.fn(({ data: revisao }) => Promise.resolve(revisao));
     Object.assign(f.db, { historicoPrevisaoParto: { create } });
     await atualizarPrevisao(gestacaoId, 7, "2026-12-11", "Reavaliação da veterinária", "CORRECAO", 17, "2026-12-09");
+    expect(reconciliarAvisoSecagemAnimalTx).toHaveBeenCalledWith(f.tx, animalId, 17);
     expect(create).toHaveBeenCalledWith({ data: { gestacaoId, previsaoAnterior: inicial, previsaoNova: nova,
       motivo: "Reavaliação da veterinária", origem: "CORRECAO", criadoPorId: 17 } });
     f.db.gestacaoAnimal.findFirst.mockResolvedValue({ ...f.gestacao, previsaoParto: nova });

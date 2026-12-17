@@ -1,6 +1,7 @@
 // Espelho server-side do modelo de Acessos do front (client/src/data/acessos.ts).
 // Presets de papel + checagem de permissão. Puro e testável.
 export type Flag =
+  | "pecuariaSomenteLeitura"
   | "verValores"
   | "verSalarios"
   | "lancar"
@@ -17,7 +18,7 @@ const AREAS_LEGADAS_PECUARIA = new Set(["rebanho", "gado_corte"]);
 // `relatorio` é o identificador persistido por compatibilidade; na interface ele
 // representa a Central de Relatórios geral, não apenas o antigo fechamento.
 export const ABAS_IDS = ["pessoas", "dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"];
-export const FLAGS_IDS: Flag[] = ["verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos", "enviarAplicacoesTablet", "revisarAplicacoesTablet", "gerenciarTemplatesTablet"];
+export const FLAGS_IDS: Flag[] = ["pecuariaSomenteLeitura", "verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos", "enviarAplicacoesTablet", "revisarAplicacoesTablet", "gerenciarTemplatesTablet"];
 
 export const PAPEIS: Record<string, { abas: string[]; areas: Area[]; flags: Flag[] }> = {
   proprietario: {
@@ -65,6 +66,10 @@ export function normalizarAreas(areas: string[]): Area[] {
     else if ((AREAS_IDS as readonly string[]).includes(area)) resultado.add(area as Area);
   }
   return [...resultado];
+}
+
+export function pecuariaSomenteLeitura(u: { dono: boolean; flags: string[] }): boolean {
+  return !u.dono && u.flags.includes("pecuariaSomenteLeitura");
 }
 
 export function gestaoRestrita(u: { dono: boolean; flags: string[] }): boolean {

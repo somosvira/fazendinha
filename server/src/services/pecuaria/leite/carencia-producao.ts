@@ -63,7 +63,7 @@ export async function conferirCarenciaOrigensVendaTx(tx: Prisma.TransactionClien
     if (origem.medicaoGeralId) {
       const dados = await tx.movimentoEstoque.findUniqueOrThrow({ where: { id: origem.movimentoId }, select: { propriedadeId: true } });
       if (dados.propriedadeId == null) throw new RebanhoError("CONFLITO", "Origem sem sítio");
-      await conferirAnimaisOrigemGeralTx(tx, dados.propriedadeId, origem.movimento.data, animalIds);
+      await conferirAnimaisOrigemGeralTx(tx, dados.propriedadeId, origem.movimento.data, animalIds, origem.sessao.horario);
     }
     if (!animalIds.length) throw new RebanhoError("CONFLITO", "A origem não tem animais comprovados; regularize antes de vender");
     const carencia = await conferirCarenciaProducaoTx(tx, { data: origem.movimento.data, horario: origem.sessao.horario, animalIds });

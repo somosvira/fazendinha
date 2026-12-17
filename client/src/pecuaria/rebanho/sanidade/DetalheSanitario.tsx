@@ -1,3 +1,5 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
+import { podeLancarPecuaria } from "../../../lib/areas";
 import { camposExameParaExibicao, nomeExame } from "./nomeExame";
 import { useEffect, useState } from "react";
 import { ClassificarCustoAplicacao } from "./ClassificarCustoAplicacao";
@@ -28,7 +30,7 @@ import { valorComparacaoExecucao } from "./PreviaExecucao";
 
 type RegistroDetalhe = Record<string, unknown>;
 const registro = (valor: unknown): RegistroDetalhe => valor && typeof valor === "object" ? valor as RegistroDetalhe : {};
-const textoDetalhe = (valor: unknown) => valor == null || valor === "" ? "Não informado" : String(valor);
+const textoDetalhe = (valor: unknown) => valor == null || valor === "" ? "Não informado" : textoIdeagri(String(valor));
 function formatarCampo(chave: string, fato: RegistroDetalhe): string {
   const valor = chave === "partidaCodigoSnapshot" ? fato.loteNome || fato[chave] : chave === "aplicadaEm" ? fato.aplicadaEm || fato.data : fato[chave];
   if (["data", "inicio", "fim", "partidaValidadeSnapshot", "previstaPara"].includes(chave) || chave === "aplicadaEm" && !fato.aplicadaEm) return dataSanitaria(valor == null ? null : String(valor));
@@ -140,9 +142,9 @@ export function DetalheSanitario({ tipo, valor, abrir, onAtualizado }: { tipo: s
     {links.length > 0 && <section><h3 className="font-semibold">Fatos relacionados</h3><div className="mt-2 flex flex-wrap gap-2">{links.map(([rotulo, destino, id, propriedadeId]) => <Button key={`${destino}-${id}`} type="button" variant="outline" onClick={() => abrir(destino, id, propriedadeId)}>{rotulo}</Button>)}</div></section>}
     {Array.isArray(fato.tarefas) && <section><h3 className="font-semibold">Tarefas</h3><div className="mt-2 space-y-2">{fato.tarefas.map((item) => { const t = registro(item); return <p key={String(t.id)} className="rounded-lg border border-border p-2">{dataSanitaria(String(t.previstaPara ?? ""))} · {rotuloSituacaoTarefa(String(t.situacao ?? (t.regularizacaoPendente ? "REGULARIZACAO_PENDENTE" : t.dispensadaEm ? "DISPENSADA" : "PENDENTE")))}</p>; })}</div></section>}
     </div></section>
-    {tipo === "aplicacao" && <section className="sanitario-bloco-estatico"><header><FileText size={20} aria-hidden /><h3>Custo da aplicação</h3></header><div className="sanitario-bloco-conteudo"><ResumoCustoAplicacao resumo={resumoCustoAtual} anulado={fato.status === "ANULADO" && !fato.consumoMantido} />{acessoFinanceiro && (!!getUsuario()?.dono || !!getUsuario()?.flags.includes("lancar")) && typeof fato.propriedadeId === "number" && typeof fato.id === "string" && (fato.status !== "ANULADO" || !!fato.consumoMantido) && <Button type="button" onClick={() => setClassificandoCusto(true)}>Classificar custo</Button>}</div></section>}
+    {tipo === "aplicacao" && <section className="sanitario-bloco-estatico"><header><FileText size={20} aria-hidden /><h3>Custo da aplicação</h3></header><div className="sanitario-bloco-conteudo"><ResumoCustoAplicacao resumo={resumoCustoAtual} anulado={fato.status === "ANULADO" && !fato.consumoMantido} />{acessoFinanceiro && (podeLancarPecuaria(getUsuario())) && typeof fato.propriedadeId === "number" && typeof fato.id === "string" && (fato.status !== "ANULADO" || !!fato.consumoMantido) && <Button type="button" onClick={() => setClassificandoCusto(true)}>Classificar custo</Button>}</div></section>}
     {classificandoCusto && typeof fato.propriedadeId === "number" && typeof fato.id === "string" && <ClassificarCustoAplicacao id={fato.id} propriedadeId={fato.propriedadeId} aoFechar={salvou => { setClassificandoCusto(false); if (salvou) { onAtualizado?.(); void reqSanidade<{ resumoCusto: ResumoCustos | null }>(`/aplicacoes/${encodeURIComponent(String(fato.id))}?propriedadeId=${fato.propriedadeId}`, undefined, fato.propriedadeId as number).then(d => { setResumoCustoAtual(d.resumoCusto); setErroCusto(null); }).catch(e => setErroCusto(e instanceof Error ? e.message : String(e))); } }} />}
     {erroCusto && <p role="alert">Não foi possível atualizar o custo: {erroCusto}</p>}
-    {tipo !== "aplicacao" && typeof fato.propriedadeId === "number" && typeof fato.id === "string" && ["exame","execucao"].includes(tipo) && <CustosDiretos fatoEmConsulta={{ tipoFonte: tipo === "exame" ? "EXAME" : "PARTICIPACAO", fonteId: fato.id }} linksJaExibidos={linksJaExibidos} {...(tipo === "exame" ? {exameId:fato.id} : {participacaoId:fato.id})} propriedadeId={fato.propriedadeId} podeLancar={!!getUsuario()?.dono || !!getUsuario()?.flags.includes("lancar")} />}
+    {tipo !== "aplicacao" && typeof fato.propriedadeId === "number" && typeof fato.id === "string" && ["exame","execucao"].includes(tipo) && <CustosDiretos fatoEmConsulta={{ tipoFonte: tipo === "exame" ? "EXAME" : "PARTICIPACAO", fonteId: fato.id }} linksJaExibidos={linksJaExibidos} {...(tipo === "exame" ? {exameId:fato.id} : {participacaoId:fato.id})} propriedadeId={fato.propriedadeId} podeLancar={podeLancarPecuaria(getUsuario())} />}
   </div>;
 }

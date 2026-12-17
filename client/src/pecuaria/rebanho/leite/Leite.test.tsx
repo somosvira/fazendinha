@@ -471,3 +471,24 @@ for (const entrada of ["31/02/2026", "12/1", ""]) it(`não grava animal nem orde
   await waitFor(() => expect(salvarFolha).toHaveBeenCalledTimes(1));
   expect(salvarFolha).toHaveBeenCalledWith(expect.objectContaining({ dataOperacional: "2026-10-19", medicoes: [expect.objectContaining({ animalId: "a", litros: 8 })] }));
 });
+
+it("o atalho da matriz usa o identificador mesmo quando a busca textual inclui outro brinco", async () => {
+  const f = folha();
+  f.animais.push({ ...f.animais[0], animalId: "b", nome: "Lua", brinco: "1234" });
+  vi.mocked(obterFolha).mockResolvedValue(f);
+  history.replaceState(null, "", "/pecuaria/leite?dataOperacional=2026-10-19&leiteAnimalId=a&leiteSitioId=1&leiteBusca=123");
+  render(<Leite podeLancar />);
+  await screen.findByLabelText("Litros de Aurora, brinco 123");
+  expect(screen.queryByLabelText("Litros de Lua, brinco 1234")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Buscar animal"), { target: { value: "Lua" } });
+  expect(screen.getByLabelText("Litros de Lua, brinco 1234")).toBeTruthy();
+  expect(new URLSearchParams(location.search).has("leiteAnimalId")).toBe(false);
+  expect(new URLSearchParams(location.search).has("leiteSitioId")).toBe(false);
+});
+it("um atalho de outro sítio não seleciona um brinco parecido na folha atual", async () => {
+  history.replaceState(null, "", "/pecuaria/leite?dataOperacional=2026-10-19&leiteAnimalId=a&leiteSitioId=2&leiteBusca=123");
+  render(<Leite podeLancar />);
+  await screen.findByText(/O animal da ficha não está na ordenha/);
+  expect(screen.queryByLabelText("Litros de Aurora, brinco 123")).toBeNull();
+  expect(obterFolha).toHaveBeenCalledWith("2026-10-19", 1);
+});

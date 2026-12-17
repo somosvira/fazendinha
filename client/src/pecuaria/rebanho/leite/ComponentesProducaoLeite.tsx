@@ -14,15 +14,35 @@ function Campo({rotulo,valor,ajuda}:{rotulo:string;valor:React.ReactNode;ajuda?:
 function Total({rotulo,valor,ajuda}:{rotulo:string;valor:React.ReactNode;ajuda?:string}){return <div className="producao-componente-total"><span>{rotulo}{ajuda&&<AjudaCampo rotulo={`Sobre ${rotulo.toLocaleLowerCase('pt-BR')}`} texto={ajuda}/>}</span><strong>{valor}</strong></div>}
 export function ComponentesProducaoLeite({grupo,ordenhas,operacional,carregando,erro,onRecarregar,onDetalhar}:{grupo:GrupoProducaoLeite;ordenhas:{posicaoId:string;nome:string}[];operacional:DiaOperacionalLeite|null;carregando:boolean;erro:string;onRecarregar:()=>void;onDetalhar:(grupo:'producao'|'consumo'|'vendas')=>void}){
  const consumo=operacional?.consumo,vendas=operacional?.vendas;
+ const apenasDeclarado = grupo.litros == null && grupo.litrosDeclarados != null;
  const somaTurnos=grupo.turnos.reduce((s,t)=>s+(t.litros??0),0);
  const espera=carregando?<Skeleton className="h-5 w-20"/>:null;
  const valor=(v:string|null|undefined)=>espera??(erro?'Indisponível':v==null?SEM_VOLUME:litros(v));
+ const populacao = grupo.periodo.length === 10
+   ? grupo.vacasLactantes == null ? "Não apurado" : String(grupo.vacasLactantes)
+   : grupo.plantel ? grupo.plantel.vacasDia + " vacas-dia" : "Não apurado";
+ const cobertura = grupo.plantel
+   ? [grupo.plantel.emRevisao && "Revisão pendente", grupo.plantel.horarioEstimado && "Horário estimado",
+      grupo.periodo.length === 7 && (grupo.plantel.diasValidos + " de " + grupo.plantel.diasConsultados + " dias")].filter(Boolean).join(" · ")
+   : "";
  const mediaVendida=grupo.completa&&grupo.periodo.length===10&&grupo.vacasOrdenhadas&&vendas?.totalLitros!=null?Number(vendas.totalLitros)/grupo.vacasOrdenhadas:null;
  return <div className="producao-tres-componentes">
- <Card asChild className="producao-componente"><article aria-label="Leite produzido"><header><Milk size={19} aria-hidden/><h3>Leite produzido</h3>{grupo.litros!=null&&!grupo.completa&&<Badge variant="secondary">Parcial</Badge>}</header><Total rotulo="Volume registrado" valor={grupo.litros==null?SEM_VOLUME:formatarLitros(grupo.litros)} ajuda="Volume das medições no período selecionado, pela fonte geral ou individual vigente. Consumo e venda não acrescentam litros à produção."/>
+ <Card asChild className="producao-componente"><article aria-label="Leite produzido"><header><Milk size={19} aria-hidden/><h3>Leite produzido</h3>{grupo.litros!=null&&!grupo.completa&&<Badge variant="secondary">Parcial</Badge>}</header>
+ {apenasDeclarado
+   ? <Total rotulo="Volume declarado" valor={formatarLitros(grupo.litrosDeclarados ?? null)} ajuda="Volume da planilha sem colostro, incluindo a parcela do bezerreiro. A declaração não movimenta estoque."/>
+   : <Total rotulo="Volume registrado" valor={grupo.litros==null?SEM_VOLUME:formatarLitros(grupo.litros)} ajuda="Volume das medições no período selecionado, pela fonte geral ou individual vigente. Consumo e venda não acrescentam litros à produção."/>}
  {somaTurnos>0&&<div className="producao-componente-barra" aria-hidden>{grupo.turnos.map((t,i)=><span key={t.posicaoId} style={{flexGrow:t.litros??0,background:`var(--producao-turno-${i%3})`}}/>)}</div>}
- {grupo.litros!=null&&<><dl className="producao-componente-campos turnos">{grupo.turnos.map(t=>{const nome=ordenhas.find(o=>o.posicaoId===t.posicaoId)?.nome??t.nome??'Ordenha';return <Campo key={t.posicaoId} rotulo={nome} valor={t.litros==null?'Sem medição':formatarLitros(t.litros)} ajuda={`Litros registrados para ${nome.toLocaleLowerCase('pt-BR')}. Ausência de medição não significa zero.`}/>})}</dl>
- <dl className="producao-componente-campos divisor"><Campo rotulo="Vacas com origem informada" valor={grupo.vacasOrdenhadas==null?'Não informado':`${grupo.vacasOrdenhadas} ${grupo.vacasOrdenhadas===1?'vaca':'vacas'}`} ajuda="Animais distintos vinculados às medições do dia. Origem incompleta ou agrupamento mensal mantém o número não informado; não usa o efetivo atual do rebanho."/><Campo rotulo="Média por vaca" valor={grupo.mediaPorVaca==null?'Não apurada':`${grupo.mediaPorVaca.toLocaleString('pt-BR',{maximumFractionDigits:3})} L/vaca`} ajuda="Média gerencial apenas de um dia com produção completa e animais de origem conhecidos. Não é uma medição individual nem uma projeção mensal."/></dl></>}
+ {grupo.litros!=null&&<dl className="producao-componente-campos turnos">{grupo.turnos.map(t=>{const nome=ordenhas.find(o=>o.posicaoId===t.posicaoId)?.nome??t.nome??'Ordenha';return <Campo key={t.posicaoId} rotulo={nome} valor={t.litros==null?'Sem medição':formatarLitros(t.litros)} ajuda={`Litros registrados para ${nome.toLocaleLowerCase('pt-BR')}. Ausência de medição não significa zero.`}/>})}</dl>}
+ <dl className="producao-componente-campos divisor">
+  {!apenasDeclarado && grupo.litrosDeclarados != null && <Campo rotulo="Volume declarado" valor={formatarLitros(grupo.litrosDeclarados)}
+    ajuda="A média usa o declarado em cada sítio e dia, quando disponível. As medições desses dias continuam separadas para conferência."/>}
+  {grupo.plantel?.litrosPlantel != null && grupo.plantel.litrosPlantel !== (apenasDeclarado ? grupo.litrosDeclarados : grupo.litros) &&
+    <Campo rotulo="Volume usado na média" valor={formatarLitros(grupo.plantel.litrosPlantel)} ajuda="Soma dos dias válidos, com prioridade para o total declarado em cada sítio e dia."/>}
+  <Campo rotulo={grupo.periodo.length === 10 ? "Vacas em lactação" : "Plantel nos dias válidos"} valor={populacao}
+    ajuda="Vacas de finalidade Leite em lactação às 12h. No mês, somam-se as contagens dos dias válidos."/>
+  <Campo rotulo="Média por vaca em lactação" valor={<>{grupo.mediaPorVaca == null ? "Não apurada" : grupo.mediaPorVaca.toLocaleString("pt-BR",{maximumFractionDigits:3}) + " L/vaca/dia"}{cobertura && <small> · {cobertura}</small>}</>}
+    ajuda="Litros sem colostro, incluindo leite não comercial destinado ao bezerreiro, divididos pelo plantel em lactação. Só entram os dias válidos do período."/>
+ </dl>
  <Button variant="outline" onClick={()=>onDetalhar('producao')}>Consultar produção<ArrowUpRight size={14} aria-hidden/></Button></article></Card>
  <Card asChild className="producao-componente"><article aria-label="Leite consumido"><header><GlassWater size={19} aria-hidden/><h3>Leite consumido</h3></header><Total rotulo="Volume destinado" valor={valor(consumo?.totalLitros)} ajuda="Destinos aos animais, alimentação nutricional e retiradas para Casa/Funcionários confirmados no período. Estornos ficam fora da soma. Descartes são apresentados à parte e não se somam à alimentação."/>
  

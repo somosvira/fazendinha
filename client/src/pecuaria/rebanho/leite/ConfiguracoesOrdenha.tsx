@@ -26,6 +26,7 @@ export function ConfiguracoesOrdenha({
   const [fonte, setFonte] = useState<"INDIVIDUAL" | "GERAL">(
     configuracao.fonteProducao ?? "INDIVIDUAL",
   );
+  const [referencia, setReferencia] = useState(configuracao.referenciaIndividualQuantidade ?? 1);
   const [intervalo, setIntervalo] = useState(
     configuracao.intervaloIndividualQuantidade ?? 1,
   );
@@ -64,6 +65,10 @@ export function ConfiguracoesOrdenha({
       setErro("Dê um nome a cada ordenha.");
       return;
     }
+    if (!Number.isInteger(referencia) || referencia < 1 || referencia > 365) {
+      setErro("Informe de 1 a 365 aferições por ordenha para a referência individual.");
+      return;
+    }
     if (criterio === "JANELA_DIAS" && (!Number.isInteger(diasColostro) || diasColostro < 1)) {
       setErro("Informe uma janela de colostro em dias inteiros, maior que zero.");
       return;
@@ -75,6 +80,7 @@ export function ConfiguracoesOrdenha({
       vigenteDesde: vigencia,
       fonteProducao: fonte,
       intervaloIndividualQuantidade: intervalo,
+      referenciaIndividualQuantidade: referencia,
       intervaloIndividualUnidade: unidade,
       criterioColostro: criterio === "PRIMEIRA_ORDENHA" ? { tipo: "PRIMEIRA_ORDENHA" as const } : criterio === "JANELA_DIAS" ? { tipo: "JANELA_DIAS" as const, dias: diasColostro, incluiD0: true as const } : null,
       ordenhas: ordenhas.map((o, i) => ({
@@ -114,6 +120,7 @@ export function ConfiguracoesOrdenha({
         JSON.stringify(ordenhas) !== JSON.stringify(configuracao.ordenhas) ||
         fonte !== (configuracao.fonteProducao ?? "INDIVIDUAL") ||
         unidade !== (configuracao.intervaloIndividualUnidade ?? "MESES") ||
+        referencia !== (configuracao.referenciaIndividualQuantidade ?? 1) ||
         intervalo !== (configuracao.intervaloIndividualQuantidade ?? 1) ||
         criterio !== (configuracao.criterioColostro?.tipo ?? "") ||
         (criterio === "JANELA_DIAS" && diasColostro !== (configuracao.criterioColostro?.tipo === "JANELA_DIAS" ? configuracao.criterioColostro.dias : 3))
@@ -207,6 +214,11 @@ export function ConfiguracoesOrdenha({
                 <option value="MESES">Meses</option>
                 <option value="DIAS">Dias</option>
               </SelectCampo>
+            </label>
+            <label>
+              Aferições para a média da mesma ordenha
+              <Input className={classeInput} type="number" min="1" max="365" step="1"
+                value={referencia} onChange={e => setReferencia(Number(e.target.value))} />
             </label>
           </div>
           
