@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DetalheProducao, VazioProducao } from "./ProducaoAnimalUI";
 import { Button } from "@/components/ui/button";
@@ -131,7 +132,7 @@ export function QualidadeAnimalLeite({
           { chave: "resultado", titulo: "Resultado", alinhamento: "direita", celula: r => typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : String(r.valor) },
           { chave: "unidade", titulo: "Unidade", celula: r => selecionada.formatoSnapshot.campos.find(c => c.codigo === r.campo)?.unidade ?? "—" },
         ]} /> : <VazioProducao>Aguardando resultado do laudo</VazioProducao>}</section>
-        {selecionada.anotacaoOriginal && <section><h3>Observação</h3><p>{selecionada.anotacaoOriginal}</p></section>}
+        {selecionada.anotacaoOriginal && <section><h3>Observação</h3><p>{textoIdeagri(selecionada.anotacaoOriginal)}</p></section>}
       </DetalheProducao>}
     </SecaoGeralAnimal>
   );

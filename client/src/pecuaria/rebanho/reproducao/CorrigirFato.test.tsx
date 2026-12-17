@@ -280,3 +280,12 @@ it("desvincular o relato de compra não confirma o fim provisório nem altera o 
   expect(payload).toMatchObject({ desvincularPartoDeclarado: true });
   for (const campo of ["encerradaEm", "encerramentoHorario", "pesoSecagem", "partoId"]) expect(payload).not.toHaveProperty(campo);
 });
+
+it("corrige o responsável sem gravar o resumo no lugar do original do IDEAGRI", async () => {
+  await abrirCorrecaoAborto({ observacao: JSON.stringify({ origem: "IDEAGRI", original: { OBSERVACAO: "Exame registrado" } }) });
+  expect(screen.getByLabelText("Observação")).toHaveProperty("value", "Exame registrado");
+  await responsavelDeFora("Maria");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar correção" }));
+  await waitFor(() => expect(reqV4).toHaveBeenCalled());
+  expect(vi.mocked(reqV4).mock.calls[0][1]).not.toHaveProperty("observacao");
+});

@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
 import { EvolucaoEcc } from "./EvolucaoEcc";
 // Seção "Peso e ganho" da ficha do animal: indicadores de peso/GMD (com o seletor de
@@ -105,7 +106,7 @@ export function PesoEGanho({ animal, periodo, onPeriodoChange, podeLancar, onEdi
           <div><dt className="text-muted-foreground">Precisão</dt><dd className="mt-1">{rotuloPrecisaoPeso(pesagemAberta.precisao)}</dd></div>
           <div><dt className="text-muted-foreground">Contexto</dt><dd className="mt-1">{rotuloContextoPeso(pesagemAberta.contextoHistorico)}</dd></div>
           {observacaoVisivel(pesagemAberta.observacao) && <div className="col-span-2"><dt className="text-muted-foreground">Observação</dt><dd className="mt-1 whitespace-pre-wrap break-words">{observacaoVisivel(pesagemAberta.observacao)}</dd></div>}
-          {pesagemAberta.referenciaHistorica && <div className="col-span-2"><dt className="text-muted-foreground">Referência histórica</dt><dd className="mt-1 break-words">{pesagemAberta.referenciaHistorica}</dd></div>}
+          {pesagemAberta.referenciaHistorica && <div className="col-span-2"><dt className="text-muted-foreground">Referência histórica</dt><dd className="mt-1 break-words">{textoIdeagri(pesagemAberta.referenciaHistorica)}</dd></div>}
         </dl>}</ModalTerrano>
   </div>;
 }

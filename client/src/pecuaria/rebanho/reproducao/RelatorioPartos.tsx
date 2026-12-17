@@ -1,3 +1,5 @@
+import { descreverDados } from "../../relatorios/dadosCompostos";
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import {BarraRelatorio,AcoesRelatorio} from "../../relatorios/ConsultaRelatorioUI";
 import { CalendarDays } from "lucide-react";
 import { ModalTerrano } from "@/components/ModalTerrano";
@@ -56,14 +58,14 @@ function pesos(itens: Array<{ data: string; pesoKg: string }>) {
   return itens.length ? itens.map(p => `${p.data}: ${p.pesoKg} kg`).join("; ") : "Não informado";
 }
 export function csvRelatorioPartos(snapshot: SnapshotRelatorioPartos): string {
-  const escape = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const escape = (v: unknown) => `"${typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" : ""}${String(v ?? "").replaceAll('"', '""')}"`;
   const linhas: unknown[][] = [["Emissão", "Versão relatório", "Sítio", "Início inclusivo", "Fim inclusivo", "Total partos", "ID parto", "Versão parto", "Contagem parto", "Matriz", "Data/hora", "Desfecho", "Tipo", "Induzido", "Dificuldade", "Assistência", "RP", "Grau de RP", "Responsável parto", "Lançador", "Observação parto", "Pesos matriz datados", "Escore de condição corporal (ECC) da matriz datado/escala", "ID cria", "Ordem cria", "Identificação preservada cria", "Sexo", "Viva", "Peso informado no nascimento", "Pesos cria datados", "Colostro por evento"]];
   for (const { parto: p, cria: c, contarParto } of linhasCriasPartos(snapshot)) linhas.push([
     snapshot.emitidoEm, snapshot.versao, snapshot.propriedadeId, snapshot.periodo.inicio, snapshot.periodo.fim, snapshot.totalPartos,
     p.id, p.versao, contarParto, `${p.matriz.brinco} ${p.matriz.nome ?? ""}`, horarioRelatorio(p.data, p.ocorridoEm, p.horarioEstimado),
     p.desfecho, p.tipo, textoPreservado(p.induzido), textoPreservado(p.dificuldade), p.assistenciaDescricao, rp(p.retencaoPlacenta), p.grauRetencaoPlacenta ?? null, p.responsavel,
-    p.lancador?.nome ?? p.lancador?.id, p.observacao, pesos(p.pesosMatriz), JSON.stringify(p.escoresMatriz),
-    c?.id, c?.ordem, c ? JSON.stringify(c.filiacaoSnapshot) : "Sem cria registrada", c?.sexo, c ? textoPreservado(c.viva) : "", c ? textoPreservado(registro(c.filiacaoSnapshot).pesoKg) : "", c ? pesos(c.pesos) : "", c ? JSON.stringify(c.colostro) : "",
+    p.lancador?.nome ?? p.lancador?.id, textoIdeagri(p.observacao), pesos(p.pesosMatriz), descreverDados(p.escoresMatriz),
+    c?.id, c?.ordem, c ? descreverDados(c.filiacaoSnapshot) : "Sem cria registrada", c?.sexo, c ? textoPreservado(c.viva) : "", c ? textoPreservado(registro(c.filiacaoSnapshot).pesoKg) : "", c ? pesos(c.pesos) : "", c ? descreverDados(c.colostro) : "",
   ]);
   return "\uFEFF" + linhas.map(l => l.map(escape).join(";")).join("\r\n");
 }
@@ -194,7 +196,7 @@ export function FolhaRelatorioPartos({ snapshot, operacional = false }: { snapsh
       <p>Induzido: {textoPreservado(p.induzido)} · Dificuldade: {textoPreservado(p.dificuldade)} · Assistência: {p.assistenciaDescricao ?? "Não informada"}</p>
       <p>RP: {rp(p.retencaoPlacenta)}{p.grauRetencaoPlacenta != null ? ` · Grau: ${p.grauRetencaoPlacenta}` : ""} · Acompanhamentos vinculados: {p.ocorrenciasRetencaoPlacenta.length ? p.ocorrenciasRetencaoPlacenta.map(o => `${o.inicio.slice(0, 10)} a ${o.fim?.slice(0, 10) ?? "em aberto"}`).join("; ") : "Nenhum"}</p>
       <p>Responsável pelo parto: {p.responsavel ?? "Não informado"} · Lançador: {p.lancador?.nome ?? p.lancador?.id ?? "Não informado"} · Registro: {p.criadoEm}</p>
-      <p>Observações: {p.observacao ?? "—"}</p>
+      <p>Observações: {textoIdeagri(p.observacao) ?? "—"}</p>
       <p>Pesagens da matriz: {pesos(p.pesosMatriz)}</p>
       <p>Escore de condição corporal (ECC) da matriz: {p.escoresMatriz.length ? p.escoresMatriz.map(e => `${e.data}: ${e.resultados.map(r => `${({ ESCORE: "Escore", ESCALA_MIN: "Mínimo da escala", ESCALA_MAX: "Máximo da escala", ESCALA_DESCRICAO: "Descrição da escala" } as Record<string, string>)[r.campo] ?? r.campo}: ${textoPreservado(r.valor)}`).join("; ")}; responsável: ${e.responsavel ?? "não informado"}`).join(" · ") : "Não informados"}</p>
       <div className="mt-3"><TabelaFinanceira documento rotulo={`Crias do parto ${p.id}`} vazio="Sem cria registrada." itens={p.crias} chaveDe={c => c.id} classeLinha={() => "break-inside-avoid"} colunas={[

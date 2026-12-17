@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { criarFiltroMedicamentos } from "./busca-medicamentos";
 import { SeletorProdutosMultiplos } from "../../../estoque/SeletorProdutosMultiplos";
 import { ConteudoReferenciaMedicamento, PendenciasMedicamento, type ConferenciaBula, type ReferenciaMedicamento } from "@/estoque/ReferenciaMedicamento";
@@ -445,7 +446,7 @@ function InformacoesMedicamento({ produto, sitio, fechar }: { produto: Produto |
      ["Apresentação", dados.apresentacao], ["Unidade do estoque", rotuloUnidade(dados.unidade)],
      ["Fabricante", dados.fabricante], ["Classificação", dados.classificacao], ["Princípios ativos", dados.principiosAtivos.join(", ")],
      ["Conservação", dados.conservacao], ["Orientação cadastrada na fazenda", dados.orientacaoUso],
-     ["Via cadastrada", dados.viaPadrao], ["Referência técnica da fazenda", dados.referenciaTecnica],
+     ["Via cadastrada", dados.viaPadrao], ["Referência técnica da fazenda", textoIdeagri(dados.referenciaTecnica)],
      ["Carência de leite cadastrada", dados.carenciaLeiteHoras == null ? null : dados.carenciaLeiteHoras + " h"],
      ["Carência de carne cadastrada", dados.carenciaCarneHoras == null ? null : dados.carenciaCarneHoras + " h"],
     ].filter(([,valor]) => valor).map(([rotulo,valor]) => <div className="tablet-item" key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}</dl>

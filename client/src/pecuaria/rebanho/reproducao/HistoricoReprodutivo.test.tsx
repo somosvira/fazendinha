@@ -107,3 +107,18 @@ it("preserva o ciclo atual vazio explícito de links anteriores", () => {
   expect(screen.queryByRole("button",{name:"Ver tentativa"})).toBeNull();
   expect(screen.getByRole("button",{name:"Ver parto"})).toBeTruthy();
 });
+
+it("exibe a previsão de cada exame do IDEAGRI nas duas visualizações", () => {
+  const fatos: FatoHistorico[] = ["2027-03-13", "2027-03-16"].map((dia, i) => ({
+    grupo: "Avaliação", id: String(i), animalId: "a", data: i ? "2026-10-29" : "2026-10-22", resultado: "POSITIVO",
+    anotacaoOriginal: JSON.stringify({ CDREPRODUCAO: i, DTPARTOPROVAVEL: dia }),
+  }));
+  render(<Historico fatos={fatos}/>);
+  fireEvent.click(screen.getByRole("button", {name:"Opções do histórico"}));
+  for (const modo of ["Linha do tempo", "Tabela"]) {
+    fireEvent.click(screen.getByRole("button", { name: modo }));
+    expect(screen.getByText("Positivo · Previsão de parto em 13/03/2027")).toBeTruthy();
+    expect(screen.getByText("Positivo · Previsão de parto em 16/03/2027")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("CDREPRODUCAO");
+  }
+});

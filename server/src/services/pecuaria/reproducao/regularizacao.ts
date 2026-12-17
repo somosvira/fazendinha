@@ -51,7 +51,19 @@ export async function listarSubstitutosTx(tx: Prisma.TransactionClient, fatoTipo
   if(fatoTipo==="ManejoAnimal"&&"tipo" in original&&"insercaoAplicacaoId" in original)return(await tx.manejoAnimal.findMany({where:{...where,tipo:original.tipo,insercaoAplicacaoId:original.insercaoAplicacaoId,vinculosTarefa:{none:{}}},orderBy:[{criadoEm:"desc"},{id:"asc"}],take:10,select:{id:true,tipo:true,data:true,responsavel:true}})).map(m=>({id:m.id,descricao:`${m.tipo} · ${m.data.toISOString().slice(0,10)}${m.responsavel?` · ${m.responsavel}`:""}`}));
   const data = original.data.toISOString().slice(0, 10);
   if (fatoTipo === "TentativaReprodutiva" && "tipo" in original) return (await tx.tentativaReprodutiva.findMany({ where: { ...where, tipo: original.tipo }, select: { id: true, tipo: true, responsavel: true }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${f.tipo} · ${data}${f.responsavel ? ` · ${f.responsavel}` : ""}` }));
-  if (fatoTipo === "AvaliacaoReprodutiva") return (await tx.avaliacaoReprodutiva.findMany({ where, select: { id: true, resultado: true, anotacaoOriginal: true }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${f.anotacaoOriginal || ({POSITIVO:"Positivo",NEGATIVO:"Negativo",RECONFIRMACAO:"Reconfirmação",SEXAGEM:"Sexagem",INCONCLUSIVO:"Inconclusivo",NAO_AVALIADO:"Não avaliado"} as Record<string,string>)[f.resultado] || f.resultado} · ${data}` }));
+  if (fatoTipo === "AvaliacaoReprodutiva") {
+    const exames = await tx.avaliacaoReprodutiva.findMany({
+      where, select: { id: true, resultado: true, origem: true, anotacaoOriginal: true }, orderBy: { criadoEm: "desc" },
+    });
+    const resultados: Record<string, string> = {
+      POSITIVO: "Positivo", NEGATIVO: "Negativo", RECONFIRMACAO: "Reconfirmação",
+      SEXAGEM: "Sexagem", INCONCLUSIVO: "Inconclusivo", NAO_AVALIADO: "Não avaliado",
+    };
+    return exames.map(f => {
+      const nota = f.origem === "IDEAGRI" ? null : f.anotacaoOriginal;
+      return { id: f.id, descricao: `${nota || resultados[f.resultado] || f.resultado} · ${data.split("-").reverse().join("/")}` };
+    });
+  }
   if (fatoTipo === "AplicacaoProduto") return (await tx.aplicacaoProduto.findMany({ where, select: { id: true, nomeProdutoAplicado: true, aplicadaEm: true }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${f.nomeProdutoAplicado} · ${data}${f.aplicadaEm ? ` · ${f.aplicadaEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}` : ""}` }));
   if (fatoTipo === "ExameAnimal") return (await tx.exameAnimal.findMany({ where: { ...where, interpretacao: null }, select: { id: true, tipoExameId: true, tipoExame: { select: { nome: true } } }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${nomeExameApresentacao(f.tipoExameId, f.tipoExame.nome)} · ${data}` }));
   return [];
