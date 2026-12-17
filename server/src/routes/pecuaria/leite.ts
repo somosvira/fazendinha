@@ -1,3 +1,4 @@
+import { consultarTotalDiario, salvarTotalDiario, totalDiarioSchema } from "../../services/pecuaria/leite/total-diario.js";
 import { consultarOrdenhasGerais, registrarTanque, salvarMedicaoGeral, salvarParcelasOrdenha } from "../../services/pecuaria/leite/tanques.js";
 import { tanqueLeiteSchema, medicaoGeralLeiteSchema, confirmarMedicaoGeralSchema, salvarParcelasOrdenhaSchema, confirmarParcelasOrdenhaSchema } from "../../services/pecuaria/leite/tanques.schemas.js";
 import { confirmarProducaoGeral, confirmarParcelasOrdenha } from "../../services/pecuaria/leite/estoque.js";
@@ -36,6 +37,16 @@ function autor(c: Context): number | null {
 }
 export const leiteRouter = new Hono()
   .use("*", exigeArea("pecuaria"))
+  .get("/total-diario", validarQuery(consultaFolhaSchema), async c => {
+    try { return c.json(await consultarTotalDiario(await sitioLeitura(c), c.req.valid("query").dataOperacional)); }
+    catch (e) { return falha(c, e); }
+  })
+  .post("/total-diario", exigePermissao("lancar"), validar(totalDiarioSchema), async c => {
+    try {
+      const dados = c.req.valid("json");
+      return c.json(await salvarTotalDiario({ ...dados, propriedadeId: await resolverEscopoEscrita(c, dados.propriedadeId) }, autor(c)));
+    } catch (e) { return falha(c, e); }
+  })
   .get("/geral", validarQuery(consultaFolhaSchema), async c => {
     try { return c.json(await consultarOrdenhasGerais(await sitioLeitura(c), c.req.valid("query").dataOperacional)); } catch (e) { return falha(c, e); }
   })

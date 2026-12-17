@@ -24,3 +24,16 @@ it("medição válida de zero continua aparecendo como 0 L e completa", () => {
   expect(within(produzido).queryByText("Parcial")).toBeNull();
   expect(within(produzido).getAllByText("0 L").length).toBeGreaterThan(0);
 });
+
+it("mostra a média da planilha mesmo sem nenhuma medição de turno", () => {
+  render(<ComponentesProducaoLeite {...props} grupo={{
+    periodo: "2026-11-23", litros: null, litrosDeclarados: 80, completa: false, turnos: [],
+    vacasLactantes: 4, mediaPorVaca: 20,
+    plantel: { diasValidos: 1, diasConsultados: 1, vacasDia: 4, litrosPlantel: 80, mediaPorLactante: 20, horarioEstimado: true, emRevisao: false },
+  }} operacional={null} />);
+  const produzido = within(screen.getByRole("article", { name: "Leite produzido" }));
+  expect(produzido.getByText("80 L")).toBeTruthy();
+  expect(produzido.getByText("20 L/vaca/dia")).toBeTruthy();
+  expect(produzido.getByText(/Horário estimado/)).toBeTruthy();
+  expect(produzido.queryByText("Sem registros")).toBeNull();
+});

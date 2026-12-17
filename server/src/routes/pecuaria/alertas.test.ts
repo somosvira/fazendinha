@@ -2,12 +2,18 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 import type { UsuarioContexto } from "../../services/auth/sessao.js";
 const mocks = vi.hoisted(() => ({
+  secagem: vi.fn().mockResolvedValue({ versao: 0, ativo: true, antecedenciaDias: 60 }),
+  salvarSecagem: vi.fn().mockResolvedValue({ versao: 1, ativo: true, antecedenciaDias: 45 }),
   consulta: vi.fn().mockResolvedValue({ itens: [], total: 0 }),
   regras: vi.fn().mockResolvedValue([]),
   criar: vi.fn(),
   procedimentos: vi.fn().mockResolvedValue([]),
   criarProcedimento: vi.fn().mockResolvedValue({ id: "regra", versao: 1 }),
   revisarProcedimento: vi.fn().mockResolvedValue({ id: "regra", versao: 2 }),
+}));
+vi.mock("../../services/pecuaria/reproducao/alertas/secagem.js", () => ({
+  obterConfiguracaoAvisoSecagem: mocks.secagem,
+  configurarAvisoSecagem: mocks.salvarSecagem,
 }));
 vi.mock("../../services/propriedade.js", async (original) => ({
   ...(await original<typeof import("../../services/propriedade.js")>()),
@@ -200,5 +206,36 @@ describe("gestão de impacto por procedimento sem doença artificial", () => {
       expect(r.status).toBe(422);
     }
     expect(mocks.revisarProcedimento).not.toHaveBeenCalled();
+  });
+});
+
+describe("aviso geral de secagem", () => {
+  const url = "/alertas/secagem/configuracao";
+  const dados = { versao: 0, ativo: true, antecedenciaDias: 45 };
+  const post = { method: "POST", body: JSON.stringify(dados) };
+  const gestor = { ...usuario, abas: ["cadastros"], flags: ["lancar", "gerenciarAcessos"] } satisfies UsuarioContexto;
+  beforeEach(() => vi.clearAllMocks());
+
+  it("consulta na Pecuária exige uma sessão real", async () => {
+    expect((await app({ ...usuario, id: 0, dono: true }).request(url)).status).toBe(401);
+    expect((await app({ ...usuario, areas: ["financeiro"] }).request(url)).status).toBe(403);
+    expect(await (await app(usuario).request(url)).json()).toMatchObject({ ativo: true, antecedenciaDias: 60 });
+    expect(mocks.secagem).toHaveBeenCalledTimes(1);
+  });
+
+  it("exige gestão global, aba de cadastros e permissão para lançar", async () => {
+    expect((await app({ ...gestor, flags: ["lancar"] }).request(url, post)).status).toBe(403);
+    expect((await app({ ...gestor, flags: ["gerenciarAcessos"] }).request(url, post)).status).toBe(403);
+    expect((await app({ ...gestor, abas: [] }).request(url, post)).status).toBe(403);
+    expect(mocks.salvarSecagem).not.toHaveBeenCalled();
+    expect((await app(gestor).request(url, post)).status).toBe(200);
+    expect(mocks.salvarSecagem).toHaveBeenCalledWith(dados, usuario.id);
+    expect((await app({ ...usuario, dono: true }).request(url, post)).status).toBe(200);
+  });
+
+  it("recusa uma configuração geral apresentada como se valesse apenas para um sítio", async () => {
+    expect((await app(gestor).request(url + "?propriedadeId=7", post)).status).toBe(422);
+    expect((await app(gestor).request(url, { ...post, headers: { "X-Propriedade-Id": "7" } })).status).toBe(422);
+    expect(mocks.salvarSecagem).not.toHaveBeenCalled();
   });
 });

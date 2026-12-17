@@ -11,14 +11,16 @@ export type ContextoCarenciaLeiteDTO = {
 export interface DiaHistoricoProdutivoDTO {
   participanteId: string; dataOperacional: string; finalidade: EvidenciaFinalidadeLeiteDTO;
   lactacao: { id: string; inicio: string; encerradaEm: string | null } | null;
-  del: number | null; convencaoDel: "D0";
+  lactacoesDistintas: boolean; del: number | null; convencaoDel: "D0";
   excluidoEm: string | null; motivoExclusao: string | null;
-  medicoes: (Pick<MedicaoLeiteDTO, "id" | "posicaoId" | "estado" | "litros" | "motivo"> & { nomeOrdenha: string })[];
+  medicoes: (Pick<MedicaoLeiteDTO, "id" | "posicaoId" | "estado" | "litros" | "motivo"> & { nomeOrdenha: string; lactacaoId: string | null; del: number | null })[];
   totais: ResumoProducaoLeite;
 }
 export interface HistoricoProdutivoLeiteDTO {
   controlesDocumentais?: import("./controle-historico.contratos.js").ControleHistoricoLeiteDTO[];
-  controleIndividual?: { quantidade: number; unidade: "DIAS" | "MESES"; ultimaAfericao: string | null; proximaAfericao: string | null };
+  controleIndividual?: { quantidade: number; unidade: "DIAS" | "MESES"; ultimaAfericao: string | null; proximaAfericao: string | null;
+    referencia?: { exigidas: number; aferidas: number; litros: number | null; ordenha: string | null; lactacaoId: string };
+  };
   propriedadeId: number; animal: { id: string; brinco: string; nome: string | null };
   periodo: { inicio: string; fim: string }; itens: DiaHistoricoProdutivoDTO[];
   seriePeriodo: { participanteId: string; data: string; litros: number | null; completa: boolean; excluido: boolean; lactacaoId: string | null; comparabilidade: string; finalidade: string }[];

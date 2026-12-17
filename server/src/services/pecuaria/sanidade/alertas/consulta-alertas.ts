@@ -61,7 +61,13 @@ export async function consultarAlertas(propriedadeId:number|null, filtro:Consult
     prisma.$queryRaw<TotaisRow[]>(Prisma.sql`${baseConsulta(propriedadeId,filtro,agora,false)} ${totalsSql}`),
     prisma.$queryRaw<TotaisRow[]>(Prisma.sql`${base} ${totalsSql}`), coberturaAlertas(agora,filtro.produtor),
   ]);
-  const itens:GrupoAlertaDTO[]=linhas.map(l=>({...l,necessidades:Number(l.necessidades),animais:Number(l.animais),primeiraData:l.primeiraData?.toISOString().slice(0,10)??null}));
+  const itens:GrupoAlertaDTO[]=linhas.map(l=>({
+    ...l,
+    // Uma data individual não pode representar o calendário de todas as vacas do grupo.
+    motivo: l.tipo === "SECAGEM_PREVISTA" && l.animais > 1n
+      ? "Conferir a previsão de parto e o registro de secagem de cada vaca" : l.motivo,
+    necessidades:Number(l.necessidades),animais:Number(l.animais),primeiraData:l.primeiraData?.toISOString().slice(0,10)??null,
+  }));
   const cuidadosPorDisposicao = filtro.disposicao === "HISTORICO" ? undefined : Object.fromEntries(await Promise.all((["ATENCAO","PROXIMOS","PROGRAMADOS"] as const).map(async d =>
     [d, d === filtro.disposicao ? Number(filtrados[0]?.cuidados ?? 0) : Number((await prisma.$queryRaw<TotaisRow[]>(Prisma.sql`${baseConsulta(propriedadeId,{...filtro,disposicao:d},agora)} ${totalsSql}`))[0]?.cuidados ?? 0)]))) as Record<"ATENCAO"|"PROXIMOS"|"PROGRAMADOS",number>;
   return {itens,total:Number(filtrados[0]?.cuidados??0),pagina:filtro.pagina,tamanho:filtro.tamanho,totaisGerais:totals(gerais[0]),totaisFiltrados:totals(filtrados[0]),cobertura,tiposDisponiveis,...(cuidadosPorDisposicao?{cuidadosPorDisposicao}:{})};

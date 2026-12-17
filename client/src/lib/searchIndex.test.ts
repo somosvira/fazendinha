@@ -112,6 +112,7 @@ it("encontra configurações de reprodução pelos destinos administrativos exat
     ["modelos de protocolos reprodutivos", "/configuracoes/pecuaria/reproducao/protocolos"],
     ["previsão de parto", "/configuracoes/pecuaria/reproducao/previsao-parto"],
     ["catálogo avaliação", "/configuracoes/pecuaria/reproducao/avaliacao"],
+    ["aviso de secagem", "/configuracoes/pecuaria/reproducao/alertas"],
     ["alertas operacionais", "/configuracoes/pecuaria/reproducao/alertas"],
     ["impactos protocolos", "/configuracoes/pecuaria/reproducao/regras-sanitarias"],
   ];
@@ -134,4 +135,9 @@ it.each(["reposição", "estoque mínimo", "repor materiais"])("encontra a Repos
   expect(buscar(COMANDOS, termo)).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: "estoque-reposicao", tab: "estoque", caminho: "/estoque?aba=reposicao" }),
   ]));
+});
+
+it("encontra o registro da planilha de leite na rotina de ordenhas", () => {
+  expect(buscar(COMANDOS, "planilha").find(c => c.id === "leite-ordenhas")?.caminho)
+    .toBe("/pecuaria/leite?leiteSecao=ordenhas");
 });

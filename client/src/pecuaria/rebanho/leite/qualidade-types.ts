@@ -12,6 +12,7 @@ export interface FormatoQualidade {
 export interface AmostraQualidade {
   id: string;
   propriedadeId: number;
+  sitio?: string;
   data: string;
   dataResultadoLaboratorial: string | null;
   dataRecebimentoLaudo: string | null;

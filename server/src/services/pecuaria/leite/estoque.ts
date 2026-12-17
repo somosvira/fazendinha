@@ -362,7 +362,7 @@ export async function confirmarProducaoGeralTx(tx: Prisma.TransactionClient, dad
   const contextoParcela = m.criterioColostroSnapshot == null ? null : await conferirContextoParcelaTx(tx, contexto.propriedadeId, data, m.sessao.horario,
     m.sessao.dia.configuracao, { natureza: z.enum(["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO"]).parse(m.natureza), animaisOrigem: animais,
       declaracaoDireta: m.declaracaoDireta == null ? null : z.object({ justificativa: z.string().min(5) }).parse(m.declaracaoDireta), primeiraOrdenhaColostro: m.primeiraOrdenhaColostro }, m.id);
-  const origens = contextoParcela?.origens ?? await conferirAnimaisOrigemGeralTx(tx, contexto.propriedadeId, data, animais);
+  const origens = contextoParcela?.origens ?? await conferirAnimaisOrigemGeralTx(tx, contexto.propriedadeId, data, animais, m.sessao.horario);
   const carencia = contextoParcela?.carencia ?? await conferirCarenciaProducaoTx(tx, { data, horario: m.sessao.horario, animalIds: animais });
   if (m.natureza === "COMERCIAL" && (!animais.length || carencia.animais.some(a => a.estado !== "SEM_RESTRICAO_REGISTRADA"))) throw new RebanhoError("CONFLITO", "Identifique os animais que compõem a parcela e confira suas carências antes da confirmação comercial. Não é necessário informar litros por animal.");
   const parcelasDaSessao = await tx.medicaoGeralLeite.findMany({ where: { sessaoId: m.sessaoId }, select: { tanqueId: true, recipiente: true, natureza: true } });

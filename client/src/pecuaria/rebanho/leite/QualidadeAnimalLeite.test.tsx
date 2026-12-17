@@ -84,10 +84,11 @@ it("altera o período de qualidade sem consultar novamente a produção", async 
     : Promise.resolve({ total: 0, tamanho: 20, pagina: 1, itens: [] }));
   render(<><HistoricoProdutivoLeite animalId="vaca-1" propriedadeId={2} /><QualidadeAnimalLeite animalId="vaca-1" propriedadeId={2} /></>);
   await screen.findByText("Nenhuma análise individual registrada neste recorte.");
+  const consultasQualidadeAntes = vi.mocked(consultarLeite).mock.calls.filter(([url]) => url.startsWith("/qualidade/")).length;
   const producaoAntes = vi.mocked(consultarLeite).mock.calls.filter(([url]) => url.startsWith("/animais/")).length;
   fireEvent.click(screen.getByRole("button", { name: /Período das amostras/ }));
   fireEvent.click(screen.getByRole("button", { name: "Todo o período" }));
-  await waitFor(() => expect(vi.mocked(consultarLeite).mock.calls.filter(([url]) => url.startsWith("/qualidade/")).length).toBe(2));
+  await waitFor(() => expect(vi.mocked(consultarLeite).mock.calls.filter(([url]) => url.startsWith("/qualidade/")).length).toBe(consultasQualidadeAntes + 1));
   expect(vi.mocked(consultarLeite).mock.calls.filter(([url]) => url.startsWith("/animais/")).length).toBe(producaoAntes);
   expect(vi.mocked(consultarLeite).mock.calls.at(-1)?.[0]).not.toContain("fim=");
 });

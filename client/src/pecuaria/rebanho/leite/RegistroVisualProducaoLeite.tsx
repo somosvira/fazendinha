@@ -21,9 +21,12 @@ export function RegistroVisualProducaoLeite({sitio,inicio,fim,grupos,ordenhas,da
  const grupo=grupos.find(g=>g.periodo===periodo)??grupos.find(g=>data.startsWith(g.periodo))??grupos[0];
  if(!grupo)return <div role="status"><Empty icone={Milk}>Nenhum volume registrado no período.</Empty></div>;
  const operacional=resumo?resumirOperacionalPeriodo(resumo.dias??[],grupo.periodo):null;
- const diaVazio=!!resumo&&grupo.litros==null&&operacional?.consumo.totalLitros==null&&operacional?.vendas.totalLitros==null;
+ const diaVazio=!!resumo&&grupo.litros==null&&grupo.litrosDeclarados==null&&operacional?.consumo.totalLitros==null&&operacional?.vendas.totalLitros==null;
  const litros=(v:string|null|undefined)=>formatarLitros(v==null?null:Number(v));
- const itens=detalhe==='producao'?grupo.turnos.map(t=>({nome:ordenhas.find(o=>o.posicaoId===t.posicaoId)?.nome??t.nome??'Ordenha',valor:formatarLitros(t.litros)})):detalhe==='consumo'?[
+ const itens=detalhe==='producao'?[
+  ...(grupo.litrosDeclarados != null ? [{ nome: "Total declarado na planilha", valor: formatarLitros(grupo.litrosDeclarados) }] : []),
+  ...grupo.turnos.map(t=>({nome:ordenhas.find(o=>o.posicaoId===t.posicaoId)?.nome??t.nome??'Ordenha',valor:formatarLitros(t.litros)})),
+ ]:detalhe==='consumo'?[
  {nome:'Funcionários',valor:operacional?.consumo.funcionariosLitros==null?'Sem registro':litros(operacional.consumo.funcionariosLitros)},{nome:'Casa',valor:operacional?.consumo.casaLitros==null?'Sem registro':litros(operacional.consumo.casaLitros)},
  {nome:'Limpo',valor:litros(operacional?.consumo.comumLitros)},{nome:'Sujo',valor:litros(operacional?.consumo.naoComercialLitros)},
  {nome:'Colostro',valor:litros(operacional?.consumo.colostroLitros)},

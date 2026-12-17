@@ -35,6 +35,7 @@ const db = {
   $queryRaw: vi.fn(),
   participanteProducaoLeite: { count: vi.fn(), findMany: vi.fn() },
   parcelaDestinoLeite: { count: vi.fn(), findMany: vi.fn() },
+  afericaoReferenciaLeite: { count: vi.fn(), findMany: vi.fn() },
   controleHistoricoLeite: { count: vi.fn(), findMany: vi.fn() },
   pesagem: { findMany: vi.fn() },
 };
@@ -54,6 +55,8 @@ beforeEach(() => {
   db.participanteProducaoLeite.findMany.mockResolvedValue([]);
   db.medicaoGeralLeite.count.mockResolvedValue(0);
   db.$queryRaw.mockResolvedValue([]);
+  db.afericaoReferenciaLeite.count.mockResolvedValue(0);
+  db.afericaoReferenciaLeite.findMany.mockResolvedValue([]);
   db.controleHistoricoLeite.count.mockResolvedValue(0);
   db.controleHistoricoLeite.findMany.mockResolvedValue([]);
   db.pesagem.findMany.mockResolvedValue([]);
@@ -343,4 +346,28 @@ describe("documentos individuais nas guardas inversas", () => {
     db.localizacaoAnimal.findMany.mockResolvedValue([{ ...local, animalId: id, propriedadeId: 2 }]);
     await expect(conferirHistoricoDosFatos(tx, [id])).rejects.toThrow(/controle-preservado.*localização/);
   });
+});
+
+it("a entrada documentada pode ser posterior ao início da lactação na compra, sem virar abertura avulsa no plantel", async () => {
+  const matriz = { ...animal, sexo: "F", origem: "COMPRADO" };
+  db.animal.findMany.mockResolvedValue([matriz]);
+  db.lactacaoAnimal.findMany.mockResolvedValue([{ animalId: animal.id, propriedadeId: 1,
+    origem: "COMPRA_EM_LACTACAO", inicio: dia("2026-06-02"), encerradaEm: null, partoId: null }]);
+  await expect(conferirHistoricoDosFatos(tx, [matriz.id])).resolves.toBeUndefined();
+  const entrada = dia("2026-04-01");
+  db.animal.findMany.mockResolvedValue([{ ...matriz, dataEntrada: entrada }]);
+  db.localizacaoAnimal.findMany.mockResolvedValue([{ ...local, desde: entrada }]);
+  await expect(conferirHistoricoDosFatos(tx, [matriz.id])).rejects.toThrow(/documentada antes da compra/);
+});
+
+it("a mudança da localização não pode invalidar o sítio da secagem depois de transferência", async () => {
+  db.animal.findMany.mockResolvedValue([{ ...animal, sexo: "F", origem: "COMPRADO" }]);
+  db.lactacaoAnimal.findMany.mockResolvedValue([{ animalId: animal.id, propriedadeId: 1,
+    origem: "PARTO_AUTOMATICO", inicio: dia("2026-08-02"), encerradaEm: dia("2026-11-10"), encerramentoPropriedadeId: 2 }]);
+  const transferencia = dia("2026-09-05");
+  db.localizacaoAnimal.findMany.mockResolvedValue([{ ...local, ate: transferencia },
+    { ...local, id: "outro", propriedadeId: 2, desde: transferencia }]);
+  await expect(conferirHistoricoDosFatos(tx, [animal.id])).resolves.toBeUndefined();
+  db.localizacaoAnimal.findMany.mockResolvedValue([local]);
+  await expect(conferirHistoricoDosFatos(tx, [animal.id])).rejects.toMatchObject({ code: "CONFLITO" });
 });

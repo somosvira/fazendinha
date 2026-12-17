@@ -18,6 +18,9 @@ export type VinculoPesagemSecagem = {
   motivoRevogacao: string | null; evidenciaSnapshot: unknown; pesagem: PesagemSecagem;
 };
 export type LactacaoReprodutiva = {
+  partoDeclaradoId?: string | null; origem?: string;
+  inicioHorario?: string | null; encerramentoHorario?: string | null;
+  revisaoSecagemPendente?: boolean; encerramentoPorPartoId?: string | null; encerramentoPropriedadeId?: number | null;
   id: string; versao?: number; animalId: string; propriedadeId: number | null;
   inicio: string; encerradaEm: string | null; partoId?: string | null; motivoEncerramento?: string | null;
   vinculosPesagemSecagem?: VinculoPesagemSecagem[];

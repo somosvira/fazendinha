@@ -59,3 +59,15 @@ export const obterAvisosAplicacoes = (data: string, propriedadeId: number | null
     `/avisos-aplicacoes?dataOperacional=${encodeURIComponent(data)}`,
     propriedadeId,
   );
+
+export type TotalDeclarado = {
+  data: string; propriedadeId: number; versao: number;
+  litros: number | null; litrosBezerreiro: number | null; referencia: string | null;
+  plantel: { vacasLactantes: number; mediaPorLactante: number | null; emRevisao: boolean; horarioEstimado: boolean };
+};
+export const obterTotalDiario = (sitio: number, data: string) =>
+  req<TotalDeclarado>(`/total-diario?dataOperacional=${encodeURIComponent(data)}`, sitio);
+export const salvarTotalDiario = (dados: {
+  chave: string; propriedadeId: number; data: string; litros: number; litrosBezerreiro: number | null;
+  referencia: string | null; versaoEsperada: number; motivo?: string;
+}) => req<TotalDeclarado>("/total-diario", dados.propriedadeId, dados);

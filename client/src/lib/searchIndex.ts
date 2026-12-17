@@ -84,7 +84,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "pec-visitas", tab: "pec-visitas", label: "Visitas veterinárias", grupo: "Pecuária", sinonimos: ["atendimento", "veterinário", "agenda", "planner"] },
   { id: "pec-leite", tab: "pec-leite", label: "Leite", grupo: "Pecuária", sinonimos: ["produção", "ordenha", "lactação"] },
   ...[
-    ["ordenhas", "Ordenhas", "aferição controle leiteiro individual medição"],
+    ["ordenhas", "Ordenhas", "aferição controle leiteiro individual medição total diário planilha excel"],
     ["producao", "Produção de leite", "custo litro cobertura"],
     ["estoque", "Estoque de leite", "saldo origens parcelas"],
     ["coletas", "Coletas de leite", "retiradas entregas"],
@@ -122,7 +122,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
     ["reproducao/previsao-parto", "Previsão de parto", "configuração parâmetros duração gestação idade embrião transferência"],
     ["reproducao/politica", "Política reprodutiva e acompanhamento", "reprodução aptidão idade peso PEV prazo diagnóstico reconfirmação"],
     ["reproducao/avaliacao", "Campos e encaminhamentos da avaliação", "reprodução catálogo avaliação exame útero ovários conduta"],
-    ["reproducao/alertas", "Alertas operacionais da reprodução", "reprodução prazo atenção avaliação encaminhamento preparo"],
+    ["reproducao/alertas", "Alertas operacionais da reprodução", "reprodução prazo atenção avaliação encaminhamento preparo aviso de secagem lactação"],
     ["reproducao/regras-sanitarias", "Regras sanitárias e impactos em protocolos", "reprodução doença procedimento bloqueio retirada impacto"],
   ].map(([rota, label, termos]) => ({ id: `config-pec-${rota}`, tab: "config" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/configuracoes/pecuaria/${rota}`, sinonimos: termos.split(" ") })),
   { id: "acao-nova-operacao", tab: "lancar", label: "Nova operação", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/financeiro/operacoes/nova", sinonimos: ["registrar compra", "registrar venda", "lançar despesa"] },

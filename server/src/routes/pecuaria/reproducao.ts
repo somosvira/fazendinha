@@ -12,7 +12,7 @@ import * as avaliacaoContextual from "../../services/pecuaria/reproducao/avaliac
 import { criarCatalogoAvaliacaoSchema } from "../../services/pecuaria/reproducao/avaliacao-contextual.schemas.js";
 import { automacoesAdesaoSchema, revisaoRetroativaSchema } from "../../services/pecuaria/protocolos/automacao.schemas.js";
 import { consultarManejoAptidao } from "../../services/pecuaria/reproducao/manejo-aptidao.js";
-import { encerramentoLactacaoSchema, manterPesoSecagemSchema, pesoSecagemSchema } from "../../services/pecuaria/reproducao/peso-secagem.schemas.js";
+import { horarioLactacaoSchema, encerramentoLactacaoSchema, manterPesoSecagemSchema, pesoSecagemSchema } from "../../services/pecuaria/reproducao/peso-secagem.schemas.js";
 import { manterPesoSecagem } from "../../services/pecuaria/reproducao/peso-secagem.js";
 import { registrarToqueAptidao, corrigirToqueAptidao } from "../../services/pecuaria/reproducao/toque-aptidao.js";
 import { registrarToqueAptidaoSchema, corrigirToqueAptidaoSchema } from "../../services/pecuaria/reproducao/toque-aptidao.schemas.js";
@@ -57,7 +57,7 @@ import {
 } from "../../services/pecuaria/reproducao/reversao-gestacao.js";
 import * as correcoes from "../../services/pecuaria/reproducao/correcoes.js";
 import * as iatf from "../../services/pecuaria/reproducao/iatf.js";
-import { lactacaoHistoricaSchema, registrarLactacaoHistorica } from "../../services/pecuaria/reproducao/lactacoes.js";
+import { lactacaoHistoricaSchema, registrarLactacaoHistorica, reversaoAberturaSchema, reverterAbertura } from "../../services/pecuaria/reproducao/lactacoes.js";
 export const validarV4 = <T extends z.ZodTypeAny>(schema: T) =>
   zValidator("json", schema, (r, c) =>
     !r.success
@@ -466,6 +466,14 @@ export const reproducaoRouter = new Hono()
       return falhaV4(c, e);
     }
   })
+  .post("/lactacoes/:id/reversao-abertura", validarV4(reversaoAberturaSchema), async c => {
+    try {
+      const b = c.req.valid("json");
+      return c.json(await reverterAbertura(s.uuid.parse(c.req.param("id")), {
+        ...b, propriedadeId: await resolverEscopoEscrita(c, b.propriedadeId),
+      }, usuarioV4(c)));
+    } catch (e) { return falhaV4(c, e); }
+  })
   .post("/lactacoes/:id/encerramento", validarV4(encerramentoLactacaoSchema), async (c) => {
     try {
       const b = c.req.valid("json");
@@ -476,7 +484,7 @@ export const reproducaoRouter = new Hono()
           b.data,
           b.motivo,
           usuarioV4(c),
-          { chave: b.chave, pesoSecagem: b.pesoSecagem },
+          { chave: b.chave, pesoSecagem: b.pesoSecagem, horario: b.horario },
         ),
       );
     } catch (e) {
@@ -958,8 +966,12 @@ reproducaoRouter.post(
         chave: s.uuid.optional(),
         versaoEsperada: z.number().int().positive().optional(),
         partoId: s.uuid.nullish(),
+        partoDeclaradoId: s.uuid.optional(),
+        desvincularPartoDeclarado: z.boolean().optional(),
         inicio: s.data.optional(),
         encerradaEm: s.data.nullish(),
+        inicioHorario: horarioLactacaoSchema.nullish(),
+        encerramentoHorario: horarioLactacaoSchema.nullish(),
         motivo: s.motivo,
         pesoSecagem: pesoSecagemSchema.optional(),
       })

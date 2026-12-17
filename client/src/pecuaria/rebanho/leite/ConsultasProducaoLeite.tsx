@@ -34,7 +34,15 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
   const { data, visao, natureza, inicio, fim } = filtros;
   const periodoInvalido = !inicio || !fim || inicio > fim || !Number.isFinite(Date.parse(inicio)) || !Number.isFinite(Date.parse(fim)) || (Date.parse(fim) - Date.parse(inicio)) / 86400000 >= 366;
   const grupos = dados?.grupos ?? [];
-  const comRegistro = grupos.filter(g => g.litros != null);
+  // Preserva os turnos para conferência. Períodos só com planilha podem
+  // alimentar a consulta mesmo antes da primeira ordenha informatizada.
+  const grafico = grupos.every(g => g.litros == null) && grupos.some(g => g.litrosDeclarados != null)
+    ? grupos.map(g => ({
+      periodo: g.periodo, litros: g.litrosDeclarados ?? null,
+      completa: !!g.plantel && g.plantel.diasValidos === g.plantel.diasConsultados,
+    }))
+    : grupos;
+  const comRegistro = grupos.filter(g => g.litros != null || g.litrosDeclarados != null);
   const totalPaginas = Math.max(1, Math.ceil(comRegistro.length / 15));
   const paginaAtual = Math.min(pagina, totalPaginas);
   useEffect(() => { const atualizar = () => setFiltros(iniciais()); window.addEventListener("popstate", atualizar); return () => window.removeEventListener("popstate", atualizar); }, []);
@@ -62,15 +70,15 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
       <CampoFiltro rotulo="Classificação"><span className="leite-checkbox"><input type="checkbox" checked={draft.rascunho.natureza === "A_CLASSIFICAR"} onChange={e => draft.editar("natureza", e.target.checked ? "A_CLASSIFICAR" : "")} />Sem classificação</span></CampoFiltro>
     </>}><PeriodoFinanceiroControl showIcon inicio={inicio} fim={fim} label="Período da produção" onChange={v => aplicar({ ...filtros, ...v, data: v.inicio || data })} /></BarraConsulta>
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando produção…</p> : <>
-      <div className="leite-producao-painel"><div className="leite-producao-evolucao"><GraficoProducaoLeite grupos={grupos} /></div><section className="leite-producao-registro" aria-label="Consulta dos registros de produção">
+      <div className="leite-producao-painel"><div className="leite-producao-evolucao"><GraficoProducaoLeite grupos={grafico} /></div><section className="leite-producao-registro" aria-label="Consulta dos registros de produção">
       {grupos.length > 0 && <RegistroVisualProducaoLeite sitio={sitio} inicio={inicio} fim={fim} grupos={grupos} ordenhas={dados.ordenhas ?? []} data={data} />}
       {comRegistro.length > 0 && <>
       <div className="producao-registro-cabecalho"><h3>Registro da produção</h3></div>
       <TabelaFinanceira icone={ICONES_TABELA.ordenha} barraRolagemSuperior rotulo="Volumes de produção" itens={comRegistro.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={g => g.periodo} colunas={[
         { chave: "periodo", titulo: visao === "dia" ? "Dia" : "Mês", principal: true, celula: g => g.periodo.split("-").reverse().join("/") },
         ...(dados.ordenhas ?? []).map(o => ({ chave: o.posicaoId, titulo: o.nome, alinhamento: "direita" as const, celula: (g: Grupo) => { const l = g.turnos.find(t => t.posicaoId === o.posicaoId)?.litros ?? null; return l == null ? "—" : formatarLitros(l); } })),
-        { chave: "total", titulo: "Total", alinhamento: "direita", celula: g => g.litros == null ? "—" : <strong>{formatarLitros(g.litros)}</strong> },
-        { chave: "cobertura", titulo: "Situação", celula: g => g.completa ? "Completa" : "Parcial" },
+        { chave: "total", titulo: "Total", alinhamento: "direita", celula: g => g.litros == null && g.litrosDeclarados == null ? "Sem registro" : <strong>{formatarLitros(g.litros ?? g.litrosDeclarados ?? null)}</strong> },
+        { chave: "cobertura", titulo: "Situação", celula: g => g.litros == null ? g.litrosDeclarados != null ? "Total declarado" : "Sem registros" : g.completa ? "Completa" : "Parcial" },
       ]} />
       <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={comRegistro.length} porPagina={15} rotulo="Paginação da produção" substantivo="períodos" idSelect="pagina-producao-leite" onPagina={setPagina} />
       </>}

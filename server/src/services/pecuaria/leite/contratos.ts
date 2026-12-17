@@ -9,6 +9,7 @@ export interface ConfiguracaoOrdenhaDTO {
   vigenteDesde: string;
   inicial: boolean;
   fonteProducao?: "INDIVIDUAL" | "GERAL";
+  referenciaIndividualQuantidade?: number;
   intervaloIndividualQuantidade?: number;
   intervaloIndividualUnidade?: "DIAS" | "MESES";
   criterioColostro?: CriterioColostro | null;

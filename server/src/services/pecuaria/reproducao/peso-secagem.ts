@@ -1,3 +1,4 @@
+import { lactacaoNoEscopo } from "./lactacao-parto.js";
 import { Prisma } from "@prisma/client";
 import { conferirAnimalNoFato } from "../fatos.js";
 import { registrarPesagemTx, editarPesagemTx } from "../rebanho/animais.js";
@@ -25,7 +26,7 @@ export async function prepararVinculoPesoSecagemTx(tx: Tx, input: VincularPesoSe
   ]);
   if (!lactacao) throw new RebanhoError("NAO_ENCONTRADO", "Lactação não encontrada", "lactacaoId");
   if (!pesagem) throw new RebanhoError("NAO_ENCONTRADO", "Pesagem não encontrada", "pesagemId");
-  if (!lactacao.encerradaEm) erro("Associação de secagem exige encerramento factual comprovado", "encerradaEm");
+  if (!lactacao.encerradaEm || lactacao.encerramentoPorPartoId) erro("Associação de secagem exige encerramento factual comprovado", "encerradaEm");
   if (pesagem.animalId !== lactacao.animalId || pesagem.data.getTime() !== lactacao.encerradaEm.getTime()) erro("Pesagem deve pertencer ao mesmo animal e à data exata do encerramento");
   if (pesagem.contextoHistorico === "EXTERNO" || (pesagem.propriedadeId !== null && pesagem.propriedadeId !== input.propriedadeId)) erro("Pesagem tem contexto externo ou sítio explícito incompatível com a secagem");
   const animal = await conferirAnimalNoFato(tx, lactacao.animalId, input.propriedadeId, lactacao.encerradaEm, "pesoSecagem");
@@ -107,9 +108,9 @@ export async function conferirPesoSecagemNaRevisaoTx(tx: Tx, lactacao: Lactacao,
     for (const ativo of ativos) if (ativo.pesagem.data.getTime() !== fim.getTime()) erro("Alterar a data do encerramento exige corrigir, substituir ou desvincular o peso na mesma revisão", "encerradaEm");
   }
 }
-export async function lerLactacaoComPesoSecagemTx(tx: Tx, id: string) {
+export async function lerLactacaoComPesoSecagemTx(tx: Tx, id: string, propriedadeId: number | null = null) {
   const lactacao = await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id }, include: { vinculosPesagemSecagem: { include: { pesagem: true }, orderBy: { criadoEm: "asc" } } } });
-  return { ...lactacao, vinculosPesagemSecagem: lactacao.vinculosPesagemSecagem.map(v => ({ ...v, pesagem: { ...v.pesagem, pesoKg: Number(v.pesagem.pesoKg) } })) };
+  return { ...lactacaoNoEscopo(lactacao, propriedadeId), vinculosPesagemSecagem: lactacao.vinculosPesagemSecagem.filter(v => propriedadeId == null || v.propriedadeId === propriedadeId).map(v => ({ ...v, pesagem: { ...v.pesagem, pesoKg: Number(v.pesagem.pesoKg) } })) };
 }
 export function manterPesoSecagem(id: string, input: { chave: string; propriedadeId: number; motivo: string; versaoEsperada?: number; pesoSecagem: PesoSecagemInput }, usuarioId: number | null) {
   return transacaoPecuaria(async tx => {
@@ -120,11 +121,11 @@ export function manterPesoSecagem(id: string, input: { chave: string; propriedad
     return operacaoIdempotenteTx(tx, { id, ...input }, usuarioId, "PESO_SECAGEM_LACTACAO", async () => {
       const atual = await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id } });
       if (input.versaoEsperada !== undefined && atual.versao !== input.versaoEsperada) throw new RebanhoError("CONFLITO", "A lactação mudou; atualize antes de revisar", "versaoEsperada");
-      if (!atual.encerradaEm) erro("Manutenção de peso de secagem exige lactação encerrada", "encerradaEm");
+      if (!atual.encerradaEm || atual.encerramentoPorPartoId) erro("Manutenção de peso de secagem exige lactação encerrada", "encerradaEm");
       await conferirAnimalNoFato(tx, atual.animalId, input.propriedadeId, atual.encerradaEm);
       await aplicarPesoSecagemTx(tx, atual, input.pesoSecagem, usuarioId, input.propriedadeId, input.motivo);
       await tx.lactacaoAnimal.update({ where: { id }, data: { versao: { increment: 1 } } });
-      return lerLactacaoComPesoSecagemTx(tx, id);
+      return lerLactacaoComPesoSecagemTx(tx, id, input.propriedadeId);
     });
   });
 }

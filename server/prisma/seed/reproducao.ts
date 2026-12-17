@@ -78,7 +78,24 @@ export async function reproducao(c: Contexto) {
     await c.registro(`inicial:${a.numero}`, id => prisma.situacaoInicialReprodutiva.findFirst({ where: id ? { id } : { animalId: c.id(`animal:${a.numero}`), data: dia(c.dias(data)) } }), () => registros.criarSituacaoInicial({ chave: chave(`inicial:${a.numero}`), animalId: c.id(`animal:${a.numero}`), propriedadeId: p, data: c.dias(data), situacao: 'VAZIA', observacao: AVISO }, uid));
     await acaoPecuaria(c, `ciclo:${a.numero}`, () => vincularPoliticaCiclo({ chave: chave(`ciclo:${a.numero}`), animalId: c.id(`animal:${a.numero}`), propriedadeId: p, situacaoInicialId: c.id(`inicial:${a.numero}`) }, uid));
   }
-  for (const n of faixa(9, 48)) await acaoPecuaria(c, `lactacao:${n}`, () => registrarLactacaoHistorica({ chave: chave(`lactacao:${n}`), animalId: c.id(`animal:${n}`), propriedadeId, inicio: c.dias(-450), ...(n >= 37 ? { encerradaEm: c.dias(-70) } : {}), motivo: 'Intervalo histórico sintético conhecido; parto anterior não documentado.' }, uid));
+  const { prepararLactacaoArrendado } = await import('./leite/cobertura-parcelas.js');
+  await prepararLactacaoArrendado(c);
+  for (const n of faixa(9, 48)) {
+    const nome = `lactacao:${n}`, animalId = c.id(`animal:${n}`);
+    if (n === 35) {
+      await acaoPecuaria(c, nome, () => registros.criarParto(partoSchema.parse({
+        chave: chave(nome), animalId, propriedadeId, data: c.dias(-350), semTentativa: true,
+        tipo: 'NATIMORTO', desfecho: 'NASCIMENTO', iniciarLactacao: true,
+        crias: [{ viva: false, sexo: 'F', aptidao: 'LEITE', pesoKg: 30 }], observacao: AVISO,
+      }), uid));
+      continue;
+    }
+    await acaoPecuaria(c, nome, () => registrarLactacaoHistorica({
+      chave: chave(nome), animalId, propriedadeId: n === 36 ? c.numero('sitio:Arrendado') : propriedadeId,
+      ...(n >= 37 ? { inicio: c.dias(-450), encerradaEm: c.dias(-70) } : { inicio: c.dias(-700) }),
+      motivo: n >= 37 ? 'Intervalo histórico sintético conhecido.' : 'Matriz comprada já em lactação na entrada.',
+    }, uid));
+  }
   for (const p of dadosPartosSeed) {
     await gestacao(c, p.matriz, p.dia - (p.matriz === 7 ? 275 : 283), p.matriz === 7 ? 'TE' : 'IA');
     // TE exige papel receptora desde a entrada; selecionamos a matriz 7 como receptora no catálogo.

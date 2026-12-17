@@ -12,7 +12,27 @@ Em **Configurações de produção**, indique a partir de quando vale a rotina, 
 
 Ao configurar um sítio pela primeira vez, confira a fonte dos totais, o intervalo de controle individual e os turnos sugeridos. “Mensal” não significa trinta dias fixos e não impede uma medição extra.
 
-A operação relatada usa produção geral em cada ordenha e aferição individual periódica. O controle individual acompanha cada animal; não estima automaticamente os dias intermediários nem soma seus litros de novo ao tanque.
+Na rotina da fazenda, o controle individual de uma vaca é uma ordenha por mês. Informe a frequência e o número de aferições usadas na referência, de 1 a 365. A referência usa o mesmo turno e lactação. Com menos amostras que o exigido, aguarde a próxima aferição. A configuração diária permite lançar as ordenhas todos os dias. A referência por ordenha continua diferente do total diário.
+
+## Aferição individual na ficha
+
+Em **Rebanho → Animais**, abra a vaca e selecione **Produção**. A situação atual permanece visível ao consultar outra lactação. A secagem prevista é uma estimativa. Para encerrar a lactação, registre o procedimento com a data real.
+
+Use **Registrar aferição** para informar data e litros sem identificar um turno. Confira o animal e o sítio. Se já houver medição na mesma data, confirme somente se for outra aferição. Para corrigir ou anular um lançamento da ficha, abra o registro na tabela e informe o motivo. Essas ações exigem permissão de lançamento em Pecuária. A medição de referência não movimenta tanque, estoque ou venda, nem altera a planilha ou a referência por turno.
+
+O filtro oferece as lactações e o histórico total. Uma única aferição válida aparece na tabela. O gráfico exige pelo menos duas na mesma lactação. Um volume medido de zero conta como aferição. As comparações respeitam a lactação e a origem das medições.
+
+Expanda **Qualidade do leite** ou **Carência do leite** para consultar os laudos e o prazo. A data da coleta abre o detalhe. O link para **Sanidade** mantém a vaca selecionada.
+
+## Total diário da planilha e média do plantel
+
+Selecione o sítio em **Leite → Ordenhas → Total diário da planilha**. Digite o volume do dia sem colostro e com o leite de descarte enviado ao bezerreiro já incluído. Se souber a parcela do bezerreiro, informe-a no campo próprio. Exemplo de 40 L dos quais 5 L foram para o bezerreiro. O total informado é 40 L. Para corrigir um registro, justifique a nova versão. Se outra pessoa alterou o mesmo dia, recarregue antes de conferir.
+
+**Leite → Produção** usa o total declarado do sítio. Quando esse total falta, usa a fonte de ordenhas configurada se houver cobertura completa e natureza identificada para os volumes positivos, excluindo colostro. O lançamento da planilha não cria ordenhas, estoque, venda ou pagamento. Em um período misto o gráfico mostra as ordenhas medidas e a média prioriza o declarado em cada dia e sítio.
+
+A média divide o total pelas vacas de finalidade Leite em lactação às 12h de São Paulo. Parto até 12h inclui a vaca no dia. Secagem até 12h retira a vaca no dia. Depois das 12h o efeito na média começa no dia seguinte. Sem hora, a aplicação sinaliza estimativa e considera o efeito na data do evento. A compra só entra a partir da data de entrada. O nome do lote não interfere.
+
+No período, divida a soma dos litros válidos pela soma das quantidades de lactantes desses dias. Zero informado é um valor. Sem volume, sem vacas ou com situação em revisão, não há média definitiva para o dia. Uma correção da secagem refaz a população e a média na consulta seguinte. Enquanto uma secagem omitida for desconhecida, a população pode aparecer maior que a real. O sistema não presume que a vaca foi seca na data do aviso.
 
 ## Produção geral: cada parcela é física
 
@@ -38,7 +58,11 @@ Registro direto de não comercial/colostro exige justificativa e pode conservar 
 
 ## Controle individual
 
-O dia congela configuração e população histórica na primeira gravação. Cada célula de animal/ordenha tem estado próprio:
+Na primeira gravação, o sistema guarda a configuração e a lista de animais daquela data. A lista é a folha do dia. Cada campo dessa lista representa uma vaca em uma ordenha. Confira inclusões e exclusões quando houver mudança retroativa no rebanho.
+
+O horário do turno define a lactação da medição. No dia da secagem às 14h, uma ordenha das 7h ainda pode ter litros. No turno das 17h use **Não ordenhado** com motivo. Se um novo parto separou dois turnos, cada medição permanece na lactação correspondente, inclusive quando ambas são do mesmo dia. O colostro confirmado fica fora da referência individual.
+
+A tabela mostra o efeito de cada estado.
 
 | Estado | O que informar | Como entra nos totais |
 |---|---|---|
@@ -52,7 +76,7 @@ Na medição individual, grupos de medições positivas inteiras da mesma sessã
 
 ## Histórico documental de leite
 
-A ficha de Produção também mostra **Controles históricos do animal**. Esses documentos conservam data, total declarado, parcelas, horário conhecido e unidade original, em litros ou quilogramas. **Ver origem e conferência** apresenta fonte, referência, evidência, versão e eventual lactação vinculada. Total não informado é diferente de zero. Se houver somente documentos, eles aparecem sem criar aferições ou uma curva de produção diária.
+Abra a ficha da vaca em **Geral → Histórico e auditoria → Consultar controles históricos de leite**. Esses documentos conservam data, total declarado, parcelas, horário conhecido e unidade original, em litros ou quilogramas. **Ver origem e conferência** apresenta fonte, referência, evidência, versão e eventual lactação vinculada. Total não informado é diferente de zero. Se houver somente documentos, eles aparecem sem criar aferições ou uma curva de produção diária.
 
 Em Leite → Produção, **Agregados históricos do sítio** mostra os meses documentados no sítio e período selecionados, com paginação própria. O mês permanece integral mesmo quando apenas parte dele se sobrepõe ao filtro. O agregado não é distribuído por dias ou animais, e o filtro de natureza não o reclassifica. Quilogramas não são convertidos em litros. Esses documentos não criam saldo, venda, custo ou recebimento e não entram nos totais, médias ou cobertura das aferições operacionais.
 

@@ -12,11 +12,12 @@ function montar() { const salvo = vi.fn(); render(<FormEncerrarLactacao lactacao
 async function preencher() { await alterarControle(screen.getByLabelText("Data de encerramento"), { target: { value: "2026-10-29" } }); fireEvent.change(screen.getByLabelText("Motivo do encerramento"), { target: { value: "Secagem programada" } }); }
 it("encerramento manual aceita ausência de peso, usa sítio explícito e bloqueia envio concorrente", async () => {
   vi.mocked(reqV4).mockResolvedValue({}); const salvo = montar(); await preencher();
+  fireEvent.change(screen.getByLabelText(/Horário da secagem/), { target: { value: "12:00" } });
   expect(screen.getByLabelText("Como deseja informar o peso?")).toHaveProperty("value", "NAO_INFORMAR");
   const botao = screen.getByRole("button", { name: "Encerrar lactação" }); fireEvent.click(botao); fireEvent.click(botao);
   await waitFor(() => expect(salvo).toHaveBeenCalledTimes(1));
   expect(reqV4).toHaveBeenCalledTimes(1);
-  expect(reqV4).toHaveBeenCalledWith("/reproducao/lactacoes/l1/encerramento", expect.objectContaining({ propriedadeId: 7, data: "2026-10-29", motivo: "Secagem programada", chave: expect.any(String), pesoSecagem: { acao: "NAO_INFORMAR" } }), "POST", 7);
+  expect(reqV4).toHaveBeenCalledWith("/reproducao/lactacoes/l1/encerramento", expect.objectContaining({ propriedadeId: 7, data: "2026-10-29", horario: "12:00", motivo: "Secagem programada", chave: expect.any(String), pesoSecagem: { acao: "NAO_INFORMAR" } }), "POST", 7);
 });
 it("cria peso na mesma confirmação, sem presumir medição e exigindo igualdade de data", async () => {
   vi.mocked(reqV4).mockResolvedValue({}); montar(); await preencher();
