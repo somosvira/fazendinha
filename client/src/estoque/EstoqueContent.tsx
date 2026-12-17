@@ -151,17 +151,9 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const consolidado = getPropriedadeAtiva() == null;
   const sitioEfetivo = getPropriedadeAtiva() ?? undefined;
   const sitioHistorico = Number(urlEstoque.get("propriedadeId")) || undefined;
-  const filtroSitio = urlEstoque.get("sitioHistorico") ?? "";
   const sitioMovimento = estoqueUnico
-    ? (movimentoId && sitioHistorico ? sitioHistorico : filtroSitio === "todos" ? null : Number(filtroSitio) || sitioEfetivo || null)
+    ? (movimentoId && sitioHistorico ? sitioHistorico : sitioEfetivo ?? null)
     : movimentoId && consolidado ? sitioHistorico : sitioEfetivo;
-  const valorFiltroSitio = sitioMovimento == null ? "todos" : String(sitioMovimento);
-  function mudarSitioHistorico(valor: string) {
-    const params = new URLSearchParams(window.location.search);
-    if (valor) params.set("sitioHistorico", valor); else params.delete("sitioHistorico");
-    setPaginaMov(1);
-    navegarPara(`${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
-  }
   // O menu `/estoque` começa sem filtro; atalhos podem informar um centro inicial.
   const [centroFiltro, setCentroFiltro] = useState(centroCustoIdInicial != null ? String(centroCustoIdInicial) : "");
   const recorteReposicao = lerRecorteReposicaoEstoque(urlEstoque);
@@ -262,7 +254,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const paginaMovAtual = Math.min(paginaMov, totalPaginasMov);
   // Total encolheu (estorno, novo filtro no servidor): volta à última página existente.
   useEffect(() => { if (!movimentos.loading && paginaMov > totalPaginasMov) setPaginaMov(totalPaginasMov); }, [movimentos.loading, paginaMov, totalPaginasMov]);
-  const filtrosMovAtivos = (estoqueUnico && !!filtroSitio) || buscaMovAplicada !== "" || origemMov !== "" || centroMov !== "" || periodoMov.inicio !== "" || periodoMov.fim !== "";
+  const filtrosMovAtivos = buscaMovAplicada !== "" || origemMov !== "" || centroMov !== "" || periodoMov.inicio !== "" || periodoMov.fim !== "";
   const valorTotal = useMemo(() => saldos.data.reduce((soma, s) => soma + Math.max(0, s.valor ?? 0), 0), [saldos.data]);
   const valoresPendentes = saldos.data.filter(s => s.valor == null).length;
   const valoresConhecidos = saldos.data.length - valoresPendentes;
@@ -372,8 +364,6 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     { chave: "qtd", titulo: "Qtde", alinhamento: "direita", larguraMinima: 110, celula: quantidadeMovimento },
     { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 120, celula: (m) => <span className="whitespace-nowrap">{m.valorTotal == null ? "—" : brl(m.valorTotal)}</span> },
     { chave: "origem", titulo: "Origem / vínculo", alinhamento: "esquerda", larguraMinima: 220, larguraFlexivel: true, celula: origemMovimento },
-    { chave: "detalhe", titulo: "Detalhe", acoes: true, celula: m =>
-      <button type="button" className={LINK_MODAL} aria-label={rotuloMovimento(m)} onClick={() => abrirMovimento(m)}>Ver movimento</button> },
   ];
 
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
@@ -467,11 +457,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
 
       {movimentoId && <p className="mt-2 rounded-lg border border-border bg-surface p-3 text-sm">Movimento selecionado · <a href="/estoque?aba=movimentacoes" className="underline">Voltar ao histórico completo</a></p>}
       <BarraConsulta campos={camposHistorico} edicaoFiltros={edicaoHistorico} adicionais={<><label>Centro de custo<SelectFiltro rotulo="Filtrar histórico por centro de custo" valor={edicaoHistorico.rascunho.centro} onChange={v => edicaoHistorico.editar("centro", v)} opcoes={[{ valor: "", texto: "Todos os centros" }, { valor: SEM_VINCULO, texto: "Sem centro" }, ...centros.map((c) => ({ valor: c.id, texto: c.nome }))]} className="min-w-0 flex-[1_1_160px]" /></label>
-</>} criterios={centroMov ? [{id:"centro",rotulo:`Centro: ${centros.find(c=>c.id===centroMov)?.nome ?? "Sem centro"}`,limpar:()=>{setCentroMov("");setPaginaMov(1);}}] : []} onLimpar={()=>{setCentroMov("");setOrigemMov("");setBuscaMov("");setPaginaMov(1);if(estoqueUnico)mudarSitioHistorico("");}}>
+</>} criterios={centroMov ? [{id:"centro",rotulo:`Centro: ${centros.find(c=>c.id===centroMov)?.nome ?? "Sem centro"}`,limpar:()=>{setCentroMov("");setPaginaMov(1);}}] : []} onLimpar={()=>{setCentroMov("");setOrigemMov("");setBuscaMov("");setPaginaMov(1);}}>
         <label className="relative w-full min-w-0 flex-[2_1_260px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" aria-hidden="true" /><input type="search" aria-label="Buscar movimento" value={buscaMov} onChange={(e) => setBuscaMov(e.target.value)} placeholder="Buscar por produto, operação ou fornecedor…" className={`${CAMPO} w-full pl-9`} /></label>
 
 
-        {estoqueUnico && !movimentoId && <SelectFiltro rotulo="Filtrar histórico por sítio" valor={valorFiltroSitio} onChange={mudarSitioHistorico} opcoes={[{ valor: "todos", texto: "Todos os sítios" }, ...propriedades.map(s => ({ valor: String(s.id), texto: s.nome }))]} />}
         <PeriodoFinanceiroControl inicio={periodoMov.inicio} fim={periodoMov.fim} allowAll label="Período do histórico" onChange={(periodo) => { setPeriodoMov(periodo); setPaginaMov(1); }} />
       </BarraConsulta>
       <div className="min-w-0">
@@ -479,7 +468,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
           : movimentos.erro ? <Empty>Não foi possível consultar os movimentos: {movimentos.erro} <button type="button" className="underline" onClick={movimentos.recarregar}>Tentar novamente</button></Empty>
           : movimentos.data.length === 0 ? <Empty>{movimentoId ? "Movimento não encontrado neste sítio ou indisponível para seu acesso." : filtrosMovAtivos ? "Nenhum movimento bate com os filtros." : "Nenhum movimento registrado ainda."}</Empty>
           : <>
-              {<TabelaFinanceira iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} compacta filtrosColunas={filtrosDasColunas(camposHistorico, edicaoHistorico)} rotulo="Histórico de movimentos" itens={movimentos.data} colunas={colunasMovimentos} chaveDe={m => m.id} onAbrir={abrirMovimento} classeLinha={classeMovimento} />}
+              {<TabelaFinanceira iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} compacta filtrosColunas={filtrosDasColunas(camposHistorico, edicaoHistorico)} rotulo="Histórico de movimentos" itens={movimentos.data} colunas={colunasMovimentos} chaveDe={m => m.id} onAbrir={abrirMovimento} rotuloLinha={rotuloMovimento} classeLinha={classeMovimento} />}
               <Paginacao pagina={paginaMovAtual} totalPaginas={totalPaginasMov} total={movimentos.total} porPagina={porPaginaMov} onPorPagina={valor => { setPorPaginaMov(valor); setPaginaMov(1); }} rotulo="Paginação do histórico" substantivo={movimentos.total === 1 ? "movimento" : "movimentos"} idSelect="pagina-movimentos" onPagina={setPaginaMov} />
             </>}
       </div>
