@@ -148,8 +148,12 @@
   text-align: left;
 }
 .ficha-producao-resumo > * + * { border-left: 1px solid var(--producao-linha); }
-.ficha-producao-resumo > button:first-child { background: var(--producao-fundo); }
-.ficha-producao-resumo > button:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.ficha-producao-resumo > button {
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.ficha-producao-resumo > button:first-child { background-color: var(--producao-fundo); }
+.ficha-producao-resumo > button:hover { background-color: #e0f1ee; }
 .ficha-producao-resumo > button:focus-visible { outline-offset: -3px; }
 .ficha-producao-resumo > * > span { grid-column: 1 / -1; color: var(--producao-suave); font-size: 15px; font-weight: 600; }
 .ficha-producao-resumo strong { display: inline-flex; align-items: baseline; gap: 4px; font-size: 24px; font-weight: 670; white-space: nowrap; line-height: 1.2; }
