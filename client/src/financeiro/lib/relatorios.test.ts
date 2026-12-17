@@ -13,8 +13,8 @@ describe("configuração do relatório financeiro", () => {
 
   it("mescla rascunho parcial e descarta valores fora do domínio", () => {
     const base = configuracaoPadrao(hoje);
-    expect(mesclarRascunho({ nome: "Pecuária", status: ["RASCUNHO", "CANCELADA"] as string[], categoriaIds: [uid(3), SEM_VINCULO], regime: "outro" as never }, base))
-      .toMatchObject({ nome: "Pecuária", status: ["CANCELADA"], categoriaIds: [uid(3), SEM_VINCULO], regime: "ambos", dataInicio: base.dataInicio });
+    expect(mesclarRascunho({ nome: "Pecuária", tipos: ["FOLHA_SALARIAL", "PAGAMENTO_FOLHA_SALARIAL"], status: ["RASCUNHO", "CANCELADA"] as string[], categoriaIds: [uid(3), SEM_VINCULO], regime: "outro" as never }, base))
+      .toMatchObject({ nome: "Pecuária", tipos: ["FOLHA_SALARIAL"], status: ["CANCELADA"], categoriaIds: [uid(3), SEM_VINCULO], regime: "ambos", dataInicio: base.dataInicio });
     expect(mesclarRascunho(null, base)).toBe(base);
   });
 

@@ -22,7 +22,7 @@ describe("leituras de pagamentos e recebimentos", () => {
 
   it("um estorno reduz a natureza original em sua própria data", () => {
     const data = new Date("2026-11-01");
-    const [linha] = projetarLancamentos({ ...pagamento, tipo: "REVERSAO", data, reversaoDe: { tipo: "PAGAMENTO" } });
+    const [linha] = projetarLancamentos({ ...pagamento, tipo: "REVERSAO", data, reversaoDe: { tipo: "PAGAMENTO", debitosFolha: [] } });
     expect(linha.transacao.data).toEqual(data);
     expect(movimentoRealizado(linha)).toEqual({ campo: "saidas", valor: valor.negated() });
   });

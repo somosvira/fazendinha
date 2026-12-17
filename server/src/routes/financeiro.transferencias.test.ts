@@ -17,7 +17,7 @@ describe("visibilidade do valor da transferência", () => {
     const resposta = await app(areas, flags).request(`/financeiro/operacoes/${uid(4)}`);
     expect(resposta.status).toBe(200);
     expect(await resposta.json()).toMatchObject({ valorTotal: null, transferencias: [{ ...dados.transferencias[0], valorTotal: null, custoUnitario: null }], movimentosEstoque: [{ custoUnitario: null, valorTotal: null }, { custoUnitario: null, valorTotal: null }], resumoCancelamento: dados.resumoCancelamento });
-    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, false);
+    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, false, false);
   });
   it("conserva o valor congelado com Financeiro/verValores", async () => {
     expect(await (await app(["financeiro"], ["verValores"]).request(`/financeiro/operacoes/${uid(4)}`)).json()).toEqual(dados);

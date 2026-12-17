@@ -1,10 +1,25 @@
 import type { Context } from "hono";
 import { getUsuario } from "../../middleware/permissao.js";
 import { temArea, temPermissao } from "../auth/papeis.js";
+import type { UsuarioContexto } from "../auth/sessao.js";
 
 export function podeVerValores(c: Context) {
   const u = getUsuario(c);
   return !!u && temArea(u, "financeiro") && temPermissao(u, "verValores");
+}
+
+export function podeVerSalarios(c: Context) {
+  return podeConsultarFolhaComValores(getUsuario(c));
+}
+
+export function podeConsultarFolhaComValores(u: UsuarioDadosSalariais | null | undefined) {
+  return !!u && u.id > 0 && temArea(u, "financeiro") && temPermissao(u, "verValores");
+}
+
+type UsuarioDadosSalariais = Pick<UsuarioContexto, "id" | "dono" | "areas" | "abas" | "flags">;
+// O painel gerencial, metas e o assistente têm autorização própria para análises agregadas.
+export function podeVerDadosSalariais(u: UsuarioDadosSalariais | null | undefined) {
+  return !!u && podeConsultarFolhaComValores(u) && (u.dono || u.abas.includes("gastos")) && temPermissao(u, "verSalarios");
 }
 
 // Os contratos indicam os valores protegidos e as listas de vínculos bancários.
@@ -30,6 +45,7 @@ export const valoresConta = { saldoAbertura: true, saldoAtual: true, ultimaOpera
 export const valoresMovimentoEstoque = { custoUnitario: true, valorTotal: true, valorTotalMovimento: true, evidenciaValor: true } as const;
 export const valoresTransacao = { valorTotal: true, movimentos: "listaVazia", liquidacoes: { valor: true }, operacao: { valorTotal: true } } as const;
 export const valoresCompromisso = {
+  folhaParcela: true,
   valorOriginal: true, valorLiquidado: true, saldoPendente: true, saldoExigivel: true,
   operacao: { valorTotal: true }, liquidacoes: { valor: true, transacao: valoresTransacao },
 } as const;
@@ -38,6 +54,7 @@ export const valoresOperacao = {
   valorTotal: true, composicaoComercial: true, itens: { valorUnitario: true, valorTotal: true, valorProdutoAtribuido: true, valorServicoAtribuido: true },
   compromissos: valoresCompromisso, transacoes: valoresTransacao, movimentosEstoque: valoresMovimentoEstoque,
   perdas: valoresMovimentoEstoque, transferencias: valoresMovimentoEstoque, procedimentosServico: { valor: true }, referenciaValor: true, evidenciaValor: true,
+  pagamentoFolha: true, preparacaoFolha: true,
   procedimentosSanitarios: { aplicacoes: valoresProcedimento, exames: valoresProcedimento, execucoes: valoresProcedimento, protocolos: valoresProcedimento, tentativas: valoresProcedimento },
   resumoCancelamento: { compromissos: valoresCompromisso, transacoes: valoresTransacao, impactosPorConta: "listaVazia" },
 } as const;

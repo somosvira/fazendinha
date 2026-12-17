@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { temArea, temPermissao } from "../../auth/papeis.js";
+import type { UsuarioContexto } from "../../auth/sessao.js";
+import { podeVerDadosSalariais } from "../../financeiro/visibilidade.js";
 export interface IndicadorMeta {
   id: string;
   versao: number;
@@ -92,21 +94,12 @@ indicadores[0] = {
   motivoManual:
     "Automática somente para período diário com cobertura completa das posições; manual disponível para outros recortes.",
 };
-export type UsuarioMeta = {
-  dono: boolean;
-  areas: string[];
-  flags: string[];
-  abas: string[];
-};
+type UsuarioMeta = Pick<UsuarioContexto, "id" | "dono" | "areas" | "flags" | "abas">;
 export function indicadoresPermitidos(u: UsuarioMeta) {
   return indicadores.filter((i) =>
     i.dominio === "pecuaria"
       ? temArea(u, "pecuaria")
-      : temArea(u, "financeiro") &&
-        (u.dono || u.abas.includes("dashboard")) &&
-        (["verValores", "verSalarios"] as const).every((f) =>
-          temPermissao(u, f),
-        ),
+      : podeVerDadosSalariais(u) && (u.dono || u.abas.includes("dashboard")),
   );
 }
 export const podeEditarMetas = (u: UsuarioMeta) => temPermissao(u, "lancar");

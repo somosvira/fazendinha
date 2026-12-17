@@ -56,18 +56,18 @@ describe("consulta gerencial", () => {
       }) },
     };
     mocks.transaction.mockImplementation(async (consulta: (conexao: typeof tx) => Promise<unknown>) => consulta(tx));
-    const financeiro = { ...usuario, areas: ["financeiro"], abas: ["dashboard"], flags: ["verValores", "verSalarios"] };
+    const financeiro = { ...usuario, areas: ["financeiro"], abas: ["dashboard", "gastos"], flags: ["verValores", "verSalarios"] };
     const resultado = await obterResumoGerencial(financeiro, propriedadeId, inicio, fim, new Date("2026-10-19T02:59:59Z"));
     expect(tx.compromissoFinanceiro.findMany).toHaveBeenCalledWith({
       where: { tipo: "PAGAR", status: { in: ["PENDENTE", "PARCIAL"] }, ...(propriedadeId == null ? {} : { operacao: { propriedadeId } }) },
-      select: { tipo: true, status: true, dataVencimento: true, valorOriginal: true, liquidacoes: { select: { valor: true, transacao: { select: { status: true } } } } },
+      select: { tipo: true, status: true, dataVencimento: true, valorOriginal: true, liquidacoes: { where: { revogadoEm: null }, select: { valor: true, transacao: { select: { status: true } } } } },
     });
     expect(ordem).toEqual(["somente leitura", "compromissos"]);
     expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "RepeatableRead", timeout: 30000 });
     expect(resultado.compromissos).toMatchObject({ estado: "DISPONIVEL", dados: { data: "2026-10-18", totalPendente: "3.03", vencido: "1.01", aVencer: "2.02" } });
   });
 
-  it.each(["verValores", "verSalarios", "dashboard", "financeiro"])("omite obrigações e sua consulta sem %s", async permissao => {
+  it.each(["verValores", "verSalarios", "dashboard", "gastos", "financeiro", "conta pessoal"])("omite obrigações e sua consulta sem %s", async permissao => {
     const tx = {
       $executeRaw: vi.fn(),
       propriedade: { findMany: vi.fn().mockResolvedValue([{ id: 1, nome: "Sítio" }]) },
@@ -77,12 +77,15 @@ describe("consulta gerencial", () => {
     mocks.transaction.mockImplementation(async (consulta: (conexao: typeof tx) => Promise<unknown>) => consulta(tx));
     const perfil = {
       ...usuario,
+      id: permissao === "conta pessoal" ? 0 : usuario.id,
       areas: ["pecuaria", "financeiro"].filter(p => p !== permissao),
-      abas: ["dashboard"].filter(p => p !== permissao),
+      abas: ["dashboard", "gastos"].filter(p => p !== permissao),
       flags: ["verValores", "verSalarios"].filter(p => p !== permissao),
     };
     const resultado = await obterResumoGerencial(perfil, 1, inicio, fim, fim);
     expect(resultado.compromissos).toEqual({ estado: "RESTRITO", motivo: expect.any(String) });
+    expect(resultado.caixa).toEqual({ estado: "RESTRITO", motivo: expect.any(String) });
+    expect(mocks.caixa).not.toHaveBeenCalled();
     expect(tx.compromissoFinanceiro.findMany).not.toHaveBeenCalled();
   });
 });

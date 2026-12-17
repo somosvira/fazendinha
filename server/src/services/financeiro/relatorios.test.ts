@@ -58,6 +58,7 @@ beforeEach(() => {
   mocks.relatorio.update.mockResolvedValue(linhaLista);
   mocks.gerencial.mockResolvedValue(gerencialVazio);
   mocks.operacao.findMany.mockResolvedValue([{
+    compromissos: [],
     id: uid(1), numero: 1, data: new Date("2026-09-03T00:00:00Z"), tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", descricao: "Compra mista", valorTotal: "1300.00",
     centroCustoId: uid(1), centroCusto: { nome: "Pecuária" }, parceiro: null, categoriaId: null, categoriaNome: null, classificacao: null,
     itens: [
@@ -94,7 +95,7 @@ describe("geração de relatório financeiro", () => {
     const r = await gerarRelatorio(7, { id: 2, nome: "Rafael" }, config, 1);
 
     expect(mocks.relatorio.create).toHaveBeenCalledWith({ data: expect.objectContaining({ propriedadeId: 7, autorId: 2, autorNome: "Rafael", parametros: config }) });
-    expect(mocks.gerencial).toHaveBeenCalledWith({ inicio: "2026-09-01", fim: "2026-09-30", regime: "ambos" }, 7, { ...config, categoriasDosGrupos: [] });
+    expect(mocks.gerencial).toHaveBeenCalledWith({ inicio: "2026-09-01", fim: "2026-09-30", regime: "ambos" }, 7, { ...config, categoriasDosGrupos: [] }, true);
     expect(mocks.operacao.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 7, status: { in: ["CONFIRMADA"] } }) }));
     expect(mocks.putObject).toHaveBeenCalledWith(expect.objectContaining({ key: `test/relatorios-financeiros/7/${uid(5)}.pdf`, contentType: "application/pdf" }));
     expect(mocks.putObject.mock.calls[0][0].body.subarray(0, 8).toString()).toBe("%PDF-1.4");

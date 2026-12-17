@@ -6,7 +6,7 @@ const { prepararSql, escopoDoUsuario } = await import("./consulta-livre.js");
 import type { ContextoAssistente } from "./tipos.js";
 
 const ctx = (u: Partial<ContextoAssistente["usuario"]>) =>
-  ({ usuario: { dono: false, areas: [], abas: [], flags: [], ...u }, propriedadeId: 1, nomeEscopo: "S", agora: new Date() }) as unknown as ContextoAssistente;
+  ({ usuario: { id: 1, dono: false, areas: [], abas: [], flags: [], ...u }, propriedadeId: 1, nomeEscopo: "S", agora: new Date() }) as unknown as ContextoAssistente;
 
 describe("consulta livre", () => {
   it("aceita um SELECT ou WITH e tira o ponto e vírgula final", () => {
@@ -27,6 +27,10 @@ describe("consulta livre", () => {
     expect(escopoDoUsuario(ctx({ areas: ["pecuaria"], flags: ["verValores"] }))).toMatchObject({ valores: false });
     // Financeiro sem ver salários fica de fora, como na consulta pronta.
     expect(escopoDoUsuario(ctx({ areas: ["financeiro"], abas: ["dashboard"], flags: ["verValores"] }))).toMatchObject({ financeiro: false, valores: true });
-    expect(escopoDoUsuario(ctx({ areas: ["financeiro"], abas: ["dashboard"], flags: ["verValores", "verSalarios"] }))).toMatchObject({ financeiro: true });
+    const autorizado = { areas: ["financeiro"], abas: ["dashboard", "gastos"], flags: ["verValores", "verSalarios"] };
+    expect(escopoDoUsuario(ctx(autorizado))).toMatchObject({ financeiro: true });
+    expect(escopoDoUsuario(ctx({ ...autorizado, abas: ["dashboard"] }))).toMatchObject({ financeiro: false });
+    expect(escopoDoUsuario(ctx({ ...autorizado, abas: ["gastos"] }))).toMatchObject({ financeiro: false });
+    expect(escopoDoUsuario(ctx({ dono: true, id: 0 }))).toMatchObject({ financeiro: false });
   });
 });

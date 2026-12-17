@@ -376,7 +376,7 @@ function PermissionEditor({
             <div className="mb-[14px] flex items-baseline justify-between">
               <h2 className="text-base font-semibold">Abas que pode ver</h2>
               <span className="text-[12px] text-ink-3 tabular-nums">
-                {user.abas.length} de {ABAS.length}
+                {ABAS.filter(aba => user.abas.includes(aba.id)).length} de {ABAS.length}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2.5 max-[1100px]:grid-cols-1 min-[1500px]:grid-cols-3">

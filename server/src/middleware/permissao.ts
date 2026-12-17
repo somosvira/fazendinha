@@ -20,6 +20,15 @@ export const exigeAcessoRebanho: MiddlewareHandler = async (c, next) => {
   return next();
 };
 
+/** Pessoas e folha pertencem ao Financeiro, mas a ponte compartilhada não identifica um usuário. */
+export const exigeContaFinanceira: MiddlewareHandler = async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  const usuario = getUsuario(c);
+  if (!usuario || usuario.id <= 0 || usuario.status !== "ATIVO") return c.json({ error: "Entre com sua conta para acessar a folha e Pessoas." }, 401);
+  if (!temArea(usuario, "financeiro")) return c.json({ error: "sem acesso a esta área" }, 403);
+  return next();
+};
+
 export function exigeArea(area: Area): MiddlewareHandler {
   return async (c, next) => {
     const u = getUsuario(c);

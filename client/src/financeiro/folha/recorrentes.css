@@ -1,0 +1,71 @@
+.folha-cartao { overflow: hidden; min-width: 0; }
+#folha-conteudo { padding: 18px; }
+#folha-conteudo > * + * { margin-top: 14px; }
+.folha-totais {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  padding: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+  color: var(--fin-heading);
+  font-size: 15px;
+  font-weight: 500;
+}
+.folha-totais > button {
+  min-width: 0;
+  cursor: pointer;
+  text-align: left;
+  padding: 18px clamp(16px, 2.3vw, 42px);
+  border-radius: 8px;
+}
+.folha-totais button span { display: flex; align-items: center; gap: 6px; }
+.folha-totais button svg { color: var(--primary); flex: none; }
+.folha-totais button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.folha-totais button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.folha-totais > button + button { border-left: 1px solid color-mix(in srgb, var(--primary) 19%, transparent); }
+.folha-totais strong { display: block;
+  margin-top: 4px;
+  font-size: clamp(19px, 1.85vw, 32px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.folha-vencimento, .folha-progresso, .folha-nome { display: flex; align-items: center; gap: 10px; }
+.folha-vencimento { flex-wrap: wrap; padding: 0 6px; font-size: 14px; }
+.folha-progresso { margin-left: auto; font-weight: 600; color: var(--primary); }
+.folha-progresso progress { width: 145px; height: 6px; background: var(--muted); border: none; }
+.folha-progresso progress::-webkit-progress-bar { background: var(--muted); }
+.folha-progresso progress::-webkit-progress-value { background: var(--primary); border-radius: 6px; }
+.folha-nome > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  font-size: 14px;
+  font-weight: 600;
+}
+.folha-nome > div { min-width: 0; overflow-wrap: anywhere; }
+.folha-cartao .folha-equipe { border: none; box-shadow: none; border-radius: 0; }
+@media (max-width: 700px) {
+  #folha-conteudo { padding: 12px; }
+  .folha-totais { grid-template-columns: 1fr; font-size: 13px; }
+  .folha-totais > button { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; min-height: 44px; padding: 8px; gap: 4px; }
+  .folha-totais > button + button { border: none; }
+  .folha-totais strong { margin: 0; font-size: 16px; }
+  .folha-vencimento { padding: 0; font-size: 12px; gap: 5px; }
+  .folha-progresso { width: 100%; }
+  .folha-progresso progress { flex: 1; min-width: 0; }
+}
+.folha-cartao .folha-botao-filtros { display: none; }
+@media (max-width: 700px) {
+  .folha-cartao .folha-botao-filtros { display: flex; width: 100%; margin-bottom: 10px; }
+  .folha-filtros-recolhidos { display: none; }
+  .folha-comandos { width: 100%; }
+  .folha-comandos > button { flex: 1 1 auto; }
+}

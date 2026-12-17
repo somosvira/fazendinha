@@ -4,7 +4,7 @@ import { ReactNode } from "react";
 import { DateRangePicker, DateRange } from "./DateRangePicker";
 
 export type Tab =
-  | "metas" | "assistente" | "gerencial" | "dashboard" | "gastos" | "lancar" | "caixinha" | "balanco" | "plano" | "ia" | "relatorio" | "acessos" | "config" | "sitios" | "cadastros" | "estoque"
+  | "pessoas" | "recorrentes" | "metas" | "assistente" | "gerencial" | "dashboard" | "gastos" | "lancar" | "caixinha" | "balanco" | "plano" | "ia" | "relatorio" | "acessos" | "config" | "sitios" | "cadastros" | "estoque"
   | "pec-alertas" | "pec-bezerreiro" | "pec-rebanho" | "pec-sanidade" | "pec-nutricao" | "pec-reproducao" | "pec-visitas" | "pec-relatorios" | "pec-leite";
 
 export type NavTab = { id: Tab; label: string };

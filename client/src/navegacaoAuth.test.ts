@@ -104,6 +104,24 @@ it("protege o Balanço pela área, aba financeira e permissão de valores", () =
   expect(podeAcessarCaminho({ ...autorizado, areas: ["pecuaria"] }, caminho)).toBe(false);
 });
 
+describe("Pessoas e gastos recorrentes", () => {
+  it("inclui as duas páginas no Financeiro sem liberar outras abas", () => {
+    const perfil = { ...usuarioFinanceiro, abas: [], flags: [] };
+    for (const caminho of ["/gestao/pessoas", "/gestao/pessoas/funcionario-1", "/financeiro/gastos-recorrentes?competencia=2026-12"]) {
+      expect(podeAcessarCaminho(perfil, caminho)).toBe(true);
+      expect(destinoDepoisDoLogin(caminho, perfil)).toBe(caminho);
+      expect(podeAcessarCaminho(usuarioPecuaria, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...perfil, id: 0, dono: true }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...perfil, status: "INATIVO" }, caminho)).toBe(false);
+    }
+    expect(podeAcessarTab(perfil, "gastos")).toBe(false);
+    expect(podeAcessarTab(perfil, "lancar")).toBe(false);
+    const config = "/financeiro/gastos-recorrentes?aba=configuracao";
+    expect(podeAcessarCaminho(perfil, config)).toBe(false);
+    expect(podeAcessarCaminho({ ...perfil, flags: ["verValores", "lancar"] }, config)).toBe(true);
+  });
+});
+
 it("preserva operações e estoque sem abrir IA, metas ou configurações pela URL ou busca", () => {
   const restrito = { ...usuarioFinanceiro, flags: ["lancar", "verValores", "restringirGestao"] };
   for (const caminho of ["/assistente", "/assistente?aba=radar", "/metas", "/configuracoes", "/financeiro/configuracoes", "/configuracoes/sitios"]) {

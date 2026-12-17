@@ -69,6 +69,8 @@ enum TipoOperacaoFinanceira {
   DEVOLUCAO
   PRODUCAO
   COMPRA_ANIMAIS
+  FOLHA_SALARIAL
+  PAGAMENTO_FOLHA_SALARIAL
 
   @@schema("public")
 }
@@ -312,6 +314,7 @@ model Produto {
 }
 
 model Parceiro {
+  funcionario                Funcionario?
   ReferenciaGerencialLeite   ReferenciaGerencialLeite[]
   operacoesComerciaisLeite OperacaoComercialLeite[]
   entregasLeite EntregaLeite[]
@@ -342,6 +345,7 @@ model Parceiro {
   ativo                      Boolean                 @default(true)
   operacoes                  Operacao[]
   compromissos               CompromissoFinanceiro[]
+  itensFolha                 ItemFolhaSalarial[]
   transacoes                 TransacaoFinanceira[]
   produtosFornecidos         ProdutoFornecedor[]
   genitoresExternos          GenitorExterno[]
@@ -450,6 +454,8 @@ model Operacao {
   exameAnimals                ExameAnimal[]
   versaoComercialLeite VersaoComercialVendaLeite?
   fechamentoComercialLeite FechamentoOperacaoLeite?
+  folhaSalarial               FolhaSalarial?
+  pagamentoFolha              PagamentoFolhaSalarial?
 
   @@index([propriedadeId, data])
   @@index([tipo, status])
@@ -502,6 +508,7 @@ model RascunhoRelatorioFinanceiro {
 }
 
 model RelatorioFinanceiro {
+  contemDadosSalariais Boolean @default(false)
   id            String                    @id @default(uuid())
   nome          String
   status        StatusRelatorioFinanceiro @default(PROCESSANDO)
@@ -576,10 +583,15 @@ model CompromissoFinanceiro {
   parceiro       Parceiro?             @relation(fields: [parceiroId], references: [id])
   parceiroId     String?
   liquidacoes    Liquidacao[]
+  itensFolha     ItemFolhaSalarial[]   @relation("CompromissoAtivoFolha")
+  folhaAgrupada  FolhaSalarial?        @relation(fields: [folhaAgrupadaId], references: [id], onDelete: Restrict)
+  folhaAgrupadaId String?
+  itensFolhaRetirados ItemFolhaSalarial[] @relation("CompromissoRetiradoFolha")
   documentos     DocumentoFinanceiro[]
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
+  @@unique([folhaAgrupadaId, dataVencimento])
   @@index([tipo, status, dataVencimento])
   @@index([operacaoId])
   @@schema("public")
@@ -606,6 +618,7 @@ model TransacaoFinanceira {
   criadoPor      Usuario?                  @relation("TransacaoCriador", fields: [criadoPorId], references: [id])
   criadoPorId    Int?
   movimentos     MovimentoConta[]
+  debitosFolha   DebitoFolhaSalarial[]
   liquidacoes    Liquidacao[]
   documentos     DocumentoFinanceiro[]
   reversaoDe     TransacaoFinanceira?      @relation("ReversaoTransacao", fields: [reversaoDeId], references: [id])
@@ -646,7 +659,86 @@ model Liquidacao {
   valor         Decimal               @db.Decimal(14, 2)
   createdAt     DateTime              @default(now())
 
-  @@unique([compromissoId, transacaoId])
+  debitoFolha      DebitoFolhaSalarial? @relation(fields: [debitoFolhaId], references: [id], onDelete: Restrict)
+  debitoFolhaId    String?
+  itemFolha        ItemFolhaSalarial?   @relation(fields: [itemFolhaId], references: [id], onDelete: Restrict)
+  itemFolhaId      String?
+  revogadoEm       DateTime?
+
+  @@unique([itemFolhaId, debitoFolhaId])
+  @@index([compromissoId, transacaoId])
+  @@index([debitoFolhaId])
+  @@index([itemFolhaId])
+  @@index([transacaoId])
+  @@schema("public")
+}
+
+model FolhaSalarial {
+  id            String                @id @default(uuid())
+  propriedade   Propriedade           @relation(fields: [propriedadeId], references: [id])
+  propriedadeId Int
+  competencia   DateTime              @db.Date
+  operacao      Operacao              @relation(fields: [operacaoId], references: [id])
+  operacaoId    String                @unique
+  itens         ItemFolhaSalarial[]
+  pagamentos    PagamentoFolhaSalarial[]
+  compromissosAgrupados CompromissoFinanceiro[]
+  createdAt     DateTime              @default(now())
+
+  @@unique([propriedadeId, competencia])
+  @@schema("public")
+}
+
+model ItemFolhaSalarial {
+  id            String                @id @default(uuid())
+  folha         FolhaSalarial          @relation(fields: [folhaId], references: [id])
+  folhaId       String
+  vinculo       VinculoFuncionario     @relation(fields: [vinculoId], references: [id])
+  vinculoId     String
+  compromisso   CompromissoFinanceiro? @relation("CompromissoAtivoFolha", fields: [compromissoId], references: [id], onDelete: Restrict)
+  compromissoId String?
+  valorDevido    Decimal               @db.Decimal(14, 2)
+  parceiro      Parceiro?             @relation(fields: [parceiroId], references: [id], onDelete: Restrict)
+  parceiroId    String?
+  compromissoRetirado CompromissoFinanceiro? @relation("CompromissoRetiradoFolha", fields: [compromissoRetiradoId], references: [id], onDelete: Restrict)
+  compromissoRetiradoId String?
+  retiradoEm    DateTime?
+  estadoRetirada Json?
+  liquidacoes   Liquidacao[]
+  nome          String
+  funcao        String?
+
+  // A migration garante um item ativo por vínculo e competência.
+  @@index([vinculoId, folhaId])
+  @@index([compromissoRetiradoId])
+  @@index([compromissoId])
+  @@index([parceiroId])
+  @@schema("public")
+}
+
+model PagamentoFolhaSalarial {
+  operacao      Operacao              @relation(fields: [operacaoId], references: [id])
+  operacaoId    String                @id
+  folha         FolhaSalarial          @relation(fields: [folhaId], references: [id])
+  folhaId       String
+  debitos       DebitoFolhaSalarial[]
+
+  @@index([folhaId])
+  @@schema("public")
+}
+
+model DebitoFolhaSalarial {
+  id            String                  @id @default(uuid())
+  pagamento     PagamentoFolhaSalarial   @relation(fields: [pagamentoId], references: [operacaoId])
+  pagamentoId   String
+  transacao     TransacaoFinanceira     @relation(fields: [transacaoId], references: [id])
+  transacaoId   String
+  valor         Decimal                 @db.Decimal(14, 2)
+  conciliado    Boolean
+  revogadoEm    DateTime?
+  liquidacoes   Liquidacao[]
+
+  @@unique([pagamentoId, transacaoId])
   @@index([transacaoId])
   @@schema("public")
 }
@@ -796,6 +888,10 @@ model EstadoMinimoEstoque {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  vinculosFuncionarios VinculoFuncionario[]
+  configuracaoRecorrenciaFolha ConfiguracaoRecorrenciaFolha?
+  registrosPessoas RegistroPessoas[]
+  folhasSalariais FolhaSalarial[]
   afericoesReferenciaLeite AfericaoReferenciaLeite[]
   totaisDiariosLeite TotalDiarioLeite[]
   lactacoesEncerradas LactacaoAnimal[] @relation("SitioEncerramentoLactacao")
@@ -1140,6 +1236,7 @@ enum TipoToken {
 }
 
 model Usuario {
+  registrosPessoas RegistroPessoas[]
   afericoesReferenciaLeite AfericaoReferenciaLeite[] @relation("AfericaoReferenciaLeiteCriadaPor")
   configuracoesAvisoSecagem ConfiguracaoAvisoSecagem[]
   totaisDiariosLeite TotalDiarioLeite[]
@@ -5702,4 +5799,123 @@ model CriaPartoDeclarado {
 
   @@index([declaracaoId])
   @@schema("pecuaria")
+}
+
+enum UnidadeRemuneracao {
+  MES
+  DIARIA
+
+  @@schema("public")
+}
+
+model Funcionario {
+  id              String @id @default(uuid())
+  nome            String
+  nomeNormalizado String
+  parceiroId      String? @unique
+  parceiro        Parceiro? @relation(fields: [parceiroId], references: [id], onDelete: Restrict)
+  vinculos        VinculoFuncionario[]
+  criadoEm        DateTime @default(now())
+
+  @@index([nomeNormalizado])
+  @@schema("public")
+}
+
+model VinculoFuncionario {
+  id             String @id @default(uuid())
+  funcionarioId  String
+  funcionario    Funcionario @relation(fields: [funcionarioId], references: [id], onDelete: Restrict)
+  propriedadeId  Int
+  propriedade    Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  funcao         String?
+  admissao       DateTime @db.Date
+  saida          DateTime? @db.Date
+  remuneracoes   RemuneracaoFuncionario[]
+  recorrenciasFolha RecorrenciaFolhaVinculo[]
+  pendenciasRecorrenciaFolha PendenciaRecorrenciaFolha[]
+  itensFolha     ItemFolhaSalarial[]
+  criadoEm       DateTime @default(now())
+
+  @@index([funcionarioId, propriedadeId, admissao])
+  @@index([propriedadeId, admissao, saida])
+  @@schema("public")
+}
+
+model RemuneracaoFuncionario {
+  id        String @id @default(uuid())
+  vinculoId String
+  vinculo   VinculoFuncionario @relation(fields: [vinculoId], references: [id], onDelete: Restrict)
+  inicio    DateTime @db.Date
+  fim       DateTime? @db.Date
+  valor     Decimal @db.Decimal(14, 2)
+  unidade   UnidadeRemuneracao
+  criadoEm  DateTime @default(now())
+
+  @@unique([vinculoId, inicio])
+  @@schema("public")
+}
+
+model ConfiguracaoRecorrenciaFolha {
+  propriedadeId     Int         @id
+  propriedade       Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  habilitada        Boolean
+  diaVencimento     Int
+  antecedenciaDias  Int
+  competenciaInicio DateTime?   @db.Date
+  proximaCompetencia DateTime?  @db.Date
+
+  @@index([proximaCompetencia])
+  @@schema("public")
+}
+
+model RecorrenciaFolhaVinculo {
+  vinculoId    String
+  vinculo      VinculoFuncionario @relation(fields: [vinculoId], references: [id], onDelete: Restrict)
+  vigencia     DateTime @db.Date
+  habilitada   Boolean
+  valorLiquido Decimal? @db.Decimal(14, 2)
+
+  @@id([vinculoId, vigencia])
+  @@schema("public")
+}
+
+enum MotivoPendenciaRecorrenciaFolha {
+  VALOR_NAO_CONFIRMADO
+  VIGENCIA_PARCIAL
+  VINCULO_ENCERRADO
+  PERIODO_FECHADO
+  OBRIGACAO_EXISTENTE
+
+  @@schema("public")
+}
+
+model PendenciaRecorrenciaFolha {
+  vinculoId   String
+  vinculo     VinculoFuncionario @relation(fields: [vinculoId], references: [id], onDelete: Restrict)
+  competencia DateTime @db.Date
+  vencimento  DateTime @db.Date
+  motivo      MotivoPendenciaRecorrenciaFolha
+
+  @@id([vinculoId, competencia])
+  @@index([competencia])
+  @@schema("public")
+}
+
+model RegistroPessoas {
+  id            String @id @default(uuid())
+  propriedadeId Int
+  propriedade   Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  autorId       Int
+  autor         Usuario @relation(fields: [autorId], references: [id], onDelete: Restrict)
+  acao          String
+  entidadeId    String?
+  chave         String?
+  hash          String?
+  detalhes      Json?
+  criadoEm      DateTime @default(now())
+
+  @@unique([propriedadeId, autorId, chave])
+  @@index([entidadeId, criadoEm])
+  @@index([autorId])
+  @@schema("public")
 }

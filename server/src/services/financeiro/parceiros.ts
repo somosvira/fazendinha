@@ -2,8 +2,8 @@ import type { z } from "zod";
 import { prisma } from "../../db.js";
 import { auditar, FinanceiroError, traduzirConflitoUnico } from "./regras.js";
 import type { parceiroSchema, patchParceiroSchema } from "./schemas.js";
-import { papeisDoParceiro, papeisLegados, tipoLegado } from "./papeis.js";
-import type { PapelParceiro, TipoParceiro } from "@prisma/client";
+import { parceiroComercial, papeisDoParceiro, papeisLegados, tipoLegado } from "./papeis.js";
+import type { Prisma, PapelParceiro, TipoParceiro } from "@prisma/client";
 
 const CONFLITOS = { documento: "Já existe um parceiro com este CPF/CNPJ" };
 
@@ -25,23 +25,30 @@ function validarPreferencias(dados: { condicaoPagamentoPreferida?: string | null
  * a UI usa para explicar o impacto de desativar. */
 export async function listarParceiros(incluirInativos = false) {
   const lista = await prisma.parceiro.findMany({
-    where: incluirInativos ? {} : { ativo: true },
+    where: {
+      ...(incluirInativos ? {} : { ativo: true }),
+      ...parceiroComercial,
+    },
     orderBy: { nome: "asc" },
     include: { papeis: true, _count: { select: { operacoes: true, compromissos: true, transacoes: true, produtosFornecidos: true } } },
   });
   return lista.map(({ _count, ...parceiro }) => comReferencias(parceiro, _count));
 }
 
-export async function criarParceiro(input: z.infer<typeof parceiroSchema> & { usuarioId?: number | null }) {
+type NovoParceiro = z.infer<typeof parceiroSchema> & { usuarioId?: number | null };
+
+export async function criarParceiroTx(tx: Prisma.TransactionClient, input: NovoParceiro) {
+  const { usuarioId, papeis, tipo, ...dados } = input;
+  validarPreferencias(dados);
+  const selecionados = papeis ?? papeisLegados(tipo ?? "FORNECEDOR");
+  const parceiro = await tx.parceiro.create({ data: { ...dados, tipo: tipoLegado(selecionados), papeis: { create: selecionados.map((papel) => ({ papel })) } }, include: { papeis: true } });
+  await auditar(tx, { entidade: "Parceiro", entidadeId: parceiro.id, acao: "CRIADO", usuarioId, depois: selecionados.length === 1 && selecionados[0] === "FUNCIONARIO" ? { tipo: parceiro.tipo } : parceiro });
+  return comReferencias(parceiro, { operacoes: 0, compromissos: 0, transacoes: 0, produtosFornecidos: 0 });
+}
+
+export async function criarParceiro(input: NovoParceiro) {
   try {
-    return await prisma.$transaction(async (tx) => {
-      const { usuarioId, papeis, tipo, ...dados } = input;
-      validarPreferencias(dados);
-      const selecionados = papeis ?? papeisLegados(tipo ?? "FORNECEDOR");
-      const parceiro = await tx.parceiro.create({ data: { ...dados, tipo: tipoLegado(selecionados), papeis: { create: selecionados.map((papel) => ({ papel })) } }, include: { papeis: true } });
-      await auditar(tx, { entidade: "Parceiro", entidadeId: parceiro.id, acao: "CRIADO", usuarioId, depois: parceiro });
-      return comReferencias(parceiro, { operacoes: 0, compromissos: 0, transacoes: 0, produtosFornecidos: 0 });
-    });
+    return await prisma.$transaction(tx => criarParceiroTx(tx, input));
   } catch (e) { traduzirConflitoUnico(e, CONFLITOS); }
 }
 
@@ -49,7 +56,7 @@ export async function atualizarParceiro(id: string, input: z.infer<typeof patchP
   try {
     return await prisma.$transaction(async (tx) => {
       const encontrado = await tx.parceiro.findUnique({
-        where: { id },
+        where: { id, ...parceiroComercial },
         include: { papeis: true, _count: { select: { operacoes: true, compromissos: true, transacoes: true, produtosFornecidos: true } } },
       });
       if (!encontrado) throw new FinanceiroError("NAO_ENCONTRADO", "Parceiro não encontrado");

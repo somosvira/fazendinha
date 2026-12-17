@@ -57,6 +57,29 @@ jobs:
       - run: pnpm --filter rionovo-server exec prisma generate
       - name: Build (server + client)
         run: pnpm -r run build
+      - name: Folha na interface em desktop e celular (API e saldo reais)
+        env:
+          R2_ACCOUNT_ID: folha-ci-inerte
+          R2_ACCESS_KEY_ID: folha-ci-inerte
+          R2_SECRET_ACCESS_KEY: folha-ci-inerte
+          R2_BUCKET_NOTAS: folha-ci-inerte
+          STORAGE_NAMESPACE: test
+        run: |
+          # Banco exclusivo da interface dentro do serviço descartável deste job.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE fazendinha_folha_ui_ci'
+          export DATABASE_URL=postgresql://ci:ci@localhost:5432/fazendinha_folha_ui_ci
+          export DIRECT_URL="$DATABASE_URL"
+          pnpm --filter rionovo-server exec prisma migrate deploy
+          (cd server && NODE_ENV=test exec node --import tsx src/index.ts) > /tmp/folha-api.log 2>&1 &
+          api=$!
+          pnpm --filter rionovo-client exec vite preview --host 127.0.0.1 --port 41875 --strictPort > /tmp/folha-web.log 2>&1 &
+          web=$!
+          trap 'kill "$api" "$web" 2>/dev/null || true' EXIT
+          for tentativa in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:41875/ > /dev/null && curl --silent http://127.0.0.1:41873/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          NODE_ENV=test node server/scripts/qa-folha-interface.mjs || { cat /tmp/folha-api.log /tmp/folha-web.log; exit 1; }
       - name: Testes do transformador da carga da pecuária (scripts/*.test.mjs)
         run: node --test scripts/*.test.mjs server/scripts/preflight-deploy.test.mjs server/scripts/consolidacao-sitios-local/modelo.test.mjs server/scripts/bezerreiro-localizacao/modelo.test.mjs
       - name: Verificar contratos da carga e seed unificada

@@ -250,4 +250,64 @@ describe("relatório gerencial no modo Gastos", () => {
     expect(b.rastreabilidade.estornados).toBe(0);
     expect(semParceiro.rastreabilidade.estornados).toBe(0);
   });
+
+  it("recorta cada baixa pelo parceiro da obrigação e separa o residual da mesma categoria", async () => {
+    const ana = uid(701);
+    const fornecedorOrigem = uid(704);
+    const categoriaId = uid(720);
+    const origem = {
+      ...compraMista, tipo: "SERVICO", parceiroId: fornecedorOrigem, parceiro: { nome: "Fornecedor anterior" },
+      categoriaId, categoriaNome: "Salários", itens: [], transacoes: [],
+    };
+    const operacaoFolha = { id: uid(77), tipo: "PAGAMENTO_FOLHA_SALARIAL", status: "CANCELADA", descricao: null, categoriaId, categoriaNome: "Salários" };
+    const debitosFolha = [{
+      pagamento: { operacao: operacaoFolha },
+      liquidacoes: [
+        { valor: d("250"), compromisso: { parceiroId: ana }, itemFolha: { nome: "Ana" } },
+        { valor: d("350"), compromisso: { parceiroId: null }, itemFolha: { nome: "Bia" } },
+      ],
+    }];
+    mocks.propriedades.mockResolvedValue([sitioGastos]);
+    mocks.transacoes.mockResolvedValue([
+      transacao(20, { ...lancamentoSemConta, operacao: origem, debitosFolha, status: "REVERTIDA" }, "1000"),
+      transacao(21, {
+        ...lancamentoSemConta, operacao: origem, tipo: "REVERSAO", reversaoDe: { tipo: "PAGAMENTO", debitosFolha },
+        data: new Date("2026-10-01T00:00:00Z"),
+      }, "1000"),
+    ]);
+    const relatorio = (filtro: Parameters<typeof gerarRelatorioGerencial>[2]) =>
+      gerarRelatorioGerencial({ ...query, fim: "2026-10-31" }, sitioGastos.id, filtro);
+    const [tudo, folha, servico, porAna, semParceiro, porOrigem] = await Promise.all([
+      relatorio(semFiltro),
+      relatorio({ ...semFiltro, tipos: ["FOLHA_SALARIAL"] }),
+      relatorio({ ...semFiltro, tipos: ["SERVICO"] }),
+      relatorio({ ...semFiltro, parceiroIds: [ana] }),
+      relatorio({ ...semFiltro, parceiroIds: [SEM_VINCULO] }),
+      relatorio({ ...semFiltro, parceiroIds: [fornecedorOrigem] }),
+    ]);
+    const saidas = (r: typeof tudo) => r.entradasSaidas?.meses.map(m => m.saidas);
+    expect(saidas(tudo)).toEqual([1000, -1000]);
+    expect(tudo.resumo).toMatchObject({ saidas: 0, nLancamentos: 2 });
+    expect(saidas(folha)).toEqual([600, -600]);
+    expect(saidas(servico)).toEqual([400, -400]);
+    expect(saidas(porAna)).toEqual([250, -250]);
+    expect(saidas(semParceiro)).toEqual([350, -350]);
+    expect(saidas(porOrigem)).toEqual([400, -400]);
+  });
+});
+
+it("filtra o previsto da folha pelo parceiro de cada saldo individual", async () => {
+  const ana = uid(41), bia = uid(42);
+  mocks.compromissos.mockResolvedValue([{
+    id: uid(45), seq: 1, status: "PARCIAL", tipo: "PAGAR", valorOriginal: d("600"), dataVencimento: new Date("2026-09-05"),
+    parceiroId: null, documentos: [], folhaAgrupadaId: uid(46),
+    operacao: { ...compraMista, tipo: "FOLHA_SALARIAL", itens: [], transacoes: [], categoriaNome: "Salários", valorTotal: d("600") },
+    itensFolha: [{ id: uid(43), parceiroId: ana, nome: "Ana", valorDevido: d("250") },
+      { id: uid(44), parceiroId: bia, nome: "Bia", valorDevido: d("350") }],
+    liquidacoes: [{ itemFolhaId: uid(43), valor: d("250"), transacao: { status: "CONFIRMADA" } }],
+  }]);
+  for (const [parceiroId, saldo] of [[ana, 0], [bia, 350], [SEM_VINCULO, 0]] as const) {
+    const dto = await gerarRelatorioGerencial({ ...query, regime: "previsto" }, 7, { ...semFiltro, parceiroIds: [parceiroId] });
+    expect(dto.resumo.aPagar).toBe(saldo);
+  }
 });
