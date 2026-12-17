@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../financeiro-ui";
 import { SelectCampo } from "../SelectCampo";
-import { nomeMes } from "../lib/calendario";
+import { nomeMes } from "@/lib/calendario";
 import { atualizarRecorrenciaFolha, consultarRecorrenciaFolha, type ConfiguracaoRecorrenciaFolha } from "./api";
 import { EstadoLeitura, useConsultaFolha, useGravacaoFolha } from "./ui";
 

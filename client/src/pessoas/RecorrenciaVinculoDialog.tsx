@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { Button, ErrorBox, hoje, mesAtual } from "../financeiro/financeiro-ui";
 import { useGravacaoFolha } from "../financeiro/folha/ui";
-import { deslocarMes } from "../financeiro/lib/calendario";
+import { deslocarMes } from "@/lib/calendario";
 import { deCentavos, paraCentavos } from "../financeiro/lib/parcelas";
 import { registrarRecorrenciaVinculo, type Funcionario, type Vinculo } from "./api";
 

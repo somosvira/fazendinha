@@ -1,12 +1,11 @@
 import { nomeExame } from "./nomeExame";
 import { useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
+import type { VisaoAgenda } from "../../../components/ControleVisaoAgenda";
+import { CalendarDays } from "lucide-react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
-import {
-  diasDoCalendario,
-  deslocarMes,
-  nomeMes,
-} from "../../../financeiro/lib/calendario";
+import { diasDoCalendario } from "../../../lib/calendario";
+import { AgendaMensal } from "../../../components/AgendaMensal";
+import { navegarPara } from "../../../router";
 import {
   PaginacaoLocal,
   usePaginacaoLocal,
@@ -36,7 +35,7 @@ export function AgendaSanitaria({
     timeZone: "America/Sao_Paulo",
   });
   const [mes, setMes] = useState(() => hoje.slice(0, 7));
-  const [modo, setModo] = useState<"calendario" | "lista">("calendario");
+  const [modo, setModo] = useState<VisaoAgenda>("calendario");
   const dias = diasDoCalendario(mes);
   const q = new URLSearchParams({
     ...(animalId ? { animalId } : {}),
@@ -117,149 +116,55 @@ export function AgendaSanitaria({
         </LinkInterno>
       }
     >
-      <div className="ficha-sanitaria-toolbar">
-        <div
-          className="flex flex-wrap gap-2"
-          role="group"
-          aria-label="Visualização da agenda sanitária"
-        >
-          <Button
-            secondary={modo !== "calendario"}
-            aria-pressed={modo === "calendario"}
-            onClick={() => setModo("calendario")}
-          >
-            <CalendarDays size={16} aria-hidden />
-            Calendário
-          </Button>
-          <Button
-            secondary={modo !== "lista"}
-            aria-pressed={modo === "lista"}
-            onClick={() => setModo("lista")}
-          >
-            <List size={16} aria-hidden />
-            Lista
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            secondary
-            aria-label="Mês anterior"
-            onClick={() => setMes((v) => deslocarMes(v, -1))}
-          >
-            <ChevronLeft size={16} aria-hidden />
-          </Button>
-          <Button
-            secondary
-            aria-label="Próximo mês"
-            onClick={() => setMes((v) => deslocarMes(v, 1))}
-          >
-            <ChevronRight size={16} aria-hidden />
-          </Button>
-          <strong aria-live="polite">
-            {nomeMes(mes)}
-          </strong>
-          <Button secondary onClick={() => setMes(hoje.slice(0, 7))}>
-            Hoje
-          </Button>
-        </div>
-      </div>
-      <ErrorBox erro={erro} />
-      {erro ? (
-        <Button secondary onClick={tentar}>
-          Tentar novamente
-        </Button>
-      ) : !dados ? (
-        <EsqueletoTabela label="Carregando agenda" />
-      ) : (
-        <>
-          {!itens.length && (
-            <div role="status" className="ficha-sanitaria-vazio">
-              <CalendarDays size={28} aria-hidden />
-              <strong>Nenhuma tarefa sanitária neste mês.</strong>
-            </div>
-          )}
-          {modo === "lista" ? (
-            <>
-              <ul
-                className="divide-y divide-border"
-                aria-label="Tarefas sanitárias do mês"
-              >
-                {paginacao.itens.map(({ t, animais }) => (
-                  <li key={t.id} className="ficha-sanitaria-tarefa-linha">
-                    <time dateTime={t.previstaPara}>
-                      {dataSanitaria(t.previstaPara)}
-                    </time>
-                    {tarefa(t, animais)}
-                  </li>
-                ))}
-              </ul>
-              <PaginacaoLocal
-                controles={paginacao.controles}
-                substantivo="tarefas sanitárias"
-                id="pagina-agenda-sanitaria"
-              />
-            </>
-          ) : (
-            <div
-              className="ficha-sanitaria-calendario"
-              role="region"
-              aria-label="Dias do calendário sanitário"
-              tabIndex={0}
+      <AgendaMensal
+        mes={mes}
+        onChangeMes={setMes}
+        hoje={hoje}
+        eventos={agrupar(dados ?? []).map(({ t, animais }) => ({
+          id: t.id,
+          data: t.previstaPara,
+          titulo: nome(t),
+          detalhe: `${animais > 1 ? `${animais} animais · ` : ""}${t.execucao.protocolo.nome}`,
+          estado: situacao(t) === "Atrasada" ? { tipo: "atraso", rotulo: "Atrasada" }
+            : t.situacao === "PENDENTE" ? undefined : { tipo: "concluido", rotulo: situacao(t) },
+        }))}
+        onAbrir={(evento) => {
+          const t = dados?.find((x) => x.id === evento.id);
+          if (!t) return;
+          if (abrir) abrirTarefa(t);
+          else navegarPara(enderecoSanidadeFicha("agenda", animalId, loteId));
+        }}
+        substantivo={["tarefa", "tarefas"]}
+        vazio="Nenhuma tarefa sanitária neste mês."
+        rotuloRegiao="Dias do calendário sanitário"
+        rotuloLista="Tarefas sanitárias do mês"
+        visao={modo}
+        onChangeVisao={setModo}
+        substituto={erro ? <div className="p-4"><ErrorBox erro={erro} /><Button secondary onClick={tentar}>Tentar novamente</Button></div>
+          : !dados ? <EsqueletoTabela label="Carregando agenda" /> : undefined}
+        lista={
+          <>
+            <ul
+              className="divide-y divide-border"
+              aria-label="Tarefas sanitárias do mês"
             >
-              <table>
-                <caption className="sr-only">
-                  Agenda sanitária — {nomeMes(mes)}
-                </caption>
-                <thead>
-                  <tr>
-                    {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map(
-                      (d) => (
-                        <th scope="col" key={d}>
-                          {d}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Array.from({ length: dias.length / 7 }, (_, semana) => (
-                    <tr key={semana}>
-                      {dias
-                        .slice(semana * 7, semana * 7 + 7)
-                        .map(({ data, dia }) => (
-                          <td
-                            key={data}
-                            data-dia={data}
-                            data-fora={!data.startsWith(mes) || undefined}
-                          >
-                            <time
-                              dateTime={data}
-                              aria-label={dataSanitaria(data)}
-                              aria-current={data === hoje ? "date" : undefined}
-                            >
-                              {dia}
-                            </time>
-                            <ul
-                              aria-label={`Tarefas de ${dataSanitaria(data)}`}
-                            >
-                              {agrupar(
-                                dados.filter(
-                                  (t) => t.previstaPara.slice(0, 10) === data,
-                                ),
-                              ).map(({ t, animais }) => (
-                                <li key={t.id}>{tarefa(t, animais)}</li>
-                              ))}
-                            </ul>
-                          </td>
-                        ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
+              {paginacao.itens.map(({ t, animais }) => (
+                <li key={t.id} className="ficha-sanitaria-tarefa-linha">
+                  <time dateTime={t.previstaPara}>
+                    {dataSanitaria(t.previstaPara)}
+                  </time>
+                  {tarefa(t, animais)}
+                </li>
+              ))}
+            </ul>
+            <PaginacaoLocal
+              controles={paginacao.controles}
+              substantivo="tarefas sanitárias"
+              id="pagina-agenda-sanitaria"
+            />
+          </>
+        }
+      />
     </SecaoGeralAnimal>
   );
 }

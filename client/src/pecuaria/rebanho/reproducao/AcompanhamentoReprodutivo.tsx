@@ -6,7 +6,7 @@ import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { getHojeISO as hoje } from "../../../lib/hoje";
-import { horarioIatf, inputHorarioIatf } from "./CampoDataIatf";
+import { horarioIatf } from "./CampoDataIatf";
 import { useEffect, useState } from "react";
 import { dataBR, Empty, ErrorBox, Panel, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import {
@@ -20,24 +20,9 @@ import { dataValida } from "./periodo-consulta";
 import { navegarPara } from "../../../router";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
-import { CalendarioAgenda } from "./CalendarioAgenda";
-const origens: Record<string, string> = {
-  DIAGNOSTICO_PENDENTE: "Diagnóstico pendente",
-  TENTATIVA: "Diagnóstico pendente",
-  AVALIACAO: "Retorno da avaliação",
-  DIAGNOSTICO: "Diagnóstico",
-  RECONFIRMACAO: "Reconfirmação",
-  SEXAGEM: "Sexagem",
-  TAREFA_IATF: "Tarefa IATF",
-  PREVISAO_PARTO: "Previsão de parto",
-};
-const situacoes: Record<string, string> = {
-  PREVISAO_PENDENTE: "Previsão a definir",
-  PENDENTE: "Pendente",
-  PREVISTO: "Previsto",
-  ATRASADO: "Atrasado",
-  AGUARDANDO_DIAGNOSTICO: "Aguardando diagnóstico",
-};
+import { AgendaMensal } from "../../../components/AgendaMensal";
+import type { VisaoAgenda } from "../../../components/ControleVisaoAgenda";
+import { agruparManejos, dataDoRetorno, destinoRetorno, filtrarPorManejo, lerFiltroManejo, ModalManejo, opcoesFiltroManejo, ORIGENS_AGENDA as origens, SITUACOES_AGENDA as situacoes, type RetornoAgenda } from "./agenda-reprodutiva";
 export function AcompanhamentoReprodutivo({
   atualizacao,
   propriedadeId,
@@ -48,6 +33,12 @@ export function AcompanhamentoReprodutivo({
   podeLancar?: boolean;
 }) {
   const [diaAgenda, setDiaAgenda] = useState(() => new URLSearchParams(window.location.search).get("agendaDia") ?? "");
+  // A Agenda abre no calendário do mês; a lista segue disponível para filtrar, ordenar e paginar.
+  const [visaoAgenda, setVisaoAgenda] = useState<VisaoAgenda>(() => new URLSearchParams(window.location.search).get("agendaVisao") === "lista" ? "lista" : "calendario");
+  const [mesAgenda, setMesAgenda] = useState(() => new URLSearchParams(window.location.search).get("agendaMes") || hoje().slice(0, 7));
+  const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
+  // Filtros rápidos por tipo de manejo (início, meio e fim do protocolo, diagnóstico, parto) e atraso.
+  const [manejos, setManejos] = useState(() => lerFiltroManejo(new URLSearchParams(window.location.search).get("agendaManejo")));
   // Todos os sítios: os retornos vêm de todos os sítios; o nome identifica cada linha.
   const consolidado = propriedadeId == null;
   const [nomesSitios, setNomesSitios] = useState<Map<number, string>>(new Map());
@@ -104,9 +95,12 @@ export function AcompanhamentoReprodutivo({
   }, [atualizacao, propriedadeId, revisao]);
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    ["agendaInicio", "agendaFim", "agendaOrdem", "agendaPagina", "agendaDia"].forEach((k) =>
+    ["agendaInicio", "agendaFim", "agendaOrdem", "agendaPagina", "agendaDia", "agendaVisao", "agendaMes", "agendaManejo"].forEach((k) =>
       p.delete(k),
     );
+    if (visaoAgenda === "lista") p.set("agendaVisao", "lista");
+    if (manejos.length) p.set("agendaManejo", manejos.join(","));
+    if (mesAgenda !== hoje().slice(0, 7)) p.set("agendaMes", mesAgenda);
     if (diaAgenda) p.set("agendaDia", diaAgenda);
     if (!crescente) p.set("agendaOrdem", "desc");
     if (pagina > 1) p.set("agendaPagina", String(pagina));
@@ -117,11 +111,14 @@ export function AcompanhamentoReprodutivo({
       "",
       `${window.location.pathname}?${p}${window.location.hash}`,
     );
-  }, [inicio, fim, crescente, pagina, diaAgenda]);
+  }, [inicio, fim, crescente, pagina, diaAgenda, visaoAgenda, mesAgenda, manejos]);
   useEffect(() => {
     const restaurar = () => {
       const p = new URLSearchParams(window.location.search);
       setDiaAgenda(p.get("agendaDia") ?? "");
+      setVisaoAgenda(p.get("agendaVisao") === "lista" ? "lista" : "calendario");
+      setMesAgenda(p.get("agendaMes") || hoje().slice(0, 7));
+      setManejos(lerFiltroManejo(p.get("agendaManejo")));
       setInicio(p.get("agendaInicio") ?? "");
       setFim(p.get("agendaFim") ?? "");
       setPagina(Math.max(1, Math.floor(Number(p.get("agendaPagina")) || 1)));
@@ -139,16 +136,14 @@ export function AcompanhamentoReprodutivo({
     (!!inicio && !dataValida(inicio)) ||
     (!!fim && !dataValida(fim)) ||
     (!!inicio && !!fim && inicio > fim);
-  const referenciaRetorno = (r: NonNullable<SugestoesVisita["retornos"]>[number]) =>
-    r.status === "PREVISAO_PENDENTE" || !r.data ? null
-      : r.origem === "TAREFA_IATF" ? inputHorarioIatf(r.data, r.precisaoTemporal) : r.data.slice(0, 10);
+  const referenciaRetorno = dataDoRetorno;
   const [busca,setBusca] = useState("");
-  const consulta = useFiltrosTabelaLocal<NonNullable<SugestoesVisita["retornos"]>[number]>([
+  const consulta = useFiltrosTabelaLocal<RetornoAgenda>([
     {chave:"animal", naBarra: true,rotulo:"Animal",tipo:"texto",obter:r=>{const a=animais.find(a=>a.animalId===r.animalId);return `${a?.brinco??""} ${a?.nome??""}`;}},
     {chave:"origem",rotulo:"Origem",tipo:"opcoes",obter:r=>r.origem,opcoes:Object.entries(origens).map(([valor,texto])=>({valor,texto}))},
     {chave:"situacao",rotulo:"Situação",tipo:"opcoes",obter:r=>r.status,opcoes:Object.entries(situacoes).map(([valor,texto])=>({valor,texto}))},
   ],()=>setPagina(1));
-  const retornosPeriodo = consulta.filtrar(dados?.retornos ?? []).filter(r=>{const a=animais.find(a=>a.animalId===r.animalId);return `${a?.brinco??""} ${a?.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"));})
+  const retornosConsulta = consulta.filtrar(dados?.retornos ?? []).filter(r=>{const a=animais.find(a=>a.animalId===r.animalId);return `${a?.brinco??""} ${a?.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"));})
     .filter(
       (r) =>
         !invalido &&
@@ -168,25 +163,22 @@ export function AcompanhamentoReprodutivo({
         )
       );
     });
+  const retornosPeriodo = filtrarPorManejo(retornosConsulta, manejos);
+  // A contagem de cada filtro considera o mês à vista e os demais recortes, mas não o próprio filtro de manejo.
+  const gruposDoMes = agruparManejos(retornosConsulta).filter(g => g.evento.data.startsWith(mesAgenda));
+  const gruposAgenda = agruparManejos(retornosPeriodo);
+  const eventosAgenda = gruposAgenda.map(g => g.evento);
+  const grupo = grupoAberto ? gruposAgenda.find(g => g.evento.id === grupoAberto) : undefined;
+  const mudarManejos = (valores: string[]) => { setManejos(valores); setPagina(1); };
+  const animaisPorId = new Map(animais.map(a => [a.animalId, a]));
   const retornos = diaAgenda ? retornosPeriodo.filter(r => referenciaRetorno(r)?.slice(0, 10) === diaAgenda) : retornosPeriodo;
   const totalLista = retornos.length;
   const totalPaginas = Math.max(1, Math.ceil(totalLista / 10)),
     atual = Math.min(pagina, totalPaginas);
-  function destino(r: NonNullable<SugestoesVisita["retornos"]>[number]) {
+  function destino(r: RetornoAgenda) {
     const retorno = new URL(window.location.href);
     for (const [chave, valor] of Object.entries({ agendaInicio: inicio, agendaFim: fim, agendaOrdem: crescente ? "" : "desc", agendaPagina: pagina > 1 ? String(pagina) : "" })) valor ? retorno.searchParams.set(chave, valor) : retorno.searchParams.delete(chave);
-    // Em Todos os sítios o lançamento abre no sítio do retorno.
-    const sitio = `&sitio=${propriedadeId ?? r.propriedadeId}`;
-    const voltar = encodeURIComponent(retorno.pathname + retorno.search + retorno.hash);
-    if (r.programacaoId) return `/pecuaria/reproducao/programacoes/${encodeURIComponent(r.programacaoId)}?retorno=${voltar}${sitio}`;
-    const animal = encodeURIComponent(r.animalId);
-    if (r.origem === "PREVISAO_PARTO" && podeLancar) return `/pecuaria/reproducao?animalId=${animal}&acao=parto${sitio}`;
-    const params = new URLSearchParams({ retorno: retorno.pathname + retorno.search + retorno.hash });
-    if (r.origemConsultavel !== false) {
-      if (r.demandaId) params.set("demandaId", r.demandaId);
-      else if (r.origemId && r.origem !== "PREVISAO_PARTO") params.set("fatoId", r.origemId);
-    }
-    return `/pecuaria/rebanho/animais/${animal}?${params}#reproducao`;
+    return destinoRetorno(r, { propriedadeId, podeLancar, voltar: retorno.pathname + retorno.search + retorno.hash });
   }
   return (
     <Panel className="repro-agenda-superficie">
@@ -248,8 +240,11 @@ export function AcompanhamentoReprodutivo({
           <>
             {propriedadeId != null && <LembretesAutomaticos propriedadeId={propriedadeId} data={diaAgenda || hoje()} />}
             <div className="repro-consulta-titulo"><div><h2>Próximas atividades</h2></div></div>
-            {/* Calendário do mês ao lado da lista: escolher um dia filtra a tabela (a #421 mantém calendários). */}
-            <div className="repro-agenda-grade"><section aria-label="Lista de próximas atividades" className="min-w-0 max-sm:-mx-3">
+            <div className="repro-agenda-mensal"><AgendaMensal mes={mesAgenda} onChangeMes={setMesAgenda} eventos={eventosAgenda}
+              onAbrir={evento => setGrupoAberto(evento.id)} substantivo={["atividade", "atividades"]} vazio="Nenhuma atividade neste mês."
+              filtros={{ rotulo: "Filtrar por manejo", opcoes: opcoesFiltroManejo(visaoAgenda === "calendario" ? gruposDoMes : undefined), selecionados: manejos, onChange: mudarManejos }}
+              rotuloRegiao="Calendário da agenda reprodutiva" visao={visaoAgenda} onChangeVisao={v => { setVisaoAgenda(v); setPagina(1); }}
+              lista={<section aria-label="Lista de próximas atividades" className="min-w-0 max-sm:-mx-3">
             {diaAgenda && <div className="mb-4 flex flex-wrap items-center gap-3"><strong>{dataBR(diaAgenda)}</strong><Button variant="outline" onClick={() => { setDiaAgenda(""); setPagina(1); }}>Ver todos os dias</Button></div>}
             {<TabelaFinanceira icone={ICONES_TABELA.agenda} filtrosColunas={consulta.colunas}
               rotulo="Agenda reprodutiva"
@@ -286,7 +281,7 @@ export function AcompanhamentoReprodutivo({
                   larguraFlexivel: true,
                   celula: (r) => origens[r.origem] ?? "Acompanhamento",
                 },
-                ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (r: NonNullable<SugestoesVisita["retornos"]>[number]) => nomesSitios.get(r.propriedadeId) ?? "—" }] : []),
+                ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (r: RetornoAgenda) => nomesSitios.get(r.propriedadeId) ?? "—" }] : []),
                 {
                   chave: "situacao",
                   titulo: "Situação",
@@ -323,7 +318,10 @@ export function AcompanhamentoReprodutivo({
               rotulo="acompanhamentos"
               idSelect="pagina-agenda-reprodutiva"
             />}
-            </section><CalendarioAgenda itens={retornosPeriodo} dataSelecionada={diaAgenda} onSelecionarData={d => { setDiaAgenda(d); setPagina(1); }} dataDe={referenciaRetorno} chaveDe={r => `${r.animalId}:${r.origem}:${r.demandaId ?? r.origemId ?? r.data}`} render={r => <div><strong>{origens[r.origem] ?? "Acompanhamento"}</strong><p>{animais.find(a => a.animalId === r.animalId)?.brinco ?? "Animal não identificado"}</p><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Abrir origem</LinkReproducao></div>}/></div>
+            </section>} /></div>
+            {grupo && <ModalManejo grupo={grupo} animais={animaisPorId} destino={destino} sitio={r => propriedadeId ?? r.propriedadeId}
+              onFechar={() => setGrupoAberto(null)}
+              rodape={<Button variant="outline" onClick={() => { setDiaAgenda(grupo.evento.data); setVisaoAgenda("lista"); setPagina(1); setGrupoAberto(null); }}>Ver o dia na lista</Button>} />}
           </>
         )}
         {podeLancar && (

@@ -1,0 +1,72 @@
+/* Agenda de dias do mês: o mesmo desenho nos Compromissos, na Reprodução e na Sanidade. */
+.agenda-mensal { min-width: 0; }
+.agenda-mensal-cabecalho { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.agenda-mensal-cabecalho h3 { min-width: 160px; margin-left: 4px; font-size: 18px; font-weight: 650; letter-spacing: -.015em; }
+.agenda-mensal-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.agenda-mensal-legenda { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 10px 16px; font-size: 14px; color: var(--muted-foreground); }
+.agenda-mensal-legenda span { display: inline-flex; align-items: center; gap: 7px; }
+.agenda-mensal-legenda i { width: 10px; height: 10px; border-radius: 3px; }
+/* Filtros rápidos: pílulas de alternância com a cor do tipo de evento. */
+.agenda-mensal-filtros { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.agenda-mensal-filtros button { --agenda-cor: var(--primary); display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground); font-size: 14px; font-weight: 600; }
+.agenda-mensal-filtros button:hover { background: var(--muted); }
+.agenda-mensal-filtros button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.agenda-mensal-filtros i { width: 10px; height: 10px; border-radius: 3px; background: var(--agenda-cor); }
+.agenda-mensal-filtros b { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 13px; line-height: 20px; text-align: center; }
+.agenda-mensal-filtros button[aria-pressed="true"] { border-color: var(--agenda-cor); background: color-mix(in srgb, var(--agenda-cor) 10%, var(--card)); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--agenda-cor); }
+.agenda-mensal-filtros button[aria-pressed="true"] b { background: var(--agenda-cor); color: #fff; }
+.agenda-mensal-vazio { display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; font-size: 14px; color: var(--muted-foreground); }
+
+.agenda-mensal-rolagem { overflow-x: auto; padding: 0 12px 12px; }
+.agenda-mensal-grade { width: 100%; min-width: 700px; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.agenda-mensal-grade th { padding: 8px 10px; border: 1px solid var(--border); background: var(--muted); font-size: 14px; font-weight: 600; color: var(--muted-foreground); }
+.agenda-mensal-grade td { height: 124px; padding: 8px; border: 1px solid var(--border); vertical-align: top; background: var(--card); }
+.agenda-mensal-grade td[data-fora] { background: var(--muted); color: var(--muted-foreground); }
+.agenda-mensal-grade time { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-bottom: 6px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+.agenda-mensal-grade time[aria-current="date"] { background: var(--primary); color: var(--primary-foreground); }
+.agenda-mensal-grade ul { display: grid; gap: 5px; max-height: 12rem; overflow-y: auto; }
+
+/* Evento: borda à esquerda na cor da natureza e fundo levemente tingido. */
+.agenda-mensal-evento { --agenda-cor: var(--agenda-natureza, var(--primary)); display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 6px 8px; border-left: 3px solid var(--agenda-cor); border-radius: 6px; background: color-mix(in srgb, var(--agenda-cor) 8%, var(--card)); color: var(--foreground); text-align: left; font-size: 14px; line-height: 1.3; }
+.agenda-mensal-evento:not(:disabled):hover { background: color-mix(in srgb, var(--agenda-cor) 15%, var(--card)); }
+.agenda-mensal-evento:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.agenda-mensal-evento:disabled { cursor: default; }
+.agenda-mensal-evento-texto { display: grid; gap: 2px; min-width: 0; }
+.agenda-mensal-evento strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 650; }
+.agenda-mensal-evento-texto > span { color: var(--muted-foreground); overflow-wrap: anywhere; }
+.agenda-mensal-evento[data-estado="atraso"] { --agenda-cor: var(--destructive); }
+.agenda-mensal-evento[data-estado="atraso"] .agenda-mensal-estado { color: var(--destructive); font-weight: 600; }
+.agenda-mensal-evento[data-estado="concluido"] { opacity: .6; }
+.agenda-mensal-mais { margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Lista do mês (celular) e lista do dia (modal). */
+.agenda-mensal-lista { display: grid; gap: 8px; max-height: 60dvh; overflow-y: auto; padding: 0 12px 12px; }
+.agenda-mensal-lista .agenda-mensal-evento { padding: 10px 12px; font-size: 15px; }
+.agenda-mensal-lista time { flex: none; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); font-size: 14px; font-weight: 600; }
+.agenda-mensal-lista-dia { max-height: none; padding: 0; }
+
+/* Painel estreito e resumo do mês. */
+.agenda-mensal[data-variante="compacta"] .agenda-mensal-grade { min-width: 0; }
+.agenda-mensal[data-variante="compacta"] .agenda-mensal-grade td { height: clamp(64px, calc((100dvh - 300px) / 6), 96px); }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-cabecalho { padding: 8px 12px; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-cabecalho h3 { min-width: 0; font-size: 15px; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-cabecalho button[aria-label] { width: 28px; height: 28px; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-legenda { padding: 6px 12px; font-size: 13px; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-rolagem { padding: 0 6px 8px; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-grade { min-width: 0; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-grade th { padding: 4px; font-size: 12px; text-align: center; }
+.agenda-mensal[data-variante="resumo"] .agenda-mensal-grade td { height: auto; padding: 3px; }
+.agenda-mensal-resumo { display: grid; justify-items: center; gap: 2px; width: 100%; min-height: 28px; font-size: 12px; }
+.agenda-mensal-grade .agenda-mensal-resumo time { width: auto; height: auto; min-width: 20px; margin: 0; padding: 0 4px; font-size: 12px; }
+button.agenda-mensal-resumo { border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--muted) 50%, transparent); }
+button.agenda-mensal-resumo:hover { background: var(--muted); }
+.agenda-mensal-resumo > span { display: flex; gap: 3px; }
+.agenda-mensal-resumo b { --agenda-cor: var(--primary); padding: 0 4px; border: 1px solid color-mix(in srgb, var(--agenda-cor) 35%, transparent); border-radius: 4px; color: var(--agenda-cor); font-size: 11px; line-height: 14px; }
+
+@media (max-width: 767px) {
+  .agenda-mensal-cabecalho { padding: 10px 12px; }
+  /* No celular os filtros correm numa linha só, com rolagem lateral. */
+  .agenda-mensal-filtros { flex-wrap: nowrap; overflow-x: auto; padding: 10px 12px; }
+  .agenda-mensal-filtros button { flex: none; }
+  .agenda-mensal-acoes { width: 100%; margin-left: 0; }
+}

@@ -7,7 +7,7 @@ import { linkOperacaoFinanceira } from "../navegacao";
 import type { ResultadoPaginado } from "./api";
 
 export const mensagemFalha = (erro: unknown) => erro instanceof Error ? erro.message : String(erro);
-export { nomeMes as competenciaPorExtenso } from "../lib/calendario";
+export { nomeMes as competenciaPorExtenso } from "@/lib/calendario";
 
 export function useConsultaFolha<T>(consultar: (signal: AbortSignal) => Promise<T>, ativa = true) {
   const [revisao, setRevisao] = useState(0);

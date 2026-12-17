@@ -61,54 +61,6 @@
   height: auto;
   background: transparent;
 }
-.ficha-sanitaria-calendario {
-  overflow-x: auto;
-}
-.ficha-sanitaria-calendario table {
-  width: 100%;
-  min-width: 700px;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size:14px;
-}
-.ficha-sanitaria-calendario th {
-  background: var(--fin-table-header);
-  color: var(--fin-table-heading);
-  text-align: left;
-  padding: 8px;
-}
-.ficha-sanitaria-calendario th,
-.ficha-sanitaria-calendario td {
-  border: 1px solid var(--border);
-}
-.ficha-sanitaria-calendario td {
-  height: 130px;
-  vertical-align: top;
-  padding: 8px;
-}
-.ficha-sanitaria-calendario td[data-fora] {
-  background: var(--muted);
-}
-.ficha-sanitaria-calendario time {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 8px;
-  font-weight: 600;
-}
-.ficha-sanitaria-calendario time[aria-current] {
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground, white);
-}
-.ficha-sanitaria-calendario ul {
-  max-height: 200px;
-  overflow-y: auto;
-  display: grid;
-  gap: 6px;
-}
 .ficha-sanitaria-tarefa {
   display: flex;
   flex-direction: column;

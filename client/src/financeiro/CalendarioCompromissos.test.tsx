@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react";
 import { CalendarioCompromissos } from "./CalendarioCompromissos";
 import type { Compromisso } from "./novo-api";
-import { diasDoCalendario, deslocarMes } from "./lib/calendario";
+import { diasDoCalendario, deslocarMes } from "../lib/calendario";
 import { uid } from "../lib/uid.fixture";
 
 afterEach(cleanup);

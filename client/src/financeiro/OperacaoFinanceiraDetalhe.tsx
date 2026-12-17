@@ -22,7 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { brl, dataBR, ErrorBox, PaginaFinanceira, STATUS, TIPO_OPERACAO } from "./financeiro-ui";
 import { tituloCompromisso } from "./lib/compromissos";
 import { deCentavos, paraCentavos } from "./lib/parcelas";
-import { nomeMes } from "./lib/calendario";
+import { nomeMes } from "@/lib/calendario";
 import { HistoricoLiquidacoes, LinkConta } from "./HistoricoLiquidacoes";
 import { codigoOperacao, podeAcessarArea } from "../estoque/navegacao";
 import { VinculosPecuaria } from "./VinculosPecuaria";
