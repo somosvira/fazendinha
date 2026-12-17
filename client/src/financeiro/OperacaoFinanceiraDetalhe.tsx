@@ -4,7 +4,7 @@ import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
 import "./operacao-detalhe.css";
 import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
-import { podeVerValoresFinanceiros } from "./permissoes";
+import { bloquearAlteracaoAnimal, podeVerValoresFinanceiros } from "./permissoes";
 import { modoAppAtivo } from "../lib/modoApp";
 import { useFocoDaUrl } from "../lib/focoDaUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -116,6 +116,7 @@ function DocumentosDaOperacao({ operacao, podeLancar }: { operacao: Operacao; po
 }
 
 export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCorrigir, podeLancar: permiteLancar = true, rotuloVoltar = "Voltar para operações", urlVoltar = "/financeiro/operacoes", cobertura, config }: { operacaoId: string; onVoltar: () => void; onAbrir: (id: string) => void; onCorrigir: (operacao: Operacao) => void; podeLancar?: boolean; rotuloVoltar?: string; urlVoltar?: string; cobertura?: CoberturaModosFinanceiros | null; config?: ConfiguracoesFinanceiras | null }) {
+  const podeAlterarAnimal = !bloquearAlteracaoAnimal();
   const podeVerValores = podeVerValoresFinanceiros();
   const podeLancar = permiteLancar && podeVerValores;
   const valorVisivel = (valor: Parameters<typeof brl>[0]) => brl(podeVerValores ? valor : null);
@@ -273,9 +274,9 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
 
     <div className="fin-ficha-operacao">
       <PageHeader titulo={operacao.descricao || TIPO_OPERACAO[operacao.tipo]} contexto={<div className="fin-ficha-identificacao"><span>{codigoOperacao(operacao.numero)}</span><StatusDetalhe status={operacao.status} /><time dateTime={operacao.data} className="fin-operacao-data"><CalendarDays size={15} aria-hidden /><span className="sr-only">Data da operação: </span>{dataBR(operacao.data)}</time></div>} acao={<>
-        {podeLancar && podeAcessarArea("pecuaria") && operacao.status === "CONFIRMADA" && operacao.tipo === "COMPRA_ANIMAIS" && itensDeAnimal(operacao).some((item) => situacaoDoAnimal(item, operacao.id)?.estado === "ATIVO") && <Button onClick={() => setDevolvendo(true)}>Devolver cabeças</Button>}
-        {podeLancar && operacao.status === "CONFIRMADA" && <Button variant="outline" className="fin-ficha-cancelar" onClick={() => setCancelando(true)}><CircleAlert size={16} aria-hidden />Cancelar operação</Button>}
-        {podeLancar && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
+        {podeLancar && podeAlterarAnimal && podeAcessarArea("pecuaria") && operacao.status === "CONFIRMADA" && operacao.tipo === "COMPRA_ANIMAIS" && itensDeAnimal(operacao).some((item) => situacaoDoAnimal(item, operacao.id)?.estado === "ATIVO") && <Button onClick={() => setDevolvendo(true)}>Devolver cabeças</Button>}
+        {podeLancar && (podeAlterarAnimal || !operacao.itens.some(item => item.animalId)) && operacao.status === "CONFIRMADA" && <Button variant="outline" className="fin-ficha-cancelar" onClick={() => setCancelando(true)}><CircleAlert size={16} aria-hidden />Cancelar operação</Button>}
+        {podeLancar && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (podeAlterarAnimal && operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
       </>}>
         {operacao.corrigeOperacao && <Button variant="ghost" onClick={() => onAbrir(operacao.corrigeOperacao!.id)} className="mt-2 h-auto whitespace-normal p-0 text-xs font-semibold text-primary">Correção da {codigoOperacao(operacao.corrigeOperacao.numero)}</Button>}
         {operacao.correcoes?.map(correcao => <Button variant="ghost" key={correcao.id} onClick={() => onAbrir(correcao.id)} className="mt-2 h-auto whitespace-normal p-0 block text-xs font-semibold text-primary">Corrigida pela {codigoOperacao(correcao.numero)}</Button>)}

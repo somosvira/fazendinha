@@ -1,10 +1,24 @@
 import type { Context, MiddlewareHandler } from "hono";
-import { temArea, temPermissao, type Area, type Flag } from "../services/auth/papeis.js";
+import { pecuariaSomenteLeitura, temArea, temPermissao, type Area, type Flag } from "../services/auth/papeis.js";
 import type { UsuarioContexto } from "../services/auth/sessao.js";
 
 export function getUsuario(c: Context): UsuarioContexto | null {
   return (c.get("usuario") as UsuarioContexto | undefined) ?? null;
 }
+
+// As três prévias também são aceitas como consultas pelo roteador do Rebanho.
+export function consultaPecuaria(c: Context): boolean {
+  return c.req.method === "GET" || c.req.method === "HEAD" ||
+    (c.req.method === "POST" && /\/(?:visitas\/selecoes\/previa|protocolos\/operacao\/(?:participacoes\/previa|modelos\/estimativa))\/?$/.test(c.req.path));
+}
+
+export const exigeAcessoRebanho: MiddlewareHandler = async (c, next) => {
+  const u = getUsuario(c);
+  if (!u) return c.json({ error: "não autenticado" }, 401);
+  if (!temArea(u, "pecuaria")) return c.json({ error: "sem acesso a esta área" }, 403);
+  if (pecuariaSomenteLeitura(u) && !consultaPecuaria(c)) return c.json({ error: "Pecuária disponível somente para consulta" }, 403);
+  return next();
+};
 
 export function exigeArea(area: Area): MiddlewareHandler {
   return async (c, next) => {

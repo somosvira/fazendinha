@@ -27,3 +27,10 @@ describe("painel gerencial: autorização e validação HTTP",()=>{
     expect(permissoesGerencial(perfil(undefined,[])).nutricao).toBe(false);
   });
 });
+
+it("nega o painel antes de consultar dados mesmo com visão financeira e pecuária", async () => {
+  const usuario = perfil(["financeiro", "pecuaria"], ["lancar", "verValores", "restringirGestao"]);
+  expect((await app(usuario).request(url)).status).toBe(403);
+  expect(mocks.escopo).not.toHaveBeenCalled();
+  expect(mocks.obter).not.toHaveBeenCalled();
+});

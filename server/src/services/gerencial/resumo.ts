@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { temArea, temPermissao } from "../auth/papeis.js";
+import { gestaoRestrita, temArea, temPermissao } from "../auth/papeis.js";
 import type { UsuarioContexto } from "../auth/sessao.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { carregarFontesCustoTx } from "../pecuaria/custos/custos.js";
@@ -12,6 +12,7 @@ import { consultarNutricaoTx } from "./nutricao.js";
 import { textoDia } from "./presenca.calc.js";
 
 export function permissoesGerencial(u:UsuarioContexto){
+  if (gestaoRestrita(u)) return { acesso: false, caixa: false, estoque: false, nutricao: false, custos: false, clinico: false };
   const financeiro=temArea(u,"financeiro");const pecuaria=temArea(u,"pecuaria");const valores=financeiro&&temPermissao(u,"verValores");
   // Não existe marcação semântica de sigilo salarial nas categorias atuais.
   // Sem essa permissão, um total de caixa permite inferir valores protegidos.

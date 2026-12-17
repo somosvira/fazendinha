@@ -7,7 +7,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { resolverEscopoLeitura, resolverEscopoEscrita, PropriedadeError } from "../../services/propriedade.js";
-import { getUsuario, exigePermissao } from "../../middleware/permissao.js";
+import { consultaPecuaria, getUsuario, exigePermissao } from "../../middleware/permissao.js";
 import { podeConsultarCustosPecuaria } from "../../services/pecuaria/custos/permissoes.js";
 import { RebanhoError } from "../../services/pecuaria/rebanho/regras.js";
 import * as animais from "../../services/pecuaria/rebanho/animais.js";
@@ -118,10 +118,10 @@ function validarQuery<T extends z.ZodTypeAny>(schema: T) {
 /**
  * Toda escrita no rebanho (qualquer método != GET — cadastro, edição, movimentação,
  * baixa, pesagem, lotes, raças, motivos de baixa) exige a flag `lancar`. Leitura só
- * depende do gate de área (`exigeArea("pecuaria")` em app.ts).
+ * depende do gate de área (`exigeAcessoRebanho` em app.ts).
  */
 const exigirLancarParaEscrita: MiddlewareHandler = async (c, next) => {
-  if (c.req.method === "GET" || (c.req.method === "POST" && /\/(?:visitas\/selecoes\/previa|protocolos\/operacao\/(?:participacoes\/previa|modelos\/estimativa))\/?$/.test(c.req.path))) return next();
+  if (consultaPecuaria(c)) return next();
   if (c.req.method === "POST" && /\/sanidade\/tablet\/(?:templates|envios(?:\/[^/]+\/revisao)?)\/?$/.test(c.req.path)) return next();
   return exigePermissao("lancar")(c, next);
 };

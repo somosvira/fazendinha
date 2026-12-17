@@ -193,8 +193,8 @@ it("falha na exclusão mantém o trabalho e permite tentar novamente", async () 
 });
 
 it("oculta os atalhos de gestão sem retirar Financeiro e Estoque", () => {
-  renderSidebar({ podeVer: tab => !["assistente", "metas", "config"].includes(tab) });
-  expect(screen.queryByText(/^(IA Terrano|Metas|Configurações)$/)).toBeNull();
+  renderSidebar({ podeVer: tab => !["gerencial", "assistente", "metas", "config"].includes(tab) });
+  expect(screen.queryByText(/^(Painel administrativo|IA Terrano|Metas|Configurações)$/)).toBeNull();
   expect(screen.getByText("Financeiro")).toBeTruthy();
   expect(screen.getByText("Estoque")).toBeTruthy();
 });

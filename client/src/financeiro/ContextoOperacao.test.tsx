@@ -6,7 +6,7 @@ import { ImpactosOperacao, ParceiroOperacao } from "./ContextoOperacao";
 import { TabelaFinanceira } from "./financeiro-ui";
 import type { Operacao, ParceiroBase } from "./novo-api";
 import * as permissoes from "./permissoes";
-vi.mock("./permissoes", () => ({ podeVerValoresFinanceiros: vi.fn().mockReturnValue(true) }));
+vi.mock("./permissoes", () => ({ bloquearAlteracaoAnimal: () => false, podeVerValoresFinanceiros: vi.fn().mockReturnValue(true) }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const parceiro: ParceiroBase = { id: "parceiro-1", nome: "Cooperativa", tipo: "FORNECEDOR", documento: "11222333000181", telefone: "(31) 99999-9999", email: "contato@example.test", ativo: true };
 const operacao: Operacao = {

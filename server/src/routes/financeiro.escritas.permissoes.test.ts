@@ -8,9 +8,9 @@ vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => fa
 vi.mock("../services/propriedade.js", () => ({ resolverEscopoEscrita: mocks.escrita }));
 import { financeiroRouter } from "./financeiro.js";
 
-function app(flags: string[] | null) {
+function app(flags: string[] | null, areas = ["financeiro"]) {
   return new Hono().use("*", async (c, next) => {
-    if (flags) c.set("usuario" as never, { id: 7, dono: false, areas: ["financeiro"], flags, abas: [], status: "ATIVO" } as never);
+    if (flags) c.set("usuario" as never, { id: 7, dono: false, areas, flags, abas: [], status: "ATIVO" } as never);
     await next();
   }).route("/", financeiroRouter);
 }
@@ -60,6 +60,12 @@ describe("escritas financeiras exigem lancar antes de validar ou acessar dados",
     expect(mocks.obter).not.toHaveBeenCalled();
     const resposta = await app(["verValores"]).request(`${prefixo}/rascunho`);
     expect(resposta.status).toBe(200); expect(mocks.obter).toHaveBeenCalledWith(3, 7);
+  });
+  it("a consulta da Pecuária não autoriza gravar animais ao confirmar um rascunho financeiro", async () => {
+    const operador = app(["lancar", "verValores", "pecuariaSomenteLeitura"], ["financeiro", "pecuaria"]);
+    const resposta = await operador.request(`${prefixo}/rascunho/confirmacao`, { method: "POST", headers, body: JSON.stringify({ chave: uid(9), versao: 1 }) });
+    expect(resposta.status).toBe(201);
+    expect(mocks.confirmar).toHaveBeenCalledWith(3, 7, 1, uid(9), expect.objectContaining({ permitirAnimais: false }));
   });
   it("operador salva, confirma e descarta o próprio rascunho", async () => {
     const operador = app(["lancar", "verValores"]);

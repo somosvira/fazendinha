@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { areaDaTab, temAcessoArea, temAcessoEstoque } from "./areas";
+import { podeLancarPecuaria, areaDaTab, temAcessoArea, temAcessoEstoque } from "./areas";
 
 describe("áreas de acesso", () => {
+  it("separa a consulta da Pecuária do lançamento financeiro", () => {
+    expect(podeLancarPecuaria({ flags: ["lancar", "pecuariaSomenteLeitura"] })).toBe(false);
+    expect(podeLancarPecuaria({ flags: ["lancar"] })).toBe(true);
+    expect(podeLancarPecuaria({ flags: [] })).toBe(false);
+  });
   it("mapeia tabs para os domínios compartilhados", () => {
     expect(areaDaTab("pec-rebanho")).toBe("pecuaria");
     expect(areaDaTab("gastos")).toBe("financeiro");
