@@ -40,7 +40,12 @@ export async function paginaSubstitutosFatoTx(tx: Prisma.TransactionClient, fato
       break;
     case "AvaliacaoReprodutiva":
       tabela = Prisma.sql`pecuaria."AvaliacaoReprodutiva"`;
-      descricao = Prisma.sql`coalesce(nullif(c."anotacaoOriginal",''),c.resultado) || ' · ' || c.data::text`;
+      descricao = Prisma.sql`coalesce(
+        CASE WHEN c.origem <> 'IDEAGRI' THEN nullif(c."anotacaoOriginal",'') END,
+        CASE c.resultado WHEN 'POSITIVO' THEN 'Positivo' WHEN 'NEGATIVO' THEN 'Negativo'
+          WHEN 'RECONFIRMACAO' THEN 'Reconfirmação' WHEN 'SEXAGEM' THEN 'Sexagem'
+          WHEN 'INCONCLUSIVO' THEN 'Inconclusivo' ELSE c.resultado END
+      ) || ' · ' || to_char(c.data, 'DD/MM/YYYY')`;
       tarefa = Prisma.sql`EXISTS(SELECT 1 FROM pecuaria."ExameAnimal" e JOIN pecuaria."InterpretacaoReprodutiva" i ON i."exameId"=e.id
         WHERE i.id=c.id AND e.realizacao='REALIZADO' AND (e."tarefaId" IS NULL OR e."tarefaId"=${tarefaId}))`;
       natureza = Prisma.sql`AND c.resultado<>'NAO_AVALIADO'`;

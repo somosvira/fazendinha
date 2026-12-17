@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { ReverterAbertura } from "./ReverterAbertura";
 import { ReversaoGestacao, type ComprovanteReversao } from "./ReversaoGestacao";
 import { DatePicker } from "../../../components/DatePicker";
@@ -255,7 +256,7 @@ export function AcoesReprodutivas({
         <div><dt><CalendarDays aria-hidden="true"/>Início da lactação</dt><dd>{lactacaoAtual ? formatBRDateISO(lactacaoAtual.inicio) : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
         <div><dt><Clock aria-hidden="true"/>Dias em lactação</dt><dd>{animal?.situacaoProdutiva === "LACTANTE" && animal.del != null ? `${animal.del} dias` : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
       </dl>
-      {lactacoes.filter(l => l.encerradaEm).map(l => <article key={l.id} className="repro-lactacao-encerrada"><div><strong>{formatBRDateISO(l.inicio)} a {formatBRDateISO(l.encerradaEm!)}</strong>{(l.revisaoSecagemPendente || l.encerramentoPorPartoId) && <p>Conferir data da secagem. Médias em revisão.</p>}{l.motivoEncerramento && <p>{l.motivoEncerramento}</p>}</div>{podeLancar && <Button secondary onClick={() => setLactacaoCorrigida(l)}>Corrigir lactação</Button>}<PesoSecagemLactacao lactacao={l} podeLancar={podeLancar} onGerenciar={() => setPesoSecagemMantido(l)}/></article>)}</>, podeLancar ? <MenuAcoesFicha rotulo="Gerenciar lactação" itens={[
+      {lactacoes.filter(l => l.encerradaEm).map(l => <article key={l.id} className="repro-lactacao-encerrada"><div><strong>{formatBRDateISO(l.inicio)} a {formatBRDateISO(l.encerradaEm!)}</strong>{(l.revisaoSecagemPendente || l.encerramentoPorPartoId) && <p>Conferir data da secagem. Médias em revisão.</p>}{l.motivoEncerramento && <p>{textoIdeagri(l.motivoEncerramento)}</p>}</div>{podeLancar && <Button secondary onClick={() => setLactacaoCorrigida(l)}>Corrigir lactação</Button>}<PesoSecagemLactacao lactacao={l} podeLancar={podeLancar} onGerenciar={() => setPesoSecagemMantido(l)}/></article>)}</>, podeLancar ? <MenuAcoesFicha rotulo="Gerenciar lactação" itens={[
       ...(lactacaoAtual ? [
         { id: "corrigir", rotulo: "Corrigir lactação", onSelect: () => setLactacaoCorrigida(lactacaoAtual) },
         ...(lactacaoAtual.partoId && lactacaoAtual.propriedadeId && (!propriedadeContexto || lactacaoAtual.propriedadeId === propriedadeContexto)

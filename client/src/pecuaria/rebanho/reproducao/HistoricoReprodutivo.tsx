@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { Baby, CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, HeartPulse, History, ListFilter, NotebookPen, ScanHeart, ShieldAlert, Syringe, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -54,7 +55,7 @@ function origemDoMarco({ fato, tentativa }: MarcoHistoria) {
 function detalhesDoMarco({ fato, tentativa, confirmadaPorExame }: MarcoHistoria) {
   const f = fato;
   if (f.reversao) return [traduzir(f.reversao.situacaoDepois), f.reversao.motivo].join(" · ");
-  const nota = f.observacao ?? f.motivo ?? f.anotacaoOriginal;
+  const nota = textoIdeagri(f.observacao || f.motivo || f.anotacaoOriginal);
   const status = f.status === "ANULADO" ? "Anulado" : f.status === "PENDENTE" ? "Pendente" : undefined;
   let detalhes: Array<string | null | undefined>;
   switch (f.grupo) {

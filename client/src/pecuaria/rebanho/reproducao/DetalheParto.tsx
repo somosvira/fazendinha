@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { Baby, Milk, Scale } from "lucide-react";
 import { formatarLancamento } from "./data-lancamento";
 import { VacaIcon } from "@/components/icons/VacaIcon";
@@ -557,7 +558,7 @@ export function DetalheParto({
           <div><dt>Registro</dt><dd>Versão {p.versao} · {formatarLancamento(p.criadoEm)}</dd></div>
         </dl>
         {p.observacao && (!modal || p.desfecho !== "ABORTO" && p.tipo !== "ABORTO") && (
-          <p className="mt-4 whitespace-pre-wrap">{p.observacao}</p>
+          <p className="mt-4 whitespace-pre-wrap">{textoIdeagri(p.observacao)}</p>
         )}
   </>;
   const anular = podeEditar && <Button variant={modal ? "outline" : "ghost"} className={modal ? "detalhe-fato-anular" : undefined} onClick={() => setAcao("anular")}>Conferir anulação</Button>;
@@ -604,7 +605,7 @@ export function DetalheParto({
               <div><dt>Parto induzido</dt><dd>{texto(p.induzido)}</dd></div>
               <div><dt>Dificuldade no parto</dt><dd>{texto(p.dificuldade)}</dd></div>
               <div><dt>Assistência</dt><dd>{p.assistenciaDescricao ?? "Não informada"}</dd></div>
-              {aborto && p.observacao && <div className="col-span-full"><dt>Explicação do aborto</dt><dd className="whitespace-pre-wrap">{p.observacao}</dd></div>}
+              {aborto && p.observacao && <div className="col-span-full"><dt>Explicação do aborto</dt><dd className="whitespace-pre-wrap">{textoIdeagri(p.observacao)}</dd></div>}
             </dl>
           </section>
           {p.crias.length > 1 && <div className="parto-crias-opcoes" role="group" aria-label="Selecionar cria">
