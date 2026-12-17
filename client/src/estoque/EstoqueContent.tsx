@@ -329,7 +329,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   ];
 
   const tipoMovimento = (m: MovimentoDTO) => (
-      <span className="flex flex-wrap items-center justify-start gap-1.5">
+      <span className="flex flex-nowrap items-center justify-start gap-1.5 whitespace-nowrap">
         <Pill tone={TIPO_MOV[m.tipo].tom}>{TIPO_MOV[m.tipo].rotulo}</Pill>
         {m.reversaoDeId != null && <Pill tone="red">Estorno</Pill>}
         {m.status === "REVERTIDO" && <Pill tone="red">Estornado</Pill>}
@@ -343,7 +343,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       const destino = destinoDoMovimento(m);
       // A devolução de um estorno é gravada como ajuste; o que importa para quem lê é que é um estorno.
       if (m.reversaoDeId && !destino) return <><div className="text-xs text-ink-3">Estorno</div><div className="break-words text-ink-3">{m.observacao ?? "—"}</div><div className="mt-1 flex flex-wrap gap-2 text-xs"><button type="button" className={LINK_MODAL} onClick={(e) => { e.stopPropagation(); setMovimentoAberto({ id: m.reversaoDeId!, propriedadeId: m.propriedadeId, unidade: unidadePorProduto.get(m.produtoId) }); }}>Ver movimento original</button></div></>;
-      return <>{destino?.rotulo !== (ROTULO_ORIGEM[m.origem] ?? m.origem) && <div className="text-xs text-ink-3">{ROTULO_ORIGEM[m.origem] ?? m.origem}</div>}<div className="break-words">{destino ? <><LinkInterno href={destino.href} area={destino.area}>{destino.rotulo}</LinkInterno>{m.fornecedor && <span className="text-ink-3"> · {m.fornecedor}</span>}</> : <span className="text-ink-3">{m.fornecedor ?? "—"}</span>}</div><div className="mt-1 flex flex-wrap gap-2 text-xs">
+      return <><div className="break-words">{destino?.rotulo !== (ROTULO_ORIGEM[m.origem] ?? m.origem) && <><span className="text-ink-3">{ROTULO_ORIGEM[m.origem] ?? m.origem}</span><span className="text-ink-3" aria-hidden="true"> · </span></>}{destino ? <><LinkInterno href={destino.href} area={destino.area}>{destino.rotulo}</LinkInterno>{m.fornecedor && <span className="text-ink-3"> · {m.fornecedor}</span>}</> : <span className="text-ink-3">{m.fornecedor ?? "—"}</span>}</div><div className="mt-1 flex flex-wrap gap-2 text-xs">
         {m.estorno && <button type="button" className={LINK_MODAL} onClick={(e) => { e.stopPropagation(); setMovimentoAberto({ id: m.estorno!.id, propriedadeId: m.propriedadeId, unidade: unidadePorProduto.get(m.produtoId) }); }}>Ver estorno</button>}
         {m.reversaoDeId && <button type="button" className={LINK_MODAL} onClick={(e) => { e.stopPropagation(); setMovimentoAberto({ id: m.reversaoDeId!, propriedadeId: m.propriedadeId, unidade: unidadePorProduto.get(m.produtoId) }); }}>Ver movimento original</button>}
       </div></>;
@@ -358,12 +358,13 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const rotuloMovimento = (m: MovimentoDTO) => `Ver movimento de ${m.produto} em ${dataBR(m.data)}`;
 
   const colunasMovimentos: ColunaTabela<MovimentoDTO>[] = [
-    { chave: "produto", titulo: "Produto / data", larguraMinima: 220, principal: true, celula: (m) => <><strong className="break-words font-semibold"><a href={`/estoque/produtos/${m.produtoId}`} className="text-primary hover:underline">{m.produto}</a></strong><div className="mt-1 text-xs text-ink-3">{dataBR(m.data)}</div></> },
-    ...(estoqueUnico ? [{ chave: "sitio", titulo: "Sítio", celula: (m: MovimentoDTO) => propriedades.find(s => s.id === m.propriedadeId)?.nome ?? (m.propriedadeId ? "Sítio indisponível" : "Fazenda") }] : []),
-    { chave: "tipo", titulo: "Movimento", alinhamento: "esquerda", larguraMinima: 160, celula: tipoMovimento },
-    { chave: "qtd", titulo: "Qtde", alinhamento: "direita", larguraMinima: 110, celula: quantidadeMovimento },
+    { chave: "produto", titulo: "Produto", larguraMinima: 290, principal: true, celula: (m) => <strong className="break-words font-semibold"><a href={`/estoque/produtos/${m.produtoId}`} className="text-primary hover:underline">{m.produto}</a></strong> },
+    { chave: "data", titulo: "Data", larguraMinima: 105, resumo: true, celula: (m) => <span className="whitespace-nowrap">{dataBR(m.data)}</span> },
+    ...(estoqueUnico ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (m: MovimentoDTO) => propriedades.find(s => s.id === m.propriedadeId)?.nome ?? (m.propriedadeId ? "Sítio indisponível" : "Fazenda") }] : []),
+    { chave: "tipo", titulo: "Movimento", alinhamento: "esquerda", larguraMinima: 165, celula: tipoMovimento },
+    { chave: "qtd", titulo: "Quantidade", alinhamento: "direita", larguraMinima: 115, celula: quantidadeMovimento },
     { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 120, celula: (m) => <span className="whitespace-nowrap">{m.valorTotal == null ? "—" : brl(m.valorTotal)}</span> },
-    { chave: "origem", titulo: "Origem / vínculo", alinhamento: "esquerda", larguraMinima: 220, larguraFlexivel: true, celula: origemMovimento },
+    { chave: "origem", titulo: "Origem / vínculo", alinhamento: "esquerda", larguraMinima: 320, celula: origemMovimento },
   ];
 
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
