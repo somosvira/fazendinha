@@ -37,7 +37,7 @@
   }
 }
 
-.repro-consulta[data-acao="aptidao"] .repro-calendario td button { overflow-wrap: anywhere; }
+.repro-consulta[data-acao="aptidao"] .repro-calendario .agenda-mensal-evento { overflow-wrap: anywhere; }
 
 .repro-consulta .repro-guias-aptidao {
   display: grid;

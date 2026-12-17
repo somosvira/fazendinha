@@ -1,4 +1,4 @@
-/** Datas financeiras são datas civis: nunca converter o dia para o fuso local. */
+/** Datas de agenda são datas civis: nunca converter o dia para o fuso local. */
 export function diasDoCalendario(mes: string) {
   const [ano, numero] = mes.split("-").map(Number);
   const primeiro = new Date(Date.UTC(ano, numero - 1, 1));

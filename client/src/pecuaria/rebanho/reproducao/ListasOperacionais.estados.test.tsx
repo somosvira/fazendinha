@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Visitas } from "./Visitas";
 import { AcompanhamentoReprodutivo } from "./AcompanhamentoReprodutivo";
@@ -9,7 +9,7 @@ vi.mock("../../../api/propriedades", () => ({ usePropriedades: () => ({ data: [{
 vi.mock("../../../propriedadeScope", async original => ({ ...await original<typeof import("../../../propriedadeScope")>(), getPropriedadeAtiva: () => escopo.propriedadeId }));
 vi.mock("./visitas-api", async original => ({ ...await original<typeof import("./visitas-api")>(), listarVisitas: vi.fn(), obterSugestoesVisita: vi.fn() }));
 const vazio: SugestoesVisita = { animais: [], tarefasSanitarias: [], tarefasIatf: [], protocolosSanitarios: [], protocolosIatf: [], retornos: [] };
-beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); escopo.propriedadeId = null; window.history.replaceState({}, "", "/pecuaria/visitas"); });
+beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); escopo.propriedadeId = null; window.history.replaceState({}, "", "/pecuaria/visitas?agendaVisao=lista"); });
 afterEach(cleanup);
 it("lista distingue carregamento, ausência consolidada e ausência no sítio", async () => {
   let resolver!: (v: []) => void;
@@ -67,7 +67,7 @@ it("falha na agenda não é apresentada como agenda vazia", async () => {
 });
 
 it("agenda mantém sem previsão ao final nas duas ordens e retorna com contexto", async () => {
-  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7&agendaInicio=2026-10-01&agendaFim=2026-10-31");
+  window.history.replaceState({}, "", "/pecuaria/reproducao?agendaVisao=lista&rotina=agenda&sitio=7&agendaInicio=2026-10-01&agendaFim=2026-10-31");
   vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
     { origem: "TAREFA_IATF", origemId: "t1", animalId: "a", data: "2020-01-01", status: "PREVISAO_PENDENTE", propriedadeId: 7, programacaoId: "p" },
     { origem: "PREVISAO_PARTO", origemId: "g", animalId: "b", data: "2026-10-20", status: "PREVISTO", propriedadeId: 7 },
@@ -86,7 +86,7 @@ it("agenda mantém sem previsão ao final nas duas ordens e retorna com contexto
 });
 
 it("agenda filtra o dia exibido em São Paulo para HORA e preserva o dia civil para DIA",async()=>{
- window.history.replaceState({},"","/pecuaria/reproducao?rotina=agenda&agendaInicio=2026-10-18&agendaFim=2026-10-18");
+ window.history.replaceState({},"","/pecuaria/reproducao?agendaVisao=lista&rotina=agenda&agendaInicio=2026-10-18&agendaFim=2026-10-18");
  vi.mocked(obterSugestoesVisita).mockResolvedValue({...vazio,animais:[],retornos:[
   {origem:"TAREFA_IATF",origemId:"hora",animalId:"a",data:"2026-10-19T00:30:00Z",precisaoTemporal:"HORA",status:"PENDENTE",propriedadeId:7,programacaoId:"p"},
   {origem:"TAREFA_IATF",origemId:"dia",animalId:"b",data:"2026-10-18T00:00:00Z",precisaoTemporal:"DIA",status:"PENDENTE",propriedadeId:7,programacaoId:"p"},
@@ -99,7 +99,7 @@ it("agenda filtra o dia exibido em São Paulo para HORA e preserva o dia civil p
 });
 
 it("a Agenda aponta para o exame ou para a demanda da ficha, mantendo sítio e retorno", async () => {
-  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7");
+  window.history.replaceState({}, "", "/pecuaria/reproducao?agendaVisao=lista&rotina=agenda&sitio=7");
   vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
     { origem: "AVALIACAO", origemId: "exame", animalId: "a", data: "2026-12-19", status: "PENDENTE", propriedadeId: 7 },
     { origem: "RECONFIRMACAO", origemId: null, demandaId: "demanda", animalId: "a", data: "2026-12-20", status: "PENDENTE", propriedadeId: 7 },
@@ -112,4 +112,58 @@ it("a Agenda aponta para o exame ou para a demanda da ficha, mantendo sítio e r
   expect(links[0].searchParams.get("retorno")).toContain("rotina=agenda");
   expect(links[0].searchParams.get("fatoId")).toBe("exame");
   expect(links[1].searchParams.get("demandaId")).toBe("demanda");
+});
+
+it("a Agenda abre no calendário do mês, agrupa os animais por manejo e leva o dia para a lista", async () => {
+  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7&agendaMes=2026-12");
+  vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
+    { origem: "TAREFA_IATF", origemId: "t1", animalId: "a", data: "2026-12-17", status: "PENDENTE", propriedadeId: 7, programacaoId: "p", etapaNome: "D7 · Prostaglandina", programacaoNome: "Rodada 12" },
+    { origem: "TAREFA_IATF", origemId: "t2", animalId: "b", data: "2026-12-17", status: "ATRASADO", propriedadeId: 7, programacaoId: "p", etapaNome: "D7 · Prostaglandina", programacaoNome: "Rodada 12" },
+    { origem: "PREVISAO_PARTO", origemId: "g", animalId: "c", data: "2026-12-23", status: "PREVISTO", propriedadeId: 7 },
+  ] });
+  const { container } = render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7}/>);
+  await screen.findByRole("region", { name: "Calendário da agenda reprodutiva" });
+  expect(screen.getByRole("heading", { name: "Dezembro de 2026" })).toBeTruthy();
+  const dia = container.querySelector('[data-dia="2026-12-17"]') as HTMLElement;
+  const evento = dia.querySelector("button") as HTMLButtonElement;
+  expect(evento.textContent).toContain("D7 · Prostaglandina");
+  expect(evento.textContent).toContain("2 animais · Rodada 12");
+  expect(evento.textContent).toContain("1 atrasados");
+  expect((container.querySelector('[data-dia="2026-12-23"] button') as HTMLElement).textContent).toContain("Previsão de parto");
+  fireEvent.click(evento);
+  expect(screen.getAllByRole("link", { name: "Abrir origem" })).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Ver o dia na lista" }));
+  expect(new URLSearchParams(window.location.search).get("agendaVisao")).toBe("lista");
+  expect(new URLSearchParams(window.location.search).get("agendaDia")).toBe("2026-12-17");
+  expect(screen.getAllByRole("row")).toHaveLength(3);
+});
+
+it("os filtros da Agenda separam início, meio e fim do protocolo e combinam com o atraso", async () => {
+  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7&agendaMes=2026-12");
+  const iatf = (id: string, data: string, etapaNome: string, etapaPosicao: "INICIO" | "MEIO" | "FIM", status = "PENDENTE") =>
+    ({ origem: "TAREFA_IATF", origemId: id, animalId: id, data, status, propriedadeId: 7, programacaoId: "p", etapaNome, etapaPosicao, programacaoNome: "Rodada 12" });
+  vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
+    iatf("t0", "2026-12-08", "D0 · Implante", "INICIO", "ATRASADO"),
+    iatf("t7", "2026-12-15", "D7 · Prostaglandina", "MEIO"),
+    iatf("t9", "2026-12-17", "D9 · IATF", "FIM"),
+    { origem: "PREVISAO_PARTO", origemId: "g", animalId: "c", data: "2026-12-23", status: "PREVISTO", propriedadeId: 7 },
+  ] });
+  const { container } = render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7}/>);
+  await screen.findByRole("region", { name: "Calendário da agenda reprodutiva" });
+  const filtros = screen.getByRole("group", { name: "Filtrar por manejo" });
+  const opcao = (nome: RegExp) => within(filtros).getByRole("button", { name: nome });
+  const titulos = () => [...container.querySelectorAll(".agenda-mensal-grade .agenda-mensal-evento strong")].map(e => e.textContent);
+  expect(opcao(/^Todos/).getAttribute("aria-pressed")).toBe("true");
+  expect(opcao(/^Fim do protocolo/).textContent).toContain("1");
+  expect(titulos()).toHaveLength(4);
+  fireEvent.click(opcao(/^Fim do protocolo/));
+  expect(titulos()).toEqual(["D9 · IATF"]);
+  expect(new URLSearchParams(window.location.search).get("agendaManejo")).toBe("FIM_PROTOCOLO");
+  fireEvent.click(opcao(/^Início do protocolo/));
+  expect(titulos()).toEqual(["D0 · Implante", "D9 · IATF"]);
+  fireEvent.click(opcao(/^Em atraso/));
+  expect(titulos()).toEqual(["D0 · Implante"]);
+  fireEvent.click(opcao(/^Todos/));
+  expect(titulos()).toHaveLength(4);
+  expect(new URLSearchParams(window.location.search).has("agendaManejo")).toBe(false);
 });

@@ -159,3 +159,7 @@ A reversão de gestação e a definição de situação inicial dependem da matr
 A busca por planilha, Excel e total diário leva a **Leite → Ordenhas**. É preciso selecionar o sítio para informar o total. A busca por aviso de secagem leva à configuração geral de alertas reprodutivos. As correções, reversões e aberturas exigem a ficha da matriz selecionada e o sítio autorizado na data. Por isso, ficam dentro da ficha em vez de serem ações avulsas na busca. Valores e motivos individuais não são indexados.
 
 A busca pelo brinco ou nome leva à ficha do animal. Em **Produção**, a pessoa consulta aferições, qualidade e carência. O cadastro, a correção e a anulação de uma aferição dependem da matriz, da lactação, da data e da permissão de lançamento em Pecuária. Por isso essas ações, os volumes e os resultados de laboratório ficam fora do índice global. Os documentos anteriores continuam em **Geral → Histórico e auditoria → Consultar controles históricos de leite**.
+
+### Indicadores da Reprodução ocultos
+
+A aba Indicadores saiu temporariamente da página de Reprodução, e a entrada **Indicadores reprodutivos** saiu da busca. O endereço `?rotina=indicadores` abre a Visão geral. Os indicadores reprodutivos continuam acessíveis em **Relatórios da Pecuária**, cuja entrada na busca já reconhece "indicadores".

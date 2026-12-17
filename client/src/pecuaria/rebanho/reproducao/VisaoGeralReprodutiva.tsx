@@ -1,740 +1,204 @@
-import { BuscaLista } from "@/components/BuscaLista";
-import { ConsultaOperacional } from "@/components/ConsultaOperacional";
-import { useEffect, useState, type ReactNode } from "react";
-import { CircleHelp } from "lucide-react";
-import "../../../financeiro/dashboard-grid.css";
-import {
-  Button,
-  Empty,
-  ErrorBox,
-  type ColunaTabela,
-} from "../../../financeiro/financeiro-ui";
-import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
-import { BarraConsulta } from "../../../financeiro/BarraConsulta";
-import { PeriodoFinanceiroControl } from "../../../financeiro/PeriodoFinanceiroControl";
-import { SecaoFicha } from "../components/SecaoRecolhivel";
-import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
-import { navegarPara } from "../../../router";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { AlertTriangle, CalendarDays } from "lucide-react";
+import { Button } from "../../../components/ui/button";
+import { EsqueletoPagina } from "../../../components/Esqueleto";
+import { Empty, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { Paginacao } from "../ui";
-import type { CabecalhoProtocolo } from "../protocolos/api";
-import {
-  requisicaoAlertas,
-  type ConsultaAlertas,
-  type GrupoAlerta,
-} from "../alertas/api";
-import { CoberturaAlertas } from "../alertas/ResumoAlertas";
-import { rotuloSituacao, urlParticipantes } from "../alertas/consulta";
 import { LinkReproducao } from "./ConsultaReproducaoUI";
-import { listarPropriedades } from "../../../api/propriedades";
-import { horarioIatf } from "./CampoDataIatf";
-import type { GrupoPlanner, PreviaPlanner } from "./planner-api";
-import {
-  consultarAgendaVisaoGeral,
-  consultarEtapasDoDia,
-  type EtapaDoDia,
-  consultarAnimaisGrupoVisaoGeral,
-  consultarExecucoesVisaoGeral,
-  demandaDoGrupo,
-  diaDoGrupo,
-  organizarVisaoGeral,
-  organizarHoje,
-} from "./visao-geral-api";
+import { agruparManejos, destinoRetorno, FILTRO_ATRASO, MANEJOS_AGENDA, ModalManejo, type GrupoManejo } from "./agenda-reprodutiva";
+import { consultarEtapasDoDia, type EtapaDoDia } from "./visao-geral-api";
+import { obterSugestoesVisita, type SugestoesVisita } from "./visitas-api";
+import "../../../components/agenda-mensal.css";
 import "./visao-geral-reprodutiva.css";
-import { ICONES_TABELA } from "../../../components/iconesTabela";
 
-function somarDias(data: string, dias: number) {
-  const d = new Date(`${data}T12:00:00Z`);
+const POR_PAGINA = 20;
+const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const comoData = (dia: string) => new Date(`${dia}T12:00:00`);
+const semana = (dia: string) => comoData(dia).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+const mesCurto = (dia: string) => comoData(dia).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+function somarDias(dia: string, dias: number) {
+  const d = new Date(`${dia}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);
   return d.toISOString().slice(0, 10);
 }
-const mensagem = (e: unknown) => (e instanceof Error ? e.message : String(e));
-function caminhoExecucao(p: Pick<CabecalhoProtocolo, "id" | "modo">) {
-  return `/pecuaria/reproducao/${p.modo === "INDIVIDUAL" ? "participacoes" : "programacoes"}/${encodeURIComponent(p.id)}`;
-}
-export function destinoGrupoVisaoGeral(grupo: GrupoPlanner): string | null {
-  if (grupo.grupo.origem !== "PROTOCOLO" || !grupo.turma) return null;
-  const programacao = grupo.contexto?.programacaoId;
-  const id = typeof programacao === "string" ? programacao : grupo.turma.id;
-  const parametros = new URLSearchParams({
-    protocoloContexto: id,
-    retorno: window.location.pathname + window.location.search,
-  });
-  if (grupo.etapa) parametros.set("etapaId", grupo.etapa.id);
-  return `${caminhoExecucao({ id, modo: typeof programacao === "string" ? "COLETIVO" : "INDIVIDUAL" })}?${parametros}`;
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+/** Programação ou origem do manejo; a quantidade de animais vai à direita do item. */
+const contextoDoGrupo = (g: GrupoManejo) => g.retornos[0].programacaoNome ?? undefined;
+
+/** Situação reprodutiva e participação em protocolo são eixos independentes: o protocolo é um recorte dentro de cada situação. */
+function contarRebanho(dados: SugestoesVisita, grupos: GrupoManejo[], hoje: string) {
+  const animais = Array.isArray(dados.animais) ? dados.animais : dados.animais.animais;
+  const emProtocolo = new Set([
+    ...(dados.participantesIatf ?? []).map(p => p.animalId),
+    ...dados.protocolosIatf.flatMap(p => (p.animalId ? [p.animalId] : [])),
+  ]);
+  const situacao = (a: { situacao: string }) => (a.situacao === "APTA" ? "VAZIA" : a.situacao);
+  const contar = (s: string) => {
+    const lista = animais.filter(a => situacao(a) === s);
+    return { total: lista.length, protocolo: lista.filter(a => emProtocolo.has(a.animalId)).length };
+  };
+  const ate = (dias: number) => somarDias(hoje, dias);
+  const animaisEm = (lista: GrupoManejo[]) => lista.reduce((soma, g) => soma + g.retornos.length, 0);
+  return {
+    total: animais.length,
+    emProtocolo: animais.filter(a => emProtocolo.has(a.animalId)).length,
+    programacoes: new Set((dados.participantesIatf ?? []).map(p => p.programacaoId)).size,
+    vazias: contar("VAZIA"),
+    aguardando: contar("AGUARDANDO_DIAGNOSTICO"),
+    gestantes: contar("GESTANTE"),
+    semSituacao: animais.filter(a => !["VAZIA", "AGUARDANDO_DIAGNOSTICO", "GESTANTE"].includes(situacao(a))).length,
+    diagnosticos: animaisEm(grupos.filter(g => g.manejo === "DIAGNOSTICO" && g.evento.data >= hoje && g.evento.data <= ate(7))),
+    partos: animaisEm(grupos.filter(g => g.manejo === "PARTO" && g.evento.data >= hoje && g.evento.data <= ate(30))),
+  };
 }
 
-type SitioItem = { id: number; nome: string };
-/** Sítio de cada item no consolidado: etapas e grupos do planner não trazem o sítio no DTO.
- *  Fica num campo próprio para sobreviver às cópias feitas ao organizar o dia. */
-const sitioDoItem = { get: (item: object) => (item as { sitioConsolidado?: SitioItem }).sitioConsolidado };
-async function porSitio<T extends object>(ler: (sitio: number) => Promise<T[]>, sitios: SitioItem[]) {
-  const respostas = await Promise.all(sitios.map(async sitio => (await ler(sitio.id)).map(item => ({ ...item, sitioConsolidado: sitio }))));
-  return respostas.flat();
-}
-async function sitiosAtivos(): Promise<SitioItem[]> {
-  return (await listarPropriedades()).filter(p => p.ativo !== false).sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR")).map(p => ({ id: p.id, nome: p.apelido || p.nome }));
-}
-
-/** `propriedadeId` null = Todos os sítios: cada sítio é consultado e as linhas mostram o sítio. */
-export function VisaoGeralReprodutiva({
-  propriedadeId,
-}: {
-  propriedadeId: number | null;
-}) {
-  const consolidado = propriedadeId == null;
-  const sitioDe = (item: object) => sitioDoItem.get(item)?.id ?? propriedadeId ?? undefined;
+/** `propriedadeId` null = Todos os sítios: os manejos e o rebanho somam os sítios ativos. */
+export function VisaoGeralReprodutiva({ propriedadeId, podeLancar = true }: { propriedadeId: number | null; podeLancar?: boolean }) {
   const hoje = getHojeISO();
-  const [inicio, setInicio] = useState(() => somarDias(hoje, 1));
-  const [busca, setBusca] = useState("");
-  const [fim, setFim] = useState(() => somarDias(hoje, 7));
-  const [agenda, setAgenda] = useState<GrupoPlanner[] | null>(null),
-    [execucoes, setExecucoes] = useState<CabecalhoProtocolo[] | null>(null);
-  const [etapasHoje, setEtapasHoje] = useState<EtapaDoDia[] | null>(null);
-  const [erroHoje, setErroHoje] = useState<string | null>(null);
-  const [alertas, setAlertas] = useState<ConsultaAlertas | null>(null);
-  const [erroAgenda, setErroAgenda] = useState<string | null>(null),
-    [erroExecucoes, setErroExecucoes] = useState<string | null>(null),
-    [erroAlertas, setErroAlertas] = useState<string | null>(null);
-  const [revisao, setRevisao] = useState(0),
-    [paginaAlertas, setPaginaAlertas] = useState(1);
-  const [grupoAberto, setGrupoAberto] = useState<GrupoPlanner | null>(null);
-  const [nomesSitios, setNomesSitios] = useState<Map<number, string>>(() => new Map());
-  useEffect(() => {
-    let ativo = true;
-    setAgenda(null);
-    setEtapasHoje(null);
-    setErroHoje(null);
-    const sitios = propriedadeId == null ? sitiosAtivos() : Promise.resolve([{ id: propriedadeId, nome: "" }]);
-    const ler = <T extends object>(f: (sitio: number) => Promise<T[]>) => propriedadeId == null ? sitios.then(lista => porSitio(f, lista)) : f(propriedadeId);
-    if (propriedadeId == null) void sitios.then(lista => { if (ativo) setNomesSitios(new Map(lista.map(sitio => [sitio.id, sitio.nome]))); }).catch(() => undefined);
-    ler(sitio => consultarEtapasDoDia(sitio, hoje))
-      .then((v) => {
-        if (ativo) setEtapasHoje(v);
-      })
-      .catch((e) => {
-        if (ativo) setErroHoje(mensagem(e));
-      });
-    setExecucoes(null);
-    setErroAgenda(null);
-    setErroExecucoes(null);
-    ler(sitio => consultarAgendaVisaoGeral(sitio, hoje))
-      .then((v) => {
-        if (ativo) setAgenda(v);
-      })
-      .catch((e) => {
-        if (ativo) setErroAgenda(mensagem(e));
-      });
-    ler(sitio => consultarExecucoesVisaoGeral(sitio))
-      .then((v) => {
-        if (ativo) setExecucoes(v);
-      })
-      .catch((e) => {
-        if (ativo) setErroExecucoes(mensagem(e));
-      });
-    return () => {
-      ativo = false;
-    };
-  }, [propriedadeId, hoje, revisao]);
-  useEffect(() => {
-    const controller = new AbortController();
-    setAlertas(null);
-    setErroAlertas(null);
-    const q = new URLSearchParams({
-      produtor: "reproducao",
-      disposicao: "ATENCAO",
-      pagina: String(paginaAlertas),
-      tamanho: "10",
-    });
-    requisicaoAlertas<ConsultaAlertas>(
-      `?${q}`,
-      undefined,
-      controller.signal,
-      propriedadeId ?? undefined,
-    )
-      .then(setAlertas)
-      .catch((e) => {
-        if (!controller.signal.aborted) setErroAlertas(mensagem(e));
-      });
-    return () => controller.abort();
-  }, [propriedadeId, paginaAlertas, revisao]);
-  const periodoValido = !!inicio && !!fim && inicio > hoje && fim >= inicio;
-  const organizados =
-    agenda && execucoes
-      ? organizarVisaoGeral(agenda, execucoes, hoje, inicio, fim)
-      : null;
-  if (organizados && etapasHoje) {
-    const destacados = new Set(
-      etapasHoje.map((e) => `${e.modo}:${e.contextoId}`),
-    );
-    organizados.emAndamento = organizados.emAndamento.filter(
-      (p) => !destacados.has(`${p.modo}:${p.id}`),
-    );
-  }
-  const hojeOrganizado =
-    agenda && etapasHoje ? organizarHoje(etapasHoje, agenda, hoje) : null;
-  const gruposHoje = hojeOrganizado?.grupos;
-  const totalHoje =
-    etapasHoje && gruposHoje
-      ? hojeOrganizado!.etapas.length + gruposHoje.length
-      : null;
-  const gruposProximos =
-    agenda && periodoValido
-      ? agenda.filter((g) => {
-          const dia = diaDoGrupo(g);
-          return !!dia && dia > hoje && dia >= inicio && dia <= fim;
-        })
-      : null;
-  const atualizar = () => setRevisao((v) => v + 1);
-  const erro = (texto: string) => (
-    <div className="grid gap-3">
-      <ErrorBox erro={texto} />
-      <Button secondary onClick={atualizar}>
-        Consultar novamente
-      </Button>
-    </div>
-  );
-  type LinhaCuidado = {
-    id: string;
-    data: string;
-    nome: string;
-    etapa: string;
-    animais: number;
-    atendidos: number | null;
-    pendentes: number | null;
-    detalhe?: string;
-    sitio?: string;
-    acao: ReactNode;
-  };
-  const acaoGrupo = (g: GrupoPlanner) => {
-    const href = destinoGrupoVisaoGeral(g);
-    return href ? (
-      <LinkReproducao botao href={href} sitio={sitioDe(g)}>
-        Abrir etapa
-      </LinkReproducao>
-    ) : (
-      <Button secondary onClick={() => setGrupoAberto(g)}>
-        Ver cuidados
-      </Button>
-    );
-  };
-  const linhaGrupo = (g: GrupoPlanner): LinhaCuidado => ({
-    id: `${sitioDe(g) ?? ""}:${JSON.stringify(g.grupo)}`,
-    sitio: sitioDoItem.get(g)?.nome,
-    data: g.previstaPara
-      ? horarioIatf(g.previstaPara, g.precisaoTemporal ?? "DIA").replace(
-          " · horário não informado",
-          "",
-        )
-      : "Sem prazo definido",
-    nome: g.turma?.nome ?? g.nome,
-    etapa: g.turma ? (g.etapa?.nome ?? g.nome) : g.nome,
-    animais: g.totalAnimais,
-    atendidos: null,
-    pendentes: null,
-    detalhe: [
-      g.totalProcedimentos !== g.totalAnimais
-        ? `${g.totalProcedimentos} procedimentos`
-        : "",
-      g.emVisitaAberta > 0
-        ? `${g.emVisitaAberta} procedimentos já preparados em visita aberta.`
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    acao: acaoGrupo(g),
-  });
-  const colunasCuidados: ColunaTabela<LinhaCuidado>[] = [
-    ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (r: LinhaCuidado) => r.sitio ?? "—" }] : []),
-    {
-      chave: "data",
-      titulo: "Data prevista",
-      larguraMinima: 140,
-      celula: (r) => r.data,
-    },
-    {
-      chave: "nome",
-      titulo: "Protocolo / cuidado",
-      principal: true,
-      larguraMinima: 280,
-      larguraFlexivel: true,
-      celula: (r) => <strong>{r.nome}</strong>,
-    },
-    {
-      chave: "etapa",
-      titulo: "Etapa / procedimento",
-      larguraMinima: 220,
-      celula: (r) => (
-        <>
-          {r.etapa}
-          {r.detalhe && (
-            <small className="repro-visao-detalhe">{r.detalhe}</small>
-          )}
-        </>
-      ),
-    },
-    {
-      chave: "animais",
-      titulo: "Animais",
-      alinhamento: "direita",
-      larguraMinima: 90,
-      celula: (r) => r.animais,
-    },
-    {
-      chave: "atendidos",
-      titulo: "Atendidos",
-      alinhamento: "direita",
-      larguraMinima: 100,
-      celula: (r) => r.atendidos ?? "—",
-    },
-    {
-      chave: "pendentes",
-      titulo: "Pendentes",
-      alinhamento: "direita",
-      larguraMinima: 100,
-      celula: (r) => r.pendentes ?? "—",
-    },
-    {
-      chave: "acao",
-      titulo: "Ações",
-      acoes: true,
-      larguraMinima: 140,
-      celula: (r) => r.acao,
-    },
-  ];
-  const linhasHoje: LinhaCuidado[] = [
-    ...(hojeOrganizado?.etapas ?? []).map((e) => ({
-      id: `${sitioDe(e) ?? ""}:${e.modo}:${e.contextoId}:${e.etapaId}`,
-      sitio: sitioDoItem.get(e)?.nome,
-      data: formatBRDateISO(hoje),
-      nome: e.nome,
-      etapa: e.etapa,
-      animais: e.totalAnimais,
-      atendidos: e.atendidos,
-      pendentes: e.pendentes,
-      detalhe: e.encerrados > 0 ? `${e.encerrados} encerrados` : undefined,
-      acao: (
-        <LinkReproducao
-          botao
-          sitio={sitioDe(e)}
-          href={`${caminhoExecucao({ id: e.contextoId, modo: e.modo })}?${new URLSearchParams({ etapaId: e.etapaId, retorno: window.location.pathname + window.location.search })}`}
-        >
-          Abrir etapa
-        </LinkReproducao>
-      ),
-    })),
-    ...(gruposHoje ?? []).map(linhaGrupo),
-  ];
-  const proximosFiltrados = gruposProximos?.filter((g) =>
-    `${g.turma?.nome ?? ""} ${g.nome} ${g.etapa?.nome ?? ""}`
-      .toLocaleLowerCase("pt-BR")
-      .includes(busca.trim().toLocaleLowerCase("pt-BR")),
-  );
-  const colunasExecucoes: ColunaTabela<CabecalhoProtocolo>[] = [
-    ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (p: CabecalhoProtocolo) => sitioDoItem.get(p)?.nome ?? "—" }] : []),
-    {
-      chave: "nome",
-      titulo: "Protocolo",
-      principal: true,
-      larguraMinima: 300,
-      larguraFlexivel: true,
-      celula: (p) => <strong>{p.nome}</strong>,
-    },
-    {
-      chave: "modelo",
-      titulo: "Modelo",
-      larguraMinima: 280,
-      celula: (p) => (
-        <>
-          {p.protocolo.nome}
-          <small className="repro-visao-detalhe">
-            Versão {p.protocolo.versao}
-          </small>
-        </>
-      ),
-    },
-    {
-      chave: "participantes",
-      titulo: "Participantes",
-      larguraMinima: 120,
-      alinhamento: "direita",
-      celula: (p) => p.participantesTotal ?? "A conferir",
-    },
-    {
-      chave: "pendentes",
-      titulo: "Procedimentos pendentes",
-      larguraMinima: 150,
-      alinhamento: "direita",
-      celula: (p) => p.contagens.pendentes,
-    },
-    {
-      chave: "acoes",
-      titulo: "Ações",
-      acoes: true,
-      larguraMinima: 150,
-      celula: (p) => (
-        <LinkReproducao
-          botao
-          sitio={sitioDe(p)}
-          href={`${caminhoExecucao(p)}?retorno=${encodeURIComponent(window.location.pathname + window.location.search)}`}
-        >
-          Abrir protocolo
-        </LinkReproducao>
-      ),
-    },
-  ];
-  const abrirAlerta = (g: GrupoAlerta) =>
-    navegarPara(
-      urlParticipantes(
-        g,
-        { propriedadeId: propriedadeId ?? undefined, disposicao: "ATENCAO", produtor: "reproducao" },
-        window.location.pathname + window.location.search,
-      ),
-    );
-  const detalheMotivo = (m: string) => m.replace(/\s*[·;,.—-]*\s*Sem atendimento registrado\.?/gi, "").trim();
-  const colunasAlertas: ColunaTabela<GrupoAlerta>[] = [
-    ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (g: GrupoAlerta) => (g.propriedadeId != null ? nomesSitios.get(g.propriedadeId) : undefined) ?? "—" }] : []),
-    {
-      chave: "cuidado",
-      titulo: "Cuidado",
-      principal: true,
-      larguraMinima: 280,
-      larguraFlexivel: true,
-      celula: (g) => (
-        <>
-          <strong>{g.titulo}</strong>
-          {detalheMotivo(g.motivo) && <small className="repro-visao-detalhe">{detalheMotivo(g.motivo)}</small>}
-        </>
-      ),
-    },
-    {
-      chave: "situacao",
-      titulo: "Situação",
-      larguraMinima: 240,
-      celula: (g) => {
-        const extras = Object.entries(g.situacoes).filter(
-          ([estado]) => !["ATRASADO", "PENDENTE"].includes(estado),
-        );
-        return extras.length
-          ? extras
-              .map(
-                ([estado, n]) =>
-                  `${n} ${rotuloSituacao(estado).toLocaleLowerCase("pt-BR")}`,
-              )
-              .join(" · ")
-          : "—";
-      },
-    },
-    {
-      chave: "animais",
-      titulo: "Animais",
-      larguraMinima: 90,
-      alinhamento: "direita",
-      celula: (g) => g.animais,
-    },
-    {
-      chave: "atrasados",
-      titulo: "Atrasados",
-      larguraMinima: 100,
-      alinhamento: "direita",
-      celula: (g) => g.situacoes.ATRASADO ?? 0,
-    },
-    {
-      chave: "pendentes",
-      titulo: "Pendentes",
-      larguraMinima: 100,
-      alinhamento: "direita",
-      celula: (g) => g.situacoes.PENDENTE ?? 0,
-    },
-    {
-      chave: "acoes",
-      titulo: "Ações",
-      larguraMinima: 140,
-      acoes: true,
-      celula: (g) => (
-        <Button secondary onClick={() => abrirAlerta(g)}>
-          Ver animais
-        </Button>
-      ),
-    },
-  ];
-  return (
-    <div className="repro-visao-geral">
-      <div className="repro-visao-secoes">
-        <SecaoFicha
-          className="repro-visao-painel"
-          titulo="Hoje"
-          acoes={
-            <span className="repro-visao-resumo">
-              {formatBRDateISO(hoje)}
-              {!!totalHoje &&
-                ` · ${totalHoje} ${totalHoje === 1 ? "cuidado" : "cuidados"}`}
-            </span>
-          }
-        >
-          {erroHoje || erroAgenda ? (
-            erro(erroHoje ?? erroAgenda ?? "Não foi possível consultar Hoje")
-          ) : !etapasHoje || !gruposHoje ? (
-            <p role="status">Consultando cuidados de hoje…</p>
-          ) : totalHoje ? (
-            <ConsultaOperacional icone={ICONES_TABELA.etapaProtocolo}
-              colunas={colunasCuidados}
-              itens={linhasHoje}
-              chaveDe={(r) => r.id}
-              rotulo="Cuidados de hoje"
-            />
-          ) : (
-            <Empty>Nenhum cuidado previsto para hoje.</Empty>
-          )}
-        </SecaoFicha>
-        <SecaoFicha className="repro-visao-painel" titulo="Próximos" acoes={!!proximosFiltrados?.length && <span className="repro-visao-resumo">{proximosFiltrados.length} {proximosFiltrados.length === 1 ? "cuidado" : "cuidados"}</span>}>
-          {/* O período fica visível ao lado da busca: é o recorte principal da lista. */}
-          <BarraConsulta acao={<PeriodoFinanceiroControl
-              inicio={inicio}
-              fim={fim}
-              onChange={(p) => {
-                setInicio(p.inicio);
-                setFim(p.fim);
-              }}
-              label="Período dos próximos cuidados"
-              showIcon
-              futuro
-            />}>
-            <BuscaLista rotulo="Buscar próximos cuidados" placeholder="Buscar protocolo ou cuidado" valor={busca} onChange={setBusca} />
-          </BarraConsulta>
-          {!periodoValido ? (
-            <p role="status">
-              Escolha um intervalo a partir de amanhã, com fim igual ou
-              posterior ao início.
-            </p>
-          ) : erroAgenda ? (
-            erro(erroAgenda)
-          ) : !proximosFiltrados ? (
-            <p role="status">Consultando próximos cuidados…</p>
-          ) : proximosFiltrados.length ? (
-            <ConsultaOperacional icone={ICONES_TABELA.agenda}
-              colunas={colunasCuidados.filter(
-                (c) => !["atendidos", "pendentes"].includes(c.chave),
-              )}
-              itens={proximosFiltrados.map(linhaGrupo)}
-              chaveDe={(r) => r.id}
-              rotulo="Próximos cuidados"
-            />
-          ) : (
-            <Empty>
-              {busca.trim()
-                ? "Nenhum cuidado encontrado para esta busca no intervalo."
-                : "Nenhum cuidado previsto neste intervalo."}
-            </Empty>
-          )}
-        </SecaoFicha>
-        <SecaoFicha
-          className="repro-visao-painel"
-          titulo="Em andamento"
-          acoes={
-            organizados && (
-              <span className="repro-visao-resumo">
-                {organizados.emAndamento.length} protocolos
-              </span>
-            )
-          }
-        >
-          {erroExecucoes ? (
-            erro(erroExecucoes)
-          ) : erroAgenda ? (
-            erro(
-              "Não foi possível conferir as etapas dos protocolos. Atualize a agenda para organizar as execuções.",
-            )
-          ) : !organizados ? (
-            <p role="status">Consultando execuções…</p>
-          ) : !periodoValido ? (
-            <p>
-              Defina o intervalo dos próximos cuidados para organizar os
-              protocolos.
-            </p>
-          ) : organizados.emAndamento.length ? (
-            <ConsultaOperacional icone={ICONES_TABELA.protocolo}
-              colunas={colunasExecucoes}
-              itens={organizados.emAndamento}
-              chaveDe={(p) => `${p.modo}:${p.id}`}
-              rotulo="Protocolos em andamento"
-            />
-          ) : (
-            <Empty>
-              {execucoes?.length
-                ? "Os protocolos abertos estão no recorte de hoje e próximos cuidados."
-                : consolidado ? "Nenhum protocolo aberto nos sítios." : "Nenhum protocolo aberto neste sítio."}
-            </Empty>
-          )}
-        </SecaoFicha>
-        <SecaoFicha
-          className="repro-visao-painel"
-          titulo="Atenção"
-          acoes={
-            <LinkReproducao
-              botao
-              sitio={propriedadeId ?? undefined}
-              href={`/pecuaria/rebanho/alertas?produtor=reproducao&disposicao=ATENCAO${propriedadeId != null ? `&propriedadeId=${propriedadeId}` : ""}`}
-            >
-              Ver todos
-            </LinkReproducao>
-          }
-        >
-          {erroAlertas ? (
-            erro(erroAlertas)
-          ) : !alertas ? (
-            <p role="status">Consultando necessidades…</p>
-          ) : (
-            <>
-              <CoberturaAlertas cobertura={alertas.cobertura} />
-              {alertas.itens.length ? (
-                <>
-                  
-                  <ConsultaOperacional icone={ICONES_TABELA.alerta}
-                    colunas={colunasAlertas}
-                    itens={alertas.itens}
-                    chaveDe={(g) => g.chave}
-                    rotulo="Cuidados em atenção"
-                  />
-                  {alertas.total > 10 && (
-                    <Paginacao
-                      paginaAtual={alertas.pagina}
-                      totalPaginas={Math.ceil(alertas.total / 10)}
-                      totalItens={alertas.total}
-                      itensPorPagina={10}
-                      onPaginaChange={setPaginaAlertas}
-                      rotulo="cuidados que demandam atenção"
-                      idSelect="visao-geral-alertas"
-                    />
-                  )}
-                </>
-              ) : alertas.cobertura.estado === "ATUALIZADA" ? (
-                <Empty>
-                  Nenhuma atenção identificada pelas regras reprodutivas
-                  avaliadas.
-                </Empty>
-              ) : (
-                <Empty icone={CircleHelp}>
-                  Avaliação incompleta
-                </Empty>
-              )}
-            </>
-          )}
-        </SecaoFicha>
-      </div>
-      {grupoAberto && (
-        <AnimaisDoCuidado
-          grupo={grupoAberto}
-          propriedadeId={sitioDe(grupoAberto)!}
-          data={hoje}
-          onFechar={() => setGrupoAberto(null)}
-        />
-      )}
-    </div>
-  );
-}
+  const [dados, setDados] = useState<SugestoesVisita | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [etapasHoje, setEtapasHoje] = useState<EtapaDoDia[]>([]);
+  const [revisao, setRevisao] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
+  const lista = useRef<HTMLDivElement>(null);
 
-function AnimaisDoCuidado({
-  grupo,
-  propriedadeId,
-  data,
-  onFechar,
-}: {
-  grupo: GrupoPlanner;
-  propriedadeId: number;
-  data: string;
-  onFechar: () => void;
-}) {
-  const [pagina, setPagina] = useState(1),
-    [dados, setDados] = useState<PreviaPlanner | null>(null),
-    [erro, setErro] = useState<string | null>(null),
-    [revisao, setRevisao] = useState(0);
   useEffect(() => {
     let ativo = true;
     setDados(null);
     setErro(null);
-    consultarAnimaisGrupoVisaoGeral(propriedadeId, data, grupo, pagina)
-      .then((v) => {
-        if (ativo) setDados(v);
-      })
-      .catch((e) => {
-        if (ativo) setErro(mensagem(e));
-      });
-    return () => {
-      ativo = false;
-    };
-  }, [grupo, propriedadeId, data, pagina, revisao]);
-  return (
-    <DialogFinanceiro
-      titulo={grupo.nome}
-     
-      onClose={onFechar}
-    >
-      <div className="grid gap-4">
-        {erro ? (
-          <>
-            <ErrorBox erro={erro} />
-            <Button secondary onClick={() => setRevisao((v) => v + 1)}>
-              Consultar cuidados novamente
-            </Button>
-          </>
-        ) : !dados ? (
-          <p role="status">Consultando animais deste cuidado…</p>
-        ) : (
-          <>
-            
-            {dados.animais.map((a) => {
-              const demanda = demandaDoGrupo(grupo, a.animalId);
-              const q = new URLSearchParams({
-                sitio: String(propriedadeId),
-                retorno: window.location.pathname + window.location.search,
-              });
-              if (demanda) q.set("demandaId", demanda);
-              return (
-                <article
-                  key={`${a.animalId}:${a.tarefaId}`}
-                  className="repro-visao-item"
-                >
-                  <div>
-                    <h3>
-                      {a.brinco ?? "Animal sem brinco"}
-                      {a.nome ? ` · ${a.nome}` : ""}
-                    </h3>
-                    {a.motivos.map((m) => (
-                      <p className="text-sm text-ink-3" key={m}>
-                        {m}
-                      </p>
-                    ))}
-                  </div>
-                  <LinkReproducao
-                    botao
-                    sitio={propriedadeId}
-                    href={`/pecuaria/rebanho/animais/${encodeURIComponent(a.animalId)}?${q}#reproducao`}
-                  >
-                    {demanda ? "Abrir cuidado" : "Abrir acompanhamento"}
-                  </LinkReproducao>
-                </article>
-              );
-            })}
-            {!dados.animais.length && (
-              <Empty>
-                O grupo não contém animais neste momento. Atualize a visão
-                geral.
-              </Empty>
-            )}
-            {dados.total > 10 && (
-              <Paginacao
-                paginaAtual={dados.pagina}
-                totalPaginas={Math.ceil(dados.total / 10)}
-                totalItens={dados.total}
-                itensPorPagina={10}
-                onPaginaChange={setPagina}
-                rotulo="animais do cuidado"
-                idSelect="visao-geral-animais"
-              />
-            )}
-          </>
-        )}
+    obterSugestoesVisita(hoje, {}, propriedadeId ?? undefined)
+      .then(d => { if (ativo) setDados(d); })
+      .catch(e => { if (ativo) setErro(mensagem(e)); });
+    // O progresso do dia é um complemento: sem ele o destaque mostra só os animais previstos.
+    if (propriedadeId != null) consultarEtapasDoDia(propriedadeId, hoje).then(e => { if (ativo) setEtapasHoje(e); }).catch(() => undefined);
+    return () => { ativo = false; };
+  }, [propriedadeId, hoje, revisao]);
+
+  if (erro) return <div className="repro-vg"><ErrorBox erro={erro} /><Button variant="outline" className="justify-self-start" onClick={() => setRevisao(v => v + 1)}>Consultar novamente</Button></div>;
+  if (!dados) return <EsqueletoPagina label="Carregando a visão geral da reprodução" />;
+
+  const animais = Array.isArray(dados.animais) ? dados.animais : dados.animais.animais;
+  const animaisPorId = new Map(animais.map(a => [a.animalId, a]));
+  const grupos = agruparManejos(dados.retornos ?? []);
+  const futuros = grupos.filter(g => g.evento.data >= hoje);
+  const atrasados = grupos.filter(g => g.atrasados > 0);
+  const proximo = futuros.find(g => g.manejo.endsWith("_PROTOCOLO")) ?? futuros[0];
+  const rebanho = contarRebanho(dados, grupos, hoje);
+  const totalPaginas = Math.max(1, Math.ceil(futuros.length / POR_PAGINA));
+  const atual = Math.min(pagina, totalPaginas);
+  const pagina_ = futuros.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA);
+  const porDia = new Map<string, GrupoManejo[]>();
+  pagina_.forEach(g => porDia.set(g.evento.data, [...(porDia.get(g.evento.data) ?? []), g]));
+  const aberto = grupoAberto ? grupos.find(g => g.evento.id === grupoAberto) : undefined;
+  const voltar = window.location.pathname + window.location.search;
+  const sitioDe = (r: { propriedadeId: number }) => propriedadeId ?? r.propriedadeId;
+  const urlAgenda = (extra = "") => `/pecuaria/reproducao?rotina=agenda${extra}`;
+  const manejosPresentes = MANEJOS_AGENDA.filter(m => futuros.some(g => g.manejo === m.valor));
+
+  return <div className="repro-vg">
+    {proximo ? <Destaque grupo={proximo} hoje={hoje} etapasHoje={etapasHoje} voltar={voltar} sitio={sitioDe(proximo.retornos[0])} onVerAnimais={() => setGrupoAberto(proximo.evento.id)} />
+      : <section className="repro-vg-bloco repro-vg-destaque" aria-label="Próximo manejo"><Empty icone={CalendarDays}>Nenhum manejo previsto.</Empty></section>}
+
+    {atrasados.length > 0 && <div className="repro-vg-aviso" role="status">
+      <AlertTriangle aria-hidden="true" size={18} />
+      <span><b>{plural(atrasados.reduce((s, g) => s + g.atrasados, 0), "animal", "animais")} com manejo em atraso</b> desde {formatBRDateISO(atrasados[0].evento.data).slice(0, 5)} · {plural(atrasados.length, "manejo", "manejos")}</span>
+      <LinkReproducao botao href={urlAgenda(`&agendaVisao=lista&agendaManejo=${FILTRO_ATRASO}`)} sitio={propriedadeId ?? undefined}>Ver animais</LinkReproducao>
+    </div>}
+
+    <section className="repro-vg-bloco" aria-labelledby="repro-vg-rebanho">
+      <div className="repro-vg-cabecalho">
+        <h3 id="repro-vg-rebanho">Rebanho por situação</h3>
+        <span className="repro-vg-resumo">{plural(rebanho.total, "fêmea", "fêmeas")} · {rebanho.emProtocolo} em protocolo{rebanho.semSituacao > 0 && ` · ${rebanho.semSituacao} sem situação definida`}</span>
+        <div className="repro-vg-cabecalho-acoes"><LinkReproducao botao href="/pecuaria/rebanho" sitio={propriedadeId ?? undefined}>Ver animais</LinkReproducao></div>
       </div>
-    </DialogFinanceiro>
-  );
+      <RebanhoPorSituacao rebanho={rebanho} />
+    </section>
+
+    <section className="repro-vg-bloco repro-vg-manejos" aria-labelledby="repro-vg-manejos">
+      <div className="repro-vg-cabecalho">
+        <h3 id="repro-vg-manejos"><CalendarDays aria-hidden="true" size={18} />Próximos manejos</h3>
+        {manejosPresentes.length > 0 && <div className="agenda-mensal-legenda repro-vg-legenda">{manejosPresentes.map(m => <span key={m.valor}><i style={{ background: m.cor }} aria-hidden="true" />{m.rotulo}</span>)}</div>}
+      </div>
+      <div ref={lista} className="repro-vg-dias" role="region" aria-label="Lista de próximos manejos">
+        {futuros.length ? [...porDia].map(([dia, doDia]) => <div key={dia} className="repro-vg-dia" data-hoje={dia === hoje || undefined}>
+          <time dateTime={dia}><b>{Number(dia.slice(8))}</b><small>{dia === hoje ? "hoje" : dia === somarDias(hoje, 1) ? "amanhã" : semana(dia)}</small>{(dia.slice(0, 7) !== hoje.slice(0, 7) || dia > somarDias(hoje, 6)) && <em>{mesCurto(dia)}</em>}</time>
+          <ul>{doDia.map(g => <li key={g.evento.id}>
+            <button type="button" className="agenda-mensal-evento" style={{ "--agenda-natureza": g.evento.cor } as CSSProperties} onClick={() => setGrupoAberto(g.evento.id)}>
+              <span className="agenda-mensal-evento-texto"><strong>{g.evento.titulo}</strong>{contextoDoGrupo(g) && <span>{contextoDoGrupo(g)}</span>}
+                {g.atrasados > 0 && <span className="agenda-mensal-estado">{g.evento.estado?.rotulo}</span>}</span>
+              <span className="repro-vg-qtd"><b>{g.retornos.length}</b>{g.retornos.length === 1 ? "animal" : "animais"}</span>
+            </button>
+          </li>)}</ul>
+        </div>) : <Empty icone={CalendarDays}>Nenhum manejo previsto a partir de hoje.</Empty>}
+      </div>
+      <div className="repro-vg-rodape">
+        <LinkReproducao botao href={urlAgenda()} sitio={propriedadeId ?? undefined}>Ver agenda completa</LinkReproducao>
+        {futuros.length > POR_PAGINA && <Paginacao paginaAtual={atual} totalPaginas={totalPaginas} totalItens={futuros.length} itensPorPagina={POR_PAGINA}
+          onPaginaChange={p => { setPagina(p); lista.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }); }} rotulo="manejos" idSelect="visao-geral-manejos" />}
+      </div>
+    </section>
+
+    {aberto && <ModalManejo grupo={aberto} animais={animaisPorId} sitio={sitioDe} onFechar={() => setGrupoAberto(null)}
+      destino={r => destinoRetorno(r, { propriedadeId: propriedadeId ?? undefined, podeLancar, voltar })}
+      rodape={<LinkReproducao botao href={urlAgenda(`&agendaVisao=lista&agendaDia=${aberto.evento.data}&agendaMes=${aberto.evento.data.slice(0, 7)}`)} sitio={propriedadeId ?? undefined}>Ver o dia na agenda</LinkReproducao>} />}
+  </div>;
+}
+
+/** O manejo de protocolo mais próximo: data em destaque, programação e, se for hoje, quantos animais já foram atendidos. */
+function Destaque({ grupo, hoje, etapasHoje, voltar, sitio, onVerAnimais }: { grupo: GrupoManejo; hoje: string; etapasHoje: EtapaDoDia[]; voltar: string; sitio?: number; onVerAnimais: () => void }) {
+  const dia = grupo.evento.data;
+  const primeiro = grupo.retornos[0];
+  const etapa = dia === hoje ? etapasHoje.find(e => e.etapaId === primeiro.etapaId && e.contextoId === primeiro.programacaoId) : undefined;
+  const total = etapa?.totalAnimais || grupo.retornos.length, atendidos = etapa?.atendidos ?? 0;
+  const abrir = primeiro.programacaoId
+    ? `/pecuaria/reproducao/programacoes/${encodeURIComponent(primeiro.programacaoId)}?${new URLSearchParams({ ...(primeiro.etapaId ? { etapaId: primeiro.etapaId } : {}), retorno: voltar })}`
+    : null;
+  return <section className="repro-vg-bloco repro-vg-destaque" aria-label="Próximo manejo">
+    <time className="repro-vg-data" dateTime={dia}><small>{dia === hoje ? "Hoje" : dia === somarDias(hoje, 1) ? "Amanhã" : semana(dia)}</small><b>{Number(dia.slice(8))}</b><span>{mesCurto(dia)}</span></time>
+    <div className="repro-vg-destaque-texto">
+      <h3>Próximo manejo</h3>
+      <strong>{grupo.evento.titulo}</strong>
+      <p>{grupo.retornos[0].programacaoNome ?? grupo.evento.detalhe}</p>
+      {/* Antes do dia a etapa ainda não tem atendimentos: a barra parte do zero com os animais previstos. */}
+      <div className="repro-vg-progresso">
+        <div role="progressbar" aria-label="Animais atendidos" aria-valuemin={0} aria-valuemax={total} aria-valuenow={atendidos}><i style={{ width: `${total ? (atendidos / total) * 100 : 0}%` }} /></div>
+        <span><b>{atendidos} de {total}</b> {total === 1 ? "animal atendido" : "animais atendidos"}</span>
+      </div>
+    </div>
+    <div className="repro-vg-acoes">
+      {abrir && <LinkReproducao botao primario href={abrir} sitio={sitio}>Registrar atendimento</LinkReproducao>}
+      <Button variant="outline" onClick={onVerAnimais}>Ver animais</Button>
+    </div>
+  </section>;
+}
+
+type Rebanho = ReturnType<typeof contarRebanho>;
+const CORES = { vazias: "#9fd0c8", protocolo: "#5fb8ad", aguardando: "#3b978c", gestantes: "#0c4943", sem: "var(--border)" };
+/** Quatro números e uma barra: a parte hachurada de vazias e aguardando diagnóstico está em protocolo. */
+function RebanhoPorSituacao({ rebanho }: { rebanho: Rebanho }) {
+  const numeros = [
+    { nome: "Vazias", n: rebanho.vazias.total, cor: CORES.vazias, detalhe: `${rebanho.vazias.protocolo} em protocolo` },
+    { nome: "Em protocolo", n: rebanho.emProtocolo, cor: CORES.protocolo, detalhe: plural(rebanho.programacoes, "programação aberta", "programações abertas") },
+    { nome: "Aguardando diagnóstico", n: rebanho.aguardando.total, cor: CORES.aguardando, detalhe: plural(rebanho.diagnosticos, "diagnóstico em 7 dias", "diagnósticos em 7 dias") },
+    { nome: "Gestantes", n: rebanho.gestantes.total, cor: CORES.gestantes, detalhe: plural(rebanho.partos, "parto em 30 dias", "partos em 30 dias") },
+  ];
+  const hachura = (cor: string) => `repeating-linear-gradient(45deg, ${cor} 0 5px, ${CORES.protocolo} 5px 8px)`;
+  const partes = [
+    { chave: "vazias", n: rebanho.vazias.total - rebanho.vazias.protocolo, fundo: CORES.vazias, titulo: "Vazias fora de protocolo" },
+    { chave: "vazias-protocolo", n: rebanho.vazias.protocolo, fundo: hachura(CORES.vazias), titulo: "Vazias em protocolo" },
+    { chave: "aguardando", n: rebanho.aguardando.total - rebanho.aguardando.protocolo, fundo: CORES.aguardando, titulo: "Aguardando diagnóstico fora de protocolo" },
+    { chave: "aguardando-protocolo", n: rebanho.aguardando.protocolo, fundo: hachura(CORES.aguardando), titulo: "Aguardando diagnóstico em protocolo" },
+    { chave: "gestantes", n: rebanho.gestantes.total, fundo: CORES.gestantes, titulo: "Gestantes" },
+    { chave: "sem", n: rebanho.semSituacao, fundo: CORES.sem, titulo: "Sem situação definida" },
+  ].filter(p => p.n > 0);
+  return <div className="repro-vg-situacao">
+    <dl className="repro-vg-numeros">{numeros.map(c => <div key={c.nome} style={{ "--cor": c.cor } as CSSProperties}>
+      <dt>{c.nome}</dt><dd><b>{c.n}</b><small>{c.detalhe}</small></dd>
+    </div>)}</dl>
+    {partes.length > 0 && <div className="repro-vg-barra" role="img" aria-label={partes.map(p => `${p.titulo}: ${p.n}`).join(", ")}>
+      {partes.map(p => <i key={p.chave} title={`${p.titulo}: ${p.n}`} style={{ flex: p.n, background: p.fundo }} />)}
+    </div>}
+  </div>;
 }
