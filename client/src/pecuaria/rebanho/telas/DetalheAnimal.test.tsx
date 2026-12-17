@@ -144,6 +144,17 @@ describe("DetalheAnimal — ações conforme situação", () => {
     expect(screen.queryByRole("columnheader", { name: "Finalidade" })).toBeNull();
   });
 
+  it("distingue os papéis ao desfazer mudança entre duas vigências de reprodução", async () => {
+    await montar({ ...base, sexo: "F", aptidao: "REPRODUCAO", papelReprodutivo: "RECEPTORA", historicoDestinos: [
+      { id: "d2", aptidao: "REPRODUCAO", papelReprodutivo: "RECEPTORA", desde: "2022-01-01", ate: null },
+      { id: "d1", aptidao: "REPRODUCAO", papelReprodutivo: "DOADORA", desde: "2021-01-01", ate: "2022-01-01" },
+    ] });
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer última mudança" }));
+    expect(await screen.findByText("Papel no início da vigência · Receptora")).toBeTruthy();
+    expect(screen.getByText("Papel no início da vigência · Doadora")).toBeTruthy();
+    expect(screen.getByText(/mudança de papel reprodutivo vinculada/)).toBeTruthy();
+  });
+
   it("só oferece desfazer localização/destino quando há pelo menos duas linhas de histórico", async () => {
     await montar(base);
     expect(screen.queryByRole("button", { name: "Desfazer última movimentação" })).toBeNull();
@@ -252,7 +263,9 @@ describe("DetalheAnimal — categoria", () => {
     const modal = await screen.findByRole("dialog");
     expect(within(modal).getByText(/O animal passa a ser Vaca pelo cálculo\./)).toBeTruthy();
     await alterarControle(within(modal).getByLabelText("Motivo"), { target: { value: "Volta ao cálculo" } });
-    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar" }));
+    expect(within(modal).getByText("Manual")).toBeTruthy();
+    expect(within(modal).getByText("Calculada")).toBeTruthy();
+    fireEvent.click(within(modal).getByRole("button", { name: "Voltar ao automático" }));
     await waitFor(() => expect(removerCategoriaManual).toHaveBeenCalledWith("animal-1", { motivo: "Volta ao cálculo" }));
   });
 
@@ -777,4 +790,40 @@ it.each([
   } finally {
     setPropriedadeAtiva(null);
   }
+});
+
+describe("Revisão das ações da ficha", () => {
+  it.each([
+    ["Desfazer última movimentação", "Sede", "Lote 1"],
+    ["Desfazer última mudança", "Leite", "Corte"],
+  ])("compara o registro vigente e o que será reaberto em %s", async (nome, atual, anterior) => {
+    await montar({
+      ...base,
+      historicoLocalizacoes: [...base.historicoLocalizacoes, {
+        ...base.historicoLocalizacoes[0], id: "loc-0", desde: "2021-01-01", ate: "2022-01-01", lote: { id: "1", nome: "Lote 1" },
+      }],
+      historicoDestinos: [...base.historicoDestinos, {
+        ...base.historicoDestinos[0], id: "dest-0", desde: "2021-01-01", ate: "2022-01-01", aptidao: "CORTE",
+      }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: nome }));
+    const dialogo = await screen.findByRole("dialog", { description: "1234 · Mimosa" });
+    expect(within(dialogo).getByText("Atual").nextElementSibling?.textContent).toContain(atual);
+    expect(within(dialogo).getByText("Será retomada").nextElementSibling?.textContent).toContain(anterior);
+    expect(within(dialogo).getByText("Desde 01/01/2021")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(within(dialogo).getByRole("button", { name: "Cancelar" })));
+  });
+
+  it("apresenta a baixa original e protege o motivo do estorno", async () => {
+    await montar({ ...base, situacao: "BAIXADO", baixa: { id: "b", data: "2026-01-10", tipo: "VENDA", motivo: null, observacao: null, estornadaEm: null, estornoMotivo: null } });
+    fireEvent.click(screen.getByRole("button", { name: "Estornar baixa" }));
+    const modal = within(await screen.findByRole("dialog", { name: "Estornar baixa" }));
+    expect(modal.getByText("10/01/2026")).toBeTruthy();
+    expect(modal.getByText("Venda")).toBeTruthy();
+    expect((modal.getByRole("button", { name: "Estornar baixa" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(modal.getByLabelText("Motivo do estorno"), { target: { value: "Baixa incorreta" } });
+    fireEvent.click(modal.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect((modal.getByLabelText("Motivo do estorno") as HTMLTextAreaElement).value).toBe("Baixa incorreta");
+  });
 });

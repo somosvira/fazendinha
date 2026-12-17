@@ -1,5 +1,6 @@
 import { Paginacao } from "../ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../../financeiro/financeiro-ui";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { escreverCustos, obterPreparatorios, type CustosDTO } from "./api";
@@ -8,6 +9,8 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 type Candidato = Awaited<ReturnType<typeof obterPreparatorios>>["itens"][number];
 type Props = {
   estatico: boolean;
+  portalEnvio?: HTMLElement | null;
+  emModal?: boolean;
   aoMudarPaginaVinculos?:(pagina:number)=>void;
   dados: CustosDTO | null;
   visivel: boolean;
@@ -22,7 +25,8 @@ type Props = {
   gravar: (acao: () => Promise<unknown>) => Promise<void>;
 };
 
-export function VinculosPreparatorios({ estatico, dados, aoMudarPaginaVinculos,visivel, propriedadeId, tentativaId, chave, ocupado, motivo, aoMudarMotivo, aoAlterar, aoErro, gravar }: Props) {
+export function VinculosPreparatorios({ estatico, portalEnvio, emModal, dados, aoMudarPaginaVinculos,visivel, propriedadeId, tentativaId, chave, ocupado, motivo, aoMudarMotivo, aoAlterar, aoErro, gravar }: Props) {
+  const formulario = useId();
   const [candidatos, setCandidatos] = useState<Candidato[]>([]);
   const [paginada,setPaginada]=useState({total:0,pagina:1,porPagina:10});
   const [preparo, setPreparo] = useState("");
@@ -62,20 +66,22 @@ export function VinculosPreparatorios({ estatico, dados, aoMudarPaginaVinculos,v
 
   if (!visivel || !dados) return null;
   const titulo = "Vincular preparatório à tentativa";
+  const envio = <Button type="submit" form={formulario} disabled={ocupado || (estatico && (carregando || !preparo))}>Confirmar vínculo</Button>;
   const conteudo = <>
     {estatico && carregando && <p role="status">Consultando preparatórios…</p>}
     {erroConsulta && <div role="alert" className="flex flex-wrap items-center gap-3"><p>{erroConsulta}</p><Button secondary onClick={() => void carregarPreparos(paginada.pagina)}>Tentar consultar preparatórios novamente</Button></div>}
-    <form className="mt-3 grid gap-3" onChange={aoAlterar} onSubmit={e => {
+    {emModal && !carregando && !erroConsulta && !candidatos.length && <p className="text-sm text-ink-3">Nenhum preparatório disponível para vincular.</p>}
+    <form id={formulario} className="mt-3 grid gap-3" onChange={aoAlterar} onSubmit={e => {
       e.preventDefault();
       const f = candidatos.find(f => `${f.tipo}:${f.id}` === preparo);
-      if (!f) return;
+      if (!f || ocupado) return;
       void gravar(() => escreverCustos("/preparatorios", { chave, propriedadeId, tentativaId, tipo: f.tipo, fonteId: f.id, modo, ...modo === "PARCELA" ? { valorMaterial: material || null, valorServico: servico || null } : {}, motivo }, propriedadeId));
     }}><fieldset className="grid gap-3" disabled={ocupado}>
-      <label>Preparatório<SelectCampo required className={classeInput} value={preparo} onValueChange={(valor) => setPreparo(valor)}>
+      <label>Preparatório<SelectCampo required className={classeInput} value={preparo} onValueChange={valor => { setPreparo(valor); aoAlterar(); }}>
         <option value="">Selecione um fato realizado</option>{candidatos.map(f => <option key={`${f.tipo}:${f.id}`} value={`${f.tipo}:${f.id}`}>{f.data} · {f.descricao}</option>)}
       </SelectCampo></label>
       <Paginacao paginaAtual={paginada.pagina} totalPaginas={Math.max(1,Math.ceil(paginada.total/10))} totalItens={paginada.total} itensPorPagina={10} onPaginaChange={p=>void carregarPreparos(p)} rotulo="candidatos" idSelect="custos-candidatos-preparo"/>
-      <label className="relative">Atribuição<SelectCampo className={classeInput} value={modo} onValueChange={(valor) => setModo(valor)}>
+      <label className="relative">Atribuição<SelectCampo className={classeInput} value={modo} onValueChange={valor => { setModo(valor); aoAlterar(); }}>
         <option value="INTEGRAL">Integral, exclusiva desta tentativa</option><option value="PARCELA">Parcelas explícitas compartilhadas</option>
       </SelectCampo></label>
       {modo === "PARCELA" && <>
@@ -84,7 +90,7 @@ export function VinculosPreparatorios({ estatico, dados, aoMudarPaginaVinculos,v
 
       </>}
       <label>Motivo do vínculo<textarea className={classeInput} required minLength={5} maxLength={500} value={motivo} onChange={e => aoMudarMotivo(e.target.value)} /></label>
-      <Button type="submit" disabled={estatico && (carregando || !preparo)}>Confirmar vínculo</Button>
+      {portalEnvio ? createPortal(envio, portalEnvio) : envio}
     </fieldset></form>
     {dados.atribuicoesPreparos.flatMap(a => a.vinculos.filter(v => v.tentativaId === tentativaId).map(v => <div key={v.id} className="mt-2">
       <span>{a.descricao} · {v.modo}</span>
@@ -98,7 +104,7 @@ export function VinculosPreparatorios({ estatico, dados, aoMudarPaginaVinculos,v
     </div>))}
     {dados.atribuicoesPaginadas&&aoMudarPaginaVinculos&&<Paginacao paginaAtual={dados.atribuicoesPaginadas.pagina} totalPaginas={Math.max(1,Math.ceil(dados.atribuicoesPaginadas.total/10))} totalItens={dados.atribuicoesPaginadas.total} itensPorPagina={10} onPaginaChange={aoMudarPaginaVinculos} rotulo="vínculos" idSelect="custos-vinculos-preparo"/>}
   </>;
-  return estatico ? <section className="space-y-3" aria-label={titulo}><h4 className="font-semibold">{titulo}</h4>{conteudo}</section>
+  return estatico ? <section className="space-y-3" aria-label={titulo}>{!emModal && <h4 className="font-semibold">{titulo}</h4>}{conteudo}</section>
     : <details onToggle={e => { if (e.currentTarget.open && !candidatos.length) void carregarPreparos(); }}>
       <summary className="cursor-pointer font-semibold">{titulo}</summary>{conteudo}
     </details>;

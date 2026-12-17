@@ -1,10 +1,10 @@
-import { CircleDollarSign } from "lucide-react";
-import { ModalTerrano } from "@/components/ModalTerrano";
+import { ArrowLeft, CircleDollarSign } from "lucide-react";
+import { ContextoModaisFicha, ModalTerrano } from "@/components/ModalTerrano";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { rotaFechamento } from "../nutricao/navegacao";
 import { navegarPara } from "../../../router";
 import { AjudaCampo } from "../../../components/Dica";
-import { useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { CustosDiretos } from "./CustosDiretos";
 import type { EscopoCustos, ProcedimentoCusto, ParcelaProcedimento } from "./api";
 import { Paginacao } from "../ui";
@@ -39,6 +39,7 @@ function linkOrigem(c: Componente, propriedadeId: number) {
 }
 
 type Props = {
+  listaComposicao?: boolean;
   mostrarMediaPorTentativa?:boolean;
   secoesEstaticas?: boolean;
   aoMudarPaginaPreparos?:(pagina:number)=>void;
@@ -53,8 +54,10 @@ type Props = {
   aoMudarPagina: (pagina: number) => void;
 };
 
-export function ResumoCustosDiretos({ mostrarMediaPorTentativa=false, secoesEstaticas=false, dados, aoMudarPaginaPreparos, propriedadeId, porAnimal, tentativaId, comRecorte, pagina, aoMudarPagina, fatoEmConsulta, linksJaExibidos = [] }: Props) {
-  const [procedimento,setProcedimento]=useState<ProcedimentoCusto|null>(null);
+export function ResumoCustosDiretos({ listaComposicao = false, mostrarMediaPorTentativa=false, secoesEstaticas=false, dados, aoMudarPaginaPreparos, propriedadeId, porAnimal, tentativaId, comRecorte, pagina, aoMudarPagina, fatoEmConsulta, linksJaExibidos = [] }: Props) {
+  const animal = useContext(ContextoModaisFicha);
+  const [procedimento, setProcedimento] = useState<ProcedimentoCusto | null>(null);
+  const origemDetalhe = useRef<HTMLButtonElement | null>(null);
   const escopoProcedimento=(p:ProcedimentoCusto):EscopoCustos=>p.tipoFonte==="NUTRICAO"?{}:({[({TENTATIVA:"tentativaId",APLICACAO:"aplicacaoId",EXAME:"exameId",PARTICIPACAO:"participacaoId",MANEJO:"manejoId"} as const)[p.tipoFonte]]:p.fonteId});
   const mostrarFato = (c: Componente) => !fatoEmConsulta || c.tipoFonte !== fatoEmConsulta.tipoFonte || c.fonteId !== fatoEmConsulta.fonteId;
   const mostrarOrigem = (c: Componente) => !!c.origemId && dados.situacao !== "OCULTO" && !linksJaExibidos.includes(linkOrigem(c, propriedadeId));
@@ -80,9 +83,52 @@ export function ResumoCustosDiretos({ mostrarMediaPorTentativa=false, secoesEsta
       {dados.componentesPendentes > 0 && <p>{dados.componentesPendentes} componente(s) com valor pendente.</p>}
     </section>}
     {dados.totalIntegral && comRecorte && <p className="text-sm">Total sem filtro: {dados.totalIntegral.situacao === "OCULTO" ? "Valores ocultos" : dados.totalIntegral.totalConhecido == null ? "Valor ainda não comprovado" : brl(Number(dados.totalIntegral.totalConhecido))}</p>}
-    {mostrarMediaPorTentativa&&dados.procedimentos&&!!dados.procedimentos.total&&<><div className="overflow-x-auto rounded-lg border border-border"><TabelaFinanceira compacta rotulo="Custos diretos por fato" itens={dados.procedimentos.itens} chaveDe={p=>p.chave} colunas={[{chave:"data",titulo:"Data",resumo:true,celula:p=>p.data.split("-").reverse().join("/")},{chave:"fato",titulo:"Fato",principal:true,larguraMinima:200,celula:p=>descricaoCusto(p.descricao)},{chave:"material",titulo:"Material",alinhamento:"direita",celula:p=>parcela(p.material)},{chave:"servico",titulo:"Serviço",alinhamento:"direita",celula:p=>parcela(p.servico)},{chave:"total",titulo:"Total conhecido",alinhamento:"direita",valor:true,larguraMinima:150,celula:p=><>{moeda(p.totalConhecido)}{p.cobertura!=="COMPLETO"&&p.situacao!=="OCULTO"&&<small className="block text-ink-3">Composição {p.cobertura==="PARCIAL"?"parcial":"desconhecida"}</small>}</>},{chave:"acoes",titulo:"Ações",acoes:true,celula:p=><Button disabled={p.tipoFonte==="NUTRICAO"&&!p.fechamentoId} onClick={()=>p.tipoFonte==="NUTRICAO"?p.fechamentoId&&navegarPara(rotaFechamento(p.fechamentoId)):setProcedimento(p)}>Detalhes</Button>}]} /></div>{dados.procedimentos.total>10&&<Paginacao paginaAtual={dados.procedimentos.pagina} totalPaginas={Math.ceil(dados.procedimentos.total/10)} totalItens={dados.procedimentos.total} itensPorPagina={10} onPaginaChange={aoMudarPagina} rotulo="fatos" idSelect="custos-fatos-ficha"/>}</>}
-    {procedimento&&procedimento.tipoFonte!=="NUTRICAO"&&<ModalTerrano titulo="Composição do custo" contexto={<>{descricaoCusto(procedimento.descricao)} · {procedimento.data.split("-").reverse().join("/")}</>} icone={CircleDollarSign} largura="ampla" onFechar={()=>setProcedimento(null)}><CustosDiretos {...escopoProcedimento(procedimento)} propriedadeId={propriedadeId} podeLancar={false} secoesEstaticas mostrarTitulo={false}/></ModalTerrano>}
-    {(!mostrarMediaPorTentativa||!dados.procedimentos)&&!!dados.componentes.length && <div className="overflow-x-auto rounded-lg border border-border">
+    {mostrarMediaPorTentativa&&dados.procedimentos&&!!dados.procedimentos.total&&<><div className="overflow-x-auto rounded-lg border border-border"><TabelaFinanceira compacta rotulo="Custos diretos por fato" itens={dados.procedimentos.itens} chaveDe={p=>p.chave} colunas={[{chave:"data",titulo:"Data",resumo:true,celula:p=>p.data.split("-").reverse().join("/")},{chave:"fato",titulo:"Fato",principal:true,larguraMinima:200,celula:p=>descricaoCusto(p.descricao)},{chave:"material",titulo:"Material",alinhamento:"direita",celula:p=>parcela(p.material)},{chave:"servico",titulo:"Serviço",alinhamento:"direita",celula:p=>parcela(p.servico)},{chave:"total",titulo:"Total conhecido",alinhamento:"direita",valor:true,larguraMinima:150,celula:p=><>{moeda(p.totalConhecido)}{p.cobertura!=="COMPLETO"&&p.situacao!=="OCULTO"&&<small className="block text-ink-3">Composição {p.cobertura==="PARCIAL"?"parcial":"desconhecida"}</small>}</>},{chave:"acoes",titulo:"Ações",acoes:true,celula:p=><Button disabled={p.tipoFonte==="NUTRICAO"&&!p.fechamentoId} onClick={evento => {
+      if (p.tipoFonte === "NUTRICAO") {
+        if (p.fechamentoId) navegarPara(rotaFechamento(p.fechamentoId));
+      } else { origemDetalhe.current = evento.currentTarget; setProcedimento(p); }
+    }}>Detalhes</Button>}]} /></div>{dados.procedimentos.total>10&&<Paginacao paginaAtual={dados.procedimentos.pagina} totalPaginas={Math.ceil(dados.procedimentos.total/10)} totalItens={dados.procedimentos.total} itensPorPagina={10} onPaginaChange={aoMudarPagina} rotulo="fatos" idSelect="custos-fatos-ficha"/>}</>}
+    {procedimento && procedimento.tipoFonte !== "NUTRICAO" && <ModalTerrano
+      titulo="Composição do custo"
+      contexto={[animal, descricaoCusto(procedimento.descricao), procedimento.data.split("-").reverse().join("/")].filter(Boolean).join(" · ")}
+      icone={CircleDollarSign} largura="ampla" className="z-[1300]" overlayClassName="z-[1290]"
+      onFechar={() => setProcedimento(null)}
+      onCloseAutoFocus={evento => {
+        const origem = origemDetalhe.current;
+        if (!origem?.isConnected) return;
+        evento.preventDefault();
+        origem.focus({ preventScroll: true });
+      }}
+      rodape={<div className="flex justify-end"><Button variant="outline" onClick={() => setProcedimento(null)}>
+        <ArrowLeft aria-hidden />Voltar aos custos
+      </Button></div>}>
+      <CustosDiretos {...escopoProcedimento(procedimento)} propriedadeId={propriedadeId} podeLancar={false} secoesEstaticas listaComposicao mostrarTitulo={false}/>
+    </ModalTerrano>}
+    {(!mostrarMediaPorTentativa || !dados.procedimentos) && !!dados.componentes.length && listaComposicao &&
+      <ul className="grid gap-2" aria-label="Componentes do custo direto registrado">
+        {dados.componentes.map(item => <li key={item.chave} className="grid min-w-0 gap-3 rounded-lg border border-border p-3 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+            <div className="min-w-0 break-words">
+              <strong>{descricaoCusto(item.descricao)}</strong>
+              <p className="text-ink-3">{item.data.split("-").reverse().join("/")} · {item.natureza === "MATERIAL" ? "Material" : "Serviço/procedimento"}</p>
+            </div>
+            <strong className="tabular-nums">{dados.situacao === "OCULTO" ? "Valores ocultos" : item.valor != null ? moeda(item.valor) : rotulos[item.estado] ?? item.estado}</strong>
+          </div>
+          <dl className="grid gap-2 sm:grid-cols-2">
+            <div><dt className="text-ink-3">Finalidade</dt><dd>{item.finalidade ? rotulos[item.finalidade] ?? item.finalidade : "A classificar"}</dd></div>
+            <div><dt className="text-ink-3">Situação do fato</dt><dd>{rotulos[item.estadoFato] ?? item.estadoFato}</dd></div>
+            {item.periodoConsumo && <div className="sm:col-span-2"><dt className="text-ink-3">Consumo</dt><dd>
+              {item.periodoConsumo.inicio.split("-").reverse().join("/")} a {item.periodoConsumo.fim.split("-").reverse().join("/")}
+            </dd></div>}
+          </dl>
+          {(mostrarFato(item) || mostrarOrigem(item)) && <div className="flex flex-wrap gap-2">
+            {mostrarFato(item) && <LinkInterno aparencia="botao-secundario" area="pecuaria" href={linkFato(item, propriedadeId)}>Ver fato de origem</LinkInterno>}
+            {mostrarOrigem(item) && <LinkInterno aparencia="botao-secundario" area={item.natureza === "SERVICO" ? "financeiro" : "estoque"}
+              href={linkOrigem(item, propriedadeId)}>{item.natureza === "SERVICO" ? "Ver Serviço" : "Ver movimento"}</LinkInterno>}
+          </div>}
+        </li>)}
+      </ul>}
+    {(!mostrarMediaPorTentativa||!dados.procedimentos)&&!!dados.componentes.length && !listaComposicao && <div className="overflow-x-auto rounded-lg border border-border">
       <TabelaFinanceira compacta rotulo="Componentes do custo direto registrado" itens={dados.componentes} chaveDe={i => i.chave} colunas={[
         { chave: "data", titulo: "Data", resumo: true, celula: i => <span className="whitespace-nowrap">{i.data.split("-").reverse().join("/")}</span> },
         { chave: "fato", titulo: "Fato de origem", principal: true, larguraMinima: 200, celula: i => <>{descricaoCusto(i.descricao)}{i.periodoConsumo && <p className="mt-1 text-xs text-ink-3">Consumo: {i.periodoConsumo.inicio.split("-").reverse().join("/")} a {i.periodoConsumo.fim.split("-").reverse().join("/")}</p>}</> },

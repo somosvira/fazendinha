@@ -20,7 +20,7 @@ it("reconcilia pagamentos avulsos, retiradas e estornos com o dashboard e inclui
   const resultado = await analisarCategorias({ inicio: "2026-10-08", fim: "2026-10-08", base: "pagamentos" }, 7);
   expect(resultado.total).toBe("105.15");
   expect(resultado.linhas.map(item => item.valor)).toEqual(["100.10", "25.05", "-20.00"]);
-  expect(findMany).toHaveBeenCalledWith(expect.anything(), 7, new Date("2026-10-08T00:00:00Z"), new Date("2026-10-08T23:59:59.999Z"), false);
+  expect(findMany).toHaveBeenCalledWith(expect.anything(), 7, new Date("2026-10-08T00:00:00Z"), new Date("2026-10-08T23:59:59.999Z"), false, true);
 });
 it("filtra categoria sem incluir valores avulsos em categorias vinculadas", async () => {
   findMany.mockResolvedValue([movimento("pagamento", "PAGAMENTO", "SAIDA", "100")]);
@@ -38,4 +38,24 @@ it("preserva rateio, centavos e centro de custo da categoria em pagamento parcia
   const resultado = await analisarCategorias({ inicio: "2026-10-01", fim: "2026-10-31", base: "pagamentos", categoriaId: "silagem", centroCustoId: "rebanho" }, 7);
   expect(resultado.total).toBe("50.01");
   expect(resultado.linhas).toEqual([expect.objectContaining({ categoriaId: "silagem", centroCusto: "Rebanho", valor: "50.01", operacaoId: "op" })]);
+});
+
+it("vincula a parte conciliada e seu estorno à OP salarial, mantendo o residual na operação original", async () => {
+  const origem = { categoriaId: "salarios", categoriaNome: "Salários", itens: [], transacoes: [] };
+  const debitosFolha = [{
+    pagamento: { operacao: { id: "op-folha", tipo: "PAGAMENTO_FOLHA_SALARIAL", status: "CANCELADA", categoriaId: "salarios", categoriaNome: "Salários" } },
+    liquidacoes: [{ valor: new Prisma.Decimal(60), compromisso: { parceiroId: null }, itemFolha: { nome: "Ana" } }],
+  }];
+  const original = movimento("original", "PAGAMENTO", "SAIDA", "100");
+  const estorno = movimento("estorno", "REVERSAO", "ENTRADA", "100", "PAGAMENTO");
+  findMany.mockResolvedValue([
+    { ...original, transacao: { ...original.transacao, operacaoId: "op-origem", operacao: origem, debitosFolha } },
+    { ...estorno, transacao: { ...estorno.transacao, operacaoId: "op-origem", operacao: origem, reversaoDe: { tipo: "PAGAMENTO", debitosFolha } } },
+  ]);
+  const resultado = await analisarCategorias({ inicio: "2026-10-01", fim: "2026-10-31", base: "pagamentos", categoriaId: "salarios" }, 7);
+  expect(resultado.total).toBe("0.00");
+  expect(resultado.categorias).toEqual([{ categoria: "Salários", valor: "0.00" }]);
+  expect(resultado.linhas.map(({ operacaoId, valor }) => [operacaoId, valor])).toEqual([
+    ["op-folha", "60.00"], ["op-origem", "40.00"], ["op-folha", "-60.00"], ["op-origem", "-40.00"],
+  ]);
 });

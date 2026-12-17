@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { ReverterAbertura } from "./ReverterAbertura";
 import { ReversaoGestacao, type ComprovanteReversao } from "./ReversaoGestacao";
 import { DatePicker } from "../../../components/DatePicker";
@@ -12,7 +13,7 @@ import { CalendarDays, ClipboardList, Clock, HeartPulse, Info, Link2, Milk } fro
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { formatBRDateISO } from "../../../lib/hoje";
 import { Button as BotaoGrade } from "@/components/ui/button";
-import { DadoReprodutivo, GradeReprodutiva } from "./GradeReprodutiva";
+import { DadoReprodutivo, GradeReprodutiva, RodapeReprodutivo } from "./GradeReprodutiva";
 import { diferencaDiasParto } from "./previsao-parto-api";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { MenuAcoesFicha } from "../components/MenuAcoesFicha";
@@ -44,6 +45,7 @@ type Acao = {
   id: string;
   animalId: string;
   propriedadeId?: number | null;
+  cria?: { rotulo: string; nascimento: string };
 };
 
 const titulosAcao = {
@@ -136,7 +138,7 @@ export function AcoesReprodutivas({
   const acionador = useRef<HTMLElement | null>(null);
   const [previsaoAnteriorConferida, setPrevisaoAnteriorConferida] = useState<string | null>(null);
   const [chave, setChave] = useState(() => crypto.randomUUID());
-  const modalMatriz = modo === "gestacao" || modo === "restricoes";
+  const modalMatriz = modo === "gestacao" || modo === "restricoes" || modo === "crias";
   const abrir = (a: Acao) => {
     acionador.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     alterado.current = false;
@@ -219,7 +221,9 @@ export function AcoesReprodutivas({
     </GradeReprodutiva>;
   }
 
-  const crias = painel.partos.filter(p => p.animalId === animalId && p.status !== "ANULADO").flatMap(p => (p.crias ?? []).filter(c => c.viva && c.animalId && c.animal?.identificacaoProvisoria !== false));
+  const crias = painel.partos.filter(p => p.animalId === animalId && p.status !== "ANULADO")
+    .flatMap(p => (p.crias ?? []).map((cria, indice) => ({ cria, indice, nascimento: p.data }))
+      .filter(({ cria }) => cria.viva && cria.animalId && cria.animal?.identificacaoProvisoria !== false));
   const restricaoEncerrando = acao?.tipo === "restricao"
     ? painel.animais.find(a => a.animalId === acao.animalId)?.restricoes.find(r => r.id === acao.id)
     : undefined;
@@ -255,7 +259,7 @@ export function AcoesReprodutivas({
         <div><dt><CalendarDays aria-hidden="true"/>Início da lactação</dt><dd>{lactacaoAtual ? formatBRDateISO(lactacaoAtual.inicio) : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
         <div><dt><Clock aria-hidden="true"/>Dias em lactação</dt><dd>{animal?.situacaoProdutiva === "LACTANTE" && animal.del != null ? `${animal.del} dias` : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
       </dl>
-      {lactacoes.filter(l => l.encerradaEm).map(l => <article key={l.id} className="repro-lactacao-encerrada"><div><strong>{formatBRDateISO(l.inicio)} a {formatBRDateISO(l.encerradaEm!)}</strong>{(l.revisaoSecagemPendente || l.encerramentoPorPartoId) && <p>Conferir data da secagem. Médias em revisão.</p>}{l.motivoEncerramento && <p>{l.motivoEncerramento}</p>}</div>{podeLancar && <Button secondary onClick={() => setLactacaoCorrigida(l)}>Corrigir lactação</Button>}<PesoSecagemLactacao lactacao={l} podeLancar={podeLancar} onGerenciar={() => setPesoSecagemMantido(l)}/></article>)}</>, podeLancar ? <MenuAcoesFicha rotulo="Gerenciar lactação" itens={[
+      {lactacoes.filter(l => l.encerradaEm).map(l => <article key={l.id} className="repro-lactacao-encerrada"><div><strong>{formatBRDateISO(l.inicio)} a {formatBRDateISO(l.encerradaEm!)}</strong>{(l.revisaoSecagemPendente || l.encerramentoPorPartoId) && <p>Conferir data da secagem. Médias em revisão.</p>}{l.motivoEncerramento && <p>{textoIdeagri(l.motivoEncerramento)}</p>}</div>{podeLancar && <Button secondary onClick={() => setLactacaoCorrigida(l)}>Corrigir lactação</Button>}<PesoSecagemLactacao lactacao={l} podeLancar={podeLancar} onGerenciar={() => setPesoSecagemMantido(l)}/></article>)}</>, podeLancar ? <MenuAcoesFicha rotulo="Gerenciar lactação" itens={[
       ...(lactacaoAtual ? [
         { id: "corrigir", rotulo: "Corrigir lactação", onSelect: () => setLactacaoCorrigida(lactacaoAtual) },
         ...(lactacaoAtual.partoId && lactacaoAtual.propriedadeId && (!propriedadeContexto || lactacaoAtual.propriedadeId === propriedadeContexto)
@@ -263,7 +267,16 @@ export function AcoesReprodutivas({
         { id: "encerrar", rotulo: "Encerrar lactação", onSelect: () => setLactacaoEncerrando(lactacaoAtual) },
       ] : []),
       ...(animalId ? [{ id: "historica", rotulo: "Informar lactação histórica", onSelect: () => setHistoricoLactacao(animalId) }] : []),
-    ]}/> : undefined) : modo === "crias" ? <>{podeLancar && crias.map(c => <div className="repro-cria-identificacao" key={c.animalId}><span>{c.animal?.brinco ?? c.brinco ?? "Cadastro provisório"}</span><Button secondary onClick={() => abrir({ tipo: "identificacao", id: c.animalId!, animalId: c.animalId! })}>Completar identificação da cria</Button></div>)}</> : <Panel>
+    ]}/> : undefined) : modo === "crias" ? <>{podeLancar && crias.map(({ cria, indice, nascimento }) => {
+      const rotulo = ["Cria " + (indice + 1), cria.animal?.brinco ?? cria.brinco ?? "Cadastro provisório"].join(" · ");
+      return <div className="repro-cria-identificacao" key={cria.animalId}>
+        <span>{rotulo}</span>
+        <BotaoGrade variant="outline" onClick={e => {
+          abrir({ tipo: "identificacao", id: cria.animalId!, animalId: cria.animalId!, cria: { rotulo, nascimento } });
+          acionador.current = e.currentTarget;
+        }}>Completar identificação da cria</BotaoGrade>
+      </div>;
+    })}</> : <Panel>
       <CabecalhoTabela titulo="Gestação, restrições e lactação" />
       <div className="p-4 space-y-4">
         {painel.animais
@@ -442,7 +455,9 @@ export function AcoesReprodutivas({
       )}
       {acao && (
         <PainelAcaoReprodutiva acao={acao} modalMatriz={modalMatriz}
-          animal={animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : nome(acao.animalId)}
+          animal={acao.cria?.rotulo ?? (animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : nome(acao.animalId))}
+          contexto={acao.cria ? [animal?.brinco && `Matriz ${animal.brinco}`, `Parto de ${formatBRDateISO(acao.cria.nascimento)}`].filter(Boolean).join(" · ") : undefined}
+          temVinculo={Boolean(gestacao?.tentativaId || gestacao?.temTentativaVinculada)} removendoPrevisao={!previsao && Boolean(previsaoAnteriorConferida)}
           ocupado={ocupado} onFechar={fechar} retornoFoco={acionador.current}>
           <form
             id="acao-reproducao"
@@ -516,7 +531,7 @@ export function AcoesReprodutivas({
               <span>{restricaoEncerrando.motivo}</span>
               {restricaoEncerrando.ate && <span>Até {formatBRDateISO(restricaoEncerrando.ate)}</span>}
             </div>}
-            {modalMatriz && acao.tipo !== "restricao" && gestacao?.confirmadaEm && <div className="modal-terrano-faixa">
+            {modalMatriz && acao.tipo !== "restricao" && acao.tipo !== "identificacao" && gestacao?.confirmadaEm && <div className="modal-terrano-faixa">
               <strong>Gestação confirmada</strong>
               <span><time dateTime={gestacao.confirmadaEm.slice(0, 10)}>{formatBRDateISO(gestacao.confirmadaEm)}</time></span>
             </div>}
@@ -536,6 +551,9 @@ export function AcoesReprodutivas({
             )}
             {acao.tipo === "vinculo" && (
               <label>
+                {modalMatriz && tentativa && <span className="mb-3 block rounded-lg bg-muted p-3 text-sm">
+                  Vínculo atual · {rotulosReprodutivos[tentativa.tipo ?? ""] ?? "Tentativa"} · {formatBRDateISO(tentativa.data)}
+                </span>}
                 Tentativa comprovada
                 <SelectCampo
                   className={classeInput}
@@ -618,22 +636,34 @@ export function AcoesReprodutivas({
   </>;
 }
 
-function PainelAcaoReprodutiva({ acao, modalMatriz, animal, ocupado, onFechar, retornoFoco, children }: {
+function PainelAcaoReprodutiva({ acao, modalMatriz, animal, contexto, temVinculo, removendoPrevisao, ocupado, onFechar, retornoFoco, children }: {
   acao: Acao;
   modalMatriz: boolean;
   animal: string;
+  contexto?: string;
+  temVinculo: boolean;
+  removendoPrevisao: boolean;
   ocupado: boolean;
   onFechar: () => void;
   retornoFoco: HTMLElement | null;
   children: ReactNode;
 }) {
-  const titulo = titulosAcao[acao.tipo];
-  const rodape = <>
-    <Button type="submit" form="acao-reproducao" disabled={ocupado}>Confirmar</Button>
-  </>;
+  const titulo = acao.tipo === "vinculo" && modalMatriz && !temVinculo ? "Vincular tentativa" : titulosAcao[acao.tipo];
+  const rotulo = {
+    perda: "Registrar perda",
+    restricao: "Encerrar restrição",
+    previsao: removendoPrevisao ? "Remover previsão" : "Salvar previsão",
+    vinculo: temVinculo ? "Salvar vínculo" : "Vincular tentativa",
+    identificacao: "Salvar identificação",
+  }[acao.tipo];
+  const rodape = modalMatriz ? <RodapeReprodutivo fechar={<BotaoGrade variant="outline" type="button" disabled={ocupado} onClick={onFechar}>
+    {acao.tipo === "identificacao" ? "Cancelar" : "Voltar"}
+  </BotaoGrade>}>
+    <BotaoGrade type="submit" form="acao-reproducao" disabled={ocupado}>{rotulo}</BotaoGrade>
+  </RodapeReprodutivo> : <Button type="submit" form="acao-reproducao" disabled={ocupado}>Confirmar</Button>;
   return modalMatriz
-    ? <ModalRegistroReprodutivo elevado acao={acao.tipo === "restricao" ? "restricao" : "avaliacao"}
-        titulo={titulo} animal={animal} bloqueado={ocupado} retornoFoco={retornoFoco} onFechar={onFechar} rodape={rodape}>
+    ? <ModalRegistroReprodutivo elevado acao={acao.tipo}
+        titulo={titulo} animal={animal} contexto={contexto} bloqueado={ocupado} retornoFoco={retornoFoco} onFechar={onFechar} rodape={rodape}>
         {children}
       </ModalRegistroReprodutivo>
     : <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{children}</PainelCadastro>;

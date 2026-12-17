@@ -542,3 +542,17 @@ it("mostra limite não divisível na unidade base e preserva o valor ao salvar",
   fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
   await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ minimoEstoque: 10, avisoReposicao: 20 })));
 });
+
+
+it("isola o envio do formulário filho ao criar produto, inclusive com dados inválidos", async () => {
+  const submeterPai = vi.fn((evento: { preventDefault: () => void }) => evento.preventDefault());
+  const salvo = vi.fn();
+  render(<form onSubmit={submeterPai}>
+    <FormProduto produto={null} parceiros={fornecedores} categorias={categorias} centros={centros}
+      onSalvo={salvo} onFechar={vi.fn()} />
+  </form>);
+  fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
+  expect(await screen.findByText("Informe um nome com pelo menos 2 caracteres")).toBeTruthy();
+  expect(salvo).not.toHaveBeenCalled();
+  expect(submeterPai).not.toHaveBeenCalled();
+});

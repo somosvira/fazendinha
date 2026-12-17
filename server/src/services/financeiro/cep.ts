@@ -27,9 +27,9 @@ export async function sugerirCepLocal(prefixo: string): Promise<SugestaoCep[]> {
   if (!/^\d{5,7}$/.test(prefixo)) return [];
   const prefixoFormatado = prefixo.length > 5 ? `${prefixo.slice(0, 5)}-${prefixo.slice(5)}` : prefixo;
   const registros = await prisma.parceiro.findMany({
-    where: prefixoFormatado === prefixo
+    where: { tipo: { not: "FUNCIONARIO" }, ...(prefixoFormatado === prefixo
       ? { cep: { startsWith: prefixo } }
-      : { OR: [{ cep: { startsWith: prefixo } }, { cep: { startsWith: prefixoFormatado } }] },
+      : { OR: [{ cep: { startsWith: prefixo } }, { cep: { startsWith: prefixoFormatado } }] }) },
     select: { cep: true, logradouro: true, bairro: true, cidade: true, uf: true },
     distinct: ["cep", "logradouro", "bairro", "cidade", "uf"],
     orderBy: [{ cep: "asc" }, { logradouro: "asc" }, { bairro: "asc" }, { cidade: "asc" }, { uf: "asc" }],

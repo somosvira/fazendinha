@@ -113,7 +113,7 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
     valor={valor.retencaoPlacenta}
     onChange={v => onChange({ ...valor, retencaoPlacenta: v, grauRetencaoPlacenta: v === "SIM" ? valor.grauRetencaoPlacenta : "" })}
   />;
-  const camposRetencao = <div className="parto-pos-bloco grid min-w-0 gap-4">
+  const camposRetencao = <div data-complemento-parto="retencao" className="parto-pos-bloco grid min-w-0 gap-4">
       {inducao ? <div className="grid gap-3 sm:grid-cols-2">{inducao}{retencao}</div> : retencao}
       {valor.retencaoPlacenta === "SIM" && <>
         <div className={modeloRegistro ? "grid items-start gap-3 sm:grid-cols-2" : "grid gap-4"}>
@@ -166,7 +166,7 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
       </>}
     </div>;
   const pesoEscore = <>
-    <div className="parto-pos-bloco grid min-w-0 gap-4">
+    <div data-complemento-parto="peso" className="parto-pos-bloco grid min-w-0 gap-4">
       {modeloRegistro && !inducao ? (
         <Segmentado
           destacarRotulo

@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { executarComGuardaNavegacao } from "../../../navegacaoGuardada";
@@ -541,8 +542,7 @@ function ConteudoReproducao({
                 chave: "observacao",
                 titulo: "Registro",
                 celula: (f) =>
-                  f.motivo ??
-                  f.anotacaoOriginal ??
+                  textoIdeagri(f.motivo || f.observacao || f.anotacaoOriginal) ??
                   (f.crias ? `${f.crias.length} crias` : "—"),
               },
             ]}

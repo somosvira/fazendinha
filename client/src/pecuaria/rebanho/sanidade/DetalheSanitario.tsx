@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { podeLancarPecuaria } from "../../../lib/areas";
 import { camposExameParaExibicao, nomeExame } from "./nomeExame";
 import { useEffect, useState } from "react";
@@ -29,7 +30,7 @@ import { valorComparacaoExecucao } from "./PreviaExecucao";
 
 type RegistroDetalhe = Record<string, unknown>;
 const registro = (valor: unknown): RegistroDetalhe => valor && typeof valor === "object" ? valor as RegistroDetalhe : {};
-const textoDetalhe = (valor: unknown) => valor == null || valor === "" ? "Não informado" : String(valor);
+const textoDetalhe = (valor: unknown) => valor == null || valor === "" ? "Não informado" : textoIdeagri(String(valor));
 function formatarCampo(chave: string, fato: RegistroDetalhe): string {
   const valor = chave === "partidaCodigoSnapshot" ? fato.loteNome || fato[chave] : chave === "aplicadaEm" ? fato.aplicadaEm || fato.data : fato[chave];
   if (["data", "inicio", "fim", "partidaValidadeSnapshot", "previstaPara"].includes(chave) || chave === "aplicadaEm" && !fato.aplicadaEm) return dataSanitaria(valor == null ? null : String(valor));

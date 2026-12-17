@@ -16,7 +16,8 @@ import pg from "pg";
 import { z } from "zod";
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
-import { temArea, temPermissao } from "../auth/papeis.js";
+import { temArea } from "../auth/papeis.js";
+import { podeVerDadosSalariais } from "../financeiro/visibilidade.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { podeConsultarEstoque, podeVerValores } from "./estoque.js";
 import type { ContextoAssistente, ConteudoAssistente, FerramentaAssistente } from "./tipos.js";
@@ -57,7 +58,7 @@ const VISOES: Record<string, { area: "pecuaria" | "estoque" | "financeiro" | "ge
   produtos: { area: "estoque", sobre: "produtos do estoque com saldo atual, mínimo e valor em estoque" },
   movimentos_estoque: { area: "estoque", sobre: "entradas e saídas do estoque (tipo ENTRADA, SAIDA, AJUSTE; saída com quantidade e valor negativos; origem COMPRA, CONSUMO_DIRETO, CONSUMO_INTERNO, APLICACAO, SANIDADE, NUTRICAO, REPRODUCAO, PERDA, PRODUCAO, RETIRADA_LEITE…)" },
   parceiros: { area: "geral", sobre: "fornecedores, clientes e funcionários (contato só para quem tem o Financeiro; tipo CLIENTE, FORNECEDOR, AMBOS, FUNCIONARIO, PROPRIETARIO, OUTRO)" },
-  lancamentos: { area: "financeiro", sobre: "lançamentos confirmados (o fato: compra, venda, serviço), por categoria e centro de custo; tipo COMPRA_ESTOQUE, COMPRA_CONSUMO_DIRETO, SERVICO, COMPRA_ANIMAIS = gastos; VENDA = receita; APORTE, RETIRADA, TRANSFERENCIA_FINANCEIRA, AJUSTE_ESTOQUE, TRANSFERENCIA_ESTOQUE, INVENTARIO_INICIAL, BONIFICACAO, DEVOLUCAO, PRODUCAO não são gasto nem receita" },
+  lancamentos: { area: "financeiro", sobre: "lançamentos confirmados (compra, venda, serviço, preparação da folha), por categoria e centro de custo; tipo COMPRA_ESTOQUE, COMPRA_CONSUMO_DIRETO, SERVICO, COMPRA_ANIMAIS = gastos; VENDA = receita; APORTE, RETIRADA, TRANSFERENCIA_FINANCEIRA, AJUSTE_ESTOQUE, TRANSFERENCIA_ESTOQUE, INVENTARIO_INICIAL, BONIFICACAO, DEVOLUCAO, PRODUCAO não são gasto nem receita; pagamentos da folha entram em pagamentos_recebimentos" },
   itens_lancamento: { area: "financeiro", sobre: "itens de cada lançamento (produto, quantidade, preço, animal)" },
   contas_pagar_receber: { area: "financeiro", sobre: "parcelas a pagar e a receber (tipo PAGAR ou RECEBER; status PENDENTE, PARCIAL, LIQUIDADO), com vencimento, pago e em aberto" },
   pagamentos_recebimentos: { area: "financeiro", sobre: "dinheiro que efetivamente saiu ou entrou, com data e conta (tipo PAGAMENTO = pago a fornecedor/funcionário; RECEBIMENTO; TRANSFERENCIA, APORTE, RETIRADA e AJUSTE não são gasto nem receita) — use para \"quanto paguei\"" },
@@ -73,7 +74,7 @@ export function escopoDoUsuario(ctx: ContextoAssistente) {
   return {
     pecuaria: temArea(u, "pecuaria"),
     estoque: podeConsultarEstoque(ctx),
-    financeiro: temArea(u, "financeiro") && valores && temPermissao(u, "verSalarios") && (u.dono || u.abas.includes("dashboard")),
+    financeiro: podeVerDadosSalariais(u) && (u.dono || u.abas.includes("dashboard")),
     valores,
   };
 }

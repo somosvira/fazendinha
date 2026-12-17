@@ -5,7 +5,7 @@ import { env } from '../../../env.js';
 import { contextoHistorico } from '../conversas.js';
 import { hojeLocal } from '../financeiro.js';
 import { AssistenteError, type ContextoAssistente } from '../tipos.js';
-import { coletarRadar } from './coleta.js';
+import { acrescentarPendenciasFolha, coletarRadar } from './coleta.js';
 import type { RadarDTO } from './tipos.js';
 
 // Releitura obrigatória antes de usar cache ou coletar: nunca confiar no perfil salvo.
@@ -28,9 +28,10 @@ export async function sintetizarRadar(r:RadarDTO):Promise<RadarDTO> {
 export async function obterRadar(contexto:ContextoAssistente,assinar=true):Promise<RadarDTO> {
  const ctx=await revalidarContexto(contexto),chave=contextoHistorico(ctx),dia=hojeLocal(ctx.agora);
  const entregar=async (resultado:RadarDTO)=>{
+  const completo=assinar?await acrescentarPendenciasFolha(resultado,ctx):resultado;
   const atual=await revalidarContexto(ctx);
   if(contextoHistorico(atual)!==chave) throw new AssistenteError('CONFLITO','Seu acesso mudou. Reabra o Radar.');
-  return resultado;
+  return completo;
  };
  if(assinar) await prisma.$executeRaw`INSERT INTO public."AssinaturaRadarAssistente" ("chave","usuarioId","propriedadeId","permissoes","ultimoUso") VALUES (${chave},${ctx.usuario.id},${ctx.propriedadeId},${chave},${ctx.agora}) ON CONFLICT ("chave") DO UPDATE SET "ultimoUso"=EXCLUDED."ultimoUso"`;
  const ler=async()=> (await prisma.$queryRaw<Array<{conteudo:RadarDTO|null}>>`SELECT "conteudo" FROM public."SnapshotRadarAssistente" WHERE "chave"=${chave} AND "dia"=${dia}::date`)[0];

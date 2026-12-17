@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { formatarLancamento } from "./data-lancamento";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CustosDiretos } from "../custos/CustosDiretos";
@@ -6,11 +7,13 @@ import { nomeCampoExame } from "../sanidade/CamposExame";
 import { CorrigirFato } from "./CorrigirFato";
 import { getUsuario } from "../../../lib/auth";
 import { temAcessoArea } from "../../../lib/areas";
-import { useContext, useState, type ReactNode } from "react";
-import { ChevronRight, CircleDollarSign, ClipboardList, ScanHeart } from "lucide-react";
+import { useContext, useState, useRef, type ReactNode } from "react";
+import { ArrowLeft, ArrowUpRight, ChevronRight, CircleDollarSign, ClipboardList, ScanHeart } from "lucide-react";
 import { Button as BotaoAcao } from "../../../components/ui/button";
 import { AnularFato } from "./AnularFato";
 import { ContextoModalHistoria, ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
+import { ModalTerrano } from "@/components/ModalTerrano";
+import { RodapeReprodutivo } from "./GradeReprodutiva";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { tituloMarco } from "./ciclo-reprodutivo";
 import { formatBRDateISO } from "../../../lib/hoje";
@@ -78,6 +81,7 @@ export function DetalheFato({
   const ficha = useContext(ContextoModalHistoria);
   const [corrigindo, setCorrigindo] = useState(false);
   const [custosAbertos, setCustosAbertos] = useState(false);
+  const acionadorCustos = useRef<HTMLButtonElement>(null);
   const [anulando, setAnulando] = useState(false);
   const usuario = getUsuario();
   const podeFinanceiro =
@@ -141,8 +145,9 @@ export function DetalheFato({
     g?.nome || g?.brinco || g?.codigo || (g?.id ? (g.externo ? "Genitor externo" : "Animal da fazenda") : ausente);
   const temCustos = tentativa && fato.propriedadeId != null && podeVerValores;
   const custos = custosAbertos && fato.propriedadeId != null && temCustos && (
-    <div className="min-w-0 p-4">
-      <CustosDiretos tentativaId={fato.id} propriedadeId={fato.propriedadeId} podeLancar={podeLancar} secoesEstaticas={naFicha}/>
+    <div className={naFicha ? "min-w-0" : "min-w-0 p-4"}>
+      <CustosDiretos tentativaId={fato.id} propriedadeId={fato.propriedadeId} podeLancar={podeLancar}
+        secoesEstaticas={naFicha} edicaoPorModal={naFicha} identificacaoAnimal={ficha?.animal} mostrarTitulo={!naFicha}/>
     </div>
   );
   const correcao = corrigindo && podeLancar && fato.grupo === "Parto" && fato.status !== "ANULADO" && (
@@ -194,10 +199,11 @@ export function DetalheFato({
     <ClipboardList size={18} aria-hidden="true"/>
     <span>Protocolo <strong>{protocolo}</strong></span>
     {diaDiagnostico && <span>Diagnóstico previsto em <strong>{diaDiagnostico}</strong></span>}
-    <ChevronRight size={17} aria-hidden="true"/>
+    <span className="text-sm">Abrir participação</span>
+    <ArrowUpRight size={17} aria-hidden="true"/>
   </LinkHistorico> : null;
   const custosBotao = temCustos && <Button secondary onClick={() => setCustosAbertos(true)}>Consultar composição dos custos</Button>;
-  const acoesRegistro = <>
+  const acoesRegistro = podeLancar && (fato.grupo === "Parto" || tipoAnulavel && !fato.previsto) && fato.status !== "ANULADO" && <>
     {podeLancar && fato.grupo === "Parto" && fato.status !== "ANULADO" &&
       <Button secondary onClick={() => setCorrigindo(true)}>Corrigir / completar parto</Button>}
     {podeLancar && tipoAnulavel && !fato.previsto && fato.status !== "ANULADO" &&
@@ -223,7 +229,7 @@ export function DetalheFato({
     <dd>{naFicha ? (formatarLancamento(fato.criadoEm) ?? "Data não informada") : fato.criadoEm?.slice(0, 10) ?? "—"} ·{" "}
       {fato.criadoPorId == null ? "Autoria histórica não informada" : `Usuário ${fato.criadoPorId}`}</dd>
   </div>;
-  const observacao = <p className="text-sm whitespace-pre-wrap">{fato.motivo ?? fato.observacao ?? fato.anotacaoOriginal ?? "Sem observação"}</p>;
+  const observacao = <p className="text-sm whitespace-pre-wrap">{textoIdeagri(fato.motivo || fato.observacao || fato.anotacaoOriginal) || "Sem observação"}</p>;
   const conteudo = (
       <div className="space-y-4">
         {!naFicha && <Pill>{status}</Pill>}
@@ -351,6 +357,8 @@ export function DetalheFato({
     ["Nova IATF", fato.decisaoIatf ? decisoesIatf[fato.decisaoIatf] : undefined],
     ["Retorno", formatarDia(fato.retornoEm)],
   ];
+  const anotacao = textoIdeagri(fato.anotacaoOriginal);
+  const observacoes = textoIdeagri(fato.observacao);
   const campos: Campo[] = [
     ...(tentativa ? camposTentativa : infoPorGrupo),
     ...(fato.grupo === "Avaliação" ? camposAvaliacao : []),
@@ -360,13 +368,13 @@ export function DetalheFato({
     ["Data do lançamento", formatarLancamento(fato.criadoEm)],
     ["Origem do registro", origemRegistro],
     ["Situação do registro", status],
-    ["Motivo", fato.motivo],
-    ["Anotação original", fato.anotacaoOriginal],
-    [fato.reversao ? "Justificativa" : "Observações", fato.observacao],
+    ["Motivo", textoIdeagri(fato.motivo)],
+    ["Anotação original", anotacao === observacoes ? undefined : anotacao],
+    [fato.reversao ? "Justificativa" : "Observações", observacoes],
   ];
   const valoresAtribuidos = podeVerValores && [fato.valorProdutoAtribuido, fato.valorServicoAtribuido].filter(valor => valor != null);
   const custoAtribuido = valoresAtribuidos && valoresAtribuidos.length ? brl(valoresAtribuidos.reduce((total, valor) => total + Number(valor), 0)) : undefined;
-  const atalhoCusto = temCustos && <button type="button" className="detalhe-fato-atalho detalhe-fato-custo"
+  const atalhoCusto = temCustos && <button type="button" ref={acionadorCustos} className="detalhe-fato-atalho detalhe-fato-custo"
     aria-label={`Consultar composição dos custos${custoAtribuido ? `, valor atribuído ${custoAtribuido}` : ""}`}
     onClick={() => setCustosAbertos(true)}>
     <CircleDollarSign size={18} aria-hidden="true"/>
@@ -381,7 +389,7 @@ export function DetalheFato({
       assunto={fato.grupo === "Situação inicial" ? "Situação" : fato.grupo} fechar={onFechar}
       registro={<CamposConsulta className="detalhe-fato-dados" campos={campos}/>}
       aposRegistro={atalhoCusto}
-      acoes={<>{acoesRegistro}{podeLancar && onRegistrarDiagnostico && <BotaoAcao type="button" onClick={onRegistrarDiagnostico}>
+      acoes={(acoesRegistro || podeLancar && onRegistrarDiagnostico) && <>{acoesRegistro}{podeLancar && onRegistrarDiagnostico && <BotaoAcao type="button" onClick={onRegistrarDiagnostico}>
         <ScanHeart aria-hidden="true"/>Registrar diagnóstico
       </BotaoAcao>}</>}
       vinculos={vinculos || undefined}>
@@ -389,7 +397,12 @@ export function DetalheFato({
       {faixaProtocolo}
       {fato.grupo === "Parto" && <div className="historia-dados-fato">{conteudo}</div>}
     </ModalHistoriaCiclo>
-    {custos && <DialogFinanceiro titulo="Custos da tentativa" icon={CircleDollarSign} onClose={() => setCustosAbertos(false)} elevado className="z-[1220]" largura="ampla">{custos}</DialogFinanceiro>}
+    {custos && <ModalTerrano titulo="Custos da tentativa" icone={CircleDollarSign} contexto={[ficha?.animal, nome, data].filter(Boolean).join(" · ")}
+      onFechar={() => setCustosAbertos(false)} className="repro-consulta z-[1220]" overlayClassName="z-[1210]"
+      onCloseAutoFocus={e => { e.preventDefault(); requestAnimationFrame(() => acionadorCustos.current?.focus({ preventScroll: true })); }}
+      rodape={<RodapeReprodutivo fechar={<BotaoAcao variant="outline" onClick={() => setCustosAbertos(false)}><ArrowLeft/>Voltar à tentativa</BotaoAcao>}>{null}</RodapeReprodutivo>}>
+      {custos}
+    </ModalTerrano>}
     {correcao}{anulacao}
   </>;
 }

@@ -31,20 +31,35 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
   const sobreDetalhe = camada === "sobreDetalhe";
   const alterado = useRef(false);
   const [confirmarSaida, setConfirmarSaida] = useState(false);
+  useEffect(() => {
+    if (!aberto) {
+      alterado.current = false;
+      setConfirmarSaida(false);
+    }
+  }, [aberto]);
   const fechar = () => { if (bloqueado) return; if (!rascunhoPersistido && (alterado.current || alteracoesExternas)) setConfirmarSaida(true); else onFechar(); };
+  function descartar() {
+    if (bloqueado) return;
+    // O chamador pode permanecer montado e voltar à consulta na mesma janela.
+    alterado.current = false;
+    setConfirmarSaida(false);
+    onFechar();
+  }
   const acoes = typeof rodape === "function" ? rodape(fechar) : rodape;
   return <><ModalTerrano aberto={aberto} titulo={titulo} contexto={subtitulo} icone={icon} tom={tom} largura={compacto ? "compacta" : largura}
     onFechar={fechar} bloqueado={bloqueado} mostrarFechar={mostrarFechar} onOpenAutoFocus={onOpenAutoFocus}
     className={`financeiro-colorido ${sobreDetalhe ? "z-[1300]" : "z-[1100]"} ${className}`} overlayClassName={sobreDetalhe ? "z-[1290]" : "z-[1090]"}
     onChangeCapture={evento => {
-      if (detectarAlteracoes && evento.target instanceof Element && !evento.target.closest("[data-controle-de-exibicao], .modal-terrano-rodape")) alterado.current = true;
+      // Eventos de uma janela filha atravessam o portal do React, mas não alteram este formulário.
+      if (!detectarAlteracoes || !(evento.target instanceof Element) || !evento.currentTarget.contains(evento.target)) return;
+      if (!evento.target.closest("[data-controle-de-exibicao], .modal-terrano-rodape")) alterado.current = true;
     }}
     rodape={(erroRodape || acoes) && <>
       {/* Posição fixa: o erro aparece sem remontar os botões, que podem estar com o foco. */}
       {erroRodape && <p role="alert" className="modal-terrano-erro"><CircleAlert size={16} aria-hidden />{erroRodape}</p>}
       {acoes}
     </>}>{children}</ModalTerrano>
-    <ConfirmDialog camada={camada} open={confirmarSaida} title="Descartar alterações?" message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={bloqueado} onConfirm={() => { if (!bloqueado) onFechar(); }} onCancel={() => setConfirmarSaida(false)} />
+    <ConfirmDialog camada={camada} open={aberto && confirmarSaida} contexto={typeof subtitulo === "string" ? subtitulo : undefined} title="Descartar alterações?" message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={bloqueado} onConfirm={descartar} onCancel={() => setConfirmarSaida(false)} />
   </>;
 }
 

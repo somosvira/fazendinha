@@ -14,6 +14,8 @@ vi.mock("./novo-api", () => ({
   liquidarCompromisso: vi.fn(),
 }));
 
+vi.mock("./folha/api", async importOriginal => ({ ...await importOriginal<typeof import("./folha/api")>(), consultarParcelaFolha: vi.fn() }));
+
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -247,4 +249,33 @@ it("a coluna de situação edita em rascunho e cancelado mostra original sem sal
   expect(celulas[4].textContent?.replace(/\s/g, " ")).toContain("R$ 0,00");
   expect(celulas[4].textContent?.replace(/\s/g, " ")).toContain("de R$ 150,00");
   expect(tabela.queryByText("Despesa atrasada")).toBeNull();
+});
+
+it("exibe o progresso público da parcela e carrega os nomes pendentes só no detalhe", async () => {
+  vi.mocked(listarCompromissos).mockResolvedValue([{
+    id: uid(11), seq: 11, propriedadeId: 7, tipo: "PAGAR", status: "PARCIAL",
+    valorOriginal: "400", valorLiquidado: "300", saldoPendente: "100", dataVencimento: "2026-12-05",
+    numeroParcela: 1, totalParcelas: 1, vencido: true, parceiro: null,
+    folhaParcela: { folhaId: uid(19), competencia: "2026-11", pessoas: 4, pendentes: 1, pago: "300" },
+    operacao: { id: uid(8), numero: 8, tipo: "FOLHA_SALARIAL", descricao: "Folha salarial · Novembro de 2026" },
+  }]);
+  const { consultarParcelaFolha } = await import("./folha/api");
+  vi.mocked(consultarParcelaFolha).mockResolvedValue({
+    id: uid(11), vencimento: "2026-12-05", situacao: "PARCIAL", resumo: { devido: "400", pago: "300", emAberto: "100", pessoas: 4, pendentes: 1 },
+    itens: [
+      { id: uid(21), vinculoId: uid(31), nome: "Pendente Exemplo", funcao: null, compromissoId: uid(11), devido: "100", pago: "0", emAberto: "100", vencimento: "2026-12-05", adotado: false, podeRetirar: true, situacao: "PENDENTE", operacoes: [] },
+      { id: uid(22), vinculoId: uid(32), nome: "Pago Exemplo", funcao: null, compromissoId: uid(11), devido: "100", pago: "100", emAberto: "0", vencimento: "2026-12-05", adotado: false, podeRetirar: false, situacao: "LIQUIDADO", operacoes: [] },
+    ],
+  });
+  render(<CompromissosFinanceiros onNav={vi.fn()} />);
+  const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
+  expect(tabela.getByText("3 de 4 pagos")).toBeTruthy();
+  expect(tabela.getByText("75% pago")).toBeTruthy();
+  expect(tabela.getByRole("button", { name: "Pagar todos" })).toBeTruthy();
+  expect(consultarParcelaFolha).not.toHaveBeenCalled();
+  fireEvent.click(tabela.getByText("Folha salarial · Novembro de 2026"));
+  const detalhe = within(await screen.findByRole("dialog", { name: "Detalhes do compromisso" }));
+  expect(await detalhe.findByText("Pendente Exemplo")).toBeTruthy();
+  expect(detalhe.queryByText("Pago Exemplo")).toBeNull();
+  expect(detalhe.getByRole("link", { name: "Ver folha" }).getAttribute("href")).toContain(`compromissoId=${uid(11)}`);
 });

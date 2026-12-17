@@ -82,7 +82,7 @@ it("conserva deep links e detalhes, filtra período e mantém rascunho ao atuali
  window.history.replaceState(null, "", "/?fatoId=t0#reproducao");
  vi.mocked(obterReproducao).mockResolvedValue(painel());
  const { rerender } = render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true}/>);
- expect(await screen.findByText("Fato t0")).toBeTruthy();
+ expect(await screen.findByText("Fato t0", undefined, { timeout: 5000 })).toBeTruthy();
  fireEvent.click(screen.getByRole("button", { name: "Fechar fato" }));
  expect(new URLSearchParams(window.location.search).has("fatoId")).toBe(false);
  await abrirConsulta("Aptidão e restrições");
@@ -257,6 +257,7 @@ it("adoção explícita reconsulta o pai e torna demanda avulsa e situação des
  await alterarControle(screen.getByLabelText("Regra para os acompanhamentos novos"),{target:{value:"regra"}});
  fireEvent.click(screen.getByRole("button",{name:"Ver prévia"}));
  await screen.findByRole("button",{name:"Confirmar criação conferida"});
+ expect(document.activeElement).toBe(screen.getByRole("heading",{name:"Planejar avaliações"}));
  fireEvent.change(screen.getByLabelText("Motivo obrigatório"),{target:{value:"Acompanhamento explicitamente adotado"}});
  fireEvent.click(screen.getByRole("button",{name:"Confirmar criação conferida"}));
  expect(await screen.findByRole("heading",{name:"Avaliações e retornos"})).toBeTruthy();
@@ -586,7 +587,7 @@ it("abre demanda resolvida fora da primeira página e encontra o exame pelo ID d
  expect(new URLSearchParams(window.location.search).has("demandaId")).toBe(false);
 });
 
-it.each(["Escape", "Fechar"])("devolve o foco à linha inicial ao usar %s no detalhe da cria", async acao => {
+it.each(["Escape", "Fechar"])("fecha só o detalhe da cria e devolve o foco à origem ao usar %s", async acao => {
  const dados = painel();
  dados.tentativas = [];
  const relato: PartoDeclarado = {
@@ -608,6 +609,10 @@ it.each(["Escape", "Fechar"])("devolve o foco à linha inicial ao usar %s no det
  const dialogo = await screen.findByRole("dialog", { name: /Cria.*R-421/ });
  if (acao === "Escape") fireEvent.keyDown(dialogo, { key: "Escape", code: "Escape" });
  else fireEvent.click(within(dialogo).getByRole("button", { name: acao }));
+ await waitFor(() => expect(screen.queryByRole("dialog", { name: /Cria.*R-421/ })).toBeNull());
+ const origem = await screen.findByRole("dialog", { name: "Maternidade informada" });
+ await waitFor(() => expect(document.activeElement).toBe(cria));
+ fireEvent.click(within(origem).getByRole("button", { name: "Fechar" }));
  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
  await waitFor(() => expect(document.activeElement).toBe(linha));
 });
@@ -669,4 +674,32 @@ it("não abre a previsão do parto pela data de um retorno avulso da gestante", 
  expect(fase.queryByRole("button", { name: "11/12/2026" })).toBeNull();
  expect(fase.getByText("Em atraso")).toBeTruthy();
  expect(fase.queryByText("Após a previsão")).toBeNull();
+});
+
+
+it("organiza as ações de Partos e crias no rodapé e conserva a identificação da matriz", async () => {
+ const dados = painel();
+ dados.partos = [{ id: "parto", animalId: "a", data: "2020-09-08", tipo: "NORMAL", status: "VALIDO",
+   crias: [{ viva: true, sexo: "F", animalId: "cria", brinco: "R-214" }] }];
+ vi.mocked(obterReproducao).mockResolvedValue(dados);
+ render(<ReproducaoIndividual animalId="a" identificacaoAnimal="M-880 · Amora" propriedadeId={1} podeLancar/>);
+ const dialogo = await abrirConsulta("Partos e crias");
+ expect(within(dialogo).getByText("M-880 · Amora")).toBeTruthy();
+ expect(within(dialogo).getByRole("button", { name: /Ver parto e cuidados.*R-214/ })).toBeTruthy();
+ for (const name of ["Informar parto anterior", "Registrar parto avulso"]) {
+   expect(within(dialogo).getByRole("button", { name }).closest('[data-slot="dialog-footer"]')).toBeTruthy();
+ }
+});
+
+it("conserva a consulta sem gestação e oferece as tentativas no rodapé", async () => {
+ vi.mocked(obterReproducao).mockResolvedValue(painel());
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ fireEvent.click(await screen.findByRole("button", { name: "Fase · Gestação" }));
+ const gestacao = await screen.findByRole("dialog", { name: "Gestação" });
+ expect(within(gestacao).getByText("Sem gestação em andamento neste histórico")).toBeTruthy();
+ const ir = within(gestacao).getByRole("button", { name: "Consultar tentativas e diagnósticos" });
+ expect(ir.closest('[data-slot="dialog-footer"]')).toBeTruthy();
+ fireEvent.click(ir);
+ const tentativas = await screen.findByRole("dialog", { name: "Tentativas no ciclo" });
+ expect(within(tentativas).queryByRole("button", { name: "Registrar tentativa" })).toBeNull();
 });

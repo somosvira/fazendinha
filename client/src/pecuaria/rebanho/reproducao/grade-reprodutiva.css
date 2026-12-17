@@ -172,3 +172,7 @@
   .repro-grade-dados dt { font-size: 12px; }
   .repro-grade-dados [data-destaque="true"] dd { font-size: 14px; }
 }
+@media (max-width: 420px) {
+  .modal-terrano[data-ficha] .repro-grade-acoes { grid-template-columns: minmax(0, 1fr); }
+  .modal-terrano[data-ficha] .repro-grade-acoes > [data-slot="button"] { min-height: 44px; font-size: 14px; }
+}

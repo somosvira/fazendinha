@@ -14,7 +14,7 @@ A única apuração automática atual é produção geral diária, adaptador `LE
 
 ## Autorização e persistência
 
-Usuário real ativo é obrigatório. Indicadores de Pecuária exigem a área; o financeiro exige Financeiro, aba dashboard e `verValores`, `verSalarios` e `verInvestimento`, salvo dono. O catálogo e a lista não entregam títulos, valores ou histórico de domínios negados. Criar, editar e medir exigem também `lancar`. O servidor resolve o sítio e revalida esses gates em toda operação.
+Usuário real ativo é obrigatório. Indicadores de Pecuária exigem acesso à área. O indicador financeiro exige Financeiro, abas Visão geral (`dashboard`) e Gastos (`gastos`), e permissões `verValores` e `verSalarios`. A conta pessoal do dono tem essas permissões. O catálogo e a lista retornam somente os indicadores e registros autorizados. Criar, editar e medir exigem também `lancar`. O servidor resolve o sítio e verifica as permissões em toda operação.
 
 `EventoMetaAssistente` é um diário imutável de definições e medições, separado dos fatos operacionais. Cada evento conserva meta, revisão, usuário, sítio, domínio, operação UUID, hash do pedido, conteúdo e data. Alteração da meta não apaga medições nem reescreve o histórico. A apresentação histórica usa a definição vigente na época, inclusive nomes das etapas. Não há exclusão nesta versão.
 

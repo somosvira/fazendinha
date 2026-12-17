@@ -1,5 +1,5 @@
 import { OrdenarConsulta, type ControleOrdenacao } from "./OrdenarConsulta";
-import { Children, isValidElement, useState, type ReactNode, type FormEventHandler } from "react";
+import { Children, isValidElement, useRef, useState, type ReactNode, type FormEventHandler } from "react";
 import { Settings2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CampoFiltro, PainelFiltros } from "./PainelFiltros";
@@ -24,8 +24,9 @@ function resumoPeriodo(p: PeriodoProps) {
  * A barra tem busca e o botão de filtros: seletores de período passados como filhos
  * vão para o painel de filtros e aparecem na barra só como resumo do recorte.
  */
-export function BarraConsulta({ children, acao, resumo, adicionais, criterios = [], onLimpar, onChange, edicaoFiltros, campos, erroFiltros, ordenacao }: {
+export function BarraConsulta({ children, acao, resumo, adicionais, criterios = [], onLimpar, onChange, edicaoFiltros, campos, erroFiltros, ordenacao, filtrosCompactos = false }: {
   ordenacao?: ControleOrdenacao;
+  filtrosCompactos?: boolean;
   erroFiltros?: string | null;
   campos?: CampoConsulta[];
   children?: ReactNode;
@@ -38,6 +39,7 @@ export function BarraConsulta({ children, acao, resumo, adicionais, criterios = 
   edicaoFiltros?: { iniciar: () => void; aplicar: () => void; limpar: () => void };
 }) {
   const [aberto, setAberto] = useState(false);
+  const acionadorFiltros = useRef<HTMLButtonElement>(null);
   const filhos = Children.toArray(children);
   // Telas com botão e modal de filtros próprios (ex.: Operações) mantêm o período na barra.
   const botaoProprio = filhos.some(f => isValidElement(f) && String((f.props as { className?: string }).className ?? "").includes("consulta-mais-filtros"));
@@ -49,10 +51,10 @@ export function BarraConsulta({ children, acao, resumo, adicionais, criterios = 
   const conteudo = noPainel.length ? <>{noPainel}{base}</> : base;
   return <div className="consulta-barra" onChange={onChange}>
     <div className="consulta-linha">
-      <div className="consulta-controles">{controles}{conteudo && <Button className="consulta-mais-filtros" variant="outline" type="button" aria-haspopup="dialog" aria-expanded={aberto} onClick={() => { edicaoFiltros?.iniciar(); setAberto(true); }}><Settings2 size={16} aria-hidden />Filtros{criterios.length > 0 && <span>({criterios.length})</span>}</Button>}{ordenacao && <OrdenarConsulta controle={ordenacao} />}</div>
+      <div className="consulta-controles">{controles}{conteudo && <Button ref={acionadorFiltros} className="consulta-mais-filtros" variant="outline" type="button" aria-haspopup="dialog" aria-expanded={aberto} onClick={() => { edicaoFiltros?.iniciar(); setAberto(true); }}><Settings2 size={16} aria-hidden />Filtros{criterios.length > 0 && <span>({criterios.length})</span>}</Button>}{ordenacao && <OrdenarConsulta controle={ordenacao} />}</div>
       {(acao || resumo) && <div className="consulta-acoes">{resumo}{acao}</div>}
     </div>
     {(criterios.length > 0 || resumos.length > 0) && <div className="consulta-criterios" aria-label="Filtros ativos">{resumos.map(r => <span key={r} className="consulta-criterio-info">{r}</span>)}{criterios.map(c => <Button key={c.id} variant="outline" type="button" aria-label={`Remover filtro: ${c.rotulo}`} onClick={c.limpar}>{c.rotulo}<X size={14} aria-hidden /></Button>)}{onLimpar && <Button variant="ghost" type="button" onClick={onLimpar}>Limpar filtros</Button>}</div>}
-    {conteudo && <PainelFiltros erro={erroFiltros} aberto={aberto} onAbertoChange={setAberto} temFiltros={!!edicaoFiltros || criterios.length > 0} onAplicar={edicaoFiltros ? () => { edicaoFiltros.aplicar(); setAberto(false); } : undefined} onLimpar={edicaoFiltros?.limpar ?? onLimpar ?? (() => criterios.forEach(c => c.limpar()))}>{conteudo}</PainelFiltros>}
+    {conteudo && <PainelFiltros retornoFoco={acionadorFiltros} compacto={filtrosCompactos} erro={erroFiltros} aberto={aberto} onAbertoChange={setAberto} temFiltros={!!edicaoFiltros || criterios.length > 0} onAplicar={edicaoFiltros ? () => { edicaoFiltros.aplicar(); setAberto(false); } : undefined} onLimpar={edicaoFiltros?.limpar ?? onLimpar ?? (() => criterios.forEach(c => c.limpar()))}>{conteudo}</PainelFiltros>}
   </div>;
 }

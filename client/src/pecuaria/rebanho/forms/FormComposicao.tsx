@@ -17,6 +17,7 @@ export function FormComposicao({ animal, racas, onSalvo, onFechar }: {
   onSalvo: () => Promise<void> | void;
   onFechar: () => void;
 }) {
+  const [alteracaoManual, setAlteracaoManual] = useState(false);
   const [itens, setItens] = useState<ComposicaoItemInput[]>(
     animal.composicao.map((c) => ({ racaId: c.racaId, fracao64: c.fracao64 })),
   );
@@ -69,15 +70,16 @@ export function FormComposicao({ animal, racas, onSalvo, onFechar }: {
   };
 
   const formId = "form-composicao-animal";
-  return <PainelCadastro compacto icon={Dna} aberto titulo={`Composição de ${animal.brinco}`} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar composição"}</Button></>}>
+  return <PainelCadastro alteracoesExternas={alteracaoManual}
+    compacto icon={Dna} aberto titulo="Editar composição" subtitulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} bloqueado={salvando} onFechar={() => { if (!salvando) onFechar(); }}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar composição"}</Button></div>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-4">
       <ErrorBox erro={erroGeral} />
       {carregando ? <p className="text-sm text-ink-3">Calculando a parcela herdada…</p> : <>
         {herdada && <p className="text-sm text-ink-3">Parcela fixa dos genitores: {herdada.rotulo} ({somaFracoes(fixos)}/64). {limite ? `Pode informar até ${limite}/64 da parte desconhecida.` : "Composição completa."}</p>}
         {legadoDivergente && <p role="status" className="text-sm text-amber-900">A composição anterior diverge da filiação e será corrigida. Para mantê-la, registre uma exceção.</p>}
-        {(!herdada || limite > 0 || excecao) && <CampoComposicao racas={opcoes} itens={itens} onChange={setItens} erro={erro ?? undefined} limite64={excecao ? 64 : limite} />}
-        {herdada && <Botao type="button" variant="outline" className="w-fit" onClick={() => { setExcecao(!excecao); setItens(!excecao ? animal.composicao.map(({ racaId, fracao64 }) => ({ racaId, fracao64 })) : parcelaInformada(animal.composicao, fixos)); setErro(null); }}>{excecao ? "Voltar ao cálculo pelos genitores" : "Registrar exceção à composição calculada"}</Botao>}
+        {(!herdada || limite > 0 || excecao) && <CampoComposicao racas={opcoes} itens={itens} onChange={valor => { setAlteracaoManual(true); setItens(valor); }} erro={erro ?? undefined} limite64={excecao ? 64 : limite} />}
+        {herdada && <Botao type="button" variant="outline" className="w-fit" onClick={() => { setAlteracaoManual(true); setExcecao(!excecao); setItens(!excecao ? animal.composicao.map(({ racaId, fracao64 }) => ({ racaId, fracao64 })) : parcelaInformada(animal.composicao, fixos)); setErro(null); }}>{excecao ? "Voltar ao cálculo pelos genitores" : "Registrar exceção à composição calculada"}</Botao>}
         {excecao && <label className="text-sm font-medium">Justificativa da exceção<textarea value={justificativa} maxLength={500} onChange={(e) => setJustificativa(e.target.value)} className="mt-1.5 w-full rounded-lg border border-border p-3" rows={3} placeholder="Explique a fonte ou a correção necessária" /></label>}
         {erro && !itens.length && <p role="alert" className="text-sm text-destructive">{erro}</p>}
       </>}

@@ -1,5 +1,5 @@
 import { ContextoFiltroColuna } from "@/components/ContextoFiltroColuna";
-import { useContext, useRef, type ReactNode } from "react";
+import { useContext, useRef, type ReactNode, type RefObject } from "react";
 import { Settings2 } from "lucide-react";
 import { ModalTerrano } from "@/components/ModalTerrano";
 import { DialogClose } from "@/components/ui/dialog";
@@ -19,7 +19,7 @@ export function GrupoCamposFiltro({ children, titulo, emLinha = false }: { child
 }
 
 /** O domínio mantém o rascunho e confirma a consulta por onAplicar quando fornecido. */
-export function PainelFiltros({ aberto, onAbertoChange, children, onLimpar, temFiltros, onAplicar, amplo = false, erro }: {
+export function PainelFiltros({ aberto, onAbertoChange, children, onLimpar, temFiltros, onAplicar, amplo = false, compacto = false, retornoFoco, erro }: {
   erro?: string | null;
   aberto: boolean;
   onAbertoChange: (aberto: boolean) => void;
@@ -28,6 +28,8 @@ export function PainelFiltros({ aberto, onAbertoChange, children, onLimpar, temF
   temFiltros: boolean;
   onAplicar?: () => void;
   amplo?: boolean;
+  compacto?: boolean;
+  retornoFoco?: RefObject<HTMLButtonElement>;
 }) {
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const conteudoRef = useRef<HTMLDivElement>(null);
@@ -36,12 +38,14 @@ export function PainelFiltros({ aberto, onAbertoChange, children, onLimpar, temF
     for (const campo of campos ?? []) if (!campo.reportValidity()) { campo.focus(); return false; }
     return true;
   };
-  return <ModalTerrano aberto={aberto} titulo="Filtros" icone={Settings2} largura={amplo ? "ampla" : "padrao"} onFechar={() => onAbertoChange(false)}
+  return <ModalTerrano aberto={aberto} titulo="Filtros" icone={Settings2} largura={amplo ? "ampla" : compacto ? "compacta" : "padrao"} onFechar={() => onAbertoChange(false)}
     refTitulo={tituloRef} refConteudo={conteudoRef} onOpenAutoFocus={evento => { evento.preventDefault(); tituloRef.current?.focus({ preventScroll: true }); }}
+    onCloseAutoFocus={evento => {
+      if (retornoFoco?.current?.isConnected) { evento.preventDefault(); retornoFoco.current.focus({ preventScroll: true }); }
+    }}
     overlayClassName="z-[1090]" className="financeiro-colorido filtros-modal z-[1100]"
     rodape={<>
       <Button type="button" variant="ghost" className="mr-auto" disabled={!temFiltros} onClick={onLimpar} aria-label="Limpar filtros">Limpar</Button>
-      {onAplicar && <DialogClose asChild></DialogClose>}
       {onAplicar ? <Button type="button" disabled={!!erro} onClick={() => { if (validarCampos()) onAplicar(); }}>Aplicar filtros</Button> : <DialogClose asChild><Button type="button" onClick={e => { if (!validarCampos()) e.preventDefault(); }}>Ver resultados</Button></DialogClose>}
     </>}>
     <div className="filtros-modal-campos">{children}{erro && <p role="alert" className="col-span-full text-sm text-destructive">{erro}</p>}</div>

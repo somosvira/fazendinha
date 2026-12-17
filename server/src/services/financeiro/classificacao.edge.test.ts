@@ -9,7 +9,7 @@ vi.mock("@prisma/client", async (importOriginal) => {
 });
 
 import { Prisma } from "@prisma/client";
-import { classificarFluxo, ratearCategorias, ratearCompromissos } from "./classificacao.js";
+import { classificarFluxo, classificarLancamentoRealizado, ratearCategorias, ratearCompromissos } from "./classificacao.js";
 import { uid } from "../../lib/uid.fixture.js";
 
 describe("classificação no runtime do Worker", () => {
@@ -36,5 +36,20 @@ describe("classificação no runtime do Worker", () => {
     expect(ratearCompromissos({ ...operacao, compromissos }).get(uid(21))!.map(p => p.valor.toFixed(2))).toEqual(["0.01", "0.01"]);
     const estornada = { ...operacao, transacoes: [...operacao.transacoes, { id: uid(12), seq: 2, tipo: "REVERSAO", valorTotal: new Prisma.Decimal("0.01"), reversaoDeId: uid(11), status: "CONFIRMADA" }] };
     expect(classificarFluxo(estornada).saldo.map(p => p.valor.toFixed(2))).toEqual(["0.01", "0.02"]);
+  });
+
+  it("reparte o débito conciliado entre movimentos com estorno simétrico", () => {
+    const movimentos = [{ id: uid(31), valor: new Prisma.Decimal("500.01") }, { id: uid(32), valor: new Prisma.Decimal("500.00") }];
+    const debitosFolha = [{
+      pagamento: { operacao: { id: uid(41), status: "CONFIRMADA", descricao: null, categoriaId: uid(101), categoriaNome: "Salários" } },
+      liquidacoes: [{ valor: new Prisma.Decimal("600.02"), compromisso: { parceiroId: uid(51) }, itemFolha: { nome: "Ana" } }],
+    }];
+    const pagamento = { id: uid(61), tipo: "PAGAMENTO", operacao: null, movimentos, debitosFolha };
+    const estorno = { ...pagamento, tipo: "REVERSAO", debitosFolha: [], reversaoDe: { debitosFolha } };
+    const classificar = (transacao: typeof pagamento) => movimentos.map(m =>
+      classificarLancamentoRealizado({ ...m, transacao }).map(p => [p.folha?.parceiroId ?? null, p.valor.toFixed(2)]),
+    );
+    expect(classificar(pagamento)).toEqual([[[uid(51), "500.01"]], [[uid(51), "100.01"], [null, "399.99"]]]);
+    expect(classificar(estorno)).toEqual([[[uid(51), "-500.01"]], [[uid(51), "-100.01"], [null, "-399.99"]]]);
   });
 });

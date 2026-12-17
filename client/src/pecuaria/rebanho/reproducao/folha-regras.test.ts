@@ -120,3 +120,13 @@ describe("ficha própria de partos", () => {
 it("critério legado sem lactação continua desconhecido, sem virar secagem", () => {
   expect(criteriosFolha({ selecaoCriterios: { todas: [{ tipo: "VALORES", campo: "SITUACAO_PRODUTIVA", valores: ["SEM_LACTACAO"] }] } }).join(" ")).toContain("Situação de lactação: Não informada");
 });
+
+it("exporta parto, identificação e colostro sem JSON e preserva a emissão", () => {
+  const original = JSON.stringify({ origem: "IDEAGRI", original: { NUMCRIA: "2", OBSERVACAO: "Gêmeos" } });
+  const emissao = { ...snapshot, partos: [{ ...snapshot.partos[0], observacao: original }] };
+  const csv = csvRelatorioPartos(emissao);
+  expect(csv).toContain("2 crias informadas · Gêmeos");
+  expect(csv).toContain("Quantidade (L): 0");
+  expect(csv).not.toMatch(/NUMCRIA|[{}\[\]]/);
+  expect(emissao.partos[0].observacao).toBe(original);
+});

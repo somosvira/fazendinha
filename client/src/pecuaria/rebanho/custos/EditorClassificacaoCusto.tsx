@@ -1,6 +1,7 @@
 import { AjudaCampo } from "../../../components/Dica";
 import { Paginacao } from "../ui";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button";
 import { Checkbox } from "../../../components/ui/checkbox";
 import { Input } from "../../../components/ui/input";
@@ -11,6 +12,9 @@ import { escreverCustos, type Classificacao, type CustosDTO } from "./api";
 
 const inicial: Classificacao = { finalidade: null, materialNaoAplicavel: false, servicoNaoAplicavel: false, coberturaServico: "PROCEDIMENTO", valorMaterialDocumentado: null };
 type Props = {
+  conflitoEnvio: boolean;
+  aoRecarregarClassificacao: () => void;
+  portalEnvio?: HTMLElement | null;
   aoMudarPagina?:(pagina:number)=>void;
   dados: CustosDTO | null;
   visivel: boolean;
@@ -23,18 +27,23 @@ type Props = {
   gravar: (acao: () => Promise<unknown>) => Promise<void>;
 };
 
-export function EditorClassificacaoCusto({ dados, aoMudarPagina,visivel, propriedadeId, chave, ocupado, motivo, aoMudarMotivo, aoAlterar, gravar }: Props) {
-  const [fonte, setFonte] = useState("");
+export function EditorClassificacaoCusto({ dados, conflitoEnvio, aoRecarregarClassificacao, aoMudarPagina, portalEnvio, visivel, propriedadeId, chave, ocupado, motivo, aoMudarMotivo, aoAlterar, gravar }: Props) {
+  const formulario = useId();
+  const [origem, setOrigem] = useState<{ fonte: string; versao: number } | null>(null);
+  const fonte = origem?.fonte ?? "";
   const [classificacao, setClassificacao] = useState<Classificacao>(inicial);
   const [valor, setValor] = useState("");
   const [referencia, setReferencia] = useState("");
   const [evidencia, setEvidencia] = useState("");
   const atual = dados?.fontes.find(f => `${f.tipo}:${f.id}` === fonte);
+  const versaoDivergente = !!origem && !!atual && origem.versao !== atual.versaoClassificacao;
+  const conflito = conflitoEnvio || versaoDivergente;
 
   function selecionar(v: string) {
-    setFonte(v);
-    aoAlterar();
+    if (conflito) return;
     const f = dados?.fontes.find(f => `${f.tipo}:${f.id}` === v);
+    setOrigem(f ? { fonte: v, versao: f.versaoClassificacao } : null);
+    aoAlterar();
     setClassificacao(f?.classificacao ?? inicial);
     setValor(f?.classificacao?.valorMaterialDocumentado ?? "");
     setReferencia(f?.documentoMaterial?.referencia ?? "");
@@ -42,13 +51,18 @@ export function EditorClassificacaoCusto({ dados, aoMudarPagina,visivel, proprie
   }
 
   if (!visivel || !dados || !dados.fontes.length) return null;
+  const envio = <Button type="submit" form={formulario} disabled={ocupado || conflito}>Salvar classificação</Button>;
   return <section className="custos-classificacao" aria-label="Classificação dos registros">
     <header><h4>Classificação dos registros</h4><span>{dados.fontesPaginadas?.total ?? dados.fontes.length} {(dados.fontesPaginadas?.total ?? dados.fontes.length) === 1 ? "registro" : "registros"}</span></header>
-    <form className="mt-3 grid gap-3" onChange={aoAlterar} onSubmit={e => {
+    {conflito && <div className="my-3 grid justify-items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm">
+      <p role="alert">A classificação mudou durante a edição. Para continuar, descarte o rascunho e confira os dados atualizados.</p>
+      <Button type="button" variant="outline" disabled={ocupado} onClick={aoRecarregarClassificacao}>Descartar rascunho e recarregar</Button>
+    </div>}
+    <form id={formulario} className="mt-3 grid gap-3" onChange={aoAlterar} onSubmit={e => {
       e.preventDefault();
-      if (!atual) return;
-      void gravar(() => escreverCustos("/classificacao", { chave, propriedadeId, tipo: atual.tipo, fonteId: atual.id, versao: atual.versaoClassificacao, motivo, ...classificacao, valorMaterialDocumentado: undefined, materialDocumentado: valor !== "" ? { valor, referencia, evidencia } : null }, propriedadeId, "PUT"));
-    }}><fieldset disabled={ocupado} className="custos-classificacao-campos">
+      if (!atual || !origem || ocupado || conflito) return;
+      void gravar(() => escreverCustos("/classificacao", { chave, propriedadeId, tipo: atual.tipo, fonteId: atual.id, versao: origem.versao, motivo, ...classificacao, valorMaterialDocumentado: undefined, materialDocumentado: valor !== "" ? { valor, referencia, evidencia } : null }, propriedadeId, "PUT"));
+    }}><fieldset disabled={ocupado || conflito} className="custos-classificacao-campos">
       <label>Fato a classificar<SelectCampo className={classeInput} required value={fonte} onValueChange={selecionar}>
         <option value="">Selecione</option>{dados.fontes.map(f => <option key={`${f.tipo}:${f.id}`} value={`${f.tipo}:${f.id}`}>{f.data} · {f.descricao}</option>)}
       </SelectCampo></label>
@@ -74,7 +88,7 @@ export function EditorClassificacaoCusto({ dados, aoMudarPagina,visivel, proprie
           </>}
         </>}
         <label>Motivo da classificação<Textarea className={classeInput} required minLength={5} maxLength={500} value={motivo} onChange={e => aoMudarMotivo(e.target.value)} /></label>
-        <Button type="submit" disabled={ocupado}>Salvar classificação</Button>
+        {portalEnvio ? createPortal(envio, portalEnvio) : envio}
       </>}
     </fieldset></form>
   </section>;

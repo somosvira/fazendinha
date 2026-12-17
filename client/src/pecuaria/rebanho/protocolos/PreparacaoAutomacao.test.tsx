@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import "../../../lib/controles.fixture";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PreparacaoAutomacao } from "./PreparacaoAutomacao";
 import { reqProtocolo } from "./api";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), reqProtocolo: vi.fn() }));
 vi.mock("../sanidade/FormAplicacaoServico", () => ({ FormAplicacaoServico: ({ onConferirConjunto }: { onConferirConjunto: (itens: unknown[]) => Promise<void> }) => <button onClick={() => void onConferirConjunto([{ animalId: "a", propriedadeId: 1, data: "2026-11-03", produtoId: "produto", partidaId: "lote", dose: "2", unidadeDose: "ML" }])}>Guardar preparação</button> }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -28,4 +30,32 @@ it.each([false, true])("etapa vencida exige revisão acima da tela de origem (mo
   fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Conferir o registro de campo" } });
   fireEvent.click(screen.getByRole("button", { name: "Guardar revisão" }));
   await waitFor(() => expect(mudar).toHaveBeenLastCalledWith([], true, [{ animalId: "a", etapaId: "e", decisao: "REGISTRAR_MANUALMENTE", motivo: "Conferir o registro de campo" }]));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar etapa vencida" }));
+  expect(screen.getByLabelText("Motivo")).toHaveProperty("value", "Conferir o registro de campo");
+  expect(screen.getByLabelText("Como tratar esta etapa?")).toHaveProperty("value", "REGISTRAR_MANUALMENTE");
+});
+
+it("exige o nome de quem é de fora e reabre a retirada guardada com a mesma inserção e pessoa", async () => {
+  vi.mocked(reqProtocolo).mockResolvedValue({ automacaoHabilitada: true, itens: [{ animalId: "a", etapaId: "e", programadaPara: "2026-11-03T11:00:00Z", vencida: false, previsaoPendente: false }] });
+  const mudar = vi.fn();
+  const insercao = { ...etapas[0], id: "in", nome: "Inserção", subtipo: "INSERCAO_DISPOSITIVO" as const, momento: undefined };
+  const retirada = { ...etapas[0], nome: "Retirada", tipo: "RETIRADA" as const };
+  render(<PreparacaoAutomacao etapas={[insercao, retirada]} animais={[{ id: "a", brinco: "101" }]} propriedadeId={1} protocoloId="modelo" inicio="2026-11-03" onChange={mudar} />);
+  const preparar = screen.getByRole("button", { name: "Preparar" });
+  await waitFor(() => expect(preparar).toHaveProperty("disabled", false));
+  fireEvent.click(preparar);
+  fireEvent.change(screen.getByLabelText("Inserção de origem"), { target: { value: "in" } });
+  const guardar = screen.getByRole("button", { name: "Guardar preparação" });
+  expect(guardar).toHaveProperty("disabled", false);
+  fireEvent.click(screen.getByRole("combobox", { name: "Responsável" }));
+  fireEvent.click(await screen.findByRole("option", { name: /Pessoa de fora/ }));
+  expect(guardar).toHaveProperty("disabled", true);
+  fireEvent.change(screen.getByLabelText("Nome do responsável"), { target: { value: " Maria " } });
+  fireEvent.click(guardar);
+  expect(mudar).toHaveBeenLastCalledWith([{ animalId: "a", etapaId: "e", dados: { tipo: "RETIRADA", insercaoEtapaId: "in", responsavel: "Maria" } }], true, []);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar preparo" }));
+  expect(screen.getByLabelText("Inserção de origem")).toHaveProperty("value", "in");
+  expect(screen.getByLabelText("Nome do responsável")).toHaveProperty("value", "Maria");
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à etapa" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

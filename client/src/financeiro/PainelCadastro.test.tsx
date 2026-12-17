@@ -28,3 +28,17 @@ it.each(["Cancelar", "Fechar", "Escape", "fora"])("protege alterações ao fecha
   fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect((screen.getByLabelText("Nome") as HTMLInputElement).value).toBe("Maria");
 });
+it("a digitação descartada em uma janela filha não suja o cadastro de origem", async () => {
+  const fechar = vi.fn();
+  const formulario = (filho: boolean) => <PainelCadastro aberto titulo="Tentativa" onFechar={fechar} rodape={null}>
+    {filho && <PainelCadastro aberto camada="sobreDetalhe" titulo="Material" onFechar={vi.fn()} rodape={null}>
+      <input aria-label="Código" />
+    </PainelCadastro>}
+  </PainelCadastro>;
+  const { rerender } = render(formulario(true));
+  fireEvent.change(screen.getByLabelText("Código"), { target: { value: "Teste" } });
+  rerender(formulario(false));
+  fireEvent.click(await screen.findByRole("button", { name: "Fechar" }));
+  expect(fechar).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Descartar alterações?")).toBeNull();
+});

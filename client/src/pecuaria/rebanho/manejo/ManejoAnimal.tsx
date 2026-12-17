@@ -1,7 +1,9 @@
+import { createPortal } from "react-dom";
+import { formatBRDateISO } from "../../../lib/hoje";
 import { ManejosProtocolosAnimal } from "../protocolos/ManejosProtocolosAnimal";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { SelectCampo } from "@/financeiro/SelectCampo";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Scissors, Scale } from "lucide-react";
 import { comPropriedade } from "../../../propriedadeScope";
 import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
@@ -16,7 +18,8 @@ export async function reqManejo<T>(path: string, body?: object): Promise<T> {
   const d = await r.json(); if (!r.ok) throw new Error(d.error ?? "Não foi possível processar o manejo"); return d as T;
 }
 type Manejo = { id: string; propriedadeId: number | null; data: string; tipo: "DESMAMA" | "CASTRACAO"; status: "VALIDO" | "ANULADO"; pesagem: { pesoKg: string } | null };
-export function ManejoAnimal({ animalId, propriedadeId, localizacoes, baixaData, podeLancar, onSalvo }: { animalId: string; propriedadeId: number | null; localizacoes?: HistoricoLocalizacao[]; baixaData?: string | null; podeLancar: boolean; onSalvo: () => void }) {
+export function ManejoAnimal({ animalId, propriedadeId, localizacoes, baixaData, podeLancar, onSalvo, identificacaoAnimal, portalAcao, emConsulta }: { emConsulta?: boolean; portalAcao?: HTMLElement | null; identificacaoAnimal?: string; animalId: string; propriedadeId: number | null; localizacoes?: HistoricoLocalizacao[]; baixaData?: string | null; podeLancar: boolean; onSalvo: () => void }) {
+  const formulario = useId();
   const [itens, setItens] = useState<Manejo[]>([]);
   const [revisao, setRevisao] = useState(0);
   const [aberto, setAberto] = useState(false);
@@ -35,7 +38,78 @@ export function ManejoAnimal({ animalId, propriedadeId, localizacoes, baixaData,
   const sitioDoFato = localizacoes ? localDoFato?.propriedade?.id ?? null : propriedadeId;
   useEffect(() => { let vivo = true; setCarregando(true); reqManejo<Manejo[]>(`/eventos?animalId=${animalId}`).then((d) => { if (vivo) { setItens(d); setErro(null); } }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (vivo) setCarregando(false); }); return () => { vivo = false; }; }, [animalId, revisao]);
   async function salvar() { if (trava.current) return; if (!anulando && (sitioDoFato == null || (baixaData && data > baixaData.slice(0, 10)))) { setErro("Escolha data e sítio válidos até a baixa do animal."); return; } const sitio = anulando ? anulando.propriedadeId ?? propriedadeId : sitioDoFato; if (sitio == null) { setErro("Sítio do manejo não identificado."); return; } trava.current = true; setOcupado(true); setErro(null); try { await reqManejo(anulando ? `/eventos/${anulando.id}/anulacao` : "/eventos", anulando ? { propriedadeId: sitio, motivo } : { chave, animalId, propriedadeId: sitio, tipo, data, pesoKg: peso === "" ? null : Number(peso), ...responsavelParaPayload(responsavel) }); setAberto(false); setAnulando(null); setRevisao((v) => v + 1); onSalvo(); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { trava.current = false; setOcupado(false); } }
-  return <CardFicha icon={Scissors} titulo="Manejo" acao={podeLancar && propriedadeId != null ? <Button secondary onClick={() => { setAberto(true); setPeso(""); setData(baixaData?.slice(0, 10) ?? hoje()); setChave(crypto.randomUUID()); }}>Registrar manejo</Button> : undefined}><ManejosProtocolosAnimal animalId={animalId} propriedadeId={propriedadeId} podeLancar={podeLancar} onSalvo={onSalvo}/><ErrorBox erro={erro} />{carregando ? <EsqueletoLista label="Carregando manejo" itens={3} /> : <><p className="text-sm">Desmama: {itens.some((i) => i.tipo === "DESMAMA" && i.status === "VALIDO") ? "Registrada" : "Não informada"}</p>{itens.map((i) => <div key={i.id} className="mt-3 border-t border-border pt-3 text-sm"><strong>{i.tipo === "DESMAMA" ? "Desmama" : "Castração"}</strong> · {i.data.slice(0, 10)} · {i.status}{i.pesagem ? ` · ${i.pesagem.pesoKg} kg` : ""}{podeLancar && i.status === "VALIDO" && <Button secondary className="mt-2" onClick={() => { setAnulando(i); setMotivo(""); }}>Anular com motivo</Button>}</div>)}</>}{(aberto || anulando) && <PainelCadastro icon={Scissors} aberto titulo={anulando ? "Anular manejo" : "Registrar manejo"} onFechar={() => { if (!ocupado) { setAberto(false); setAnulando(null); } }} rodape={<><Button type="submit" form="form-manejo" disabled={ocupado}>Confirmar</Button></>}><form id="form-manejo" className="grid gap-4" onChange={() => { if (!anulando) setChave(crypto.randomUUID()); }} onSubmit={(e) => { e.preventDefault(); void salvar(); }}><ErrorBox erro={erro} />{anulando ? <><CampoFormulario id="manejo-motivo" rotulo="Motivo" obrigatorio>{(p) => <textarea {...p} required minLength={5} maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} className={classeInput} />}</CampoFormulario></> : <><CampoFormulario id="manejo-tipo" rotulo="Tipo">{(p) => <SelectCampo {...p} value={tipo} onValueChange={(valorSelecionado) => setTipo(valorSelecionado as typeof tipo)} className={classeInput}><option value="DESMAMA">Desmama</option><option value="CASTRACAO">Castração</option></SelectCampo>}</CampoFormulario><CampoFormulario id="manejo-data" rotulo="Data" obrigatorio>{(p) => <DatePicker {...p} required max={baixaData?.slice(0, 10) ?? hoje()} value={data} onChange={setData} />}</CampoFormulario>{baixaData && <p className="text-sm text-ink-3">Histórico: o fato deve ser até a baixa em {baixaData.slice(0, 10)} e será associado ao sítio dessa data.</p>}<CampoFormulario id="manejo-peso" rotulo="Peso (kg, opcional)">{(p) => <input {...p} type="number" min="0.01" step="0.01" value={peso} onChange={(e) => setPeso(e.target.value)} className={classeInput} />}</CampoFormulario><CampoResponsavel id="manejo-responsavel" rotulo="Responsável" classeInput={classeInput} valor={responsavel} onChange={setResponsavel} /></>}</form></PainelCadastro>}</CardFicha>;
+  const dataInicial = baixaData?.slice(0, 10) ?? hoje();
+  const tipoManejo = (tipo: Manejo["tipo"]) => tipo === "DESMAMA" ? "Desmama" : "Castração";
+  function abrirCadastro() {
+    setAberto(true);
+    setAnulando(null);
+    setTipo("DESMAMA");
+    setPeso("");
+    setData(dataInicial);
+    setResponsavel(RESPONSAVEL_VAZIO);
+    setErro(null);
+    setChave(crypto.randomUUID());
+  }
+  const registrar = podeLancar && propriedadeId != null && <Button type="button" secondary={!portalAcao} onClick={abrirCadastro}>Registrar manejo</Button>;
+  const dados = <>
+    <ManejosProtocolosAnimal animalId={animalId} propriedadeId={propriedadeId} podeLancar={podeLancar} onSalvo={onSalvo}/>
+    {!aberto && !anulando && <ErrorBox erro={erro} />}
+    {carregando ? <EsqueletoLista label="Carregando manejo" itens={3} /> : <>
+      <p className="text-sm">Desmama · {itens.some(i => i.tipo === "DESMAMA" && i.status === "VALIDO") ? "Registrada" : "Não informada"}</p>
+      {!itens.length && !erro && <p className="text-sm text-ink-3">Nenhum manejo de desmama ou castração registrado.</p>}
+      {itens.map(i => <article key={i.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm">
+        <div>
+          <strong>{tipoManejo(i.tipo)}</strong>
+          <p>{formatBRDateISO(i.data)} · {i.status === "VALIDO" ? "Registrado" : "Anulado"}{i.pesagem && ` · ${i.pesagem.pesoKg} kg`}</p>
+        </div>
+        {podeLancar && i.status === "VALIDO" && <Button secondary type="button" onClick={() => { setAnulando(i); setMotivo(""); setErro(null); }}>Anular com motivo</Button>}
+      </article>)}
+    </>}
+    {(aberto || anulando) && <PainelCadastro icon={Scissors} aberto camada={emConsulta || portalAcao ? "sobreDetalhe" : undefined}
+      subtitulo={identificacaoAnimal} titulo={anulando ? "Anular manejo" : "Registrar manejo"} bloqueado={ocupado}
+      alteracoesExternas={anulando ? Boolean(motivo) : Boolean(peso || data !== dataInicial || tipo !== "DESMAMA" || responsavel !== RESPONSAVEL_VAZIO)}
+      onFechar={() => { setAberto(false); setAnulando(null); setErro(null); }}
+      rodape={fechar => <div className="flex flex-wrap justify-end gap-2">
+        <Button secondary type="button" disabled={ocupado} onClick={fechar}>Cancelar</Button>
+        <Button type="submit" form={formulario} disabled={ocupado || Boolean(anulando && motivo.trim().length < 5)} danger={Boolean(anulando)}>
+          {ocupado ? "Salvando…" : anulando ? "Anular manejo" : "Registrar manejo"}
+        </Button>
+      </div>}>
+      <form id={formulario} className="grid gap-4" onChange={() => { if (!anulando) setChave(crypto.randomUUID()); }}
+        onSubmit={e => { e.preventDefault(); void salvar(); }}>
+        <ErrorBox erro={erro} />
+        {anulando ? <>
+          <div className="rounded-lg border border-destructive/30 p-3 text-sm">
+            <p className="font-semibold">{tipoManejo(anulando.tipo)} · {formatBRDateISO(anulando.data)}</p>
+            <p>O manejo ficará anulado e o registro original permanecerá no histórico.</p>
+          </div>
+          <CampoFormulario id={formulario + "-motivo"} rotulo="Motivo" obrigatorio>{p =>
+            <textarea {...p} required minLength={5} maxLength={500} value={motivo}
+              onChange={e => setMotivo(e.target.value)} className={classeInput} />}
+          </CampoFormulario>
+        </> : <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <CampoFormulario id={formulario + "-tipo"} rotulo="Tipo">{p =>
+              <SelectCampo {...p} value={tipo} onValueChange={v => { setTipo(v as typeof tipo); setChave(crypto.randomUUID()); }} className={classeInput}>
+                <option value="DESMAMA">Desmama</option><option value="CASTRACAO">Castração</option>
+              </SelectCampo>}
+            </CampoFormulario>
+            <CampoFormulario id={formulario + "-data"} rotulo="Data" obrigatorio>{p =>
+              <DatePicker {...p} required max={dataInicial} value={data} onChange={v => { setData(v); setChave(crypto.randomUUID()); }}/>}
+            </CampoFormulario>
+          </div>
+          {baixaData && <p className="text-sm text-ink-3">O fato deve ser até a baixa, em {formatBRDateISO(baixaData)}. O manejo fica associado ao sítio da data informada.</p>}
+          <CampoFormulario id={formulario + "-peso"} rotulo="Peso (kg, opcional)">{p =>
+            <input {...p} type="number" min="0.01" step="0.01" value={peso} onChange={e => setPeso(e.target.value)} className={classeInput} />}
+          </CampoFormulario>
+          <CampoResponsavel id={formulario + "-responsavel"} rotulo="Responsável" classeInput={classeInput} valor={responsavel}
+            onChange={v => { setResponsavel(v); setChave(crypto.randomUUID()); }} />
+        </>}
+      </form>
+    </PainelCadastro>}
+  </>;
+  if (emConsulta || portalAcao) return <>{portalAcao && registrar && createPortal(registrar, portalAcao)}{dados}</>;
+  return <CardFicha icon={Scissors} titulo="Manejo" acao={registrar || undefined}>{dados}</CardFicha>;
 }
 
 export function PesagemColetiva({ animais, onFechar, onSalvo }: { animais: AnimalResumo[]; onFechar: () => void; onSalvo: () => void }) {

@@ -61,7 +61,7 @@ it("não escreve antes da conferência e transmite revisão, motivo e entrada ca
   await screen.findByText("Preparo autorizado · v2");
   expect(escrever).not.toHaveBeenCalled();
   expect(
-    screen.getByText(/1 tarefas pendentes · 1 automações serão canceladas/),
+    screen.getByText(/1 tarefa pendente · 1 automação será cancelada/),
   ).toBeTruthy();
   expect(screen.getByText(/dispositivo\(s\) ainda no animal/)).toBeTruthy();
   expect(

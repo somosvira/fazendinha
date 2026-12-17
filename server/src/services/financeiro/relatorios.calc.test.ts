@@ -92,6 +92,27 @@ describe("filtros do relatório", () => {
 });
 
 describe("composição por item", () => {
+  it("recorta a competência da folha pelo parceiro do compromisso próprio sem repetir a obrigação adotada", () => {
+    const ana = uid(701);
+    const folha = operacao({ numero: 90, tipo: "FOLHA_SALARIAL", valorTotal: 600, categoriaNome: "Salários", parceiroId: null, parceiro: null,
+      compromissos: [
+        { parceiroId: ana, parceiro: { nome: "Ana" }, valorOriginal: 250, itemFolha: { nome: "Ana" } },
+        { parceiroId: null, parceiro: null, valorOriginal: 350, itemFolha: { nome: "Bia" } },
+      ],
+    });
+    const origemAdotada = operacao({ numero: 91, tipo: "SERVICO", valorTotal: 400, parceiroId: ana, parceiro: { nome: "Ana" } });
+    const pagamento = operacao({ numero: 92, tipo: "PAGAMENTO_FOLHA_SALARIAL", valorTotal: 1000 });
+    expect(comporItens([folha, origemAdotada, pagamento], semFiltro).despesas.total).toBe("1000.00");
+    const porParceiro = comporItens([folha, origemAdotada, pagamento], filtro({ parceiroIds: [ana] }));
+    expect(porParceiro.despesas.total).toBe("650.00");
+    expect(porParceiro.linhas).toMatchObject([
+      { tipo: "FOLHA_SALARIAL", item: "Ana", parceiro: "Ana", valor: "250.00" },
+      { tipo: "SERVICO", valor: "400.00" },
+    ]);
+    expect(comporItens([folha, origemAdotada], filtro({ parceiroIds: [SEM_VINCULO] })).linhas)
+      .toMatchObject([{ item: "Bia", parceiro: null, valor: "350.00" }]);
+  });
+
   it("gera uma linha por item com a categoria do próprio item", () => {
     const c = comporItens([mista], semFiltro, undefined, grupos);
     expect(c.linhas.map((l) => [l.item, l.categoria, l.grupo, l.valor, l.centroCusto])).toEqual([

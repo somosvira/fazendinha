@@ -11,13 +11,14 @@ export function registrarOrigemDialogo(elemento: HTMLElement | null, acionador: 
 
 const TONS: Partial<Record<TomFinanceiro, TomModal>> = { alerta: "perigo", pendente: "ambar" };
 
-export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", tom = "info", tomIcone, rodape, largura, elevado = false, retornoFoco, focoAoAbrir, icon = ClipboardList }: {
+export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", overlayClassName, tom = "info", tomIcone, rodape, largura, elevado = false, retornoFoco, focoAoAbrir, icon = ClipboardList }: {
   titulo: string;
   /** Contexto do registro, abaixo do título. */
   eyebrow?: string;
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  overlayClassName?: string;
   tom?: TomFinanceiro;
   /** Cor do ícone quando ela não vem da natureza financeira. */
   tomIcone?: TomModal;
@@ -48,7 +49,7 @@ export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className
         if (dialogoAtual && dialogoAtual !== dialogoDestino) return;
         acionador?.focus();
       });
-    }} data-fin-tom={tom} className={`financeiro-colorido z-[1200] ${className}`} overlayClassName={elevado ? "z-[1210]" : "z-[1190]"}>
+    }} data-fin-tom={tom} className={`financeiro-colorido z-[1200] ${className}`} overlayClassName={overlayClassName ?? (elevado ? "z-[1210]" : "z-[1190]")}>
     {children}
   </ModalTerrano>;
 }

@@ -20,7 +20,8 @@ export function FormPesagem({ animalId, pesagem = null, onSalvo, onFechar }: {
   onSalvo: () => Promise<void> | void;
   onFechar: () => void;
 }) {
-  const [data, setData] = useState(pesagem?.data.slice(0, 10) ?? hoje());
+  const [dataInicial] = useState(pesagem?.data.slice(0, 10) ?? hoje);
+  const [data, setData] = useState(dataInicial);
   const [pesoKg, setPesoKg] = useState(pesagem ? String(pesagem.pesoKg) : "");
   const [tipo, setTipo] = useState<TipoPesagem>(pesagem?.tipo ?? "ROTINA");
   const [origem, setOrigem] = useState<OrigemPesagem>(pesagem?.origem ?? "MANUAL");
@@ -50,8 +51,9 @@ export function FormPesagem({ animalId, pesagem = null, onSalvo, onFechar }: {
   };
 
   const formId = "form-pesagem-animal";
-  return <PainelCadastro icon={Scale} compacto aberto titulo={pesagem ? "Editar pesagem" : "Registrar pesagem"} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : pesagem ? "Salvar pesagem" : "Registrar pesagem"}</Button></>}>
+  return <PainelCadastro alteracoesExternas={data !== dataInicial}
+    icon={Scale} compacto aberto titulo={pesagem ? "Editar pesagem" : "Registrar pesagem"} bloqueado={salvando} onFechar={() => { if (!salvando) onFechar(); }}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : pesagem ? "Salvar pesagem" : "Registrar pesagem"}</Button></div>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-4">
       <ErrorBox erro={erroGeral} />
       <div className="grid gap-4 sm:grid-cols-2">

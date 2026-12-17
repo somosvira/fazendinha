@@ -1,16 +1,19 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 const m=vi.hoisted(()=>({saldos:vi.fn(),usuario:vi.fn(),local:vi.fn(),leite:vi.fn(),compromissos:vi.fn(),alertas:vi.fn(),env:{ASSISTENTE_CONSULTA_ENABLED:true,OPENAI_API_KEY:'',OPENAI_MODEL:'gpt-5-nano'},execute:vi.fn(),transaction:vi.fn(),query:vi.fn()}));
+const folha=vi.hoisted(()=>({pendencias:vi.fn(),vencimentos:vi.fn()}));
 vi.mock('../../../db.js',()=>({prisma:{usuario:{findUnique:m.usuario},localizacaoAnimal:{count:m.local},diaProducaoLeite:{findFirst:m.leite},$executeRaw:m.execute,$transaction:m.transaction,$queryRaw:m.query}}));
 vi.mock('../../../env.js',()=>({env:m.env}));
 vi.mock('../../financeiro/operacoes.js',()=>({listarCompromissos:m.compromissos}));
+vi.mock('../../financeiro/folha-recorrencia-pendencias.js',()=>({listarPendenciasRecorrenciaFolha:folha.pendencias,listarVencimentosRecorrenciaFolha:folha.vencimentos}));
 vi.mock('../../estoque/estoque.js',()=>({listarSaldos:m.saldos}));
 vi.mock('../../pecuaria/sanidade/alertas/consulta-alertas.js',()=>({consultaAlertasSchema:{parse:(v:unknown)=>v},consultarAlertas:m.alertas}));
 vi.mock('../conversas.js',()=>({contextoHistorico:(ctx:ContextoAssistente)=>JSON.stringify(ctx.usuario.flags)}));
-import {coletarRadar} from './coleta.js';
+import {acrescentarPendenciasFolha,coletarRadar} from './coleta.js';
 import {obterRadar,revalidarContexto,sintetizarRadar,processarRadarDiario} from './servico.js';
 import type {ContextoAssistente} from '../tipos.js';
 const ctx:ContextoAssistente={usuario:{id:2,nome:'Pessoa',email:'p@example.test',papel:'consulta',dono:false,status:'ATIVO',areas:['pecuaria'],flags:[],abas:[]},propriedadeId:null,nomeEscopo:'Consolidado',agora:new Date('2026-11-03T12:00:00Z')};
 beforeEach(()=>{vi.clearAllMocks();m.local.mockResolvedValue(3);m.leite.mockResolvedValue(null);m.alertas.mockResolvedValue({itens:[],cobertura:{estado:'NAO_AVALIADO',diaCoberto:null}});m.compromissos.mockResolvedValue([]);m.env.ASSISTENTE_CONSULTA_ENABLED=true;});
+beforeEach(()=>{folha.pendencias.mockResolvedValue([]);folha.vencimentos.mockResolvedValue([]);});
 describe('Radar autorizado',()=>{
  it('acesso pecuário nunca coleta nem menciona financeiro',async()=>{const r=await coletarRadar(ctx);expect(m.compromissos).not.toHaveBeenCalled();expect(JSON.stringify(r)).not.toMatch(/financeiro|compromisso|saldo|custo/i);expect(r.cobertura.some(c=>c.texto.includes('Nenhum dia de produção cadastrado'))).toBe(true);});
  it('sem todas as flags financeiras não coleta agregados',async()=>{await coletarRadar({...ctx,usuario:{...ctx.usuario,areas:['financeiro'],abas:['gastos'],flags:['verValores']}});expect(m.compromissos).not.toHaveBeenCalled();});
@@ -61,6 +64,24 @@ it('fonte do leite abre consulta canônica do dia registrado no sítio exato',as
  const url=new URL(fonte.url,'https://terrano.test');
  expect(url.pathname).toBe('/pecuaria/leite');
  expect(Object.fromEntries(url.searchParams)).toEqual({leiteSecao:'ordenhas',leiteModo:'geral',ordenhasInicio:'2026-10-28',ordenhasFim:'2026-10-28',propriedadeId:'3'});
+});
+
+it("combina revisão e vencimento recentes com o snapshot e respeita as permissões da folha", async () => {
+ const autorizado = { ...ctx, usuario: { ...ctx.usuario, areas: ["financeiro"], abas: ["gastos"], flags: ["verValores", "verSalarios"] } };
+ const snapshot = await coletarRadar(autorizado);
+ const linha = { propriedadeId: 7, propriedadeNome: "Sítio Exemplo", competencia: new Date("2026-10-01"), vencimento: new Date("2026-11-03"), quantidade: 1 };
+ folha.pendencias.mockResolvedValue([linha]);
+ folha.vencimentos.mockResolvedValue([{ ...linha, vencimento: new Date("2026-11-02") }]);
+ const radar = await acrescentarPendenciasFolha(snapshot, autorizado);
+ expect(radar.prioridades).toMatchObject([
+  { titulo: "Folha de 10/2026 em atraso", urgencia: "atrasado", fonte: { url: "/financeiro/gastos-recorrentes?competencia=2026-10&propriedadeId=7" } },
+  { titulo: "Revisar folha de 10/2026", urgencia: "hoje", descricao: "1 vínculo requer revisão · Sítio Exemplo" },
+ ]);
+ expect(await acrescentarPendenciasFolha(snapshot, { ...autorizado, usuario: { ...autorizado.usuario, flags: ["verValores"] } })).toBe(snapshot);
+ expect(folha.pendencias).toHaveBeenCalledTimes(1);
+ folha.pendencias.mockResolvedValue([]);
+ expect((await acrescentarPendenciasFolha(snapshot, autorizado)).prioridades).toHaveLength(1);
+ expect(snapshot.prioridades).toEqual([]);
 });
 
 describe('Radar do app (Financeiro e Estoque)',()=>{

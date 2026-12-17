@@ -144,3 +144,20 @@
  .app:not(.side-collapsed) .sidebar-clara:is(:hover,:focus-within) .sidebar-sitio > svg { display:block; }
 }
 @media(prefers-reduced-motion:reduce) { .sidebar-clara { transition:none; } }
+
+/* O grupo indica a área e a linha mais clara identifica a página aberta. */
+:root .sidebar-clara .menu-financeiro-ativo > button[aria-expanded] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 14px;
+}
+:root .sidebar-clara .menu-financeiro-ativo button[aria-current="page"] {
+  background: color-mix(in srgb, var(--primary) 11%, var(--fin-sidebar));
+  color: var(--primary);
+}
+@media (min-width: 1101px), (max-width: 900px) {
+  .sidebar-clara .menu-financeiro > div {
+    border-color: color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+  .sidebar-clara .menu-financeiro > div button { padding-inline: 8px 3px; gap: 6px; }
+}

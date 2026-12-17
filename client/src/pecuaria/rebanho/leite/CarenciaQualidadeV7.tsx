@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { useEffect, useId, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronRight, FlaskConical, ShieldAlert, ShieldCheck } from "lucide-react";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
@@ -70,7 +71,7 @@ function Analise({ amostra: a, fechar }: { amostra: AmostraQualidade; fechar: ()
         {valor(a, r.campo)}
       </Dado>)}
     </Grade>}
-    {a.anotacaoOriginal && <Grade titulo="Observação" icone={FlaskConical}><Dado inteiro rotulo="Registro original">{a.anotacaoOriginal}</Dado></Grade>}
+    {a.anotacaoOriginal && <Grade titulo="Observação" icone={FlaskConical}><Dado inteiro rotulo="Registro original">{textoIdeagri(a.anotacaoOriginal)}</Dado></Grade>}
   </ModalTerrano>;
 }
 

@@ -163,3 +163,13 @@ it("usa o dia de São Paulo para o instante do lançamento e preserva a data civ
   expect(screen.getByText("15/12/2026")).toBeTruthy();
   expect(screen.queryByText("16/12/2026")).toBeNull();
 });
+
+it("mostra a previsão uma única vez quando a observação repete a anotação importada", () => {
+  render(<DetalheFato fato={{
+    id: "e", animalId: "a", data: "2026-11-05", grupo: "Avaliação", resultado: "POSITIVO",
+    observacao: "Previsão de parto informada pelo IDEAGRI: 2027-03-16",
+    anotacaoOriginal: JSON.stringify({ CDREPRODUCAO: 1, DTPARTOPROVAVEL: "2027-03-16" }),
+  }} onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()} />);
+  expect(screen.getByText("Previsão de parto em 16/03/2027")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/CDREPRODUCAO|2027-03-16/);
+});

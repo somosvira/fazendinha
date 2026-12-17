@@ -5,7 +5,7 @@ export type AreaId = (typeof TODAS_AREAS)[number];
 
 const AREAS_LEGADAS_PECUARIA = new Set(["rebanho", "gado_corte"]);
 
-const FINANCEIRO = new Set<Tab>(["dashboard", "gastos", "lancar", "caixinha", "balanco", "plano", "ia", "relatorio", "cadastros"]);
+const FINANCEIRO = new Set<Tab>(["pessoas", "recorrentes", "dashboard", "gastos", "lancar", "caixinha", "balanco", "plano", "ia", "relatorio", "cadastros"]);
 
 export function areaDaTab(tab: Tab): AreaId | null {
   const id = String(tab);

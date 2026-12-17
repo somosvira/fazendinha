@@ -1,4 +1,4 @@
-import type { PapelParceiro, TipoParceiro } from "@prisma/client";
+import type { Prisma, PapelParceiro, TipoParceiro } from "@prisma/client";
 
 export function papeisLegados(tipo: TipoParceiro): PapelParceiro[] {
   return tipo === "AMBOS" ? ["CLIENTE", "FORNECEDOR"] : [tipo];
@@ -19,3 +19,12 @@ export function papelCompativel(papeis: PapelParceiro[], tipoOperacao: string): 
   if (["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "DEVOLUCAO"].includes(tipoOperacao)) return papeis.includes("FORNECEDOR");
   return true;
 }
+
+
+// A ficha exclusiva de colaborador não é um cadastro comercial.
+export const parceiroComercial = {
+  OR: [
+    { papeis: { some: { papel: { not: "FUNCIONARIO" } } } },
+    { papeis: { none: {} }, tipo: { not: "FUNCIONARIO" } },
+  ],
+} satisfies Prisma.ParceiroWhereInput;

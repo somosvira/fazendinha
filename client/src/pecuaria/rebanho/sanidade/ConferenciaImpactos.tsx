@@ -22,6 +22,8 @@ const efeitos = {
   BLOQUEAR: "Bloquear continuidade",
   RETIRAR: "Retirar participação",
 };
+type ContextoReproducao = { animal?: string; contexto?: string };
+
 type Conferencia = {
   previas: PreviaImpactos[];
   nomes: Record<string, string>;
@@ -29,7 +31,7 @@ type Conferencia = {
 };
 
 /** Conserva a entrada capturada; a execução só reutiliza aceite do mesmo payload. */
-export function useConferenciaImpactos() {
+export function useConferenciaImpactos(contextoReproducao?: ContextoReproducao) {
   const [conferencia, setConferencia] = useState<Conferencia | null>(null);
   const pendente = useRef<Conferencia | null>(null);
   const cache = useRef<{
@@ -83,6 +85,7 @@ export function useConferenciaImpactos() {
       <ConferenciaImpactos
         previas={conferencia.previas}
         nomes={conferencia.nomes}
+        contextoReproducao={contextoReproducao}
         onCancelar={() => finalizar(null)}
         onConfirmar={finalizar}
       />
@@ -92,11 +95,13 @@ export function useConferenciaImpactos() {
 export function ConferenciaImpactos({
   previas,
   nomes,
+  contextoReproducao,
   onCancelar,
   onConfirmar,
 }: {
   previas: PreviaImpactos[];
   nomes: Record<string, string>;
+  contextoReproducao?: ContextoReproducao;
   onCancelar: () => void;
   onConfirmar: (confirmacoes: Array<ConfirmacaoImpacto | undefined>) => void;
 }) {
@@ -107,9 +112,12 @@ export function ConferenciaImpactos({
       aberto
       camada="sobreDetalhe"
       titulo="Conferir impactos nos protocolos"
+      subtitulo={contextoReproducao ? [contextoReproducao.animal, contextoReproducao.contexto ?? "Registro de parto"].filter(Boolean).join(" · ") : undefined}
+      detectarAlteracoes={!contextoReproducao}
       onFechar={onCancelar}
       rodape={
         <>
+          {contextoReproducao && <Button secondary onClick={onCancelar}>Voltar à revisão</Button>}
           <Button
             disabled={!ciencia || motivo.trim().length < 5}
             onClick={() =>
@@ -128,7 +136,6 @@ export function ConferenciaImpactos({
       }
     >
       <div className="grid gap-4">
-        
         <ListaRascunho
           itens={previas.filter((p) => p.exigeConfirmacao)}
           rotulo="animais com impacto"
@@ -154,11 +161,11 @@ export function ConferenciaImpactos({
                     </p>
                   ))}
                   <p className="text-sm">
-                    {i.tarefas.length} tarefas pendentes · {i.automacoes.length}{" "}
-                    automações{" "}
+                    {i.tarefas.length} {i.tarefas.length === 1 ? "tarefa pendente" : "tarefas pendentes"} · {i.automacoes.length}{" "}
+                    {i.automacoes.length === 1 ? "automação" : "automações"}{" "}
                     {i.efeito === "AVISAR"
                       ? "sem cancelamento automático"
-                      : "serão canceladas"}
+                      : i.automacoes.length === 1 ? "será cancelada" : "serão canceladas"}
                   </p>
                   {!!i.automacoes.length && (
                     <ListaRascunho

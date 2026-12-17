@@ -18,6 +18,7 @@ import { filtrosDasColunas, type CampoConsulta } from "./FiltroColunaConsulta";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
 import { periodoInicial } from "./lib/periodo";
 import { periodoMes } from "./lib/relatorios";
+import { OperacoesConciliadasFolha } from "./folha/OperacoesConciliadasFolha";
 import { linkOperacaoFinanceira } from "./navegacao";
 import { listarLancamentosBalanco, obterDetalheLancamentoBalanco, type LancamentoBalanco, type OrdemBalanco } from "./novo-api";
 import type { CampoOrdenacao, ControleOrdenacao, EstadoOrdenacao } from "./OrdenarConsulta";
@@ -242,6 +243,7 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
             valorFormatado={moedaComSinal(efeitoLancamento(item))} />
           <IndicadorFinanceiro label="Banco" icon={Landmark} tom="neutro" valorFormatado={bancoDoItem(item)} />
         </div>
+        {podeAbrirOperacao && <OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} retorno={linkVoltar} />}
         {((item.descricao && item.descricao !== tituloLancamento(item)) || !!item.parcelas.length) && <Panel className="fin-painel balanco-detalhe">
           {item.descricao && item.descricao !== tituloLancamento(item) && <p className="balanco-descricao">{item.descricao}</p>}
           {!!item.parcelas.length && <dl className="balanco-parcelas">{item.parcelas.map(parcela =>
@@ -374,12 +376,18 @@ export default function Balanco({ propriedadeId, podeAbrirOperacao }: {
   const pequena = useTelaPequena(620);
   const sitios = useNomesSitios(propriedadeId == null);
   // Todos os sítios: cada linha mostra o sítio do lançamento.
-  const colunas = useMemo(() => {
+  const base = useMemo(() => {
     const base = pequena ? COLUNAS_CELULAR : COLUNAS;
     if (!sitios) return base;
     const sitio: ColunaTabela<LancamentoBalanco> = { chave: "sitio", titulo: "Sítio", larguraMinima: 100, celula: item => sitios.get(item.propriedadeId) ?? "Não informado" };
     return pequena ? base : [base[0], sitio, ...base.slice(1)];
   }, [pequena, sitios]);
+  const colunas = podeAbrirOperacao ? base.map(coluna => coluna.chave === "operacao" ? {
+    ...coluna, celula: (item: LancamentoBalanco) => <>{coluna.celula(item)}
+      <OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId}
+        retorno={atualizarUrl({ linha: item.id, lancamento: null })} />
+    </>,
+  } : coluna) : base;
   const { estado, editar } = useEstadoBalanco();
   return <PaginaFinanceira colorida>
     {estado.lancamento ? <DetalheBalanco id={estado.lancamento} foco={estado.foco} propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} colunas={colunas} /> :

@@ -11,6 +11,8 @@ import { podeConsultarEstoque } from "../estoque.js";
 import { listarSaldos } from "../../estoque/estoque.js";
 import type { PrioridadeRadar, RadarDTO, UrgenciaRadar } from "./tipos.js";
 import { calcularVolumeGeral, incluirDiaGeral } from "../metas/leite.js";
+import { listarPendenciasRecorrenciaFolha, listarVencimentosRecorrenciaFolha } from "../../financeiro/folha-recorrencia-pendencias.js";
+import { enderecoRecorrenciaFolha } from "../../financeiro/folha-recorrencia.regras.js";
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 const dataBR = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const diaMes = (iso: string) => dataBR(iso).slice(0, 5);
@@ -22,6 +24,52 @@ function urgencia(data: string | null, dia: string): Pick<PrioridadeRadar, "urge
   if (!data || data === dia) return { urgencia: "hoje", prazo: "Hoje" };
   if (data < dia) return { urgencia: "atrasado", prazo: `Atrasado desde ${diaMes(data)}` };
   return data <= somarDias(dia, 7) ? { urgencia: "semana", prazo: `Até ${diaMes(data)}` } : { urgencia: "depois", prazo: `Até ${diaMes(data)}` };
+}
+
+export async function acrescentarPendenciasFolha(r: RadarDTO, ctx: ContextoAssistente): Promise<RadarDTO> {
+  if (!podeConsultarFinanceiro(ctx, "pagar") || canalDe(ctx) === "app") return r;
+  // Consultar junto à entrega para refletir a revisão do dia, inclusive com snapshot existente.
+  const [pendencias, vencimentos] = await Promise.all([
+    listarPendenciasRecorrenciaFolha(ctx.propriedadeId, r.dia),
+    listarVencimentosRecorrenciaFolha(ctx.propriedadeId, r.dia),
+  ]);
+  if (!pendencias.length && !vencimentos.length) return r;
+  const prioridades = [...r.prioridades];
+  for (const p of pendencias) {
+    const mes = p.competencia.toISOString().slice(0, 7);
+    const rotuloMes = mes.split("-").reverse().join("/");
+    prioridades.push({
+      id: `folha:revisao:${p.propriedadeId}:${mes}`,
+      titulo: `Revisar folha de ${rotuloMes}`,
+      descricao: [plural(p.quantidade, "vínculo requer revisão", "vínculos requerem revisão"),
+        ctx.propriedadeId == null ? p.propriedadeNome : null].filter(Boolean).join(" · "),
+      ...urgencia(p.vencimento.toISOString().slice(0, 10), r.dia),
+      quantidade: { valor: p.quantidade, unidade: p.quantidade === 1 ? "vínculo" : "vínculos" },
+      acao: "Abrir",
+      fonte: { titulo: "Gastos recorrentes · folha salarial", url: enderecoRecorrenciaFolha(p.propriedadeId, p.competencia) },
+      pergunta: `Como revisar a folha de ${rotuloMes}?`,
+    });
+  }
+  for (const p of vencimentos) {
+    const mes = p.competencia.toISOString().slice(0, 7);
+    const rotuloMes = mes.split("-").reverse().join("/");
+    const vencimento = p.vencimento.toISOString().slice(0, 10);
+    prioridades.push({
+      id: `folha:vencimento:${p.propriedadeId}:${mes}:${vencimento}`,
+      titulo: `Folha de ${rotuloMes} ${vencimento < r.dia ? "em atraso" : vencimento === r.dia ? "vence hoje" : "a vencer"}`,
+      descricao: [plural(p.quantidade, "obrigação em aberto", "obrigações em aberto"),
+        ctx.propriedadeId == null ? p.propriedadeNome : null].filter(Boolean).join(" · "),
+      ...urgencia(vencimento, r.dia),
+      quantidade: { valor: p.quantidade, unidade: p.quantidade === 1 ? "obrigação" : "obrigações" },
+      acao: "Abrir",
+      fonte: { titulo: "Gastos recorrentes · folha salarial", url: enderecoRecorrenciaFolha(p.propriedadeId, p.competencia) },
+      pergunta: `Como conferir o vencimento da folha de ${rotuloMes}?`,
+    });
+  }
+  prioridades.sort((a, b) => ORDEM[a.urgencia ?? "depois"] - ORDEM[b.urgencia ?? "depois"]);
+  return { ...r, prioridades, sintese: r.sintese.modo === "deterministica"
+    ? { ...r.sintese, texto: `${plural(prioridades.length, "prioridade", "prioridades")} a partir dos registros que você pode consultar. Confira as fontes antes de decidir.` }
+    : r.sintese };
 }
 
 export async function coletarRadar(ctx: ContextoAssistente): Promise<RadarDTO> {

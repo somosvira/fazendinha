@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { Baby, CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, HeartPulse, History, ListFilter, NotebookPen, ScanHeart, ShieldAlert, Syringe, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -54,7 +55,7 @@ function origemDoMarco({ fato, tentativa }: MarcoHistoria) {
 function detalhesDoMarco({ fato, tentativa, confirmadaPorExame }: MarcoHistoria) {
   const f = fato;
   if (f.reversao) return [traduzir(f.reversao.situacaoDepois), f.reversao.motivo].join(" · ");
-  const nota = f.observacao ?? f.motivo ?? f.anotacaoOriginal;
+  const nota = textoIdeagri(f.observacao || f.motivo || f.anotacaoOriginal);
   const status = f.status === "ANULADO" ? "Anulado" : f.status === "PENDENTE" ? "Pendente" : undefined;
   let detalhes: Array<string | null | undefined>;
   switch (f.grupo) {
@@ -189,7 +190,7 @@ export function HistoricoReprodutivo({ historia, consulta, atualizar, onAbrir, a
   const edicao = useRascunhoConsulta({ tipos }, { tipos: [] as string[] }, v => atualizar({ tipos: v.tipos, pagina: 1 }));
   const campos: CampoConsulta[] = [{
     chave: "evento", ativo: Boolean(tipos.length), limpar: () => edicao.editar("tipos", []),
-    conteudo: <MultiSelect compacto label="Tipos de registro" placeholder="Todos os tipos" options={filtros.map(([label, value]) => ({ label, value }))}
+    conteudo: <MultiSelect label="Tipos de registro" placeholder="Todos os tipos" options={filtros.map(([label, value]) => ({ label, value }))}
       value={edicao.rascunho.tipos} onValueChange={v => edicao.editar("tipos", v)}/>,
   }];
   const invalido = (!!inicio && !dataValida(inicio)) || (!!fim && !dataValida(fim)) || (!!inicio && !!fim && inicio > fim);
@@ -260,7 +261,7 @@ export function HistoricoReprodutivo({ historia, consulta, atualizar, onAbrir, a
           {[5,7,10].map(n => <option key={n} value={n}>{n} por página</option>)}
         </SelectCampo>
       </div>
-      <BarraConsulta campos={campos} edicaoFiltros={edicao} criterios={tipos.map(tipo => ({
+      <BarraConsulta filtrosCompactos campos={campos} edicaoFiltros={edicao} criterios={tipos.map(tipo => ({
         id: tipo, rotulo: filtros.find(([, valor]) => valor === tipo)?.[0] ?? tipo,
         limpar: () => atualizar({ tipos: tipos.filter(t => t !== tipo), pagina: 1 }),
       }))}>
