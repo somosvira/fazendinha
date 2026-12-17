@@ -29,11 +29,22 @@ function renderSidebar(props: Partial<ComponentProps<typeof AppSidebar>> = {}) {
 }
 
 describe("Gestão na sidebar", () => {
-  it("mantém Pessoas fora do grupo e destaca apenas a configuração ao abri-la", () => {
+  it("destaca Configurações e mantém apenas Gastos recorrentes no menu operacional da folha", () => {
+    renderSidebar({
+      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Gastos recorrentes" }],
+      configurarFolha: vi.fn(), emConfiguracaoFolha: true,
+    });
+    expect(screen.getByRole("button", { name: "Configurações" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "Gastos recorrentes" }).hasAttribute("aria-current")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Configurar folha" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pessoas" })).toBeNull();
+  });
+
+  it("mantém os atalhos autorizados para o perfil sem acesso à central", () => {
     const configurar = vi.fn();
     const { onNav } = renderSidebar({
       current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Gastos recorrentes" }],
-      configurarFolha: configurar, emConfiguracaoFolha: true,
+      configurarFolha: configurar, emConfiguracaoFolha: true, podeVer: id => id !== "config",
     });
     const ajustes = screen.getByRole("button", { name: "Configurar folha" });
     expect(ajustes.getAttribute("aria-current")).toBe("page");

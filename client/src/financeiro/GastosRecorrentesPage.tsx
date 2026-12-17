@@ -1,16 +1,17 @@
 import "./folha/recorrentes.css";
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, MoreHorizontal, ChevronDown, Users, ListFilter } from "lucide-react";
+import { CalendarDays, CheckCheck, ReceiptText, ListChecks, MoreHorizontal, ChevronDown, Users, ListFilter } from "lucide-react";
 import { Button as UiButton } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SubTabs } from "@/components/SubTabs";
+import { MonthRangePicker } from "@/components/MonthRangePicker";
 import { navegarPara } from "../router";
 import type { Tab } from "../components/Shell";
 import { codigoOperacao } from "../estoque/navegacao";
 import { brl, Button, CabecalhoTabela, dataBR, Empty, hoje, mesAtual, PageHeader, PaginaFinanceira, Panel, Pill, StatusPill, TabelaFinanceira } from "./financeiro-ui";
 import { DialogFinanceiro } from "./DialogFinanceiro";
-import { deslocarMes, nomeMes } from "./lib/calendario";
+import { nomeMes } from "./lib/calendario";
 import { SelectCampo } from "./SelectCampo";
 import { consultarFolha, consultarOperacoesFolha, consultarParcelaFolha, type ItemFolha, type PagamentoFolha, type ParcelaFolha } from "./folha/api";
 import { PagarFolhaDialog } from "./folha/PagarFolhaDialog";
@@ -21,7 +22,7 @@ import { normalizarBuscaFinanceira } from "./ListaCadastroFinanceiro";
 import { percentualPago, ProgressoFolha } from "./folha/progresso";
 import { ConfiguracaoFolha } from "./folha/ConfiguracaoFolha";
 import { VencimentosFolhaDialog } from "./folha/VencimentosFolhaDialog";
-import { EstadoLeitura, LinkOperacaoFolha, PaginacaoFolha, useConsultaFolha } from "./folha/ui";
+import { abrirLink, enderecoOperacaoFolha, EstadoLeitura, LinkOperacaoFolha, PaginacaoFolha, useConsultaFolha } from "./folha/ui";
 
 const rota = "/financeiro/gastos-recorrentes";
 const competenciaValida = (valor: string | null): valor is string => !!valor && /^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(valor);
@@ -31,16 +32,17 @@ function competenciaDaUrl() {
 }
 
 function ControleCompetencia({ competencia, onChange }: { competencia: string; onChange: (mes: string) => void }) {
-  const opcoes = Array.from({ length: 25 }, (_, i) => deslocarMes(competencia, 6 - i)).filter(competenciaValida);
-  return <div className="inline-flex max-w-full items-center" role="group" aria-label="Selecionar competência">
-    <UiButton type="button" variant="outline" size="icon" aria-label="Mês anterior" className="min-h-10 shrink-0 rounded-r-none"
-      disabled={competencia === "1900-01"} onClick={() => onChange(deslocarMes(competencia, -1))}><ChevronLeft aria-hidden /></UiButton>
-    <SelectCampo aria-label="Competência" value={competencia} onValueChange={onChange} className="min-h-10 min-w-0 rounded-none border-x-0">
-      {opcoes.map(mes => <option key={mes} value={mes}>{nomeMes(mes)}</option>)}
-    </SelectCampo>
-    <UiButton type="button" variant="outline" size="icon" aria-label="Próximo mês" className="min-h-10 shrink-0 rounded-l-none"
-      disabled={competencia === "2099-12"} onClick={() => onChange(deslocarMes(competencia, 1))}><ChevronRight aria-hidden /></UiButton>
-  </div>;
+  const [ano, numero] = competencia.split("-").map(Number);
+  const mes = numero - 1;
+  const inicio = new Date(ano, mes, 1);
+  const de = new Date(ano, mes - 18, 1);
+  const ate = new Date(ano, mes + 6, 1);
+  const chave = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return <MonthRangePicker rotulo="Competência" formatarMes={data => nomeMes(chave(data))}
+    value={{ start: inicio, end: new Date(ano, mes + 1, 0) }}
+    min={de.getFullYear() < 1900 ? new Date(1900, 0, 1) : de}
+    max={ate.getFullYear() > 2099 ? new Date(2099, 11, 1) : ate}
+    onChange={({ start }) => { if (start) onChange(chave(start)); }} />;
 }
 
 function OperacoesDaFolha({ folhaId, compromissoId, sitio, revisao, retorno, podeAbrir }: {
@@ -223,21 +225,25 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
     const ver = podeAbrirOperacao && !!item.operacoes.length;
     const corrigir = podeLancar && (item.podeCorrigir ?? (!item.adotado && item.situacao === "PENDENTE"));
     const retirar = podeLancar && item.podeRetirar;
-    const op = item.operacoes[0];
-    return <div className="flex flex-wrap items-center justify-end gap-2">
-      {pagar && <Button secondary aria-label={`Registrar pagamento de ${item.nome}`} onClick={() => selecionar(item, "individual")}>Registrar pagamento</Button>}
-      {!pagar && ver && (item.operacoes.length === 1
-        ? <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={propriedadeId!} rotuloAcessivel={`Ver pagamento de ${item.nome}`}>Ver pagamento</LinkOperacaoFolha>
-        : <Button secondary onClick={() => selecionar(item, "historico")}>Ver pagamento</Button>)}
-      {(corrigir || retirar || (pagar && ver)) && <DropdownMenu>
-        <DropdownMenuTrigger asChild><UiButton type="button" variant="ghost" size="icon" aria-label={`Mais ações para ${item.nome}`}><MoreHorizontal aria-hidden /></UiButton></DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {pagar && ver && <DropdownMenuItem onSelect={() => selecionar(item, "historico")}>Ver pagamentos registrados</DropdownMenuItem>}
-          {corrigir && <DropdownMenuItem onSelect={() => selecionar(item, "corrigir")}>Corrigir valor devido</DropdownMenuItem>}
-          {retirar && <DropdownMenuItem onSelect={() => selecionar(item, "retirar")}>Retirar da folha</DropdownMenuItem>}
-        </DropdownMenuContent>
-      </DropdownMenu>}
-    </div>;
+    const destino = ver && !pagar && item.operacoes.length === 1
+      ? enderecoOperacaoFolha(item.operacoes[0].id, retorno, propriedadeId!) : null;
+    if (!pagar && !ver && !corrigir && !retirar) return null;
+    return <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <UiButton type="button" variant="ghost" size="icon" aria-label={`Ações para ${item.nome}`}>
+          <MoreHorizontal aria-hidden />
+        </UiButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {pagar && <DropdownMenuItem onSelect={() => selecionar(item, "individual")}>Registrar pagamento</DropdownMenuItem>}
+        {destino && <DropdownMenuItem asChild>
+          <a href={destino} onClick={e => abrirLink(e, () => navegarPara(destino))}>Ver pagamento</a>
+        </DropdownMenuItem>}
+        {ver && !destino && <DropdownMenuItem onSelect={() => selecionar(item, "historico")}>Ver pagamentos registrados</DropdownMenuItem>}
+        {corrigir && <DropdownMenuItem onSelect={() => selecionar(item, "corrigir")}>Corrigir valor devido</DropdownMenuItem>}
+        {retirar && <DropdownMenuItem onSelect={() => selecionar(item, "retirar")}>Retirar da folha</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>;
   }
 
   if (configuracao) return <ConfiguracaoFolha propriedadeId={propriedadeId} podeLancar={podeLancar} voltar={() => navegarPara(retorno)} />;
@@ -284,13 +290,15 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
         </div>}
         {parcela && folha && propriedadeId != null && <>
           <ResumoDaParcela parcela={parcela} editarVencimentos={podeLancar && itens.some(podeMudarVencimento) ? () => setGesto("vencimentos") : undefined} />
-          <Tabs value={aba} onValueChange={setAba}>
-            <TabsList variant="line" aria-label="Folha salarial" className="mb-3">
-              <TabsTrigger value="equipe">Equipe</TabsTrigger>
-              <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>
-              <TabsTrigger value="composicao">Composição</TabsTrigger>
-            </TabsList>
-            <TabsContent value="equipe">
+          <SubTabs ariaLabel="Folha salarial" active={aba} onSelect={setAba}
+            idDaAba={id => "aba-folha-" + id} idDoPainel={id => "painel-folha-" + id}
+            tabs={[
+              { id: "equipe", label: "Equipe", icon: Users },
+              { id: "pagamentos", label: "Pagamentos", icon: ReceiptText },
+              { id: "composicao", label: "Composição", icon: ListChecks },
+            ]} />
+          <div role="tabpanel" id={`painel-folha-${aba}`} aria-labelledby={`aba-folha-${aba}`}>
+            {aba === "equipe" && (
               <Panel className="fin-painel folha-equipe min-w-0 overflow-hidden">
                 <UiButton className="folha-botao-filtros" variant="outline" aria-expanded={mostrarFiltros} aria-controls="folha-filtros" onClick={() => setMostrarFiltros(v => !v)}>
                   <ListFilter aria-hidden /> Buscar e filtrar{(busca || situacao !== "todos") && " · Filtros ativos"}
@@ -318,11 +326,11 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
                           {i.adotado && <p className="text-xs text-muted-foreground">Compromisso de outra operação</p>}
                         </div>
                       </div> },
-                      { chave: "devido", titulo: "A pagar no mês", larguraMinima: 135, valor: true, celula: i => brl(i.devido) },
-                      { chave: "pago", titulo: "Pago", larguraMinima: 112, celula: i => brl(i.pago) },
-                      { chave: "emAberto", titulo: "Em aberto", larguraMinima: 112, celula: i => brl(i.emAberto) },
+                      { chave: "devido", titulo: "A pagar no mês", alinhamento: "direita", larguraMinima: 135, valor: true, celula: i => brl(i.devido) },
+                      { chave: "pago", titulo: "Pago", alinhamento: "direita", larguraMinima: 112, celula: i => brl(i.pago) },
+                      { chave: "emAberto", titulo: "Em aberto", alinhamento: "direita", larguraMinima: 112, celula: i => brl(i.emAberto) },
                       { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 104, celula: i => i.situacao === "CANCELADO" ? <Pill>Cancelado</Pill> : itemPagavel(i) ? <Pill tone="amber">Pendente</Pill> : <Pill tone="green">Pago</Pill> },
-                      { chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 250, celula: acoesItem },
+                      { chave: "acao", titulo: "Ações", acoes: true, larguraMinima: 84, celula: acoesItem },
                     ]} />
                   <PaginacaoFolha dados={dadosTabela} onPagina={setPagina} rotulo="Páginas da folha" />
                   {parcela.resumo.pendentes > 0 && <div className="folha-pendentes">
@@ -337,11 +345,11 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
                   </div>}
                 </>}
               </Panel>
-            </TabsContent>
-            <TabsContent value="pagamentos">
+            )}
+            {aba === "pagamentos" && (
               <OperacoesDaFolha key={parcela.id} folhaId={folha.id} compromissoId={parcela.id} sitio={propriedadeId} revisao={alteracao} retorno={retorno} podeAbrir={podeAbrirOperacao} />
-            </TabsContent>
-            <TabsContent value="composicao">
+            )}
+            {aba === "composicao" && (
               <Panel className="min-w-0">
                 <CabecalhoTabela titulo="Valores deste vencimento" />
                 <dl className="divide-y divide-border px-5">
@@ -349,8 +357,8 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
                     <div className="flex justify-between gap-3 py-3" key={rotulo}><dt>{rotulo}</dt><dd className="font-semibold tabular-nums">{brl(valor)}</dd></div>)}
                 </dl>
               </Panel>
-            </TabsContent>
-          </Tabs>
+            )}
+          </div>
         </>}
       </div>
     </Panel>

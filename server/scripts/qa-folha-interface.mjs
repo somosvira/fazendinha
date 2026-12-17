@@ -51,7 +51,8 @@ try {
   await pagina.getByRole("button", { name: "Preparar folha" }).click();
   for (const nome of nomes) await pagina.getByLabel("Valor líquido de " + nome).fill("1000,00");
   await pagina.getByRole("button", { name: "Confirmar preparação" }).click();
-  await pagina.getByRole("button", { name: "Registrar pagamento de " + nomes[0] }).click();
+  await pagina.getByRole("button", { name: "Ações para " + nomes[0] }).click();
+  await pagina.getByRole("menuitem", { name: "Registrar pagamento" }).click();
   assert.equal(await pagina.getByLabel(/Valor a baixar/).count(), 0);
 
   async function confirmarPagamento() {

@@ -13,7 +13,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
+import { CONFIG_FINANCEIRO, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -195,6 +195,7 @@ export function App() {
       try { localStorage.setItem("side-collapsed", n ? "1" : "0"); } catch { /* noop */ }
       return n;
     });
+  const naCentralFinanceira = () => isSubrotaFinanceira("config", window.location.pathname);
   // Sítio ativo (multi-propriedade) — governa TODO o app (pecuária, financeiro,
   // dashboard). Trocar grava no escopo compartilhado (header X-Propriedade-Id) e
   // remonta o conteúdo via `key` abaixo, forçando refetch no escopo novo. null =
@@ -202,7 +203,7 @@ export function App() {
   const [propAtiva, setPropAtiva] = useState<number | null>(() => {
     const destino = pathToTab(window.location.pathname);
     const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar", "pessoas", "recorrentes"].includes(destino);
-    if (destino !== "gerencial" && !recebeOrigemGerencial) return getPropriedadeAtiva();
+    if (destino !== "gerencial" && !recebeOrigemGerencial && !naCentralFinanceira()) return getPropriedadeAtiva();
     const raw=new URLSearchParams(window.location.search).get("propriedadeId");
     if(raw && /^\d+$/.test(raw) && Number(raw)>0 && Number(raw)<=2147483647) { setPropriedadeAtiva(Number(raw)); return Number(raw); }
     // Painel sem sítio na URL (favorito, recarga) mantém o sítio ativo e o grava na URL,
@@ -224,8 +225,9 @@ export function App() {
         url.searchParams.delete("page");
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
-      if (tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
+      if (naCentralFinanceira() || tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
         const url = new URL(window.location.href);
+        if (id !== getPropriedadeAtiva() && (naCentralFinanceira() || tabAtual.current === "recorrentes")) url.searchParams.delete("compromissoId");
         if (id == null) url.searchParams.delete("propriedadeId");
         else url.searchParams.set("propriedadeId", String(id));
         if (tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
@@ -319,18 +321,19 @@ export function App() {
   };
 
   // Navegação MANUAL (sidebar/conteúdo) — limpa filtros de deep-link p/ não reaplicar stale.
-  function caminhoFolha(configurar = false) {
+  function caminhoFolha(destino: "folha" | "configuracao" | "central" = "folha") {
     const params = new URLSearchParams();
     if (propAtiva != null) params.set("propriedadeId", String(propAtiva));
-    if (configurar) params.set("aba", "configuracao");
-    if (tab === "recorrentes") {
+    if (destino === "configuracao") params.set("aba", "configuracao");
+    if (tab === "recorrentes" || naCentralFinanceira()) {
       const atual = new URLSearchParams(window.location.search);
       for (const chave of ["competencia", "compromissoId"]) {
         const valor = atual.get(chave);
         if (valor) params.set(chave, valor);
       }
     }
-    return tabToPath("recorrentes") + (params.size ? "?" + params : "");
+    const rota = destino === "central" ? CONFIG_FINANCEIRO : tabToPath("recorrentes");
+    return rota + (params.size ? "?" + params : "");
   }
 
   const navegarTab = (t: Tab) => {
@@ -340,7 +343,10 @@ export function App() {
       const contextoGerencial = t === "gerencial" && propAtiva != null
         ? `?${new URLSearchParams({ propriedadeId: String(propAtiva) })}`
         : "";
-      const alvo = t === "recorrentes" ? caminhoFolha() : tabToPath(t) + contextoGerencial;
+      const alvo = t === "recorrentes" ? caminhoFolha()
+        : t === "config" && (tab === "recorrentes" || tab === "pessoas")
+          ? caminhoFolha("central")
+          : tabToPath(t) + contextoGerencial;
       if (window.location.pathname + window.location.search !== alvo) navegarPara(alvo);
     });
   };
@@ -476,7 +482,7 @@ export function App() {
       const t = pathToTab(window.location.pathname);
       const rawSitio = sp.get("propriedadeId");
       const sitioDaUrl = rawSitio && /^\d+$/.test(rawSitio) && Number(rawSitio)>0 && Number(rawSitio)<=2147483647 ? Number(rawSitio) : null;
-      const destinoComSitio = t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco" || t === "pessoas" || t === "recorrentes";
+      const destinoComSitio = naCentralFinanceira() || t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco" || t === "pessoas" || t === "recorrentes";
       const mudaSitioDoDestino = destinoComSitio && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
       const atualizar = () => {
         if((t === "gerencial" || destinoComSitio) && sitioDaUrl != null) {
@@ -736,13 +742,14 @@ export function App() {
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
-        {/* Configurações mantém somente setup global: categorias, sítios e acessos. */}
         {(tab === "config" || tab === "acessos" || tab === "sitios") && (
           <ConfiguracoesHub
             tab={tab}
             onNav={navegarTab}
             isAdmin={isAdmin}
             podeCategorias={canSee("plano")}
+            pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
+            folhaHref={podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
             podePecuaria={canAccessTab("pec-rebanho")}
             podeLancarPecuaria={podeLancarNaSessao(effectiveUser)}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
@@ -783,7 +790,7 @@ export function App() {
         financeiro={visibleTabs}
         emConfiguracaoFolha={tab === "recorrentes" && new URLSearchParams(window.location.search).get("aba") === "configuracao"}
         configurarFolha={propAtiva != null && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes")
-          ? () => navegarPara(caminhoFolha(true)) : undefined}
+          ? () => navegarPara(caminhoFolha("configuracao")) : undefined}
         podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}
         areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
@@ -812,7 +819,7 @@ export function App() {
         onAcessos={!modoAppAtivo() && (effectiveUser.dono || effectiveUser.flags.includes("gerenciarAcessos")) ? () => navegarTab("acessos") : undefined}
         onSair={onSair}
         escopoSitio={<EscopoSitioTopo propAtiva={propAtiva} onTrocarProp={trocarPropriedade} onGerenciar={isAdmin && !modoAppAtivo() ? () => navegarTab("sitios") : undefined}
-          global={tab === "sitios" || tab === "acessos" || tab === "plano" || (tab === "config" && !window.location.pathname.startsWith("/configuracoes/pecuaria"))} />}
+          global={tab === "sitios" || tab === "acessos" || tab === "plano" || (tab === "config" && !window.location.pathname.startsWith("/configuracoes/pecuaria") && !naCentralFinanceira())} />}
       />
       </>}
       <main id="main-content" className="app-main" {...(mobileOpen ? { inert: "" } : {})}>

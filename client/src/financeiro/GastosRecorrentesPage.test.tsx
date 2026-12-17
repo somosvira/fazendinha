@@ -139,12 +139,14 @@ describe("Gastos recorrentes", () => {
 
   it("confirma o saldo integral individual e descarta um diálogo cancelado sem registrar pagamento", async () => {
     const { previa, pagar } = abrir();
-    const botao = await screen.findByRole("button", { name: "Registrar pagamento de Carlos Lima" });
-    fireEvent.click(botao);
+    const botao = await screen.findByRole("button", { name: "Ações para Carlos Lima" });
+    fireEvent.keyDown(botao, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Registrar pagamento" }));
     let modal = await screen.findByRole("dialog", { name: "Registrar pagamento" });
     fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
     expect(pagar).not.toHaveBeenCalled();
-    fireEvent.click(botao);
+    fireEvent.keyDown(botao, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Registrar pagamento" }));
     modal = await screen.findByRole("dialog", { name: "Registrar pagamento" });
     expect(within(modal).queryByRole("textbox", { name: /Valor a baixar/ })).toBeNull();
     const confirmar = within(modal).getByRole("button", { name: "Confirmar pagamento" }) as HTMLButtonElement;
@@ -285,7 +287,7 @@ describe("Gastos recorrentes", () => {
     }));
     render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
     expect(await screen.findByText("Compromisso de outra operação")).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("button", { name: "Mais ações para Carlos Lima" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ações para Carlos Lima" }), { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "Corrigir valor devido" })).toBeNull();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Retirar da folha" }));
     const modal = await screen.findByRole("dialog", { name: "Retirar da folha" });

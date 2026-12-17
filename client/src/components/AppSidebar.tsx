@@ -336,6 +336,9 @@ export function AppSidebar({
   // IDs antigos de caixinha/categorias continuam aceitos por links históricos,
   // mas não aparecem como áreas financeiras independentes.
   const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
+  // Perfis sem a central de configurações mantêm os atalhos já autorizados.
+  const central = podeVer("config");
+  const naCentral = central && (emConfiguracaoFolha || current === "pessoas");
   const recorrentes = financeiro.some(t => t.id === "recorrentes");
   const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id));
   // wrapper: clicar em qualquer aba fecha o drawer no mobile
@@ -388,9 +391,9 @@ export function AppSidebar({
           </div>
         </section>
       )}
-      {!modoApp && (itensFinanceiros.length > 0 || financeiro.some(t => t.id === "pessoas")) && <h2 className="px-2.5 py-2 text-xs font-semibold text-ink-3">Gestão</h2>}
+      {!modoApp && (itensFinanceiros.length > 0 || (!central && financeiro.some(t => t.id === "pessoas"))) && <h2 className="px-2.5 py-2 text-xs font-semibold text-ink-3">Gestão</h2>}
       {itensFinanceiros.length > 0 && (
-        <div className={cn("flex flex-col gap-px", recorrentes && "menu-financeiro", recorrentes && (itensFinanceiros.some(t => t.id === current) || current === "plano") && "menu-financeiro-ativo")}>
+        <div className={cn("flex flex-col gap-px", recorrentes && "menu-financeiro", recorrentes && !naCentral && (itensFinanceiros.some(t => t.id === current) || current === "plano") && "menu-financeiro-ativo")}>
           <GroupToggle id="financeiro" label="Financeiro" isOpen={!collapsedGroups.has("financeiro")} onToggle={() => toggleGroup("financeiro")} />
           {!collapsedGroups.has("financeiro") && (
             <div className="ml-[19px] mt-1 flex flex-col gap-px border-l border-[rgba(232,220,196,0.14)] pl-1 min-[901px]:max-[1101px]:ml-0 min-[901px]:max-[1101px]:border-l-0 min-[901px]:max-[1101px]:pl-0 [.side-collapsed_&]:ml-0 [.side-collapsed_&]:border-l-0 [.side-collapsed_&]:pl-0">
@@ -406,7 +409,7 @@ export function AppSidebar({
                   activeWhen={t.id === "cadastros" ? ["plano"] : undefined}
                 />
               ))}
-              {recorrentes && configurarFolha && <Item id="recorrentes" label="Configurar folha" nested configuracaoFolha
+              {!central && recorrentes && configurarFolha && <Item id="recorrentes" label="Configurar folha" nested configuracaoFolha
                 current={emConfiguracaoFolha ? "recorrentes" : null}
                 onNav={() => { configurarFolha(); onMobileToggle(false); }} />}
             </div>
@@ -414,7 +417,7 @@ export function AppSidebar({
         </div>
       )}
 
-      {!modoApp && financeiro.some(t => t.id === "pessoas") && <Item id="pessoas" label="Pessoas" current={current} onNav={nav} />}
+      {!modoApp && !central && financeiro.some(t => t.id === "pessoas") && <Item id="pessoas" label="Pessoas" current={current} onNav={nav} />}
       {areasVisiveis.map((area) => {
         const isOpen = openExtras === area.id;
         const groupOpen = !collapsedGroups.has(area.id);
@@ -460,7 +463,7 @@ export function AppSidebar({
       )}
       {!modoApp && podeVer("config") && (
         <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
-          <Item id="config" label="Configurações" current={current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
+          <Item id="config" label="Configurações" current={naCentral ? "config" : current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
         </div>
       )}
     </div>

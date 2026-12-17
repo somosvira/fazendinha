@@ -101,6 +101,6 @@
 @media (max-width: 700px) {
   .folha-comandos { width: 100%; }
   .folha-comandos > button, .folha-comandos > [role="group"] { width: 100%; }
-  .folha-comandos > [role="group"] > :nth-child(2) { flex: 1; }
+  .folha-comandos > [role="group"] > [role="combobox"] { flex: 1; }
   .folha-vencimento button { min-height: 40px; }
 }
