@@ -17,6 +17,7 @@ export function FormFiliacao({ animal, onSalvo, onFechar }: {
   onFechar: () => void;
 }) {
   const toast = useToast();
+  const [alteracaoManual, setAlteracaoManual] = useState(false);
   const [mae, setMae] = useState<ValorGenitor>(() => ladoParaValor(animal.filiacao?.mae ?? null));
   const [pai, setPai] = useState<ValorGenitor>(() => ladoParaValor(animal.filiacao?.pai ?? null));
   const [avisos, setAvisos] = useState<Array<{ campo: string; mensagem: string }>>([]);
@@ -52,15 +53,16 @@ export function FormFiliacao({ animal, onSalvo, onFechar }: {
 
   const formId = "form-filiacao-animal";
   return (
-    <PainelCadastro compacto icon={Baby} aberto titulo={`Filiação de ${animal.brinco}`} onFechar={() => { if (!salvando) onFechar(); }}
-      rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar filiação"}</Button></>}>
+    <PainelCadastro alteracoesExternas={alteracaoManual}
+    compacto icon={Baby} aberto titulo="Filiação do animal" subtitulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} bloqueado={salvando} onFechar={() => { if (!salvando) onFechar(); }}
+      rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar filiação"}</Button></div>}>
       <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-5">
         <ErrorBox erro={erroGeral} />
         {avisos.length > 0 && <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {avisos.map((a, i) => <p key={i}>{a.mensagem}</p>)}
         </div>}
-        <CampoGenitor rotulo="Mãe" sexo="F" ladoInicial={animal.filiacao.mae} excluirAnimalId={animal.id} valor={mae} onChange={setMae} erro={errosGenitor.mae} />
-        <CampoGenitor rotulo="Pai" sexo="M" ladoInicial={animal.filiacao.pai} excluirAnimalId={animal.id} valor={pai} onChange={setPai} erro={errosGenitor.pai} />
+        <CampoGenitor rotulo="Mãe" sexo="F" ladoInicial={animal.filiacao.mae} excluirAnimalId={animal.id} valor={mae} onChange={valor => { setAlteracaoManual(true); setMae(valor); }} erro={errosGenitor.mae} />
+        <CampoGenitor rotulo="Pai" sexo="M" ladoInicial={animal.filiacao.pai} excluirAnimalId={animal.id} valor={pai} onChange={valor => { setAlteracaoManual(true); setPai(valor); }} erro={errosGenitor.pai} />
       </form>
     </PainelCadastro>
   );

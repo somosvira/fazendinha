@@ -32,7 +32,8 @@ export function FormMovimentar({ animais, propriedades, lotes, propriedadeInicia
   const [lista, setLista] = useState<AnimalResumo[]>(animais);
   const [propriedadeId, setPropriedadeId] = useState<string>(propriedadeInicial != null ? String(propriedadeInicial) : "");
   const [loteId, setLoteId] = useState<string>(loteInicial ?? "");
-  const [data, setData] = useState(hoje());
+  const [dataInicial] = useState(hoje);
+  const [data, setData] = useState(dataInicial);
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
@@ -67,15 +68,21 @@ export function FormMovimentar({ animais, propriedades, lotes, propriedadeInicia
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
+  const umAnimal = animais.length === 1 && lista.length === 1;
   const titulo = lista.length === 1 ? "Movimentar animal" : `Movimentar ${lista.length} animais`;
   const formId = "form-movimentar-animais";
-  return <PainelCadastro compacto icon={ArrowLeftRight} aberto titulo={titulo} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button type="submit" form={formId} disabled={salvando || !lista.length}>{salvando ? "Salvando…" : "Movimentar"}</Button></>}>
+  return <PainelCadastro alteracoesExternas={data !== dataInicial || lista.length !== animais.length || propriedadeId !== String(propriedadeInicial ?? "") || loteId !== (loteInicial ?? "")}
+    compacto icon={ArrowLeftRight} aberto titulo={titulo} subtitulo={lista.length === 1 ? [lista[0].brinco, lista[0].nome].filter(Boolean).join(" · ") : undefined} bloqueado={salvando} onFechar={() => { if (!salvando) onFechar(); }}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando || !lista.length}>{salvando ? "Salvando…" : "Movimentar"}</Button></div>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-4">
       <ErrorBox erro={erroGeral ?? erro} />
       {!destinoFixo && propriedadeId && lista.some(a => String(a.propriedade?.id) === propriedadeId && (a.lote?.id ?? "") === loteId) && <p role="status" className="text-sm text-ink-3">O destino coincide com a localização atual de parte da seleção. Confira o sítio, o lote e a data antes de movimentar.</p>}
 
-      <div>
+      {umAnimal ? <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+        <p><strong className="block">Origem atual</strong>{localizacaoAtual(lista[0])}</p>
+        <button type="button" aria-label={`Tirar ${lista[0].brinco}`} onClick={() => tirar(lista[0].id)}
+          className="shrink-0 rounded-lg p-1.5 text-ink-2 hover:bg-card hover:text-destructive"><X size={14} /></button>
+      </div> : <div>
         <div className="text-sm font-medium">Animais selecionados</div>
         <ul className="mt-1.5 space-y-2">
           {lista.map((a) => <li key={a.id} className="flex items-center justify-between gap-3 border-b border-border py-2 text-sm">
@@ -87,7 +94,7 @@ export function FormMovimentar({ animais, propriedades, lotes, propriedadeInicia
           </li>)}
         </ul>
         {!lista.length && <p role="alert" className="mt-1.5 text-sm text-destructive">Nenhum animal selecionado — tire menos animais ou cancele para escolher outros.</p>}
-      </div>
+      </div>}
 
       {destinoFixo
         ? <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm">

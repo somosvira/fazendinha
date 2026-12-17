@@ -1,10 +1,11 @@
+import { ContextoModaisFicha } from "@/components/ModalTerrano";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 /* Seletor de data única no visual do DateRangePicker: campo digitável (dd/mm/aaaa, com as
  * barras inseridas sozinhas) + botão que abre o mesmo calendário, com selects de mês e ano
  * para saltar longe (data de nascimento de anos atrás). Substitui o <input type="date">
  * nativo, que muda de cara a cada navegador. Valor sempre "aaaa-mm-dd" (ou "" vazio). */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { getHoje } from "../lib/hoje";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
+  const ficha = useContext(ContextoModaisFicha);
   const [texto, setTexto] = useState(() => formatarDataDigitada(value));
   const [aberto, setAberto] = useState(false);
   const selecionada = dateFromIso(value);
@@ -130,7 +132,7 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
   const hoje = getHoje();
   const hojePermitido = !(minDate && isoDate(hoje) < isoDate(minDate)) && !(maxDate && isoDate(hoje) > isoDate(maxDate));
 
-  const calendario = <PopoverContent align="end" collisionPadding={12} className={cn("max-h-[var(--radix-popover-content-available-height)] w-[min(300px,calc(100vw-24px))] overflow-y-auto bg-background p-4", popoverClassName)}>
+  const calendario = <PopoverContent align="end" collisionPadding={12} className={cn("max-h-[var(--radix-popover-content-available-height)] w-[min(300px,calc(100vw-24px))] overflow-y-auto bg-background p-4", ficha && "z-[1350]", popoverClassName)}>
         <div className="mb-3 flex items-center gap-1.5">
           <Button type="button" variant="ghost" size="icon" aria-label="Mês anterior" onClick={() => mudarVista(vista.getFullYear(), vista.getMonth() - 1)}><ChevronLeft size={16} /></Button>
           <SelectCampo aria-label="Mês" value={vista.getMonth()} onValueChange={(valorSelecionado) => mudarVista(vista.getFullYear(), Number(valorSelecionado))} className="min-w-0 flex-1 rounded-md border border-border bg-card px-1.5 py-1 font-sans text-[15px]">

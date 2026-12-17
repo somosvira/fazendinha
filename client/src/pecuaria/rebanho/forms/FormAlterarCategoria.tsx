@@ -19,7 +19,8 @@ export function FormAlterarCategoria({ animal, categorias, onSalvo, onFechar }: 
   onFechar: () => void;
 }) {
   const [categoriaId, setCategoriaId] = useState(categorias[0]?.id ?? "");
-  const [data, setData] = useState(hoje());
+  const [dataInicial] = useState(hoje);
+  const [data, setData] = useState(dataInicial);
   const [motivo, setMotivo] = useState("");
   const [erros, setErros] = useState<{ categoriaId?: string; data?: string; motivo?: string }>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
@@ -46,11 +47,15 @@ export function FormAlterarCategoria({ animal, categorias, onSalvo, onFechar }: 
   };
 
   const formId = "form-alterar-categoria";
-  return <PainelCadastro icon={Tags} compacto aberto titulo={`Alterar categoria de ${animal.brinco}`} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar categoria"}</Button></>}>
+  return <PainelCadastro alteracoesExternas={data !== dataInicial}
+    icon={Tags} compacto aberto titulo="Alterar categoria" subtitulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} bloqueado={salvando} onFechar={() => { if (!salvando) onFechar(); }}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar categoria"}</Button></div>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-4">
       <ErrorBox erro={erroGeral} />
       
+      <p className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+        <strong className="block">Categoria atual</strong>{animal.categoria?.nome ?? "Sem categoria"}
+      </p>
       <CampoFormulario id="categoria-nova" rotulo="Nova categoria" obrigatorio erro={erros.categoriaId}>{(p) => <SelectCampo {...p} required value={categoriaId} onValueChange={(valorSelecionado) => setCategoriaId(valorSelecionado)} className={classeInput}>
         <option value="">Selecione</option>
         {categorias.map((c) => <option key={c.id} value={c.id}>{rotuloOpcaoCategoria(categorias, c)}</option>)}

@@ -179,6 +179,9 @@ it("revisa a aptidão no modal e conserva os demais alertas da matriz gestante",
   fireEvent.click(abrir);
   const dialogo = within(screen.getByRole("dialog"));
   fireEvent.change(dialogo.getByRole("textbox", { name: "Motivo da revisão" }), { target: { value: "Correção conforme laudo" } });
+  const confirmar = dialogo.getByRole<HTMLButtonElement>("button", { name: "Confirmar revisão do exame" });
+  expect(confirmar.disabled).toBe(true);
+  await alterarControle(dialogo.getByLabelText("Resultado corrigido"), { target: { value: "INCONCLUSIVO" } });
   fireEvent.click(dialogo.getByRole("button", { name: "Confirmar revisão do exame" }));
   await waitFor(() => expect(corrigirToqueAptidao).toHaveBeenCalledWith("exame", {
     propriedadeId: 1, motivo: "Correção conforme laudo", resultado: "INCONCLUSIVO", chave: expect.any(String),
@@ -258,4 +261,22 @@ it("não inventa contagens em caso de falha e mantém o acesso às consultas dis
   expect(screen.queryByText("Apta")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retornos Não consultado" }));
   expect(consulta.verPainel).toHaveBeenCalledWith("retornos");
+});
+
+it("protege uma alteração somente pelo calendário do toque sem esconder o seletor atrás do painel", async () => {
+  const { ToqueAptidaoFormulario } = await import("./ToqueAptidaoFormulario");
+  const { ContextoModaisFicha } = await import("@/components/ModalTerrano");
+  const fechar = vi.fn();
+  render(<ContextoModaisFicha.Provider value="101 · Matriz">
+    <ToqueAptidaoFormulario animalId="a" propriedadeId={1} onMudou={vi.fn()} emModal aberto onFechar={fechar} />
+  </ContextoModaisFicha.Provider>);
+  fireEvent.click(screen.getAllByRole("button", { name: "Abrir calendário" })[0]);
+  const anterior = await screen.findByRole("button", { name: "Mês anterior" });
+  expect(anterior.closest('[data-slot="popover-content"]')?.classList.contains("z-[1350]")).toBe(true);
+  fireEvent.click(anterior);
+  fireEvent.click(document.querySelector<HTMLButtonElement>("button[data-date]:not(:disabled)")!);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Mês anterior" })).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(await screen.findByRole("button", { name: "Continuar editando" })).toBeTruthy();
+  expect(fechar).not.toHaveBeenCalled();
 });

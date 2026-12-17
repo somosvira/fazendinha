@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Check, ClipboardCheck, Info, ScanHeart, Undo2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/DatePicker";
 import { SelectCampo } from "@/financeiro/SelectCampo";
@@ -39,6 +40,7 @@ function Formulario({ gestacao, animal, propriedadeId, tentativa, avaliacoes, ho
   Props & { retorno: HTMLElement; fechar: () => void }) {
   const [previa, setPrevia] = useState<ImpactoReversao>();
   const [revisao, setRevisao] = useState<ComprovanteReversao>();
+  const [descartar, setDescartar] = useState(false);
   const [exame, setExame] = useState(false);
   const [destino, setDestino] = useState<DestinoReversao>();
   const [data, setData] = useState(hoje);
@@ -58,7 +60,7 @@ function Formulario({ gestacao, animal, propriedadeId, tentativa, avaliacoes, ho
     setPrevia(undefined);
     preverReversao(gestacao.id, { propriedadeId, destino: "RESTAURAR" }, controle.signal)
       .then(r => { if (!controle.signal.aborted) setPrevia(r); })
-      .catch(e => { if (!controle.signal.aborted) setErro(e instanceof Error ? e.message : String(e)); });
+      .catch(e => { if (!controle.signal.aborted) setErro(e instanceof TypeError ? "Não foi possível consultar os efeitos da reversão. Confira a conexão e tente novamente." : e instanceof Error ? e.message : String(e)); });
     return () => controle.abort();
   }, [gestacao.id, propriedadeId, tentativaLeitura]);
 
@@ -91,22 +93,27 @@ function Formulario({ gestacao, animal, propriedadeId, tentativa, avaliacoes, ho
   const tipoAvaliacao = avaliacao?.exame?.finalidadePrincipal ?? avaliacao?.tipo;
   const tituloAvaliacao = tipoAvaliacao === "RECONFIRMACAO" ? "Reconfirmação" : "Avaliação vinculada";
   const etapa = exame ? tituloAvaliacao : bloqueado ? "Reversão bloqueada" : revisao ? "Revisar reversão" : "Reverter gestação";
+  function solicitarSaida() {
+    if (enviando.current) return;
+    if (destino || motivo || justificativa.trim()) setDescartar(true);
+    else fechar();
+  }
   function voltar() {
     if (exame) setExame(false);
     else if (revisao) {
       setRevisao(undefined);
       if (erro) recarregar(n => n + 1);
       setErro("");
-    } else fechar();
+    } else solicitarSaida();
   }
 
-  return <ModalRegistroReprodutivo elevado acao={revisao && !bloqueado ? "revisarReversao" : "reversao"}
-    titulo={etapa} etapa={etapa} animal={animal} retornoFoco={retorno} onFechar={fechar} bloqueado={ocupado}
+  return <><ModalRegistroReprodutivo elevado acao={revisao && !bloqueado ? "revisarReversao" : "reversao"}
+    titulo={etapa} etapa={etapa} animal={animal} retornoFoco={retorno} onFechar={solicitarSaida} bloqueado={ocupado}
     rodape={<RodapeReprodutivo fechar={<Button variant="outline" disabled={ocupado} onClick={voltar}><ArrowLeft/>Voltar</Button>}>
-      {exame ? <Button onClick={fechar}>Ver gestação</Button>
+      {exame ? <Button onClick={solicitarSaida}>Ver gestação</Button>
         : bloqueado ? avaliacao && <Button onClick={() => setExame(true)}><ScanHeart/>Ver avaliação</Button>
         : !previa ? erro && <Button onClick={() => recarregar(n => n + 1)}>Tentar novamente</Button>
-        : revisao ? <Button disabled={ocupado} onClick={avancar}><Check/>Confirmar reversão</Button>
+        : revisao ? <Button variant="destructive" disabled={ocupado} onClick={avancar}><Check/>Confirmar reversão</Button>
         : <Button type="submit" form="repro-reversao" disabled={ocupado || !valido}><ArrowRight/>Revisar reversão</Button>}
     </RodapeReprodutivo>}>
     {erro && <p role="alert">{erro}</p>}
@@ -173,14 +180,19 @@ function Formulario({ gestacao, animal, propriedadeId, tentativa, avaliacoes, ho
         </label>
       </form>}
     </>}
-  </ModalRegistroReprodutivo>;
+  </ModalRegistroReprodutivo>
+    <ConfirmDialog open={descartar} camada="sobreDetalhe" contexto={animal} title="Descartar alterações?"
+      message="A reversão da gestação ainda não foi registrada." confirmLabel="Descartar alterações"
+      cancelLabel="Continuar editando" focoInicial="cancelar" tone="danger"
+      onConfirm={fechar} onCancel={() => setDescartar(false)}/>
+  </>;
 }
 
-export function ResultadoReversao({ comprovante: { entrada, resultado }, animal, fechar }: {
-  comprovante: ComprovanteReversao; animal?: string; fechar: () => void;
+export function ResultadoReversao({ comprovante: { entrada, resultado }, animal, fechar, retornoFoco }: {
+  comprovante: ComprovanteReversao; animal?: string; fechar: () => void; retornoFoco?: HTMLElement | null;
 }) {
   return <ModalRegistroReprodutivo acao="gestacaoRevertida" titulo="Gestação revertida" animal={animal}
-    onFechar={fechar} rodape={<Button onClick={fechar}><ArrowRight/>Ver ficha</Button>}>
+    onFechar={fechar} retornoFoco={retornoFoco} rodape={<Button onClick={fechar}><ArrowRight/>Ver ficha</Button>}>
     <GradeReprodutiva titulo="Resultado da reversão" icone={ClipboardCheck}>
       {resultado.alteracoes.map(({registro, depois}, i) =>
         <DadoReprodutivo key={i} rotulo={registro}>{depois}</DadoReprodutivo>)}

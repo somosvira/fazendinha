@@ -127,18 +127,18 @@ export function ModalHistoriaCiclo({
         titulo.focus({ preventScroll: true });
       }
     }}
-    rodape={<div className="modal-historia-rodape">
+    rodape={(voltar || acoes) && <div className="modal-historia-rodape">
       {voltar && <Button type="button" variant="outline" onClick={voltar}><ArrowLeft aria-hidden="true"/>Voltar</Button>}
-      <div>{acoes}</div>
+      {acoes && <div>{acoes}</div>}
     </div>}>
     <div className="modal-historia-corpo">
-      {parto && dados}
+      {assunto === "Declaração" && dados}
       {!ocultarSintese && <div className="modal-historia-sintese">
         <div><strong>{sintese}</strong>{complemento && <span>{complemento}</span>}</div>
         {acaoSintese}
       </div>}
       <section aria-label={assunto} className="modal-historia-assunto">{children}</section>
-      {!parto && dados}
+      {assunto !== "Declaração" && dados}
       {aposRegistro}
       {temVinculos && <section className="historia-relacionados" aria-label="Eventos relacionados">
         <h3><History size={17} aria-hidden="true"/>Eventos relacionados</h3>

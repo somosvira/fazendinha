@@ -218,3 +218,64 @@
   :root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano { overflow-y: auto; }
   .modal-terrano-corpo:not([data-livre]) { flex: none; overflow: visible; }
 }
+
+/* As ações da ficha precisam conservar o verbo e o objeto mesmo nos diálogos
+   compactos. A marca da ficha atravessa o portal, sem mudar os outros usos. */
+:root [role="dialog"][data-slot="dialog-content"].modal-terrano[data-ficha] > .modal-terrano-rodape {
+  flex-wrap: wrap;
+}
+:root [role="dialog"][data-slot="dialog-content"].modal-terrano[data-ficha] > .modal-terrano-rodape :is(button, a)[data-slot="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: auto;
+  min-height: 44px;
+  padding: 9px 14px;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.modal-terrano[data-ficha] .modal-terrano-rodape :is(button, a) > svg { margin: 0; }
+.modal-terrano[data-ficha] .modal-terrano-rodape .modal-terrano-erro { flex-basis: 100%; }
+.modal-terrano[data-ficha] .modal-terrano-rodape [data-slot="button"]:disabled {
+  opacity: 1;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  border-color: var(--border);
+}
+.modal-terrano[data-ficha] .modal-terrano-rodape [data-variant="default"]:disabled {
+  color: var(--primary-foreground);
+  background: color-mix(in srgb, var(--primary) 55%, #596665);
+}
+@media (max-width: 545px) {
+  :root [role="dialog"][data-slot="dialog-content"].modal-terrano[data-ficha] > .modal-terrano-rodape,
+  .modal-terrano[data-ficha] .repro-grade-rodape,
+  .modal-terrano[data-ficha] .modal-historia-rodape,
+  .modal-terrano[data-ficha] .modal-historia-rodape > div:not(:empty) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    width: 100%;
+  }
+  .modal-terrano[data-ficha] .modal-terrano-rodape [data-slot="button"] { width: 100%; }
+  .modal-terrano[data-ficha] .modal-historia-rodape > div:empty { display: none; }
+}
+
+/* A seleção na ficha pode ter uma única opção. A lista limita a altura quando cresce. */
+.dialogo-selecao-produtos[data-slot="dialog-content"][data-ficha] {
+  height: auto;
+  max-height: min(760px, calc(100dvh - 40px));
+}
+.dialogo-selecao-produtos[data-ficha] .modal-terrano-corpo > [aria-busy] { flex: 0 1 auto; }
+.dialogo-selecao-produtos[data-ficha] .modal-terrano-corpo > .min-h-12:empty { display: none; }
+
+@media (max-width: 545px) {
+  .modal-terrano[data-ficha] .modal-terrano-rodape .flex.justify-end:has(> [data-slot="button"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    gap: 8px;
+  }
+}

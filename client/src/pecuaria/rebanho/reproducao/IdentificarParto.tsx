@@ -1,8 +1,9 @@
 import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { SeletorCria } from "../components/SeletorCria";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CalendarDays, Baby } from "lucide-react";
+import { PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { SelectBuscavel } from "../../../components/SelectBuscavel";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { listarAnimais } from "../api";
@@ -22,6 +23,7 @@ export function IdentificarParto({
   dataEntrada,
   dataNascimento,
   inicial,
+  modalDeclaracao,
   emCadastro,
   criasReservadas,
   datasReservadas,
@@ -34,6 +36,7 @@ export function IdentificarParto({
   dataEntrada?: string;
   dataNascimento?: string;
   inicial?: Rascunho;
+  modalDeclaracao?: { titulo: string; contexto?: string; voltar: string; cabecalho?: ReactNode; alteracoes?: boolean };
   emCadastro?: boolean;
   criasReservadas?: ReadonlySet<string>;
   datasReservadas?: ReadonlySet<string>;
@@ -42,6 +45,7 @@ export function IdentificarParto({
   onVoltar: () => void;
 }) {
   const controleId = useId();
+  const enviando = useRef(false);
   const [buscando, setBuscando] = useState<number | null>(inicial?.crias.length ? null : 0);
   const [id] = useState(() => inicial?.id ?? crypto.randomUUID());
   const [crias, setCrias] = useState(inicial?.crias ?? []);
@@ -82,6 +86,8 @@ export function IdentificarParto({
       : "";
 
   async function incluir() {
+    if (enviando.current || invalido) return;
+    enviando.current = true;
     setOcupado(true);
     setErro("");
     try {
@@ -98,6 +104,7 @@ export function IdentificarParto({
         e instanceof Error ? e.message : "Não foi possível incluir o parto.",
       );
     } finally {
+      enviando.current = false;
       setOcupado(false);
     }
   }
@@ -110,7 +117,8 @@ export function IdentificarParto({
     : !crias.length || crias.some(c => !c.animalId));
 
   const campos = (
-    <div className="grid gap-3 p-5" onSubmit={bloquearEnvio}>
+    <div className={modalDeclaracao ? "grid gap-4" : "grid gap-3 p-5"} onSubmit={bloquearEnvio}>
+      {modalDeclaracao?.cabecalho}
       <ErrorBox erro={erro || conflito} />
       {!emCadastro && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={semCria} onChange={e => setSemCria(e.target.checked)} /> Cria não cadastrada</label>}
       {emCadastro && inicial && !inicial.crias.length && <ConfirmacaoCiencia
@@ -309,12 +317,24 @@ export function IdentificarParto({
           Adicionar fonte ou observação
         </Button>
       )}
-      {!emCadastro && <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+      {!emCadastro && !modalDeclaracao && <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         
         <Button type="button" disabled={invalido} onClick={() => void incluir()}>Salvar declaração</Button>
       </div>}
     </div>
   );
+  const envio = <Button type="button" disabled={invalido} onClick={() => void incluir()}>
+    {ocupado ? "Salvando…" : inicial ? "Salvar revisão" : "Salvar declaração"}
+  </Button>;
+  if (modalDeclaracao) return <PainelCadastro icon={Baby} aberto camada="sobreDetalhe" titulo={modalDeclaracao.titulo}
+    subtitulo={modalDeclaracao.contexto} onFechar={onVoltar} bloqueado={ocupado}
+    alteracoesExternas={Boolean(modalDeclaracao.alteracoes || semCria !== Boolean(inicial && !inicial.crias.length)
+      || nota !== (inicial?.observacao ?? "") || referencia !== (inicial?.referencia ?? "")
+      || saldo !== (inicial?.saldoAnterior ?? "A_CONFERIR") || JSON.stringify(crias) !== JSON.stringify(inicial?.crias ?? []))}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" secondary disabled={ocupado} onClick={fechar}>{modalDeclaracao.voltar}</Button>
+      {envio}
+    </div>}>{campos}</PainelCadastro>;
   if (!emCadastro) return campos;
   return <DialogFinanceiro icon={Baby}
     titulo={inicial ? "Rever parto anterior" : "Vincular cria existente"}

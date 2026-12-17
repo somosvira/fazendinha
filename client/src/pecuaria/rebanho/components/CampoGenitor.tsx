@@ -77,7 +77,7 @@ export function CampoGenitor({ rotulo, sexo, ladoInicial, excluirAnimalId, valor
     const acao = `${atual.tipo === "NENHUM" ? "Selecionar" : "Trocar"} ${rotulo.toLowerCase()}`;
     return <div id={`${idBase}-${sexo === "F" ? "mae" : "pai"}`} tabIndex={-1} className="outline-none">
       <div className="flex min-h-14 w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-2 text-sm">
-        <strong className="w-12 shrink-0">{rotulo}</strong><span className="min-w-0 flex-1"><strong className="block break-words">{nome}</strong>{detalhe && <span className="block text-ink-3">{detalhe}</span>}</span>
+        <strong className="w-12 shrink-0">{rotulo}</strong><span className="min-w-0 flex-[1_1_8rem]"><strong className="block break-words">{nome}</strong>{detalhe && <span className="block text-ink-3">{detalhe}</span>}</span>
         <Button ref={botaoCompacto} type="button" variant="outline" aria-label={`${rotulo}: ${nome}. ${acao}`} onClick={() => setExpandido(true)}>{acao}</Button>
       </div>
       {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}

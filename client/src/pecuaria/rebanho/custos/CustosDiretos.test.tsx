@@ -2,6 +2,7 @@
 import { alterarControle, esperarOpcoes, mudarCampo, opcoesDoCampo } from "../../../lib/controles.fixture";
 import { afterEach,beforeEach,describe,it,expect,vi } from "vitest";
 import { cleanup,render,screen,fireEvent,waitFor } from "@testing-library/react";
+import { RebanhoApiError } from "../api";
 import { CustosDiretos } from "./CustosDiretos";
 import { obterCustos,escreverCustos,obterPreparatorios,type CustosDTO } from "./api";
 vi.mock("../../../lib/hoje",()=>({getHoje:()=>new Date(2026,9,18),getHojeISO:()=>"2026-10-18"}));
@@ -177,4 +178,77 @@ it("mantém preparatórios pendentes legíveis e dispensa controles sem outra p�
   expect(screen.queryByRole("button",{name:"Anterior"})).toBeNull();
   expect(screen.queryByRole("button",{name:"Próxima"})).toBeNull();
   expect(screen.getByText("1 componente")).toBeTruthy();
+});
+
+
+it("explica a ausência de fontes e impede abrir o ajuste vazio", async () => {
+  vi.mocked(obterCustos).mockResolvedValue({ ...dados(), fontes: [] });
+  render(<CustosDiretos animalId="a" propriedadeId={1} podeLancar mediaPorTentativa />);
+  expect(await screen.findByText("Nenhum registro disponível para classificação.")).toBeTruthy();
+  const ajuste = screen.getByRole<HTMLButtonElement>("button", { name: "Ajustar custos" });
+  expect(ajuste.disabled).toBe(true);
+  fireEvent.click(ajuste);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("permite ajustar uma fonte mesmo sem componentes na consulta e envia pelo rodapé", async () => {
+  vi.mocked(obterCustos).mockResolvedValue({ ...dados(), componentes: [], totalComponentes: 0 });
+  render(<CustosDiretos animalId="a" propriedadeId={1} podeLancar mediaPorTentativa identificacaoAnimal="101 · Brisa" />);
+  const ajuste = screen.getByRole<HTMLButtonElement>("button", { name: "Ajustar custos" });
+  await waitFor(() => expect(ajuste.disabled).toBe(false));
+  fireEvent.click(ajuste);
+  expect(screen.getByText("101 · Brisa")).toBeTruthy();
+  await alterarControle(screen.getByLabelText("Fato a classificar"), { target: { value: "TENTATIVA:t" } });
+  await alterarControle(screen.getByLabelText("Motivo da classificação"), { target: { value: "Conferência da origem" } });
+  const envio = screen.getByRole("button", { name: "Salvar classificação" });
+  expect(envio.closest(".modal-terrano-rodape")).toBeTruthy();
+  fireEvent.click(envio);
+  await waitFor(() => expect(escreverCustos).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(ajuste));
+  expect(screen.queryByText("Descartar alterações?")).toBeNull();
+  expect(obterCustos).toHaveBeenCalledTimes(2);
+});
+
+
+it("abre classificação e preparatórios em painéis separados na ficha de Reprodução", async () => {
+  render(<CustosDiretos tentativaId="t" propriedadeId={1} podeLancar edicaoPorModal identificacaoAnimal="101 · Brisa" />);
+  await screen.findByRole("list", { name: "Componentes do custo direto registrado" });
+  fireEvent.click(screen.getByRole("button", { name: "Ajustar classificação" }));
+  expect(screen.getByRole("dialog", { name: "Ajustar classificação" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Confirmar vínculo" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar aos custos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Vincular preparatórios" }));
+  expect(screen.getByRole("dialog", { name: "Vincular preparatório à tentativa" })).toBeTruthy();
+  expect(await screen.findByText("Nenhum preparatório disponível para vincular.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Salvar classificação" })).toBeNull();
+});
+
+
+it("exige descartar e conferir a versão atual depois de conflito, sem reaplicar o rascunho antigo", async () => {
+  const atualizados = dados();
+  atualizados.fontes[0].versaoClassificacao = 3;
+  atualizados.fontes[0].classificacao!.finalidade = "ROTINA";
+  vi.mocked(obterCustos).mockResolvedValueOnce(dados()).mockResolvedValue(atualizados);
+  vi.mocked(escreverCustos).mockRejectedValueOnce(new RebanhoApiError("A classificação mudou no servidor", 409, "CONFLITO"));
+  render(<CustosDiretos tentativaId="t" propriedadeId={1} podeLancar edicaoPorModal />);
+  await screen.findByRole("list", { name: "Componentes do custo direto registrado" });
+  fireEvent.click(screen.getByRole("button", { name: "Ajustar classificação" }));
+  await alterarControle(screen.getByLabelText("Fato a classificar"), { target: { value: "TENTATIVA:t" } });
+  await alterarControle(screen.getByLabelText("Finalidade gerencial"), { target: { value: "SANIDADE" } });
+  await alterarControle(screen.getByLabelText("Motivo da classificação"), { target: { value: "Minha alteração" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar classificação" }));
+  await screen.findByText("A classificação mudou no servidor");
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar classificação" }).disabled).toBe(true);
+  expect(obterCustos).toHaveBeenCalledTimes(1);
+  expect(escreverCustos).toHaveBeenCalledWith("/classificacao", expect.objectContaining({ versao: 2, finalidade: "SANIDADE" }), 1, "PUT");
+  fireEvent.click(screen.getByRole("button", { name: "Descartar rascunho e recarregar" }));
+  await alterarControle(await screen.findByLabelText("Fato a classificar"), { target: { value: "TENTATIVA:t" } });
+  expect(screen.getByLabelText("Finalidade gerencial").textContent).toContain("Rotina/manutenção");
+  expect(screen.getByLabelText("Motivo da classificação")).toHaveProperty("value", "");
+  await alterarControle(screen.getByLabelText("Motivo da classificação"), { target: { value: "Conferência na versão atual" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar classificação" }));
+  await waitFor(() => expect(escreverCustos).toHaveBeenCalledTimes(2));
+  expect(escreverCustos).toHaveBeenLastCalledWith("/classificacao", expect.objectContaining({ versao: 3, finalidade: "ROTINA" }), 1, "PUT");
 });

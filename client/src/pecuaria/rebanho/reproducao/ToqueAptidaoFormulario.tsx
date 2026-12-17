@@ -1,14 +1,15 @@
 import { ScanHeart } from "lucide-react";
 import { DatePicker } from "../../../components/DatePicker";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
-import { SelectCampo } from "../../../financeiro/SelectCampo";
+
 import { getHojeISO } from "../../../lib/hoje";
 import { registrarToqueAptidao } from "./elegibilidade-api";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
-export function ToqueAptidaoFormulario({ animalId, propriedadeId, onMudou, emModal = false, aberto = false, onFechar }: { animalId: string; propriedadeId: number; onMudou: () => void; emModal?: boolean; aberto?: boolean; onFechar?: () => void }) {
-  const [data, setData] = useState(getHojeISO);
+export function ToqueAptidaoFormulario({ animalId, propriedadeId, onMudou, identificacaoAnimal, emModal = false, aberto = false, onFechar }: { animalId: string; propriedadeId: number; onMudou: () => void; identificacaoAnimal?: string; emModal?: boolean; aberto?: boolean; onFechar?: () => void }) {
+  const [dataInicial] = useState(getHojeISO);
+  const [data, setData] = useState(dataInicial);
   const [resultado, setResultado] = useState<"" | "APTO" | "NAO_APTO" | "INCONCLUSIVO">("");
   const [retorno, setRetorno] = useState("");
   const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
@@ -17,7 +18,9 @@ export function ToqueAptidaoFormulario({ animalId, propriedadeId, onMudou, emMod
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState("");
   const chave = useRef<{ assinatura: string; chave: string } | null>(null);
-  const formulario = <form className="mt-4 space-y-3" onSubmit={async e => {
+  const formId = useId();
+  const envio = <Button type="submit" form={formId} disabled={ocupado || !resultado}>{ocupado ? "Registrando…" : "Registrar exame de aptidão"}</Button>;
+  const formulario = <form id={formId} className="grid gap-4" onSubmit={async e => {
       e.preventDefault(); if (!resultado || ocupado) return;
       setOcupado(true); setErro(""); setMensagem("");
       const input = { animalId, propriedadeId, data, resultado, retornoEm: retorno || null, ...responsavelParaPayload(responsavel), observacao: observacao || null };
@@ -27,13 +30,23 @@ export function ToqueAptidaoFormulario({ animalId, propriedadeId, onMudou, emMod
       catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível registrar o exame."); }
       finally { setOcupado(false); }
     }}>
-      <div className="grid gap-4 sm:grid-cols-2"><label>Data do exame<DatePicker required max={getHojeISO()} value={data} onChange={(valor) => setData(valor)} /></label>
-        <label>Resultado do toque<SelectCampo value={resultado} onValueChange={v => setResultado(v as typeof resultado)} required><option value="">Selecionar resultado</option><option value="APTO">Apta</option><option value="NAO_APTO">Não apta</option><option value="INCONCLUSIVO">Inconclusivo</option></SelectCampo></label>
-        <label>Retorno informado<DatePicker min={data} value={retorno} onChange={(valor) => setRetorno(valor)} /></label>
-        <div className="sm:col-span-2"><CampoResponsavel id="toque-responsavel" rotulo="Responsável pelo toque" obrigatorio valor={responsavel} onChange={setResponsavel} /></div></div>
-      <label className="block">Observações do toque<textarea className="mt-1 min-h-24 w-full rounded border bg-background p-3" maxLength={4000} value={observacao} onChange={e => setObservacao(e.target.value)}/></label>
+      <div className="grid gap-4 min-[640px]:grid-cols-2">
+        <label className="text-sm font-medium">Data do exame<DatePicker required max={getHojeISO()} value={data} onChange={setData} /></label>
+        <CampoResponsavel classeInput="w-full" id={formId + "-responsavel"} rotulo="Responsável pelo toque" obrigatorio valor={responsavel} onChange={setResponsavel} />
+      </div>
+      <fieldset disabled={ocupado}>
+        <legend className="mb-2 text-sm font-medium">Resultado do toque <span aria-hidden="true">*</span></legend>
+        <div className="grid grid-cols-1 gap-2 min-[540px]:grid-cols-3">
+          {([["APTO", "Apta"], ["NAO_APTO", "Não apta"], ["INCONCLUSIVO", "Inconclusivo"]] as const).map(([valor, rotulo]) =>
+            <label key={valor} className="flex min-h-11 items-center gap-2 rounded-lg border border-border p-2.5 text-sm has-checked:border-primary has-checked:bg-primary/5">
+              <input type="radio" name={formId + "-resultado"} value={valor} checked={resultado === valor} required onChange={() => setResultado(valor)} />{rotulo}
+            </label>)}
+        </div>
+      </fieldset>
+      <label className="text-sm font-medium">Retorno informado<DatePicker min={data} value={retorno} onChange={setRetorno} /></label>
+      <label className="block text-sm font-medium">Observações do toque<textarea className="mt-1 min-h-24 w-full rounded border bg-background p-3" maxLength={4000} value={observacao} onChange={e => setObservacao(e.target.value)}/></label>
       {erro && <p role="alert">{erro}</p>}{mensagem && <p role="status">{mensagem}</p>}
-      <Button type="submit" disabled={ocupado || !resultado}>{ocupado ? "Registrando…" : "Registrar exame de aptidão"}</Button>
+      {!emModal && envio}
     </form>;
-  return emModal ? <PainelCadastro icon={ScanHeart} rodape={null} aberto={aberto} titulo="Registrar toque de aptidão" onFechar={() => onFechar?.()} bloqueado={ocupado}>{formulario}</PainelCadastro> : <details className="border-t pt-4"><summary className="cursor-pointer font-semibold">Registrar toque de aptidão</summary>{formulario}</details>;
+  return emModal ? <PainelCadastro icon={ScanHeart} tom="violeta" camada="sobreDetalhe" subtitulo={identificacaoAnimal} rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={fechar} disabled={ocupado}>{identificacaoAnimal ? "Voltar" : "Cancelar"}</Button>{envio}</div>} aberto={aberto} titulo="Registrar exame de aptidão" onFechar={() => onFechar?.()} bloqueado={ocupado} alteracoesExternas={Boolean(data !== dataInicial || resultado || retorno || observacao || responsavel !== RESPONSAVEL_VAZIO)}>{formulario}</PainelCadastro> : <details className="border-t pt-4"><summary className="cursor-pointer font-semibold">Registrar toque de aptidão</summary>{formulario}</details>;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { lactacaoSecagem } from "./PesoSecagem.fixture";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
@@ -140,7 +140,8 @@ it("distingue a tentativa ausente do vínculo fora do histórico e restaura o fo
   expect(screen.queryByRole("button", { name: "Detalhes da previsão" })).toBeNull();
   const vincular = screen.getByRole("button", { name: "Vincular tentativa" });
   fireEvent.click(vincular);
-  await screen.findByRole("dialog", { name: "Corrigir vínculo da tentativa" });
+  const formulario = await screen.findByRole("dialog", { name: "Vincular tentativa" });
+  expect(within(formulario).getByRole("button", { name: "Vincular tentativa" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() => expect(document.activeElement).toBe(vincular));
   const gestacoes = [{ id: "g", animalId: "a", status: "VALIDO", temTentativaVinculada: true }];
