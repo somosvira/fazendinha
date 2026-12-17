@@ -25,7 +25,7 @@ try {
   const sitio = await prisma.propriedade.create({ data: { nome: "Sítio de teste " + sufixo } });
   const usuario = await prisma.usuario.create({ data: {
     nome: "Gestão de teste", email: sufixo + "@example.test", status: "ATIVO", papel: "secretaria",
-    areas: ["financeiro"], abas: ["pessoas", "gastos", "lancar", "caixinha"], flags: ["verValores", "verSalarios", "lancar"],
+    areas: ["financeiro"], abas: ["lancar", "caixinha"], flags: ["verValores", "lancar"],
   } });
   const conta = await prisma.contaFinanceira.create({ data: {
     nome: "Conta folha " + sufixo.slice(0, 8), tipo: "BANCO", propriedadeId: sitio.id,

@@ -9,13 +9,17 @@ export function podeVerValores(c: Context) {
 }
 
 export function podeVerSalarios(c: Context) {
-  return podeVerDadosSalariais(getUsuario(c));
+  return podeConsultarFolhaComValores(getUsuario(c));
+}
+
+export function podeConsultarFolhaComValores(u: UsuarioDadosSalariais | null | undefined) {
+  return !!u && u.id > 0 && temArea(u, "financeiro") && temPermissao(u, "verValores");
 }
 
 type UsuarioDadosSalariais = Pick<UsuarioContexto, "id" | "dono" | "areas" | "abas" | "flags">;
+// O painel gerencial, metas e o assistente têm autorização própria para análises agregadas.
 export function podeVerDadosSalariais(u: UsuarioDadosSalariais | null | undefined) {
-  return !!u && u.id > 0 && temArea(u, "financeiro") && (u.dono || u.abas.includes("gastos"))
-    && temPermissao(u, "verValores") && temPermissao(u, "verSalarios");
+  return !!u && podeConsultarFolhaComValores(u) && (u.dono || u.abas.includes("gastos")) && temPermissao(u, "verSalarios");
 }
 
 // Os contratos indicam os valores protegidos e as listas de vínculos bancários.

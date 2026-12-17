@@ -149,7 +149,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
 
   const verificarDownload = useVerificadorDownloadFinanceiro();
   const usuario = getUsuario();
-  const podeVerFolha = !!usuario && podeAcessarTab(usuario, "recorrentes");
+  const podeVerFolha = !!usuario && podeAcessarTab(usuario, "recorrentes") && (usuario.dono || usuario.flags.includes("verValores"));
   const filtroIndisponivel = !podeVerFolha && config.tipos.includes("FOLHA_SALARIAL");
   const gerar = async () => {
     if (!podeGerar(config) || gerando || filtroIndisponivel) return;

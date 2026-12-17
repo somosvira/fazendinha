@@ -112,9 +112,10 @@ function contextoDaUrl() {
   return { competencia: competenciaDaUrl(), compromissoId: params.get("compromissoId"), configuracao: params.get("aba") === "configuracao", pagar: params.get("pagar") === "todos" };
 }
 
-export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeAbrirOperacao }: {
+export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeVerValores = true, podeAbrirOperacao }: {
   propriedadeId: number | null;
   podeLancar?: boolean;
+  podeVerValores?: boolean;
   podeAbrirOperacao: boolean;
   onNav: (tab: Tab) => void;
 }) {
@@ -129,9 +130,10 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
   const [gesto, setGesto] = useState<"preparar" | "lote" | "individual" | "corrigir" | "retirar" | "historico" | null>(null);
   const [selecionado, setSelecionado] = useState<ItemFolha>();
   const [sucesso, setSucesso] = useState<PagamentoFolha | null>(null);
-  const consultar = useCallback((signal: AbortSignal) => consultarFolha(competencia, 1, propriedadeId!, signal), [competencia, propriedadeId]);
+  const paginaConsulta = podeVerValores ? 1 : pagina;
+  const consultar = useCallback((signal: AbortSignal) => consultarFolha(competencia, paginaConsulta, propriedadeId!, signal), [competencia, paginaConsulta, propriedadeId]);
   const leitura = useConsultaFolha(consultar, propriedadeId != null);
-  const folha = leitura.dados?.folha;
+  const folha = podeVerValores ? leitura.dados?.folha : null;
   const candidatos = leitura.dados?.candidatos ?? [];
   const pendencias = candidatos.filter(c => c.pendenciaRecorrencia).length;
   const somentePendencias = pendencias > 0 && pendencias === candidatos.length;
@@ -235,13 +237,36 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
   }
 
   const seletor = <ControleCompetencia competencia={competencia} onChange={mes => { if (competenciaValida(mes)) selecionarParcela(null, mes); }} />;
+  if (!podeVerValores || leitura.dados?.situacoes !== undefined) {
+    const dados = leitura.dados?.situacoes;
+    return <PaginaFinanceira colorida>
+      <PageHeader titulo="Folha de pagamento" acao={propriedadeId != null && seletor} />
+      <Panel className="min-w-0">
+        <EstadoLeitura {...leitura} />
+        {propriedadeId == null && <Empty>Selecione um sítio para consultar a folha.</Empty>}
+        {leitura.dados && !dados && <Empty>Nenhuma folha preparada para este mês.</Empty>}
+        {dados && <>
+          <CabecalhoTabela titulo="Funcionários da folha" />
+          <TabelaFinanceira compacta rotulo="Funcionários da folha" itens={dados.itens} chaveDe={i => i.id}
+            vazio="Nenhum compromisso ativo nesta competência." colunas={[
+              { chave: "nome", titulo: "Funcionário", principal: true, larguraFlexivel: true, celula: i => <div className="folha-nome"><span aria-hidden><UserRound size={18} /></span><strong>{i.nome}</strong></div> },
+              { chave: "funcao", titulo: "Cargo", celula: i => i.funcao || "—" },
+              { chave: "vencimento", titulo: "Vencimento", celula: i => dataBR(i.vencimento) },
+              { chave: "situacao", titulo: "Situação", celula: i => i.situacao === "LIQUIDADO" ? <Pill tone="green">Pago</Pill>
+                : i.situacao === "CANCELADO" ? <Pill>Cancelado</Pill> : i.vencimento < hoje() ? <Pill tone="red">Vencido</Pill> : <Pill tone="amber">Pendente</Pill> },
+            ]} />
+          <PaginacaoFolha dados={dados} onPagina={setPagina} rotulo="Páginas da folha" />
+        </>}
+      </Panel>
+    </PaginaFinanceira>;
+  }
   const grupos = parcelas.length > 1 && <div className="flex flex-wrap gap-2" role="group" aria-label="Vencimentos da folha">
     {parcelas.map(p => <UiButton key={p.id} aria-pressed={p.id === parcelaId} variant={p.id === parcelaId ? "default" : "outline"} onClick={() => selecionarParcela(p.id)}>
       {dataBR(p.vencimento)} · {p.resumo.pessoas} {p.resumo.pessoas === 1 ? "pessoa" : "pessoas"} · {brl(p.resumo.emAberto)} em aberto
     </UiButton>)}
   </div>;
   const elegiveis = itens.filter(podeMudarVencimento);
-  if (configuracao) return <ConfiguracaoFolha propriedadeId={propriedadeId} podeLancar={podeLancar} voltar={() => navegarPara(retorno)}>
+  if (configuracao && podeLancar) return <ConfiguracaoFolha propriedadeId={propriedadeId} podeLancar={podeLancar} voltar={() => navegarPara(retorno)}>
     {podeLancar && propriedadeId != null && <Panel className="gap-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Vencimentos da competência</h2>{seletor}

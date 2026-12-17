@@ -24,7 +24,7 @@ const CHAVE_SESSAO_TABLET = "terrano:janela-tablet";
 /** Abas que o app mostra: as do Financeiro, o Estoque e o assistente (recortado para os dois).
  * As configurações financeiras ficam só no sistema: no celular se consulta e se lança. */
 export const TABS_APP: ReadonlySet<Tab> = new Set<Tab>([
-  "dashboard", "gastos", "lancar", "caixinha", "balanco", "relatorio", "estoque", "assistente",
+  "dashboard", "gastos", "pessoas", "recorrentes", "lancar", "caixinha", "balanco", "relatorio", "estoque", "assistente",
 ]);
 
 let ativo: boolean | null = null;

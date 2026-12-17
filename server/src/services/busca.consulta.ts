@@ -1,3 +1,4 @@
+import { podeConsultarFolhaComValores } from "./financeiro/visibilidade.js";
 import { sqlOperacaoSemFolha, sqlTransacaoSemFolha } from "./financeiro/folha.regras.js";
 import { Prisma } from "@prisma/client";
 import { temArea, temPermissao, type Area, type Flag } from "./auth/papeis.js";
@@ -24,13 +25,13 @@ function fatoAnimal(tipo: string, tabela: string, grupo: string, titulo: Prisma.
     consulta: sql`SELECT t.id, concat_ws(' — ', ${titulo}, a.brinco, a.nome) AS label, concat_ws(' › ', ${grupo}::text, p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', ${titulo}, a.brinco, a.nome, to_char(t.data, 'DD/MM/YYYY')) AS texto, a.id AS "alvoId", t."propriedadeId" FROM ${Prisma.raw('pecuaria."' + tabela + '"')} t JOIN pecuaria."Animal" a ON a.id = t."animalId" LEFT JOIN public."Propriedade" p ON p.id = t."propriedadeId"`, caminho };
 }
 export const FONTES_BUSCA: FonteBusca[] = [
-  { tipo: "funcionario", grupo: "Pessoas", tab: "pessoas", area: "financeiro", aba: "pessoas",
+  { tipo: "funcionario", grupo: "Pessoas", tab: "pessoas", area: "financeiro",
     consulta: sql`SELECT DISTINCT f.id, f.nome AS label, concat_ws(' › ', 'Pessoas', p.nome) AS contexto,
       f.nome AS texto, f.id AS "alvoId", v."propriedadeId"
       FROM public."Funcionario" f JOIN public."VinculoFuncionario" v ON v."funcionarioId" = f.id
       JOIN public."Propriedade" p ON p.id = v."propriedadeId"`,
     caminho: r => `/gestao/pessoas/${r.alvoId}?propriedadeId=${r.propriedadeId}` },
-  { tipo: "folha-salarial", grupo: "Folhas de pagamento", tab: "recorrentes", area: "financeiro", aba: "gastos", valores: true, flag: "verSalarios",
+  { tipo: "folha-salarial", grupo: "Folhas de pagamento", tab: "recorrentes", area: "financeiro",
     consulta: sql`SELECT f.id, concat('Folha de pagamento · ', to_char(f.competencia, 'MM/YYYY')) AS label, p.nome AS contexto,
       concat_ws(' ', 'folha salarial pagamento', to_char(f.competencia, 'MM/YYYY'), p.nome) AS texto,
       to_char(f.competencia, 'YYYY-MM') AS "alvoId", f."propriedadeId" FROM public."FolhaSalarial" f
@@ -189,9 +190,9 @@ export const FONTES_BUSCA: FonteBusca[] = [
 ];
 
 export function fontesAutorizadas(u: UsuarioContexto): FonteBusca[] {
-  const podeVerSalarios = u.id > 0 && (u.dono || u.abas.includes("gastos")) && temPermissao(u, "verSalarios") && temPermissao(u, "verValores");
+  const podeVerSalarios = podeConsultarFolhaComValores(u);
   return FONTES_BUSCA.filter(f => {
-    if (u.id <= 0 && (f.tipo === "funcionario" || f.tipo === "folha-salarial")) return false;
+    if ((u.id <= 0 || u.status !== "ATIVO") && (f.tipo === "funcionario" || f.tipo === "folha-salarial")) return false;
     if (f.flag && !temPermissao(u, f.flag)) return false;
     if (f.gestao && !temPermissao(u, "gerenciarAcessos")) return false;
     if (f.area === "estoque" ? !temArea(u, "pecuaria") && !temArea(u, "financeiro") : f.area && !temArea(u, f.area)) return false;

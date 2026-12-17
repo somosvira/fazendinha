@@ -57,6 +57,8 @@ Login, recuperação e definição de senha bloqueiam submissões concorrentes p
 
 `app.ts` monta health, WhatsApp e auth pública antes de `authMiddleware`; WhatsApp tem validação própria e também está sujeito à suspensão do assistente. Rotas protegidas resolvem sessão/usuário e aplicam gates. Áreas válidas: `financeiro` e `pecuaria`; estoque aceita qualquer uma delas. Flags e presets ficam em `services/auth/papeis.ts`.
 
+Pessoas e Folha de pagamento são parte da área Financeiro para contas pessoais ativas. A aba legada `pessoas` e a aba Compromissos não condicionam o acesso. A consulta sem `verValores` expõe apenas a situação dos itens da folha. Lançamentos monetários exigem também `lancar`. As análises do painel gerencial, do assistente e das metas mantêm as permissões próprias, inclusive `verSalarios`.
+
 `SHARED_ACCESS_TOKEN` mantém um dono sintético de transição. Sem usuários e sem esse token, o middleware permite acesso com dono sintético somente fora de produção. Em `NODE_ENV=production`, esse caso responde 503 por bootstrap incompleto; quando há usuários e nenhuma sessão válida, responde 401.
 
 `comPropriedade()` inclui sessão e `X-Propriedade-Id`. A seleção visual/consolidada não autoriza escrita global: use os resolvedores existentes de escopo e, em fatos pecuários, o sítio na data do evento. Permissões precisam ser conferidas também nos links de retorno, DTOs, agregados e exportações.

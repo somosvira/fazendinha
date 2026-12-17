@@ -33,11 +33,10 @@ export const ABAS: Aba[] = [
   // "plano" (Categorias) e "ia" (IA financeira) ocultos até terem backend real —
   // as telas ainda usam dados mock. Reversível: reinserir aqui religa a aba.
   { id: "relatorio", label: "Relatórios", desc: "Central de relatórios de toda a fazenda" },
-  { id: "pessoas", label: "Pessoas", desc: "Cadastro e histórico de funcionários" },
 ];
 
 export const AREAS: Area[] = [
-  { id: "financeiro", label: "Financeiro", desc: "Saldos, operações, compromissos, contas, extratos e relatórios financeiros" },
+  { id: "financeiro", label: "Financeiro", desc: "Inclui Pessoas e Folha de pagamento. A permissão de valores também libera salários." },
   { id: "pecuaria", label: "Pecuária", desc: "Rebanho, lotes, genética, sanidade, pesagens e nutrição" },
 ];
 
@@ -49,7 +48,7 @@ export const FLAGS: Flag[] = [
   { id: "revisarAplicacoesTablet", label: "Revisar aplicações do tablet", desc: "Aprovar com baixa de estoque ou devolver com motivo" },
   { id: "gerenciarTemplatesTablet", label: "Gerenciar templates do tablet", desc: "Escolher os produtos de cada template por sítio" },
   { id: "verValores", label: "Ver valores em R$", desc: "Sem isso, vê estrutura e categorias mas com valores ocultos" },
-  { id: "verSalarios", label: "Ver Pessoal / Salários", desc: "Folha, salários e detalhe de pessoal" },
+  { id: "verSalarios", label: "Análises financeiras com salários", desc: "Permite incluir dados salariais no painel gerencial, em metas e no assistente" },
   { id: "lancar", label: "Registrar operações", desc: "Criar compras, vendas, serviços e seus efeitos financeiros" },
   { id: "exportar", label: "Exportar / baixar", desc: "Gerar PDF, CSV e relatórios" },
   { id: "gerenciarAcessos", label: "Gerenciar acessos", desc: "Convidar pessoas e definir permissões (admin)" },
@@ -60,21 +59,21 @@ export const PAPEIS: Record<string, Papel> = {
   proprietario: {
     nome: "Proprietário",
     desc: "Acesso total. Gerencia quem entra e o que cada um vê.",
-    abas: ["pessoas", "dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"],
+    abas: ["dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"],
     areas: AREAS.map((a) => a.id),
     flags: ["verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos"],
   },
   secretaria: {
     nome: "Secretária / Administrativo",
     desc: "Opera o dia a dia: lança gastos e organiza categorias.",
-    abas: ["pessoas", "gastos", "lancar", "caixinha", "cadastros"],
+    abas: ["gastos", "lancar", "caixinha", "cadastros"],
     areas: ["financeiro"],
     flags: ["verValores", "verSalarios", "lancar"],
   },
   contador: {
     nome: "Contador / BPO",
     desc: "Lê e concilia. Exporta relatórios. Não lança no operacional.",
-    abas: ["pessoas", "dashboard", "gastos", "caixinha", "cadastros", "relatorio"],
+    abas: ["dashboard", "gastos", "caixinha", "cadastros", "relatorio"],
     areas: ["financeiro"],
     flags: ["verValores", "verSalarios", "exportar"],
   },

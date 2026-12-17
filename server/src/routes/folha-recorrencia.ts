@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
-import { exigeAba, exigeArea, exigePermissao, getUsuario } from "../middleware/permissao.js";
+import { exigeContaFinanceira, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import {
   configuracaoRecorrenciaSchema, consultarConfiguracaoRecorrencia, salvarConfiguracaoRecorrencia,
 } from "../services/financeiro/folha-recorrencia-config.js";
@@ -10,12 +10,7 @@ import { PropriedadeError, resolverEscopoEscrita, resolverEscopoLeitura } from "
 
 const caminho = "/financeiro/folha/recorrencia";
 export const folhaRecorrenciaRouter = new Hono()
-  .use(caminho, async (c, next) => {
-    const usuario = getUsuario(c);
-    if (!usuario || usuario.id <= 0 || usuario.status !== "ATIVO") return c.json({ error: "Entre com sua conta para acessar a folha." }, 401);
-    c.header("Cache-Control", "private, no-store");
-    return next();
-  }, exigeArea("financeiro"), exigeAba("gastos"), exigePermissao("verValores"), exigePermissao("verSalarios"))
+  .use(caminho, exigeContaFinanceira, exigePermissao("verValores"))
   .onError((erro, c) => {
     if (erro instanceof PropriedadeError) return c.json({ error: erro.message, code: erro.code }, 422);
     if (erro instanceof PessoasError) return c.json({ error: erro.message, code: erro.code }, erro.code === "CONFLITO" ? 409 : 422);

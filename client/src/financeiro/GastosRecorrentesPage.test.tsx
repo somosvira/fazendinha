@@ -56,6 +56,20 @@ beforeEach(() => window.history.replaceState(null, "", "/financeiro/gastos-recor
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Folha de pagamento", () => {
+  it("exibe equipe e situação sem solicitar detalhes financeiros no perfil sem valores", async () => {
+    const requisitar = vi.fn(() => Promise.resolve(json({ folha: null, candidatos: [], situacoes: {
+      itens: [{ id: "a", nome: "Ana", funcao: "Ordenha", situacao: "LIQUIDADO", vencimento: "2026-11-30" }],
+      pagina: 1, porPagina: 20, total: 1,
+    } })));
+    vi.stubGlobal("fetch", requisitar);
+    render(<GastosRecorrentesPage propriedadeId={7} podeVerValores={false} podeAbrirOperacao={false} onNav={vi.fn()} />);
+    expect(await screen.findByText("Ana")).toBeTruthy();
+    expect(screen.getByText("Pago")).toBeTruthy();
+    expect(screen.getByText("30/11/2026")).toBeTruthy();
+    expect(screen.queryByText(/R\$|Pagar todos|Preparar folha|Configurar folha/)).toBeNull();
+    expect(requisitar).toHaveBeenCalledOnce();
+  });
+
   it("usa os totais para navegar sem iniciar pagamento e oferece apenas meses", async () => {
     const { pagar } = abrir();
     expect(screen.getByRole("heading", { name: "Folha de pagamento" })).toBeTruthy();

@@ -18,7 +18,7 @@ vi.mock("../services/propriedade.js", async original => ({
 const caminho = "/api/financeiro/folha/recorrencia";
 const usuario: UsuarioContexto = {
   id: 19, nome: "Pessoa fictícia", email: "pessoa@example.invalid", dono: false, status: "ATIVO",
-  papel: "personalizado", areas: ["financeiro"], abas: ["gastos"], flags: ["verValores", "verSalarios"],
+  papel: "personalizado", areas: ["financeiro"], abas: [], flags: ["verValores"],
 };
 function app(sessao = usuario) {
   const servidor = new Hono<{ Variables: { usuario: UsuarioContexto } }>();
@@ -38,10 +38,10 @@ beforeEach(() => {
 });
 
 describe("configuração de recorrência da folha", () => {
-  it("exige conta pessoal, acesso à aba e as permissões de salário e valor", async () => {
+  it("exige conta pessoal, área Financeiro e valores para configurar", async () => {
     expect((await app({ ...usuario, id: 0 }).request(caminho)).status).toBe(401);
-    expect((await app({ ...usuario, abas: ["pessoas"] }).request(caminho)).status).toBe(403);
-    expect((await app({ ...usuario, flags: ["verValores"] }).request(caminho)).status).toBe(403);
+    expect((await app({ ...usuario, areas: ["pecuaria"] }).request(caminho)).status).toBe(403);
+    expect((await app({ ...usuario, flags: ["verSalarios"] }).request(caminho)).status).toBe(403);
     expect(mocks.leitura).not.toHaveBeenCalled();
   });
 

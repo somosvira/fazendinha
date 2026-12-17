@@ -164,6 +164,17 @@ export async function consultarFolha(propriedadeId: number, competencia: string,
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
+/** Lista explícita para não expor totais, remunerações, candidatos ou operações. */
+export function apenasSituacoesFolha({ folha }: Awaited<ReturnType<typeof consultarFolha>>) {
+  return {
+    folha: null, candidatos: [],
+    situacoes: folha && {
+      pagina: folha.pagina, porPagina: folha.porPagina, total: folha.total,
+      itens: folha.itens.map(({ id, nome, funcao, vencimento, situacao }) => ({ id, nome, funcao, vencimento, situacao })),
+    },
+  };
+}
+
 export async function consultarHistoricoVinculo(propriedadeId: number, vinculoId: string, pagina: number) {
   return prisma.$transaction(async tx => {
     if (!await tx.vinculoFuncionario.findFirst({ where: { id: vinculoId, propriedadeId }, select: { id: true } })) {

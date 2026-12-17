@@ -105,16 +105,20 @@ it("protege o Balanço pela área, aba financeira e permissão de valores", () =
 });
 
 describe("Pessoas e gastos recorrentes", () => {
-  it("abre a ficha com acesso a Pessoas e exige os dois direitos de valores na folha", () => {
-    const pessoa = { ...usuarioFinanceiro, abas: ["pessoas"] };
-    expect(podeAcessarCaminho(pessoa, "/gestao/pessoas/funcionario-1")).toBe(true);
-    expect(podeAcessarCaminho(usuarioFinanceiro, "/gestao/pessoas")).toBe(false);
-    for (const flags of [[], ["verValores"], ["verSalarios"]]) {
-      expect(podeAcessarTab({ ...usuarioFinanceiro, flags }, "recorrentes")).toBe(false);
+  it("inclui as duas páginas no Financeiro sem liberar outras abas", () => {
+    const perfil = { ...usuarioFinanceiro, abas: [], flags: [] };
+    for (const caminho of ["/gestao/pessoas", "/gestao/pessoas/funcionario-1", "/financeiro/gastos-recorrentes?competencia=2026-12"]) {
+      expect(podeAcessarCaminho(perfil, caminho)).toBe(true);
+      expect(destinoDepoisDoLogin(caminho, perfil)).toBe(caminho);
+      expect(podeAcessarCaminho(usuarioPecuaria, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...perfil, id: 0, dono: true }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...perfil, status: "INATIVO" }, caminho)).toBe(false);
     }
-    const usuario = { ...usuarioFinanceiro, flags: ["verValores", "verSalarios"] };
-    expect(podeAcessarCaminho(usuario, "/financeiro/gastos-recorrentes")).toBe(true);
-    expect(podeAcessarTab({ ...usuario, areas: ["pecuaria"] }, "recorrentes")).toBe(false);
+    expect(podeAcessarTab(perfil, "gastos")).toBe(false);
+    expect(podeAcessarTab(perfil, "lancar")).toBe(false);
+    const config = "/financeiro/gastos-recorrentes?aba=configuracao";
+    expect(podeAcessarCaminho(perfil, config)).toBe(false);
+    expect(podeAcessarCaminho({ ...perfil, flags: ["verValores", "lancar"] }, config)).toBe(true);
   });
 });
 

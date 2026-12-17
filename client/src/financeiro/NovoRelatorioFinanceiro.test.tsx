@@ -84,7 +84,7 @@ describe("novo relatório financeiro", () => {
   });
 
   it("preserva e oferece Folha salarial para o perfil autorizado e envia o filtro ao gerar", async () => {
-    setSessao("teste", { ...operadorFinanceiro, flags: [...operadorFinanceiro.flags, "verSalarios"] });
+    setSessao("teste", operadorFinanceiro);
     vi.mocked(gerarRelatorioFinanceiro).mockResolvedValue(relatorio);
     const { resumo } = renderizar({ ...rascunho, configuracao: { ...configuracao, tipos: ["FOLHA_SALARIAL"] } });
     expect(resumo().getByText("Folha salarial")).toBeTruthy();
@@ -99,7 +99,7 @@ describe("novo relatório financeiro", () => {
   });
 
   it("oculta o tipo de folha e mantém bloqueado o rascunho com filtro indisponível até removê-lo", () => {
-    setSessao("teste", operadorFinanceiro);
+    setSessao("teste", { ...operadorFinanceiro, flags: ["exportar"] });
     const { resumo } = renderizar({ ...rascunho, configuracao: { ...configuracao, tipos: ["FOLHA_SALARIAL"] } });
     expect(resumo().getByText("Filtro indisponível")).toBeTruthy();
     const gerar = screen.getByRole<HTMLButtonElement>("button", { name: "Gerar relatório" });

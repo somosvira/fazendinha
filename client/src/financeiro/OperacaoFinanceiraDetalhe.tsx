@@ -211,7 +211,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
 
   const resumoCancelamento = operacao.resumoCancelamento;
   const usuario = getUsuario();
-  const podeVerFolha = !modoAppAtivo() && (!usuario || podeAcessarTab(usuario, "recorrentes"));
+  const podeVerFolha = !usuario || podeAcessarTab(usuario, "recorrentes");
   const origemDaFolha = operacao.tipo === "FOLHA_SALARIAL";
   const operacaoDePagamentoFolha = operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL";
   const pagamentoFolha = podeVerValores ? operacao.pagamentoFolha : null;

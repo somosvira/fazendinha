@@ -26,7 +26,7 @@ import { pessoasRouter } from "./pessoas.js";
 import { PessoasError } from "../services/pessoas/cadastro.js";
 
 const usuario: UsuarioContexto = {
-  id: 57, status: "ATIVO", dono: false, abas: ["pessoas"], areas: ["financeiro"], flags: [],
+  id: 57, status: "ATIVO", dono: false, abas: [], areas: ["financeiro"], flags: [],
   nome: "Pessoa fictícia", email: "pessoa@example.invalid", papel: "personalizado",
 };
 const id = "08ddc5a9-031b-4a1c-8c21-498503039c1c";
@@ -59,34 +59,34 @@ beforeEach(() => {
 });
 
 describe("API de Pessoas", () => {
-  it("recusa sessão inexistente, ponte compartilhada, área e aba ausentes antes de consultar", async () => {
+  it("recusa sessão inexistente, ponte compartilhada, conta inativa e área ausente antes de consultar", async () => {
     expect((await app(null).request("/api/pessoas")).status).toBe(401);
     expect((await app({ ...usuario, id: 0, dono: true }).request("/api/pessoas")).status).toBe(401);
     expect((await app({ ...usuario, areas: ["pecuaria"] }).request(`/api/pessoas/${id}`)).status).toBe(403);
-    expect((await app({ ...usuario, abas: ["lancar"] }).request("/api/pessoas")).status).toBe(403);
+    expect((await app({ ...usuario, status: "INATIVO" }).request("/api/pessoas")).status).toBe(401);
     expect(mocks.escopoLeitura).not.toHaveBeenCalled();
   });
 
-  it("repassa escopo e exige ambas as flags para valores", async () => {
+  it("repassa escopo e libera salários com verValores sem outras abas ou flags", async () => {
     const restrita = await app({ ...usuario, flags: ["verValores"] }).request("/api/pessoas?situacao=TODOS&q=Exemplo");
     expect(restrita.status).toBe(200);
     expect(restrita.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await restrita.json()).toMatchObject({ podeVerSalarios: false, podeLancar: false });
-    expect(mocks.listar).toHaveBeenCalledWith({ q: "Exemplo", situacao: "TODOS", pagina: 1 }, 7, false, false);
-    await app({ ...usuario, flags: ["verValores", "verSalarios"] }).request(`/api/pessoas/${id}`);
-    expect(mocks.buscar).toHaveBeenCalledWith(id, 7, true, false, false);
+    expect(await restrita.json()).toMatchObject({ podeVerSalarios: true, podeLancar: false });
+    expect(mocks.listar).toHaveBeenCalledWith({ q: "Exemplo", situacao: "TODOS", pagina: 1 }, 7, true);
+    await app({ ...usuario, flags: ["verValores"] }).request(`/api/pessoas/${id}`);
+    expect(mocks.buscar).toHaveBeenCalledWith(id, 7, true, undefined, false);
     await app({ ...usuario, flags: ["lancar"] }).request(`/api/pessoas/${id}`);
-    expect(mocks.buscar).toHaveBeenLastCalledWith(id, 7, false, false, true);
+    expect(mocks.buscar).toHaveBeenLastCalledWith(id, 7, false, undefined, true);
   });
 
-  it("permite cadastro operacional a quem lança e exige as duas flags para gravar remuneração", async () => {
+  it("permite cadastro operacional a quem lança e exige verValores para gravar remuneração", async () => {
     expect((await app().request("/api/pessoas", corpoCadastro())).status).toBe(403);
     const operadora = app({ ...usuario, flags: ["lancar", "verSalarios"] });
     expect((await operadora.request("/api/pessoas", corpoCadastro({ valor: "1200.00", unidade: "MES" }))).status).toBe(403);
     expect(mocks.cadastrar).not.toHaveBeenCalled();
     expect((await operadora.request("/api/pessoas", corpoCadastro())).status).toBe(201);
     expect(mocks.cadastrar).toHaveBeenCalledWith({ propriedadeId: 7, autorId: 57 },
-      { nome: "Pessoa fictícia", admissao: "2025-01-01", chave }, false, false);
+      { nome: "Pessoa fictícia", admissao: "2025-01-01", chave }, false);
   });
 
   it("gates do upload acontecem antes de ler dados e o arquivo é entregue como bytes", async () => {
@@ -96,7 +96,7 @@ describe("API de Pessoas", () => {
     expect(mocks.escopoEscrita).not.toHaveBeenCalled();
     const dados = new FormData();
     dados.append("arquivo", new Blob([Uint8Array.from([1, 2, 3])]), "pessoas-teste.xlsx");
-    const autorizado = app({ ...usuario, flags: ["lancar", "verValores", "verSalarios"] });
+    const autorizado = app({ ...usuario, flags: ["lancar", "verValores"] });
     const previa = await autorizado.request(caminho, { method: "POST", body: dados });
     expect(previa.status).toBe(200);
     expect(previa.headers.get("Cache-Control")).toBe("private, no-store");
@@ -120,26 +120,25 @@ describe("API de Pessoas", () => {
     mocks.editar.mockRejectedValueOnce(new PessoasError("CONFLITO", "O vínculo mudou enquanto você editava."));
     expect((await editar({ saida: "2026-01-12", anterior: { saida: null } })).status).toBe(409);
     expect(mocks.editar).toHaveBeenCalledWith({ propriedadeId: 7, autorId: 57 }, id, chave,
-      { saida: "2026-01-12", anterior: { saida: null } }, false, false);
+      { saida: "2026-01-12", anterior: { saida: null } }, false);
   });
 
-  it("exige Gastos também para alterar, ler ou filtrar participação recorrente", async () => {
-    const flags: UsuarioContexto["flags"] = ["lancar", "verValores", "verSalarios"];
-    const restrito = app({ ...usuario, flags });
-    const autorizado = app({ ...usuario, abas: ["pessoas", "gastos"], flags });
+  it("permite participação sem Compromissos e exige lançamento para alterar", async () => {
+    const restrito = app({ ...usuario, flags: ["verValores"] });
+    const autorizado = app({ ...usuario, flags: ["lancar", "verValores"] });
     const alterar = (servidor: ReturnType<typeof app>, valorLiquido?: string) => servidor.request(
       `/api/pessoas/${id}/vinculos/${chave}/recorrencia-folha`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ habilitada: true, vigencia: "2026-12-01", valorLiquido }),
       },
     );
-    expect((await restrito.request("/api/pessoas?participacao=NA_FOLHA")).status).toBe(403);
+    expect((await restrito.request("/api/pessoas?participacao=NA_FOLHA")).status).toBe(200);
     expect((await alterar(restrito, "2300.15")).status).toBe(403);
     expect(mocks.recorrencia).not.toHaveBeenCalled();
     expect((await restrito.request("/api/pessoas")).status).toBe(200);
-    expect(mocks.listar).toHaveBeenLastCalledWith({ q: "", situacao: "ATIVOS", pagina: 1 }, 7, true, false);
+    expect(mocks.listar).toHaveBeenLastCalledWith({ q: "", situacao: "ATIVOS", pagina: 1 }, 7, true);
     expect((await autorizado.request("/api/pessoas?participacao=NA_FOLHA")).status).toBe(200);
-    expect(mocks.listar).toHaveBeenLastCalledWith({ q: "", situacao: "ATIVOS", pagina: 1, participacao: "NA_FOLHA" }, 7, true, true);
+    expect(mocks.listar).toHaveBeenLastCalledWith({ q: "", situacao: "ATIVOS", pagina: 1, participacao: "NA_FOLHA" }, 7, true);
     expect((await alterar(autorizado, "0")).status).toBe(422);
     mocks.recorrencia.mockResolvedValue({ habilitada: true, vigencia: "2026-12-01", valorLiquido: "2300.15" });
     expect((await alterar(autorizado, "2300.15")).status).toBe(201);

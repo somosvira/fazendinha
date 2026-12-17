@@ -576,8 +576,13 @@ export function App() {
   const visibleTabs = useMemo<NavTab[]>(() => {
     if (!usuario || !effectiveUser || !hasArea("financeiro")) return [];
     return ABAS.flatMap((aba): NavTab[] => {
-      if (aba.id === "pessoas") return podeAcessarTab(usuario, "pessoas") ? [{ id: "pessoas", label: "Pessoas" }] : [];
-      if (aba.id === "gastos" && podeAcessarTab(usuario, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Folha de pagamento" }];
+      if (aba.id === "gastos") {
+        const itens: NavTab[] = [];
+        if (podeAcessarTab(usuario, "gastos")) itens.push({ id: "gastos", label: "Compromissos" });
+        if (podeAcessarTab(usuario, "recorrentes")) itens.push({ id: "recorrentes", label: "Folha de pagamento" });
+        if (podeAcessarTab(usuario, "pessoas")) itens.push({ id: "pessoas", label: "Pessoas" });
+        return itens;
+      }
       // Balanço ocupa o lugar de Contas; em Todos os sítios com modos mistos, os dois aparecem.
       const balanco: NavTab[] = aba.id === "caixinha" && mostraBalanco ? [{ id: "balanco", label: "Balanço" }] : [];
       if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return balanco;
@@ -588,7 +593,7 @@ export function App() {
 
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {
-    if (!usuario || podeAcessarCaminho(usuario, window.location.pathname)) return;
+    if (!usuario || podeAcessarCaminho(usuario, window.location.pathname + window.location.search)) return;
     // Troca a URL junto com a aba: só a aba deixava a tela presa no aviso de acesso
     // quando a aba de destino já era a atual.
     const destino = paginaInicialAutorizada(usuario);
@@ -715,7 +720,7 @@ export function App() {
   }); };
   const centralLegada = tab === "cadastros" && !paginaConfiguracaoAtual();
   const lancarPecuaria = !somenteConsulta() && podeLancarPecuaria(effectiveUser);
-  const conteudo = !podeAcessarCaminho(usuario, window.location.pathname)
+  const conteudo = !podeAcessarCaminho(usuario, window.location.pathname + window.location.search)
     ? <GatedTab user={effectiveUser} abaLabel="esta área" />
     : tab === "metas"
     ? <PaginaMetas propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
@@ -743,8 +748,8 @@ export function App() {
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
-    : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores && (!!effectiveUser.dono || effectiveUser.flags.includes("verSalarios"))} podeAbrirOperacao={canAccessTab("lancar")} />
-    : tab === "recorrentes" ? <GastosRecorrentesPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
+    : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores} podeAbrirOperacao={canAccessTab("lancar")} />
+    : tab === "recorrentes" ? <GastosRecorrentesPage key={String(propAtiva) + ":" + podeVerValores} propriedadeId={propAtiva} onNav={navegarTab} podeVerValores={podeVerValores} podeLancar={podeVerValores && podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
     : !centralLegada && (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
     ? <FinanceiroContent tab={tab} onNav={navegarTab} centralFinanceira={canAccessTab("config")} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
@@ -759,7 +764,7 @@ export function App() {
             podeCadastros={canAccessTab("cadastros")}
             mostraContas={mostraContas}
             pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
-            folhaHref={podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
+            folhaHref={podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
             podePecuaria={canAccessTab("config") && canAccessTab("pec-rebanho")}
             podeLancarPecuaria={lancarPecuaria}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
@@ -799,7 +804,7 @@ export function App() {
         onNav={navegarTab}
         financeiro={visibleTabs}
         emConfiguracaoFolha={tab === "recorrentes" && new URLSearchParams(window.location.search).get("aba") === "configuracao"}
-        configurarFolha={propAtiva != null && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes")
+        configurarFolha={propAtiva != null && podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes")
           ? () => navegarPara(caminhoFolha("configuracao")) : undefined}
         podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}

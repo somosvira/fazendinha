@@ -22,17 +22,17 @@ export const FLAGS_IDS: Flag[] = ["pecuariaSomenteLeitura", "verValores", "verSa
 
 export const PAPEIS: Record<string, { abas: string[]; areas: Area[]; flags: Flag[] }> = {
   proprietario: {
-    abas: ["pessoas", "dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"],
+    abas: ["dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"],
     areas: [...AREAS_IDS],
     flags: ["verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos"],
   },
   secretaria: {
-    abas: ["pessoas", "gastos", "lancar", "caixinha", "cadastros"],
+    abas: ["gastos", "lancar", "caixinha", "cadastros"],
     areas: ["financeiro"],
     flags: ["verValores", "verSalarios", "lancar"],
   },
   contador: {
-    abas: ["pessoas", "dashboard", "gastos", "caixinha", "cadastros", "relatorio"],
+    abas: ["dashboard", "gastos", "caixinha", "cadastros", "relatorio"],
     areas: ["financeiro"],
     flags: ["verValores", "verSalarios", "exportar"],
   },

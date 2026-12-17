@@ -26,7 +26,7 @@ const competencia = "2026-10";
 const diaPagamento = "2026-11-01";
 const base = "/financeiro/folha";
 const dados = (data: string) => new Date(`${data}T00:00:00Z`);
-const rota = async (path: string, body?: unknown, flags = "verValores,verSalarios,lancar", sitio = propriedadeId, method = "POST") => app.request(path, {
+const rota = async (path: string, body?: unknown, flags = "verValores,lancar", sitio = propriedadeId, method = "POST") => app.request(path, {
   method: body === undefined ? "GET" : method,
   headers: { "X-Propriedade-Id": String(sitio), "x-fixture-flags": flags, "content-type": "application/json" },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -161,10 +161,11 @@ describe("folha salarial por API e PostgreSQL", () => {
         debitos: [{ contaId, valor: "3600.00" }],
       },
     });
-    expect((await rota(detalhe, undefined, "verValores")).status).toBe(404);
-    expect((await rota(`${base}?competencia=${competencia}`, undefined, "verValores")).status).toBe(403);
-    expect(await rota("/financeiro/contas", undefined, "verValores").then(r => r.json())).toMatchObject([{ saldoAtual: "6400", ultimaOperacao: null }]);
-    expect(await rota("/financeiro/configuracoes?produtos=nenhum", undefined, "verValores").then(r => r.json()))
+    expect((await rota(detalhe, undefined, "verValores")).status).toBe(200);
+    expect((await rota(detalhe, undefined, "")).status).toBe(404);
+    expect((await rota(`${base}?competencia=${competencia}`, undefined, "verValores")).status).toBe(200);
+    expect(await rota("/financeiro/contas", undefined, "verValores").then(r => r.json())).toMatchObject([{ saldoAtual: "6400", ultimaOperacao: expect.any(Object) }]);
+    expect(await rota("/financeiro/configuracoes?produtos=nenhum", undefined, "").then(r => r.json()))
       .toMatchObject({ contas: [{ ultimaOperacao: null }] });
     const outro = await db.propriedade.create({ data: { nome: `Outro QA ${randomUUID()}` } });
     expect((await rota(`${base}/${folha.id}/previa`, {}, undefined, outro.id)).status).toBe(404);
@@ -456,6 +457,6 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect(await db.movimentoConta.count({ where: { contaId } })).toBe(0);
     const balanco = `/financeiro/lancamentos-realizados?visao=balanco&pagina=1&inicio=${diaPagamento}&fim=${diaPagamento}`;
     expect(await rota(balanco).then(r => r.json())).toMatchObject({ itens: [{ valorRealizado: "600", bancoReferencia: "Cooperativa QA" }] });
-    expect(await rota(balanco, undefined, "verValores").then(r => r.json())).toMatchObject({ itens: [] });
+    expect(await rota(balanco, undefined, "verValores").then(r => r.json())).toMatchObject({ itens: [{ valorRealizado: "600" }] });
   });
 });

@@ -148,7 +148,7 @@ O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens
 
 ### Pessoas e gastos recorrentes
 
-A busca por funcionário abre a ficha individual no sítio do vínculo e exige acesso a Pessoas. A busca por folha abre a competência e o sítio em Gastos recorrentes e exige acesso a Compromissos, valores e salários. A prévia do Excel depende de um arquivo e das decisões de identificação de cada linha. A baixa e a conciliação dependem dos saldos exibidos e da confirmação dentro do modal. A retirada depende da elegibilidade do item na competência e do motivo informado na folha. Essas ações ficam na tela de origem. Valores de salários e conteúdo dos arquivos ficam fora dos termos pesquisáveis.
+A conta pessoal ativa com acesso ao Financeiro pode localizar funcionários e folhas, mesmo sem a aba Compromissos. A busca abre a ficha no sítio do vínculo ou a competência em Folha de pagamento. A permissão de ver valores controla os montantes no destino. A prévia do Excel depende de um arquivo e das decisões de identificação de cada linha. A baixa e a conciliação dependem dos saldos exibidos e da confirmação dentro do modal. A retirada depende da elegibilidade do item na competência e do motivo informado na folha. Essas ações ficam na tela de origem. Valores de salários e conteúdo dos arquivos ficam fora dos termos pesquisáveis.
 
 A configuração da recorrência pertence à folha do sítio e a adesão pertence à ficha do vínculo. A busca mantém esses destinos e exclui os valores líquidos da recorrência dos termos pesquisáveis.
 

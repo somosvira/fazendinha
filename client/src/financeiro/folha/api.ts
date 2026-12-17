@@ -116,8 +116,9 @@ export type CompetenciaVinculo = {
 const base = "/financeiro/folha";
 const rotaFolha = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
+type SituacaoFolha = Pick<ItemFolha, "id" | "nome" | "funcao" | "vencimento" | "situacao">;
 export const consultarFolha = (competencia: string, pagina: number, sitio: number, signal?: AbortSignal) =>
-  requisicaoComSitio<{ folha: Folha | null; candidatos: CandidatoFolha[] }>(
+  requisicaoComSitio<{ folha: Folha | null; candidatos: CandidatoFolha[]; situacoes?: ResultadoPaginado<SituacaoFolha> | null }>(
     `${base}?${new URLSearchParams({ competencia, pagina: String(pagina) })}`, { signal }, sitio,
   );
 

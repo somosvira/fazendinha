@@ -146,6 +146,8 @@ No cadastro de uma conta bancária ou aplicação, digite o nome, o código ou o
 
 ## Pessoas e pagamento de folha
 
+Toda conta pessoal com acesso ao **Financeiro** inclui **Pessoas** e **Folha de pagamento**. No aplicativo instalado, abra **Mais** para consultar as duas telas. Quem tem **Ver valores em R$** também pode consultar salários e totais. Com valores ocultos, a folha mostra a equipe, o cargo, o vencimento e a situação de cada pagamento. Para registrar pagamentos ou configurar a folha, é preciso poder ver valores e lançar.
+
 Em **Financeiro → Pessoas**, selecione o sítio e clique em **Novo colaborador**. Você também pode acessar a página por **Configurações → Financeiro → Pessoas**. Informe o nome e, se disponíveis, documento, telefone, e-mail e endereço. Registre a admissão e, quando disponível, a função e o valor combinado por mês ou diária. Ao mudar a remuneração, informe a data de vigência. Ao encerrar o vínculo, informe a data de saída para manter o histórico acessível.
 
 Para aproveitar o cadastro de uma planilha, abra a importação de Excel e confira as linhas na prévia. Revise as correspondências de nomes antes de confirmar. A importação registra o cadastro e a referência salarial. O valor líquido devido depende da conferência da folha do mês.

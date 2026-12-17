@@ -101,28 +101,27 @@ it("preserva o destino exato de um pagamento avulso e o escopo bancário do sít
 });
 
 it("separa ficha operacional e competência salarial e abre o sítio correto", () => {
-  const perfil = usuario({ areas: ["financeiro"], abas: ["pessoas", "gastos"], flags: ["verValores"] });
+  const perfil = usuario({ areas: ["financeiro"], abas: [], flags: [] });
   const fontes = fontesAutorizadas(perfil);
   const linha = { tipo: "funcionario", id: "id", alvoId: "id", label: "Teste", contexto: "Pessoas", propriedadeId: 7 };
   expect(fontes.find(f => f.tipo === "funcionario")?.caminho(linha)).toBe("/gestao/pessoas/id?propriedadeId=7");
-  expect(fontes.some(f => f.tipo === "folha-salarial")).toBe(false);
-  const folha = fontesAutorizadas({ ...perfil, flags: ["verValores","verSalarios"] }).find(f => f.tipo === "folha-salarial");
+  const folha = fontes.find(f => f.tipo === "folha-salarial");
   expect(folha?.caminho({ ...linha, alvoId: "2026-11" })).toBe("/financeiro/gastos-recorrentes?competencia=2026-11&propriedadeId=7");
 });
 
 it("protege a composição salarial na busca de registros financeiros e relatórios", () => {
   const perfil = usuario({ areas: ["financeiro"], abas: ["gastos", "lancar", "relatorio"], flags: ["verValores"] });
-  const fontes = fontesAutorizadas(perfil);
+  const fontes = fontesAutorizadas({ ...perfil, id: 0, dono: true });
   expect(fontes.find(f => f.tipo === "operacao")?.consulta.sql).toContain('"ItemFolhaSalarial"');
   expect(fontes.find(f => f.tipo === "documento")?.consulta.sql).toContain('"ItemFolhaSalarial"');
   expect(fontes.find(f => f.tipo === "relatorio-financeiro")?.consulta.sql).toContain('"contemDadosSalariais"');
-  const ponte = fontesAutorizadas({ ...perfil, id: 0, dono: true });
-  expect(ponte.some(f => ["funcionario", "folha-salarial"].includes(f.tipo))).toBe(false);
+  expect(fontesAutorizadas(perfil).find(f => f.tipo === "operacao")?.consulta.sql).not.toContain('"ItemFolhaSalarial"');
+  expect(fontes.some(f => ["funcionario", "folha-salarial"].includes(f.tipo))).toBe(false);
 });
 
 it("não encontra colaboradores exclusivos pela pesquisa comercial de documentos", () => {
   const fontes = fontesAutorizadas(usuario({ areas: ["financeiro"], abas: ["cadastros"] }));
-  expect(fontes.some(f => f.tipo === "funcionario")).toBe(false);
+  expect(fontes.find(f => f.tipo === "funcionario")?.consulta.sql).not.toContain("documento");
   const parceiros = fontes.find(f => f.tipo === "parceiro")!;
   expect(parceiros.consulta.sql).toContain("pp.papel <> 'FUNCIONARIO'");
   expect(parceiros.consulta.sql).toContain("t.tipo <> 'FUNCIONARIO'");

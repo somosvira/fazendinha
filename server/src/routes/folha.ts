@@ -1,11 +1,12 @@
-import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import type { ZodTypeAny } from "zod";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
-import { exigeAba, exigeArea, exigePermissao, getUsuario } from "../middleware/permissao.js";
+import { exigeContaFinanceira, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { PropriedadeError, resolverEscopoEscrita, resolverEscopoLeitura } from "../services/propriedade.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 import { SaldoFolhaAlteradoError } from "../services/financeiro/folha.regras.js";
+import { podeVerValores } from "../services/financeiro/visibilidade.js";
 import * as folha from "../services/financeiro/folha.js";
 import * as pagamentos from "../services/financeiro/folha-pagamento.js";
 import { alterarVencimentosFolhaSchema, complementarFolhaSchema, consultaFolhaSchema, corrigirItemFolhaSchema, debitosConsultaFolhaSchema, obrigacoesConsultaFolhaSchema, operacoesConsultaFolhaSchema, paginaFolhaSchema, pagarFolhaSchema, prepararFolhaSchema, previaFolhaSchema, retirarItemFolhaSchema } from "../services/financeiro/folha.schemas.js";
@@ -39,24 +40,16 @@ function falha(c: Context, erro: unknown) {
   return c.json({ error: "Erro ao processar a folha salarial" }, 500);
 }
 
-const exigeSessaoReal: MiddlewareHandler = async (c, next) => {
-  const usuario = getUsuario(c);
-  if (!usuario || usuario.id <= 0) return c.json({ error: "Entre com seu usuário para acessar a folha" }, 401);
-  c.header("Cache-Control", "private, no-store");
-  return next();
-};
-
-const verFolha = [exigeSessaoReal, exigeArea("financeiro"), exigeAba("gastos"), exigePermissao("verValores"), exigePermissao("verSalarios")] as const;
-
 export const folhaRoutes = new Hono()
-  .use("/financeiro/folha", ...verFolha)
-  .use("/financeiro/folha/*", ...verFolha)
+  .use("/financeiro/folha/*", exigeContaFinanceira)
   .get("/financeiro/folha", validar("query", consultaFolhaSchema), async c => {
     try {
       const { competencia, pagina } = c.req.valid("query");
-      return c.json(await folha.consultarFolha(await escopoLeitura(c), competencia, pagina));
+      const dados = await folha.consultarFolha(await escopoLeitura(c), competencia, pagina);
+      return c.json(podeVerValores(c) ? dados : folha.apenasSituacoesFolha(dados));
     } catch (erro) { return falha(c, erro); }
   })
+  .use("/financeiro/folha/*", exigePermissao("verValores"))
   .get("/financeiro/folha/vinculos/:vinculoId/historico", validar("query", paginaFolhaSchema), async c => {
     try { return c.json(await folha.consultarHistoricoVinculo(await escopoLeitura(c), c.req.param("vinculoId"), c.req.valid("query").pagina)); }
     catch (erro) { return falha(c, erro); }

@@ -45,7 +45,7 @@ describe("rotas de relatórios financeiros", () => {
   it("lista o histórico no escopo de leitura para quem tem a aba de relatórios", async () => {
     const res = await app(consulta).request("/financeiro/relatorios");
     expect(res.status).toBe(200);
-    expect(mocks.listar).toHaveBeenCalledWith(7, false);
+    expect(mocks.listar).toHaveBeenCalledWith(7, true);
   });
 
   it("recusa quem não tem a aba de relatórios", async () => {
@@ -63,7 +63,7 @@ describe("rotas de relatórios financeiros", () => {
   it("gera com o autor da sessão, ignorando autor enviado pelo cliente", async () => {
     const res = await post(contador, { ...config, autorNome: "Outra pessoa", autorId: 99 });
     expect(res.status).toBe(201);
-    expect(mocks.gerar).toHaveBeenCalledWith(7, { id: 4, nome: "Contadora" }, expect.objectContaining({ nome: "Setembro", categoriaIds: [uid(3)], regime: "ambos" }), undefined, undefined, false);
+    expect(mocks.gerar).toHaveBeenCalledWith(7, { id: 4, nome: "Contadora" }, expect.objectContaining({ nome: "Setembro", categoriaIds: [uid(3)], regime: "ambos" }), undefined, undefined, true);
     expect(mocks.gerar.mock.calls[0][2]).not.toHaveProperty("autorNome");
   });
 
@@ -91,7 +91,7 @@ describe("rotas de relatórios financeiros", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("application/pdf");
     expect(res.headers.get("Content-Disposition")).toBe("attachment; filename*=UTF-8''Relat%C3%B3rio%20setembro.pdf");
-    expect(mocks.baixar).toHaveBeenCalledWith(uid(9), 7, false);
+    expect(mocks.baixar).toHaveBeenCalledWith(uid(9), 7, true);
   });
 
   it("download recusa quem não pode exportar", async () => {
@@ -103,6 +103,6 @@ describe("rotas de relatórios financeiros", () => {
     mocks.baixar.mockRejectedValue(new FinanceiroError("NAO_ENCONTRADO", "Relatório não encontrado"));
     const res = await app(contador).request("/financeiro/relatorios/abc/download");
     expect(res.status).toBe(404);
-    expect(mocks.baixar).toHaveBeenCalledWith("abc", 7, false);
+    expect(mocks.baixar).toHaveBeenCalledWith("abc", 7, true);
   });
 });

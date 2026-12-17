@@ -44,8 +44,8 @@ describe("custos no detalhe da perda", () => {
     if (!flags.includes("verValores")) { expect(resposta.status).toBe(403); expect(mocks.estornar).not.toHaveBeenCalled(); return; }
     expect(resposta.status).toBe(201);
     expect(await resposta.json()).toMatchObject({ status: "CANCELADA", valorTotal, perdas: [{ produtoNome: "Vacina", quantidade: "2", valorTotal, custoUnitario: valorTotal == null ? null : "4" }], movimentosEstoque: [{ valorTotal }, { valorTotal }] });
-    expect(mocks.estornar).toHaveBeenCalledWith(uid(4), "Perda lançada incorretamente", { propriedadeId: 3, usuarioId: 7 }, { animais: 0, verSalarios: false });
-    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, true, false);
+    expect(mocks.estornar).toHaveBeenCalledWith(uid(4), "Perda lançada incorretamente", { propriedadeId: 3, usuarioId: 7 }, { animais: 0, verSalarios: true });
+    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, true, true);
   });
   it("não cancela nem relê a operação sem lancar", async () => {
     const resposta = await app(["financeiro"], ["verValores"]).request(`/financeiro/operacoes/${uid(4)}/estorno`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ motivo: "Perda lançada incorretamente" }) });

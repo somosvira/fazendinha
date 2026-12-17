@@ -35,7 +35,7 @@ describe("GET /financeiro/relatorio-gerencial", () => {
   it("valida a query e gera no escopo ativo", async () => {
     const res = await relatorioGerencialRouter.request("/financeiro/relatorio-gerencial?inicio=2026-03-01&fim=2026-03-31&regime=realizado");
     expect(res.status).toBe(200);
-    expect(mocks.gerar).toHaveBeenCalledWith({ inicio: "2026-03-01", fim: "2026-03-31", regime: "realizado" }, 3, undefined, false);
+    expect(mocks.gerar).toHaveBeenCalledWith({ inicio: "2026-03-01", fim: "2026-03-31", regime: "realizado" }, 3, undefined, true);
   });
 
   it("recusa query inválida antes do service", async () => {
