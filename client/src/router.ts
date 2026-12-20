@@ -72,6 +72,10 @@ export const DEFAULT_TAB: Tab = "dashboard";
 export function normalizarRotaPecuaria(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  if (path === PATH_BY_TAB.recorrentes && url.searchParams.get("aba") === "configuracao") {
+    url.pathname = CONFIG_FOLHA;
+    url.searchParams.delete("aba");
+  }
   if (path === "/assistente" && url.searchParams.get("aba") === "metas") { url.pathname = "/metas"; url.searchParams.delete("aba"); }
   if (path === "/pecuaria/reproducao" && url.searchParams.get("rotina") === "configuracao") {
     url.pathname = "/configuracoes/pecuaria/reproducao/politica";
@@ -188,9 +192,14 @@ export function parsePessoaId(pathname: string): string | null {
 
 /** Subpáginas (detalhe, formulário) que a aba precisa manter na barra de endereço. */
 export const CONFIG_FINANCEIRO = "/configuracoes/financeiro";
+export const CONFIG_FOLHA = CONFIG_FINANCEIRO + "/folha";
+
+export function isConfiguracaoFolha(pathname: string): boolean {
+  return pathname.replace(/\/$/, "").toLowerCase() === CONFIG_FOLHA;
+}
 
 export function isSubrotaFinanceira(tab: Tab, pathname: string): boolean {
-  if (tab === "config") return pathname === CONFIG_FINANCEIRO || pathname === CONFIG_FINANCEIRO + "/";
+  if (tab === "config") return pathname === CONFIG_FINANCEIRO || pathname === CONFIG_FINANCEIRO + "/" || isConfiguracaoFolha(pathname);
   if (tab === "lancar") return parseOperacaoFinanceiraId(pathname) != null || isNovaOperacaoFinanceira(pathname);
   if (tab === "pessoas") return parsePessoaId(pathname) != null;
   if (tab === "recorrentes") return pathname === tabToPath("recorrentes");
@@ -285,7 +294,7 @@ export function pathToTab(pathname: string): Tab | null {
   if (path === "/ia" && !ASSISTENTE_ATIVO) return DEFAULT_TAB;
   if (path === "/pecuaria/rebanho/sanidade" || path === "/pecuaria/rebanho/sanidade/calendario") return "pec-sanidade";
   if (path === "/pecuaria/rebanho/nutricao") return "pec-nutricao";
-  if (path === CONFIG_FINANCEIRO) return "config";
+  if (path === CONFIG_FINANCEIRO || isConfiguracaoFolha(path)) return "config";
   if (path === "/pecuaria/rebanho/cadastros" || path.startsWith("/configuracoes/pecuaria")) return "config";
   if (path.startsWith("/pecuaria/rebanho/alertas/")) return "pec-alertas";
   if (path.startsWith("/pecuaria/sanidade/")) return "pec-sanidade";

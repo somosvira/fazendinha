@@ -71,7 +71,7 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
   const termo = normalizar(busca);
   const grupos = [
     { titulo: "Operação e contas", Icone: Landmark, itens: [pagina("modo"), pagina("contas")] },
-    { titulo: "Folha de pagamento", Icone: Users, itens: [
+    { titulo: "Pessoas e folha de pagamento", Icone: Users, itens: [
       pessoasHref ? { nome: "Pessoas", href: pessoasHref } : undefined,
       folhaHref ? { nome: "Configurar folha", href: folhaHref } : undefined,
     ] },

@@ -1,7 +1,10 @@
 import { useCallback, useId, useState, type FormEvent } from "react";
+import { ArrowLeft } from "lucide-react";
 import { usePropriedades } from "../../api/propriedades";
 import { DatePicker } from "@/components/DatePicker";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button as UiButton } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, obterConfiguracaoGastos, obterConfiguracoesFinanceiras } from "../novo-api";
 import { brl, Button, dataBR, ErrorBox, hoje } from "../financeiro-ui";
 import { DialogFinanceiro } from "../DialogFinanceiro";
@@ -13,7 +16,6 @@ import { consultarDebitosFolha, confirmarPagamentoFolha, consultarPreviaPagament
 import { ConciliarDebitosFolha, conferirConciliacao, type AlocacoesPorItem } from "./ConciliarDebitosFolha";
 import { competenciaPorExtenso, EstadoLeitura, useConsultaFolha, useGravacaoFolha } from "./ui";
 
-type Registro = "UNICO" | "SEPARADO" | "CONCILIAR";
 type Saida = { data: string; formaPagamento: string; contaId: string; bancoReferencia: string };
 
 export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPago, item, onClose, onPago }: {
@@ -29,13 +31,13 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
   const idForm = useId();
   const { data: sitios } = usePropriedades();
   const nomeSitio = sitios.find(s => s.id === sitio)?.nome;
-  const [mostrarPessoas, setMostrarPessoas] = useState(false);
   const [selecionados, setSelecionados] = useState<string[] | null>(null);
   const [data, setData] = useState(hoje);
   const [contaId, setContaId] = useState("");
   const [bancoReferencia, setBancoReferencia] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
-  const [registro, setRegistro] = useState<Registro>("UNICO");
+  const [separarSaidas, setSepararSaidas] = useState(false);
+  const [conciliando, setConciliando] = useState(false);
   const [inicio, setInicio] = useState(hoje);
   const [fim, setFim] = useState(hoje);
   const [alocacoesPorItem, setAlocacoesPorItem] = useState<AlocacoesPorItem>({});
@@ -53,11 +55,12 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
   const emMaisDeUmLote = itensDisponiveis.length > limiteItensFolha;
   const itensLote = selecionados ? listaSelecao.filter(i => selecionados.includes(i.itemId)) : listaSelecao;
   const selecaoCompleta = itensLote.length === itensDisponiveis.length;
+  const loteTodoSelecionado = itensLote.length === listaSelecao.length;
+  const selecaoParcial = itensLote.length > 0 && !loteTodoSelecionado;
   const consultarModo = useCallback((signal: AbortSignal) => obterConfiguracaoGastos(sitio, signal), [sitio]);
   const configuracao = useConsultaFolha(consultarModo);
   const modo = configuracao.dados?.modo;
-  const separados = registro === "SEPARADO";
-  const conciliando = registro === "CONCILIAR";
+  const separados = separarSaidas && !conciliando;
   const consultarContas = useCallback((signal: AbortSignal) => obterConfiguracoesFinanceiras(sitio, signal, "nenhum"), [sitio]);
   const consultaContas = useConsultaFolha(consultarContas, modo === "CONTAS" && !conciliando);
   const contas = consultaContas.dados?.contas.filter(c => c.ativo && (c.propriedadeId == null || c.propriedadeId === sitio)) ?? [];
@@ -135,66 +138,90 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
         <Button secondary onClick={revisar}>Revisar saldos</Button>
       </div>}
       <EstadoLeitura {...previa} />
-      {previa.dados && <section className="space-y-2 rounded-lg bg-muted p-4" aria-label="Pagamento de folha salarial">
-        <div>
-          <p className="text-sm">{item?.nome ?? `${itensLote.length} ${itensLote.length === 1 ? "pessoa selecionada" : "pessoas selecionadas"}`}{nomeSitio && ` · ${nomeSitio}`}</p>
-          <strong className="block text-xl tabular-nums">{brl(total)}</strong>
-          {item ? <p className="text-sm">Pagamento integral do saldo</p> : jaPago != null && <p className="text-sm">{brl(jaPago)} já pagos neste vencimento</p>}
+      {previa.dados && <section className="space-y-2 rounded-lg bg-muted p-3" aria-label="Pagamento de folha salarial">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <p className="min-w-0 basis-full break-words text-sm font-medium sm:basis-auto">{item?.nome ?? `${itensLote.length} de ${listaSelecao.length} selecionados`}</p>
+          <p className="text-sm text-muted-foreground">{[nomeSitio, item && "Pagamento integral do saldo"].filter(Boolean).join(" · ")}</p>
+          <strong className="whitespace-nowrap text-xl text-primary tabular-nums">{brl(total)}</strong>
         </div>
+        {!item && jaPago != null && <p className="text-sm text-muted-foreground">{brl(jaPago)} já pagos neste vencimento</p>}
         {emMaisDeUmLote && <p className="text-sm">Este lote cobre até {limiteItensFolha} das {itensDisponiveis.length} pessoas com saldo. Abra o pagamento novamente para registrar o próximo lote.</p>}
         {!itensDisponiveis.length && <p className="text-sm">Nenhum saldo em aberto para pagar.</p>}
       </section>}
-      {!item && !!itensDisponiveis.length && <section className="space-y-2">
-        <Button secondary aria-expanded={mostrarPessoas} onClick={() => setMostrarPessoas(v => !v)}>{mostrarPessoas ? "Ocultar lista" : "Conferir ou selecionar pessoas"}</Button>
-        {mostrarPessoas && <div className="space-y-2 rounded-lg border border-border p-3">
-          <Button secondary disabled={gravacao.ocupado} onClick={() => setSelecionados(itensLote.length ? [] : null)}>{itensLote.length ? "Limpar seleção" : "Selecionar todos"}</Button>
-          <ul className="max-h-48 divide-y divide-border overflow-y-auto">
+      {!item && !!listaSelecao.length && <div className="max-h-48 overflow-auto rounded-lg border border-border">
+        <Table semContainer aria-label="Funcionários com saldo em aberto">
+          <TableHeader className="sticky top-0 z-[1] bg-muted">
+            <TableRow>
+              <TableHead className="w-10">
+                <Checkbox aria-label="Selecionar todos" checked={selecaoParcial ? "indeterminate" : loteTodoSelecionado} disabled={gravacao.ocupado}
+                  className={selecaoParcial ? "relative border-primary bg-primary text-primary-foreground [&_svg]:hidden after:absolute after:left-1/2 after:top-1/2 after:h-0.5 after:w-2.5 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-current" : undefined}
+                  onCheckedChange={marcar => setSelecionados(marcar === true ? null : [])} />
+              </TableHead>
+              <TableHead>Funcionário</TableHead>
+              <TableHead className="text-right">Valor a pagar</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {listaSelecao.map(i => {
+              const id = `${idForm}-${i.itemId}`;
               const marcado = selecionados?.includes(i.itemId) ?? true;
-              return <li className="flex items-center gap-3 py-2 text-sm" key={i.itemId}>
-                <Checkbox id={`${idForm}-${i.itemId}`} checked={marcado} disabled={gravacao.ocupado} onCheckedChange={marcar => {
-                  const ids = selecionados ?? listaSelecao.map(p => p.itemId);
-                  setSelecionados(marcar ? [...ids, i.itemId] : ids.filter(id => id !== i.itemId));
-                }} />
-                <label className="flex flex-1 justify-between gap-2" htmlFor={`${idForm}-${i.itemId}`}>
-                  <span>{i.nome}</span><strong className="tabular-nums">{brl(i.emAberto)}</strong>
-                </label>
-              </li>;
+              return <TableRow key={i.itemId}>
+                <TableCell>
+                  <Checkbox id={id} aria-labelledby={`${id}-nome ${id}-valor`} checked={marcado} disabled={gravacao.ocupado} onCheckedChange={marcar => {
+                    setSelecionados(atuais => {
+                      const ids = atuais ?? listaSelecao.map(p => p.itemId);
+                      return marcar === true ? [...ids, i.itemId] : ids.filter(p => p !== i.itemId);
+                    });
+                  }} />
+                </TableCell>
+                <TableCell className="whitespace-normal break-words">
+                  <label id={`${id}-nome`} htmlFor={id} className="block cursor-pointer">{i.nome}</label>
+                </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  <label id={`${id}-valor`} htmlFor={id} className="block cursor-pointer">{brl(i.emAberto)}</label>
+                </TableCell>
+              </TableRow>;
             })}
-          </ul>
-        </div>}
-      </section>}
+          </TableBody>
+        </Table>
+      </div>}
       {!!itensLote.length && <>
-        {!conciliando && <EstadoLeitura {...configuracao} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {!conciliando && <label className="grid gap-1.5 text-sm font-medium">{rotuloData}{!separados && " *"}
-            <DatePicker aria-label={rotuloData} required={!separados} max={hoje()} disabled={gravacao.ocupado} value={data} onChange={setData} />
-          </label>}
-          {!conciliando && <label className="grid gap-1.5 text-sm font-medium">{rotuloForma}{!separados && " *"}
-            <SelectCampo aria-label={rotuloForma} disabled={gravacao.ocupado} value={formaPagamento} onValueChange={setFormaPagamento}>
-              {Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}
-            </SelectCampo>
-          </label>}
-          {!conciliando && modo === "CONTAS" && <div className="sm:col-span-2">
-            <EstadoLeitura {...consultaContas} />
-            {consultaContas.dados && <label className="grid gap-1.5 text-sm font-medium">{rotuloConta}{!separados && " *"}
-              <SelectCampo aria-label={rotuloConta} required={!separados} disabled={gravacao.ocupado || !contas.length} value={contaId} onValueChange={setContaId}>
-                <option value="" disabled={!separados || !contas.length}>{contas.length ? separados ? "Sem conta padrão" : "Selecione uma conta" : "Nenhuma conta ativa neste sítio"}</option>
-                {contas.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        {!conciliando && <>
+          <EstadoLeitura {...configuracao} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-sm font-medium">{rotuloData}{!separados && " *"}
+              <DatePicker aria-label={rotuloData} required={!separados} max={hoje()} disabled={gravacao.ocupado} value={data} onChange={setData} />
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">{rotuloForma}{!separados && " *"}
+              <SelectCampo aria-label={rotuloForma} disabled={gravacao.ocupado} value={formaPagamento} onValueChange={setFormaPagamento}>
+                {Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}
               </SelectCampo>
-            </label>}
-          </div>}
-          {!conciliando && modo === "GASTOS" && <div className="sm:col-span-2">
-            <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={gravacao.ocupado} />
-          </div>}
-          <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">Registro da saída
-            <SelectCampo pesquisavel={false} aria-label="Registro da saída" disabled={gravacao.ocupado} value={registro} onValueChange={v => setRegistro(v as Registro)}>
-              <option value="UNICO">{item ? "Registrar pagamento" : "Registrar um débito para as pessoas selecionadas"}</option>
-              {!item && listaSelecao.length > 1 && <option value="SEPARADO">Registrar um débito por funcionário</option>}
-              <option value="CONCILIAR">Vincular débitos existentes</option>
-            </SelectCampo>
-          </label>
-          {conciliando && <>
+            </label>
+            {modo === "CONTAS" && <div className="sm:col-span-2">
+              <EstadoLeitura {...consultaContas} />
+              {consultaContas.dados && <label className="grid gap-1.5 text-sm font-medium">{rotuloConta}{!separados && " *"}
+                <SelectCampo aria-label={rotuloConta} required={!separados} disabled={gravacao.ocupado || !contas.length} value={contaId} onValueChange={setContaId}>
+                  <option value="" disabled={!separados || !contas.length}>{contas.length ? separados ? "Sem conta padrão" : "Selecione uma conta" : "Nenhuma conta ativa neste sítio"}</option>
+                  {contas.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </SelectCampo>
+              </label>}
+            </div>}
+            {modo === "GASTOS" && <div className="sm:col-span-2">
+              <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={gravacao.ocupado} />
+            </div>}
+          </div>
+          {!item && (itensLote.length > 1 || separados) && <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
+            <Checkbox checked={separados} disabled={gravacao.ocupado} onCheckedChange={marcar => setSepararSaidas(marcar === true)} />
+            Registrar uma saída por funcionário
+          </label>}
+        </>}
+        <UiButton type="button" variant="ghost" className="h-auto min-h-10 justify-start whitespace-normal px-0 text-left text-primary" disabled={gravacao.ocupado}
+          onClick={() => setConciliando(atual => !atual)}>
+          {conciliando ? <><ArrowLeft aria-hidden="true" />Registrar nova saída</> : "Já lancei no Financeiro · Vincular saída"}
+        </UiButton>
+        {conciliando && <>
+          <p className="text-sm text-muted-foreground">Vincule uma saída existente para evitar duplicar o gasto.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">Débitos a partir de *
               <DatePicker aria-label="Início da busca de débitos" required max={hoje()} value={inicio} disabled={gravacao.ocupado} onChange={setInicio} />
             </label>
@@ -202,15 +229,13 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
               <DatePicker aria-label="Fim da busca de débitos" required max={hoje()} value={fim} disabled={gravacao.ocupado} onChange={setFim} />
             </label>
             {!periodoValido && <p role="alert" className="text-sm text-destructive sm:col-span-2">Informe um período de até 93 dias com datas até hoje.</p>}
-          </>}
-        </div>
-        {conciliando && <>
+          </div>
           <EstadoLeitura {...consultaDebitos} />
           {consultaDebitos.dados?.truncado && <p role="status" className="text-sm text-muted-foreground">Há mais débitos no período. Reduza o intervalo para encontrar os demais.</p>}
           {consultaDebitos.dados && <ConciliarDebitosFolha itens={itensBaixa} debitos={debitos} alocacoes={alocacoesPorItem} conferencia={conferencia} ocupado={gravacao.ocupado} transacaoPadrao={transacaoPadrao} onPadrao={setTransacaoPadrao}
             onChange={(id, linhas) => setAlocacoesPorItem(anteriores => ({ ...anteriores, [id]: linhas }))} />}
         </>}
-        {registro === "SEPARADO" && <section className="space-y-2" aria-label="Débitos por funcionário">
+        {separados && <section className="space-y-2" aria-label="Débitos por funcionário">
           <h3 className="font-semibold">Débitos por funcionário</h3>
           <p className="text-sm text-muted-foreground">Os dados acima valem para cada débito. Se alguma saída foi feita em outra data ou por outra origem, ajuste a linha correspondente.</p>
           {itensLote.map(i => {
@@ -248,14 +273,14 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
             </div>;
           })}
         </section>}
-        <div className="space-y-1" aria-live="polite">
-          <strong className="block text-lg">{conciliando ? "Valor da conciliação" : "Saída"} de {brl(total)}</strong>
-          <p className="text-sm text-muted-foreground">{conciliando
-            ? "A operação usará as saídas já registradas no Financeiro."
-            : separados ? `${itensLote.length} débitos vinculados a uma operação.`
-              : `Uma operação${conta ? ` na conta ${conta.nome}` : bancoReferencia ? ` com referência em ${bancoReferencia}` : ""} para ${itensLote.length === 1 ? "1 funcionário" : `${itensLote.length} funcionários`}.`}</p>
-        </div>
       </>}
+      {previa.dados && !!itensDisponiveis.length && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3" aria-live="polite">
+        <strong className="text-lg text-primary tabular-nums">{conciliando ? "Valor da conciliação" : "Saída"} de {brl(total)}</strong>
+        <p className="text-sm text-muted-foreground">{!itensLote.length ? "Nenhum funcionário selecionado." : conciliando
+          ? "Saídas existentes no Financeiro."
+          : separados ? `${itensLote.length} débitos vinculados a uma operação.`
+            : `Uma operação${conta ? ` na conta ${conta.nome}` : bancoReferencia ? ` com referência em ${bancoReferencia}` : ""} para ${itensLote.length === 1 ? "1 funcionário" : `${itensLote.length} funcionários`}.`}</p>
+      </div>}
     </form>
   </DialogFinanceiro>;
 }

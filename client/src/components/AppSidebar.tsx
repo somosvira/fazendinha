@@ -13,7 +13,7 @@
 import "./sidebar-clara.css";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Users, Files, Settings2, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
+import { Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -102,11 +102,11 @@ const RAIL_HIDE = "sidebar-trilho-extra";
  *  itens que abrem uma página/sub-página. `activeWhen` acende o item também
  *  quando a aba atual é uma das sub-abas dobradas nele (ex.: "Gastos" fica ativo
  *  em `caixinha`; "Configurações" em `cadastros`/`plano`/`acessos`). */
-function Item({ id, label, current, onNav, nested, chevron, activeWhen, configuracaoFolha }: {
-  id: Tab; label: string; current: Tab | null; onNav: (t: Tab) => void; nested?: boolean; chevron?: boolean; activeWhen?: Tab[]; configuracaoFolha?: boolean;
+function Item({ id, label, current, onNav, nested, chevron, activeWhen }: {
+  id: Tab; label: string; current: Tab | null; onNav: (t: Tab) => void; nested?: boolean; chevron?: boolean; activeWhen?: Tab[];
 }) {
   const isOn = current != null && (current === id || (activeWhen?.includes(current) ?? false));
-  const Icone = configuracaoFolha ? Settings2 : id === "assistente" ? Sparkles : id === "metas" ? Target : ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
+  const Icone = id === "assistente" ? Sparkles : id === "metas" ? Target : ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
   return (
     <Button variant="ghost"
       type="button"
@@ -260,13 +260,11 @@ function MoreToggle({ context, isOpen, onToggle }: { context: string; isOpen: bo
 }
 
 export function AppSidebar({
-  current, onNav, financeiro, isAdmin, areas, configurarFolha, emConfiguracaoFolha, podeVer = () => true,
+  current, onNav, financeiro, isAdmin, areas, podeVer = () => true,
   mobileOpen, onMobileToggle, propAtiva, onTrocarProp,
   colapsada, onToggleColapsar, trabalhoAtivo, trabalhoAtivoRelatorio, modoApp = false,
 }: {
   current: Tab; onNav: (t: Tab) => void; financeiro: { id: Tab; label: string }[];
-  configurarFolha?: () => void;
-  emConfiguracaoFolha?: boolean;
   isAdmin: boolean;
   podeVer?: (tab: Tab) => boolean;
   areas?: string[];
@@ -338,11 +336,11 @@ export function AppSidebar({
   const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
   // Perfis sem a central de configurações mantêm os atalhos já autorizados.
   const central = !modoApp && podeVer("config");
-  const naCentral = central && (emConfiguracaoFolha || current === "cadastros" || current === "plano");
+  const naCentral = central && (current === "config" || current === "pessoas" || current === "cadastros" || current === "plano");
   const recorrentes = financeiro.some(t => t.id === "recorrentes");
   const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id) && (!central || t.id !== "cadastros"));
   const pessoas = financeiro.find(t => t.id === "pessoas");
-  if (pessoas && !modoApp) {
+  if (pessoas && !central && !modoApp) {
     const indice = itensFinanceiros.findIndex(t => t.id === "recorrentes");
     itensFinanceiros.splice(indice >= 0 ? indice + 1 : itensFinanceiros.length, 0, pessoas);
   }
@@ -406,16 +404,13 @@ export function AppSidebar({
                   key={t.id}
                   id={t.id}
                   label={t.id === "dashboard" ? "Visão geral" : t.id === "lancar" ? "Operações" : t.id === "gastos" ? "Compromissos" : t.id === "caixinha" ? "Contas e extratos" : t.id === "cadastros" ? "Configurações financeiras" : t.label}
-                  current={emConfiguracaoFolha ? null : current}
+                  current={current}
                   onNav={nav}
                   nested
                   chevron={!recorrentes && t.id !== "dashboard" && t.id !== "lancar"}
                   activeWhen={t.id === "cadastros" ? ["plano"] : undefined}
                 />
               ))}
-              {!central && recorrentes && configurarFolha && <Item id="recorrentes" label="Configurar folha" nested configuracaoFolha
-                current={emConfiguracaoFolha ? "recorrentes" : null}
-                onNav={() => { configurarFolha(); onMobileToggle(false); }} />}
             </div>
           )}
         </div>
