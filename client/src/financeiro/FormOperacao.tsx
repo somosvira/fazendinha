@@ -463,7 +463,15 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   };
   useEffect(() => {
     if (ehAjuste && saldos === null) void carregarSaldos();
-    // Só ao entrar no tipo Ajuste; recargas seguintes são explícitas ("Atualizar saldo").
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ehAjuste]);
+  // Voltou à aba (ex.: depois de registrar uma compra em outra aba): o saldo se atualiza sozinho.
+  useEffect(() => {
+    if (!ehAjuste) return;
+    const aoVoltar = () => { if (document.visibilityState === "visible") void carregarSaldos(); };
+    window.addEventListener("focus", aoVoltar);
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => { window.removeEventListener("focus", aoVoltar); document.removeEventListener("visibilitychange", aoVoltar); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ehAjuste]);
   const saldoProduto = saldos?.find((saldo) => String(saldo.produtoId) === ajusteProdutoId) ?? null;
@@ -1329,8 +1337,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     {saldoProduto && diferencaMilesimos !== null && <div role="status" aria-label="Diferença do ajuste" className={`mt-4 rounded-lg border px-4 py-3 text-sm ${ajusteSemDiferenca ? "border-border bg-muted text-[var(--warn)]" : "border-border bg-muted"}`}>{ajusteSemDiferenca ? <strong>Nenhum ajuste necessário: a quantidade contada é igual ao saldo atual.</strong> : <>Diferença: <strong>{diferencaApresentada}</strong> <span className="text-ink-3">({diferencaMilesimos > 0 ? "entrada" : "saída"} de ajuste)</span></>}</div>}
     {ajusteSemLastro && <div role="alert" className="mt-3 rounded-lg border border-border bg-muted p-3 text-sm"><p>Esta contagem precisa de uma entrada documentada ou de regularização do custo antes do ajuste. Registre a compra somente se ela ocorreu. Se o produto nunca teve entrada, registre o inventário inicial. Confira a quantidade e os demais dados da entrada.</p>{podeAjustarEstoque() && sitioDaOperacaoId != null && <div className="mt-2 flex flex-wrap gap-4">{([ ["COMPRA_ESTOQUE", "Registrar compra em outra aba"], ["INVENTARIO_INICIAL", "Registrar inventário inicial em outra aba"] ] as const).filter(([tipoEntrada]) => tipoEntrada !== "INVENTARIO_INICIAL" || saldoProduto?.temMovimentacao !== true).map(([tipoEntrada, rotulo]) => <a key={tipoEntrada} className="font-medium text-primary underline" href={`/financeiro/operacoes/nova?${new URLSearchParams({ tipo: tipoEntrada, produto: ajusteProdutoId, sitio: String(sitioDaOperacaoId), quantidadeBase: String(diferencaMilesimos! / 1000), returnTo: `/estoque/produtos/${ajusteProdutoId}` })}`} target="_blank" rel="noopener noreferrer">{rotulo}</a>)}</div>}<p className="mt-2">Ao voltar, atualize o saldo e confira a diferença; sua contagem será mantida.</p></div>}
     {config.produtos.find((p) => p.id === ajusteProdutoId)?.rastrearPartidas && diferencaMilesimos != null && diferencaMilesimos !== 0 && <><p className="mt-3 text-sm">Diferença: {Math.abs(diferencaMilesimos) / 1000} {unidadeAjuste}</p><SelecaoPartidas produtoId={ajusteProdutoId} dataFato={data} quantidade={String(Math.abs(diferencaMilesimos) / 1000)} unidade={unidadeAjuste} saida={diferencaMilesimos < 0} valor={partidasAjuste} campo="partidas" erroValidacao={erroPartidas?.campo.startsWith("partidas") ? erroPartidas : undefined} onChange={(partidas) => { setPartidasAjuste(partidas); setErroPartidas(null); setCampoInvalido(null); setErroConfirmacao(null); }} /></>}
-    {saldosErro && <CampoErro className="mt-3">{saldosErro}</CampoErro>}
-    <UiButton type="button" variant="outline" className="mt-3" disabled={saldosCarregando} onClick={() => { setErroConfirmacao(null); void carregarSaldos(); }}>Atualizar saldo</UiButton>
+    {saldosErro && <><CampoErro className="mt-3">{saldosErro}</CampoErro><UiButton type="button" variant="outline" size="sm" className="mt-2" disabled={saldosCarregando} onClick={() => { setErroConfirmacao(null); void carregarSaldos(); }}>Tentar de novo</UiButton></>}
     <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{campoDescricao}</div>
     </>}
   </section>;

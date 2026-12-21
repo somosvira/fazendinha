@@ -1583,7 +1583,8 @@ describe("tipo Ajuste de estoque", () => {
       expect(parametros.get("quantidadeBase")).toBe("4");
       expect(parametros.get("produto")).toBe(uid(1));
       expect(screen.getByRole("link", { name: /Registrar inventário inicial em outra aba/ })).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar saldo" }));
+      expect(screen.queryByRole("button", { name: "Atualizar saldo" })).toBeNull();
+      fireEvent.focus(window);
       await waitFor(() => expect(screen.getByLabelText("Saldo atual").textContent).toContain("3"));
       expect((screen.getByLabelText("Quantidade contada") as HTMLInputElement).value).toBe("5");
       expect(screen.getByRole("status", { name: "Diferença do ajuste" }).textContent).toContain("+2");
