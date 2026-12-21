@@ -70,6 +70,19 @@ const hrefMaterialGenetico = (id: string) => `/pecuaria/rebanho/cadastros?aba=ma
 type Ordem = "nome" | "categoria" | "valor";
 
 /** Link para outra tela do app sem recarregar a página: o que já foi carregado (e o cache) continua valendo. */
+/** Por que parte do saldo físico não está disponível: lote vencido, sem validade, fora de lote ou embalagem aberta. */
+export function motivosForaDoDisponivel(s: SaldoDTO): string[] {
+  if (s.saldoDisponivel == null || Math.abs(s.saldoDisponivel - s.saldo) < 0.0005) return [];
+  if (s.saldo < 0) return [`Saldo negativo: ${quantidadePrincipal(s, s.saldo)}`];
+  const vencido = s.saldoVencido ?? 0, semValidade = s.saldoValidadeDesconhecida ?? 0;
+  const resto = s.saldo - s.saldoDisponivel - vencido - semValidade;
+  return [
+    vencido > 0.0005 && `${quantidadePrincipal(s, vencido)} ${vencido === 1 ? "vencido" : "vencidos"}`,
+    semValidade > 0.0005 && `${quantidadePrincipal(s, semValidade)} sem validade`,
+    resto > 0.0005 && `${quantidadePrincipal(s, resto)} ${s.rastrearPartidas ? "sem lote" : "em embalagem aberta"}`,
+  ].filter((m): m is string => !!m);
+}
+
 function irSemRecarregar(evento: React.MouseEvent<HTMLAnchorElement>) {
   if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
   evento.preventDefault();
@@ -314,7 +327,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     { chave: "centro", titulo: "Centro de custo", larguraMinima: 140, celula: (s) => s.centrosCusto.map((c) => c.nome).join(", ") || <span className="text-ink-3">Sem centro</span> },
     { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => <>
       <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>
-      {s.saldoDisponivel != null && s.saldoDisponivel !== s.saldo && <p className="text-xs text-ink-3">Físico: {quantidadePrincipal(s, s.saldo)}</p>}
+      {motivosForaDoDisponivel(s).map(motivo => <p key={motivo} className="text-xs text-ink-3">{motivo}</p>)}
       {!!s.consumoVirtual && <p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado ?? s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}
       {s.minimoEstoque != null && <div className={`text-xs ${s.abaixoMinimo ? "estoque-reposicao" : "text-ink-3"}`}>{s.abaixoMinimo && <><IconeAbaixoMinimo size={13} />Abaixo do mínimo · </>}Mín. {quantidadePrincipal(s, s.minimoEstoque)}</div>}
     </> },

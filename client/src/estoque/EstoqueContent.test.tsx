@@ -8,7 +8,8 @@ import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
 
 vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
 
-import { EstoqueContent } from "./EstoqueContent";
+import { motivosForaDoDisponivel, EstoqueContent } from "./EstoqueContent";
+import type { SaldoDTO } from "./api";
 import { lerOrigemReposicaoEstoque } from "./navegacao";
 
 const pdf = vi.hoisted(() => ({ gerarPdfReposicao: vi.fn(), save: vi.fn() }));
@@ -470,6 +471,16 @@ describe("EstoqueContent — histórico ligado à origem", () => {
     const tabela = within(await screen.findByRole("table", { name: "Histórico de movimentos" }));
     expect(tabela.getByText("Estornado")).toBeTruthy();
     expect(tabela.getByText("Estorno")).toBeTruthy();
+  });
+});
+
+describe("motivosForaDoDisponivel", () => {
+  it("troca o físico pelo motivo do que não está disponível", () => {
+    const base = saldo({ unidade: "ML", saldo: 20, saldoDisponivel: 0 }) as unknown as SaldoDTO;
+    expect(motivosForaDoDisponivel({ ...base, saldoVencido: 20 })).toEqual(["20 mL vencidos"]);
+    expect(motivosForaDoDisponivel({ ...base, saldoVencido: 5, saldoValidadeDesconhecida: 15 })).toEqual(["5 mL vencidos", "15 mL sem validade"]);
+    expect(motivosForaDoDisponivel({ ...base, rastrearPartidas: true })).toEqual(["20 mL sem lote"]);
+    expect(motivosForaDoDisponivel({ ...base, saldoDisponivel: 20 })).toEqual([]);
   });
 });
 
