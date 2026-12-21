@@ -293,7 +293,10 @@ describe("EstoqueContent — saldos e custo médio", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({ minimoEstoque: 50, abaixoMinimo: true })] }));
     render(<EstoqueContent />);
     const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
-    expect(tabela.getByText(/Abaixo do mínimo · Mín. 50 kg/)).toBeTruthy();
+    const icone = tabela.getByRole("button", { name: /Detalhes do saldo/ });
+    expect(tabela.queryByText(/Abaixo do mínimo/)).toBeNull();
+    fireEvent.click(icone);
+    expect(await screen.findByText("Abaixo do mínimo · Mínimo 50 kg")).toBeTruthy();
   });
 
   it("cada movimento distingue direção e origem", async () => {

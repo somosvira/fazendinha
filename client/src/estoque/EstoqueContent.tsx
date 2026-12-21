@@ -21,7 +21,7 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
@@ -43,6 +43,7 @@ import {
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
 import { ConferenciaEstoque } from "./ConferenciaEstoque";
+import { Dica } from "@/components/Dica";
 import { AjusteOperacaoEstoque } from "./AjusteOperacaoEstoque";
 import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
 import { listarReposicao } from "./reposicao";
@@ -70,6 +71,8 @@ const hrefMaterialGenetico = (id: string) => `/pecuaria/rebanho/cadastros?aba=ma
 type Ordem = "nome" | "categoria" | "valor";
 
 /** Link para outra tela do app sem recarregar a página: o que já foi carregado (e o cache) continua valendo. */
+const detalhesExtras = (s: SaldoDTO) => motivosForaDoDisponivel(s).length > 0 || !!s.consumoVirtual;
+
 /** Por que parte do saldo físico não está disponível: lote vencido, sem validade, fora de lote ou embalagem aberta. */
 export function motivosForaDoDisponivel(s: SaldoDTO): string[] {
   if (s.saldoDisponivel == null || Math.abs(s.saldoDisponivel - s.saldo) < 0.0005) return [];
@@ -325,12 +328,21 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     ) },
     { chave: "categoria", titulo: "Categoria", larguraMinima: 170, celula: (s) => s.categoria?.nome ?? <span className="text-ink-3">Sem categoria</span> },
     { chave: "centro", titulo: "Centro de custo", larguraMinima: 140, celula: (s) => s.centrosCusto.map((c) => c.nome).join(", ") || <span className="text-ink-3">Sem centro</span> },
-    { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => <>
-      <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>
-      {motivosForaDoDisponivel(s).map(motivo => <p key={motivo} className="text-xs text-ink-3">{motivo}</p>)}
-      {!!s.consumoVirtual && <p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado ?? s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}
-      {s.minimoEstoque != null && <div className={`text-xs ${s.abaixoMinimo ? "estoque-reposicao" : "text-ink-3"}`}>{s.abaixoMinimo && <><IconeAbaixoMinimo size={13} />Abaixo do mínimo · </>}Mín. {quantidadePrincipal(s, s.minimoEstoque)}</div>}
-    </> },
+    { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => {
+      // Só o número na célula; o porquê (vencido, mínimo, consumo virtual) fica na dica do ícone.
+      const detalhes = [
+        ...motivosForaDoDisponivel(s),
+        ...(s.consumoVirtual ? [`Estimado: ${qtd(s.saldoProjetado ?? s.saldo)} · ${qtd(s.consumoVirtual)} em consumo virtual`] : []),
+        ...(s.minimoEstoque != null && (s.abaixoMinimo || detalhesExtras(s)) ? [`${s.abaixoMinimo ? "Abaixo do mínimo · " : ""}Mínimo ${quantidadePrincipal(s, s.minimoEstoque)}`] : []),
+      ];
+      const alerta = s.abaixoMinimo || s.saldo < 0;
+      return <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+        <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>
+        {detalhes.length > 0 && <Dica rotulo={`Detalhes do saldo de ${s.nome}`} className="rounded" conteudo={<ul className="grid gap-0.5 text-left">{detalhes.map(d => <li key={d}>{d}</li>)}</ul>}>
+          {alerta ? <IconeAbaixoMinimo size={15} /> : <Info size={15} aria-hidden="true" />}
+        </Dica>}
+      </span>;
+    } },
     { chave: "unidade", titulo: "Unidade", larguraMinima: 100, celula: (s) => usaEmbalagemPrincipal(s) ? nomeEmbalagem(s) : <UnidadeContagem saldo={s.saldo} unidade={s.unidade} embalagem={embalagemDoItem(s, s.unidade)} /> },
     ...(colunaSitio.mostrar && (saldos.data ?? []).some((s) => s.porSitio) ? [
       { chave: "sitios", titulo: "Por sítio", larguraMinima: 240, celula: (s: SaldoDTO) => s.porSitio?.length
