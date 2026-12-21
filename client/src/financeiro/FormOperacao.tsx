@@ -1402,6 +1402,12 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   </PaginaFinanceira>;
 
   const rotuloRetornoEstoque = retornoEstoque?.startsWith("/estoque/produtos/") ? "Voltar ao produto" : "Voltar ao Estoque";
+  // Aberto a partir do Estoque: o caminho mostra a tela de origem, não Financeiro › Operações.
+  const produtoDoRetorno = retornoEstoque?.match(/^\/estoque\/produtos\/([^/?#]+)/)?.[1];
+  const caminhoOrigem = retornoEstoque ? [
+    { rotulo: "Estoque", href: produtoDoRetorno ? "/estoque" : retornoEstoque },
+    ...(produtoDoRetorno ? [{ rotulo: config.produtos.find(p => p.id === decodeURIComponent(produtoDoRetorno))?.nome ?? saldos?.find(s => String(s.produtoId) === decodeURIComponent(produtoDoRetorno))?.nome ?? "Produto", href: retornoEstoque }] : []),
+  ] : undefined;
   const tituloPagina = operacaoBase ? "Criar operação de correção" : atalhoInventario ? "Inventário inicial" : atalhoAjuste ? "Ajustar quantidade" : "Nova operação";
   const solicitarSaida = (destino: string) => {
     if (salvando) return;
@@ -1416,7 +1422,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
 
   if (escolherSitioOperacao) return <div className="shell-wide pagina-financeira financeiro-colorido">
     <div className="space-y-6 rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} />
+      <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} origem={caminhoOrigem} />
       <PageHeader titulo={tituloPagina} acao={retornoEstoque && <Button secondary onClick={() => solicitarSaida(retornoEstoque)}>{rotuloRetornoEstoque}</Button>} />
       <div className="max-w-3xl"><EscolhaSitio pergunta="Em qual sítio registrar esta operação?" sitios={sitiosDaFazenda} onEscolher={(id) => pedirTrocaSitio(id)} /></div>
     </div>
@@ -1432,7 +1438,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     <style>{`.shell-wide.pagina-operacao { box-sizing: border-box; padding-top: 16px; padding-bottom: 16px; overflow: hidden; } @media (max-width: 900px) { .shell-wide.pagina-operacao { padding-top: 56px; } }`}</style>
     <form ref={formularioRef} onSubmit={submit} onPointerDownCapture={registrarInteracao} onClickCapture={registrarInteracao} onKeyDownCapture={registrarInteracao} onChangeCapture={registrarInteracao} noValidate className="form-operacao fin-criacao-layout grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-4 overflow-hidden overscroll-contain">
       <div data-testid="campos-operacao" className="fin-criacao-form relative min-h-0 min-w-0 space-y-6 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} />
+        <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} origem={caminhoOrigem} />
         <PageHeader titulo={tituloPagina} acao={retornoEstoque && <Button secondary onClick={() => solicitarSaida(retornoEstoque)}>{rotuloRetornoEstoque}</Button>}>{!operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && (!atalhoInventario || alteradoPeloUsuario) && <div className="flex flex-wrap items-center gap-3"><span aria-live="polite" className={`text-xs font-medium ${estadoSalvamento === "ERRO" ? "text-destructive" : "text-ink-3"}`}>{estadoSalvamento === "SALVANDO" ? "Salvando…" : estadoSalvamento === "SALVO" ? "Rascunho salvo" : estadoSalvamento === "ERRO" ? "Falha ao salvar" : "Alterações não salvas"}</span>{podeRascunho && <Button type="button" secondary disabled={salvando} onClick={() => setConfirmarLimpeza(true)}>Limpar rascunho</Button>}</div>}</PageHeader>
         <ErrorBox erro={erro} />
         {!ehAjuste && revisaoModo !== revisaoModoInicial && <p role="status" className="text-sm text-ink-3">O modo financeiro do sítio mudou. Revise o pagamento ou recebimento antes de confirmar. Os dados preenchidos foram preservados.</p>}

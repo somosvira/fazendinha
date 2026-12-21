@@ -1437,9 +1437,16 @@ describe("tipo Ajuste de estoque", () => {
     const { unmount } = render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" retornoEstoque="/estoque/produtos/abc" onSalvo={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Voltar ao produto" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Ajustar quantidade" })).toBeTruthy();
+    let caminho = within(screen.getByRole("navigation", { name: "Navegação estrutural" }));
+    expect(caminho.getByRole("link", { name: "Estoque" }).getAttribute("href")).toBe("/estoque");
+    expect(caminho.getByRole("link", { name: "Produto" }).getAttribute("href")).toBe("/estoque/produtos/abc");
+    expect(caminho.queryByRole("link", { name: "Operações" })).toBeNull();
     unmount();
     render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" retornoEstoque="/estoque?busca=vacina" onSalvo={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Voltar ao Estoque" })).toBeTruthy();
+    caminho = within(screen.getByRole("navigation", { name: "Navegação estrutural" }));
+    expect(caminho.getByRole("link", { name: "Estoque" }).getAttribute("href")).toBe("/estoque?busca=vacina");
+    expect(caminho.queryByRole("link", { name: "Financeiro" })).toBeNull();
   });
 
   it("bloqueia o envio com saldo carregado até confirmar o controle de estoque", async () => {

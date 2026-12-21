@@ -1,26 +1,32 @@
 import { ChevronRight } from "lucide-react";
-import type { MouseEvent } from "react";
+import { Fragment, type MouseEvent } from "react";
 import { navegarPara } from "../router";
 
-export function CaminhoOperacoes({ pagina, aoSair }: {
+export type PassoCaminho = { rotulo: string; href: string };
+
+/** Caminho da operação. Com `origem`, mostra de onde a pessoa veio (ex.: Estoque › produto) em vez de Financeiro › Operações. */
+export function CaminhoOperacoes({ pagina, aoSair, origem }: {
   pagina?: string;
   aoSair?: (destino: string) => void;
+  origem?: PassoCaminho[];
 }) {
   const seguir = (evento: MouseEvent<HTMLAnchorElement>) => {
     if (evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
     evento.preventDefault();
-    (aoSair ?? navegarPara)(evento.currentTarget.pathname);
+    (aoSair ?? navegarPara)(evento.currentTarget.getAttribute("href")!);
   };
+  const passos: PassoCaminho[] = origem?.length ? origem
+    : pagina ? [{ rotulo: "Financeiro", href: "/financeiro" }, { rotulo: "Operações", href: "/financeiro/operacoes" }]
+    : [{ rotulo: "Financeiro", href: "/financeiro" }];
+  const atual = origem?.length ? pagina : pagina ?? "Operações";
 
   return <nav aria-label="Navegação estrutural" className="fin-breadcrumb fin-caminho-operacoes">
     <ol className="flex flex-wrap items-center gap-2 text-sm">
-      <li><a href="/financeiro" onClick={seguir}>Financeiro</a></li>
-      <li aria-hidden="true"><ChevronRight size={14} /></li>
-      {pagina ? <>
-        <li><a href="/financeiro/operacoes" onClick={seguir}>Operações</a></li>
+      {passos.map(passo => <Fragment key={passo.href + passo.rotulo}>
+        <li><a href={passo.href} onClick={seguir}>{passo.rotulo}</a></li>
         <li aria-hidden="true"><ChevronRight size={14} /></li>
-        <li aria-current="page">{pagina}</li>
-      </> : <li aria-current="page">Operações</li>}
+      </Fragment>)}
+      {atual && <li aria-current="page">{atual}</li>}
     </ol>
   </nav>;
 }
