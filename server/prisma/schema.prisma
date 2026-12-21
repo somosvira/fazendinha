@@ -865,6 +865,17 @@ model ConfiguracaoEstoque {
   @@schema("public")
 }
 
+/// Colunas visíveis de uma tabela da tela, escolhidas para toda a fazenda.
+model ConfiguracaoColunasTabela {
+  tabela          String   @id
+  colunas         String[]
+  alteradoPorId   Int?
+  alteradoPorNome String
+  alteradoEm      DateTime @default(now()) @updatedAt
+
+  @@schema("public")
+}
+
 model EstadoMinimoEstoqueFazenda {
   produto   Produto  @relation(fields: [produtoId], references: [id], onDelete: Cascade)
   produtoId String   @id

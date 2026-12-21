@@ -4,10 +4,13 @@ import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "@/components/Toast";
+import { ColunasProvider } from "@/components/colunas/ColunasProvider";
+import { listarColunas, salvarColunas } from "@/components/colunas/api";
 import { ListaAnimais } from "./ListaAnimais";
 import { buscarFichaAnimal, desfazerMovimentacao, listarAnimais, listarCategorias, movimentarAnimais, obterCatalogos } from "../api";
 import type { AnimalFicha, AnimalResumo, Catalogos } from "../types";
 
+vi.mock("@/components/colunas/api", () => ({ listarColunas: vi.fn(), salvarColunas: vi.fn(), restaurarColunas: vi.fn() }));
 vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
   listarAnimais: vi.fn(),
@@ -50,7 +53,7 @@ function criarFicha(overrides: Partial<AnimalFicha>): AnimalFicha {
 }
 
 function Wrapper({ children }: { children: React.ReactNode }) {
-  return <ToastProvider>{children}</ToastProvider>;
+  return <ToastProvider><ColunasProvider>{children}</ColunasProvider></ToastProvider>;
 }
 
 function montar(props: Partial<Parameters<typeof ListaAnimais>[0]> = {}) {
@@ -67,6 +70,8 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver",class {observe(){} unobserve(){} disconnect(){}});
   if(!HTMLElement.prototype.scrollIntoView)HTMLElement.prototype.scrollIntoView=()=>{};
   vi.mocked(listarAnimais).mockResolvedValue(vazio as never);
+  vi.mocked(listarColunas).mockResolvedValue([]);
+  localStorage.removeItem("rionovo:usuario");
   vi.mocked(listarCategorias).mockResolvedValue({ itens: [categoriaVaca], semCategoria: 0 });
   vi.mocked(obterCatalogos).mockResolvedValue({ racas: [{ id: "raca-1", nome: "Nelore", sigla: "NE", base: true }], motivosBaixa: [], propriedades: [{ id: 1, nome: "Sede", apelido: null }], lotes: [] } as Catalogos);
 });
@@ -77,11 +82,12 @@ function escolherMultiplo(label:string, valor:string) {
   fireEvent.click(screen.getByRole("option",{name:nomes[valor]??valor}));
   fireEvent.keyDown(screen.getByPlaceholderText("Buscar opção…"),{key:"Escape"});
 }
-function mostrarTodasColunas() {
-  fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
-  fireEvent.click(screen.getByLabelText("Mostrar todas as colunas"));
-  fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+const TODAS_AS_COLUNAS = ["brinco", "categoria", "idade", "sitio", "lote", "aptidao", "papel", "peso", "gmd", "reproducao", "del", "situacao"];
+/** Escolha de colunas salva para a fazenda, carregada antes de montar a lista. */
+function comColunas(colunas = TODAS_AS_COLUNAS) {
+  vi.mocked(listarColunas).mockResolvedValue([{ tabela: "rebanho.animais", colunas, alteradoPorNome: "Rafael", alteradoEm: "2026-12-21T13:42:00.000Z" }]);
 }
+const sessao = (u: object) => localStorage.setItem("rionovo:usuario", JSON.stringify({ id: 1, nome: "Rafael", email: "r@x", papel: "proprietario", abas: [], areas: [], flags: [], status: "ATIVO", dono: false, ...u }));
 
 describe("ListaAnimais", () => {
   it("preserva os filtros e a URL do modal quando a lista permanece montada", async () => {
@@ -153,11 +159,10 @@ describe("ListaAnimais", () => {
   it.each(["aptidao=REPRODUCAO", "aptidoes=LEITE&aptidoes=REPRODUCAO"])("restaura finalidade da URL %s e renderiza Reprodução", async consulta => {
     window.history.replaceState(null, "", `/pecuaria/rebanho/animais?${consulta}`);
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({ aptidao: "REPRODUCAO" })], total: 1, painel: painelVazio });
+    comColunas();
     montar();
     await screen.findAllByText("0001");
-    fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
-    fireEvent.click(screen.getByLabelText("Mostrar todas as colunas"));
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await screen.findByRole("columnheader", { name: "Finalidade" });
     expect(screen.getAllByText("Reprodução").length).toBeGreaterThan(0);
     const esperado = consulta.startsWith("aptidao=") ? { aptidao: "REPRODUCAO" } : { aptidoes: ["LEITE", "REPRODUCAO"] };
     expect(vi.mocked(listarAnimais).mock.calls.at(-1)?.[0]).toMatchObject(esperado);
@@ -395,7 +400,10 @@ describe("ListaAnimais", () => {
     expect(screen.queryByRole("columnheader", { name: "GMD" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Reprodução" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "DEL" })).toBeNull();
-    mostrarTodasColunas();
+    cleanup();
+    comColunas();
+    montar();
+    await screen.findByRole("columnheader", { name: "GMD" });
     expect(screen.getByRole("columnheader", { name: "Reprodução" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "DEL" })).toBeTruthy();
     expect(screen.getAllByText("+0,512 kg/dia").length).toBeGreaterThan(0);
@@ -407,9 +415,10 @@ describe("ListaAnimais", () => {
       produtivo: { dataReferencia: "2026-10-30", situacaoProdutiva: "LACTANTE", del: 0, diasPosParto: 0, diasDesdeConfirmacao: null, idadeGestacionalDias: null, partosRealizados: 1, pendencias: [] },
     };
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({contextoCartao})], total: 1, painel: painelVazio });
+    comColunas();
     montar();
     await screen.findAllByText("0001");
-    mostrarTodasColunas();
+    await screen.findByRole("columnheader", { name: "DEL" });
     expect(screen.getAllByText("Gestante").length).toBeGreaterThan(0);
     expect(screen.getAllByText("0 dias").length).toBeGreaterThan(0);
   });
@@ -420,9 +429,10 @@ describe("ListaAnimais", () => {
       produtivo: { dataReferencia: "2026-10-30", situacaoProdutiva: "SECA", del: 123, diasPosParto: 123, diasDesdeConfirmacao: null, idadeGestacionalDias: null, partosRealizados: 1, pendencias: [] },
     };
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({contextoCartao}), criarAnimal({id:"macho",brinco:"M01",sexo:"M"})], total: 2, painel: painelVazio });
+    comColunas();
     montar();
     await screen.findAllByText("0001");
-    mostrarTodasColunas();
+    await screen.findByRole("columnheader", { name: "DEL" });
     expect(screen.queryByText("Sem informação")).toBeNull();
     expect(screen.getByRole("row", { name: /0001/ }).querySelector('[data-fin-coluna="reproducao"]')?.textContent).toBe("—");
     expect(screen.queryByText("Não se aplica")).toBeNull();
@@ -434,9 +444,10 @@ describe("ListaAnimais", () => {
   it("abre a explicação do travessão sem abrir a ficha e fecha com Escape", async () => {
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({sexo:"M"})], total: 1, painel: painelVazio });
     const onAbrirAnimal = vi.fn();
+    comColunas();
     montar({onAbrirAnimal});
     await screen.findAllByText("0001");
-    mostrarTodasColunas();
+    await screen.findByRole("columnheader", { name: "DEL" });
     const gatilho = within(screen.getByRole("row", {name:/0001/})).getAllByRole("button", {name:"Não se aplica"})[0];
     expect(gatilho.textContent).toBe("—");
     fireEvent.click(gatilho);
@@ -486,16 +497,15 @@ describe("Pesagem e manejo", () => {
     expect(within(painel).getByRole("button", { name: "Conferir pesos" })).toBeTruthy();
   });
 
-  it("mantém os filtros adicionais e dá acesso às colunas completas", async () => {
+  it("mantém os filtros adicionais e tira a opção de mostrar todas as colunas dos Filtros", async () => {
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
     montar();
     await screen.findAllByText("0001");
     expect(screen.queryByRole("columnheader", { name: "Idade" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     expect(screen.getByRole("button", { name: "Papel reprodutivo" })).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Mostrar todas as colunas"));
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(screen.getByRole("columnheader", { name: "Idade" })).toBeTruthy();
+    expect(screen.queryByLabelText("Mostrar todas as colunas")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     const nav = screen.getByText("Animais", { selector: "button" }).parentElement!;
     expect(within(nav).getAllByRole("tab").map((b) => b.textContent)).toEqual(["Visão geral", "Animais", "Lotes"]);
   });
@@ -573,3 +583,53 @@ describe("rascunho dos filtros de animais", () => {
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.
 beforeEach(preferirTabelas);
+
+describe("colunas escolhidas pela fazenda", () => {
+  const cabecalhos = () => screen.getAllByRole("columnheader").map(th => th.textContent?.trim() ?? "");
+
+  it("segue a ordem salva e mostra quem definiu", async () => {
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+    comColunas(["lote", "brinco", "idade"]);
+    montar();
+    await screen.findByRole("columnheader", { name: "Idade" });
+    expect(cabecalhos().filter(Boolean)).toEqual(["Lote", "Brinco / nome", "Idade", "Ações"]);
+    expect(screen.getByText("Colunas definidas por Rafael · 21/12/2026")).toBeTruthy();
+  });
+
+  it("sem permissão de lançar, a escolha não traz seleção nem Ações", async () => {
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+    comColunas(["brinco", "idade"]);
+    montar({ podeLancar: false });
+    await screen.findByRole("columnheader", { name: "Idade" });
+    expect(cabecalhos().filter(Boolean)).toEqual(["Brinco / nome", "Idade"]);
+    expect(screen.queryByRole("checkbox", { name: /Selecionar/ })).toBeNull();
+  });
+
+  it("Pesagem e manejo ignora a escolha da fazenda", async () => {
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+    comColunas(["brinco", "idade"]);
+    montar({ variante: "pesagem" });
+    await screen.findAllByText("0001");
+    await waitFor(() => expect(listarColunas).toHaveBeenCalled());
+    expect(screen.queryByRole("columnheader", { name: "Idade" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Colunas" })).toBeNull();
+  });
+
+  it("quem não gerencia acessos não vê o botão Colunas; o dono vê e salva", async () => {
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+    sessao({ flags: ["lancar"] });
+    montar();
+    await screen.findAllByText("0001");
+    expect(screen.queryByRole("button", { name: "Colunas" })).toBeNull();
+    cleanup();
+    sessao({ dono: true });
+    vi.mocked(salvarColunas).mockResolvedValue({ tabela: "rebanho.animais", colunas: ["brinco", "categoria", "lote", "situacao", "idade"], alteradoPorNome: "Rafael", alteradoEm: "2026-12-21T13:42:00.000Z" });
+    montar();
+    await screen.findAllByText("0001");
+    fireEvent.click(screen.getByRole("button", { name: "Colunas" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pôr Idade" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar para a fazenda" }));
+    await screen.findByRole("columnheader", { name: "Idade" });
+    expect(salvarColunas).toHaveBeenCalledWith("rebanho.animais", ["brinco", "categoria", "lote", "situacao", "idade"]);
+  });
+});
