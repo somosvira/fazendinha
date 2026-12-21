@@ -17,7 +17,7 @@ it.each([
   window.history.replaceState(null, "", "/configuracoes/financeiro");
   render(<ConfiguracoesHub tab="config" isAdmin={false} onNav={vi.fn()} podeCategorias={false}
     pessoasHref={pessoas ? "/gestao/pessoas?propriedadeId=7" : undefined}
-    folhaHref={folha ? "/financeiro/gastos-recorrentes?aba=configuracao&propriedadeId=7" : undefined} />);
+    folhaHref={folha ? "/configuracoes/financeiro/folha?propriedadeId=7" : undefined} />);
   expect(!!screen.queryByRole("tab", { name: "Financeiro" })).toBe(pessoas || folha);
   expect(!!screen.queryByRole("link", { name: "Pessoas" })).toBe(pessoas);
   expect(!!screen.queryByRole("link", { name: "Configurar folha" })).toBe(folha);
@@ -26,8 +26,9 @@ it.each([
 it("oferece os nove destinos em cartões na central financeira", () => {
   window.history.replaceState(null, "", "/configuracoes/financeiro");
   render(<ConfiguracoesHub tab="config" isAdmin onNav={vi.fn()} podeCadastros podeCategorias
-    pessoasHref="/gestao/pessoas" folhaHref="/financeiro/gastos-recorrentes?aba=configuracao" />);
+    pessoasHref="/gestao/pessoas" folhaHref="/configuracoes/financeiro/folha" />);
   expect(screen.getAllByRole("link")).toHaveLength(9);
+  expect(screen.getByRole("heading", { name: "Pessoas e folha de pagamento" })).toBeTruthy();
   for (const [pagina, nome] of Object.entries({
     modo: "Modo de operação", contas: "Contas financeiras", parceiros: "Clientes e fornecedores",
     produtos: "Produtos", categorias: "Categorias", grupos: "Grupos de categorias", centros: "Centros de custo",

@@ -1,12 +1,12 @@
 import "./folha/recorrentes.css";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCheck, ReceiptText, UserRound, MoreHorizontal, Settings2, Users, ListFilter, ArrowUpRight } from "lucide-react";
+import { CheckCheck, ReceiptText, UserRound, MoreHorizontal, Users, ListFilter, ArrowUpRight } from "lucide-react";
 import { Button as UiButton } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SubTabs } from "@/components/SubTabs";
 import { DateRangePicker } from "@/components/DateRangePicker";
-import { navegarPara } from "../router";
+import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, navegarPara } from "../router";
 import type { Tab } from "../components/Shell";
 import { codigoOperacao } from "../estoque/navegacao";
 import { brl, Button, CabecalhoTabela, dataBR, Empty, hoje, mesAtual, PageHeader, PaginaFinanceira, Panel, Pill, StatusPill, TabelaFinanceira } from "./financeiro-ui";
@@ -109,7 +109,7 @@ function itemPagavel(item: ItemFolha) { return item.situacao !== "CANCELADO" && 
 
 function contextoDaUrl() {
   const params = new URLSearchParams(window.location.search);
-  return { competencia: competenciaDaUrl(), compromissoId: params.get("compromissoId"), configuracao: params.get("aba") === "configuracao", pagar: params.get("pagar") === "todos" };
+  return { competencia: competenciaDaUrl(), compromissoId: params.get("compromissoId"), configuracao: isConfiguracaoFolha(window.location.pathname), pagar: params.get("pagar") === "todos" };
 }
 
 export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeVerValores = true, podeAbrirOperacao }: {
@@ -164,7 +164,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
 
   useEffect(() => {
     const aoNavegar = () => {
-      if (window.location.pathname !== rota) return;
+      if (window.location.pathname !== rota && !isConfiguracaoFolha(window.location.pathname)) return;
       setContexto(contextoDaUrl());
       setPagina(1);
       setGesto(null);
@@ -189,7 +189,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
     params.set("competencia", mes);
     params.delete("pagar");
     if (id) params.set("compromissoId", id); else params.delete("compromissoId");
-    window.history.replaceState(window.history.state, "", `${rota}?${params}`);
+    window.history.replaceState(window.history.state, "", `${configuracao ? CONFIG_FOLHA : rota}?${params}`);
     setContexto(contextoDaUrl());
     setPagina(1);
     setGesto(null);
@@ -266,7 +266,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
     </UiButton>)}
   </div>;
   const elegiveis = itens.filter(podeMudarVencimento);
-  if (configuracao && podeLancar) return <ConfiguracaoFolha propriedadeId={propriedadeId} podeLancar={podeLancar} voltar={() => navegarPara(retorno)}>
+  if (configuracao && podeLancar) return <ConfiguracaoFolha propriedadeId={propriedadeId} podeLancar={podeLancar} voltar={() => navegarPara(CONFIG_FINANCEIRO + new URL(retorno, window.location.origin).search)}>
     {podeLancar && propriedadeId != null && <Panel className="gap-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Vencimentos da competência</h2>{seletor}
@@ -283,7 +283,6 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
 
   return <PaginaFinanceira colorida>
     <PageHeader titulo="Folha de pagamento" acao={propriedadeId != null && <div className="folha-comandos flex flex-wrap items-center gap-2">
-      {podeLancar && <UiButton variant="outline" aria-label="Configurar folha" title="Configurar folha" onClick={() => navegarPara(retorno + "&aba=configuracao")}><Settings2 aria-hidden />Configurar folha</UiButton>}
       {seletor}
     </div>} />
     {sucesso && <Panel className="flex flex-row flex-wrap items-center justify-between gap-3 px-5 py-3">

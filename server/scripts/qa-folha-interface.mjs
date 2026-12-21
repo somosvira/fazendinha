@@ -71,7 +71,14 @@ try {
   assert.equal(Number(individual.valor), 1000);
   await pagina.setViewportSize({ width: 390, height: 844 });
   await pagina.getByRole("button", { name: "Pagar todos", exact: true }).click();
-  await pagina.getByRole("button", { name: "Conferir ou selecionar pessoas" }).click();
+  const pagamento = pagina.getByRole("dialog");
+  const todos = pagamento.getByRole("checkbox", { name: "Selecionar todos", exact: true });
+  await todos.waitFor();
+  assert.ok(await todos.isChecked());
+  assert.equal(await pagamento.getByText(nomes[0], { exact: true }).count(), 0);
+  await todos.click();
+  assert.ok(await pagamento.getByRole("button", { name: "Confirmar pagamento" }).isDisabled());
+  await todos.click();
   await pagina.getByRole("dialog").getByText(nomes[1], { exact: true }).waitFor();
   const lote = await confirmarPagamento();
   assert.equal(Number(lote.valor), 1000);

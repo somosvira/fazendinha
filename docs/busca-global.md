@@ -162,7 +162,7 @@ A reversão de gestação e a definição de situação inicial dependem da matr
 
 ## Pessoas e folha de pagamento
 
-Colaboradores sem papel comercial aparecem apenas em Pessoas, pelo nome e no sítio autorizado. A busca global exclui seus documentos, contatos e endereços. Quem também é cliente ou fornecedor continua acessível pelo cadastro comercial. Configurar folha exige acesso à folha e permissão para lançar. O atalho de Contas financeiras segue a disponibilidade do modo Contas.
+Colaboradores sem papel comercial aparecem apenas em Pessoas, pelo nome e no sítio autorizado. A busca global exclui seus documentos, contatos e endereços. Quem também é cliente ou fornecedor continua acessível pelo cadastro comercial. Configurar folha abre `/configuracoes/financeiro/folha` e exige acesso ao Financeiro, visualização de valores e permissão para lançar. O atalho de Contas financeiras segue a disponibilidade do modo Contas.
 
 ## Lactação e produção de leite
 
