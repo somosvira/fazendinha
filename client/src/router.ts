@@ -250,7 +250,7 @@ const ESTADO_NOVA_OPERACAO = { novaOperacao: true } as const;
  *  já está montada (lista, detalhe ou correção), porque pushState não dispara o
  *  evento. A marca no estado distingue essa entrada da correção de operação,
  *  que usa a mesma URL. */
-export function abrirRotaNovaOperacao(destino?: "PAGAR" | "RECEBER" | { compromisso?: "PAGAR" | "RECEBER"; ajusteEstoqueProdutoId?: string; /** abre o ajuste de estoque sem produto pré-selecionado */ ajusteEstoque?: boolean }) {
+export function abrirRotaNovaOperacao(destino?: "PAGAR" | "RECEBER" | { compromisso?: "PAGAR" | "RECEBER"; ajusteEstoqueProdutoId?: string; /** abre o ajuste de estoque sem produto pré-selecionado */ ajusteEstoque?: boolean; /** tela interna para onde o formulário e a ficha da operação voltam */ returnTo?: string }) {
   const opcoes = typeof destino === "string" ? { compromisso: destino } : destino ?? {};
   const params = new URLSearchParams();
   if (opcoes.compromisso) params.set("compromisso", opcoes.compromisso);
@@ -259,6 +259,8 @@ export function abrirRotaNovaOperacao(destino?: "PAGAR" | "RECEBER" | { compromi
     params.set("tipo", "AJUSTE_ESTOQUE");
     if (opcoes.ajusteEstoqueProdutoId) params.set("produto", opcoes.ajusteEstoqueProdutoId);
   }
+  // Validado por OperacoesFinanceiras (validarRetornoInterno) antes de virar link.
+  if (opcoes.returnTo) params.set("returnTo", opcoes.returnTo);
   const consulta = params.toString();
   const alvo = consulta ? `${URL_NOVA_OPERACAO}?${consulta}` : URL_NOVA_OPERACAO;
   if (window.location.pathname + window.location.search !== alvo) window.history.pushState(ESTADO_NOVA_OPERACAO, "", alvo);

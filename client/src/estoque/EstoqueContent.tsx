@@ -42,6 +42,8 @@ import {
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
+import { ConferenciaEstoque } from "./ConferenciaEstoque";
+import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
 import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
@@ -66,6 +68,13 @@ const hrefMaterialGenetico = (id: string) => `/pecuaria/rebanho/cadastros?aba=ma
 
 type Ordem = "nome" | "categoria" | "valor";
 
+/** Link para outra tela do app sem recarregar a página: o que já foi carregado (e o cache) continua valendo. */
+function irSemRecarregar(evento: React.MouseEvent<HTMLAnchorElement>) {
+  if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
+  evento.preventDefault();
+  navegarPara(evento.currentTarget.getAttribute("href")!);
+}
+
 const LINK_MODAL = "font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4";
 
 function IconeAbaixoMinimo({ size = 16 }: { size?: number }) {
@@ -74,16 +83,20 @@ function IconeAbaixoMinimo({ size = 16 }: { size?: number }) {
 
 // Descarta a resposta de uma busca que já foi superada por outro filtro/página.
 function useMovimentos(f: FiltroMovimentos, habilitada = true) {
-  const [data, setData] = useState<MovimentoDTO[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
   const key = JSON.stringify(f);
+  const inicial = () => lerConsulta<{ itens: MovimentoDTO[]; total: number }>(chaveConsulta("movimentos", key));
+  const [data, setData] = useState<MovimentoDTO[]>(() => inicial()?.itens ?? []);
+  const [total, setTotal] = useState(() => inicial()?.total ?? 0);
+  const [loading, setLoading] = useState(() => !inicial());
+  const [erro, setErro] = useState<string | null>(null);
   const idRef = useRef(0);
   const recarregar = useCallback(() => {
     const id = ++idRef.current;
-    setLoading(true); setErro(null);
-    listarMovimentos(f).then((r) => { if (id === idRef.current) { setData(r.itens); setTotal(r.total); } })
+    const chave = chaveConsulta("movimentos", key);
+    const guardado = lerConsulta<{ itens: MovimentoDTO[]; total: number }>(chave);
+    if (guardado) { setData(guardado.itens); setTotal(guardado.total); setLoading(false); } else setLoading(true);
+    setErro(null);
+    listarMovimentos(f).then((r) => { gravarConsulta(chave, r); if (id === idRef.current) { setData(r.itens); setTotal(r.total); } })
       .catch((e) => { if (id === idRef.current) setErro(e.message); })
       .finally(() => { if (id === idRef.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,6 +230,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const [cadastrandoProduto, setCadastrandoProduto] = useState(false);
   // O ajuste é uma operação financeira: exige a área financeiro e a permissão `lancar`.
   const podeAjustar = podeAjustarEstoque();
+  // Conferência rápida: mesma rota, sem sair do Estoque; o voltar devolve a lista como estava.
+  const conferindo = podeAjustar && urlEstoque.get("conferir") === "1";
+  const comConferencia = (ativa: boolean) => { const p = new URLSearchParams(consultaUrl); p.delete("produto"); if (ativa) p.set("conferir", "1"); else p.delete("conferir"); const q = p.toString(); return `${window.location.pathname}${q ? `?${q}` : ""}`; };
+  const hrefConferencia = comConferencia(true), hrefSemConferencia = comConferencia(false);
   const podeDarBaixa = !!configuracao && podeDarBaixaEstoque();
 
   useEffect(() => { listarCentrosCusto().then((cs) => { setCentros(cs); setErroCentros(null); }).catch((e) => setErroCentros(e instanceof Error ? e.message : String(e))); }, []);
@@ -286,7 +303,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const colunasSaldos: ColunaTabela<SaldoDTO>[] = [
     { chave: "produto", titulo: "Produto", principal: true, larguraFlexivel: true, celula: (s) => (
       <div className="grid min-w-0 gap-0.5 leading-tight">
-        <strong className="break-words font-semibold"><a href={`/estoque/produtos/${s.produtoId}`} className="text-primary hover:underline">{s.nome}</a></strong>
+        <strong className="break-words font-semibold"><a href={`/estoque/produtos/${s.produtoId}`} onClick={irSemRecarregar} className="text-primary hover:underline">{s.nome}</a></strong>
         {s.materialGeneticoId && <LinkInterno href={hrefMaterialGenetico(s.materialGeneticoId)} area="pecuaria">Identidade genética</LinkInterno>}
       </div>
     ) },
@@ -359,7 +376,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
 
   // Larguras proporcionais (sem coluna flexível). No estoque único entra a coluna Sítio, e Origem cede espaço ao nome do produto.
   const colunasMovimentos: ColunaTabela<MovimentoDTO>[] = [
-    { chave: "produto", titulo: "Produto", larguraMinima: estoqueUnico ? 350 : 290, principal: true, celula: (m) => <strong className="break-words font-semibold"><a href={`/estoque/produtos/${m.produtoId}`} className="text-primary hover:underline">{m.produto}</a></strong> },
+    { chave: "produto", titulo: "Produto", larguraMinima: estoqueUnico ? 350 : 290, principal: true, celula: (m) => <strong className="break-words font-semibold"><a href={`/estoque/produtos/${m.produtoId}`} onClick={irSemRecarregar} className="text-primary hover:underline">{m.produto}</a></strong> },
     { chave: "data", titulo: "Data", larguraMinima: estoqueUnico ? 95 : 105, resumo: true, celula: (m) => <span className="whitespace-nowrap">{dataBR(m.data)}</span> },
     ...(estoqueUnico ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 150, celula: (m: MovimentoDTO) => propriedades.find(s => s.id === m.propriedadeId)?.nome ?? (m.propriedadeId ? "Sítio indisponível" : "Fazenda") }] : []),
     { chave: "tipo", titulo: "Movimento", alinhamento: "esquerda", larguraMinima: estoqueUnico ? 150 : 165, celula: tipoMovimento },
@@ -372,6 +389,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const acao = <div className="estoque-cabecalho-acoes flex flex-wrap gap-2">
     {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline" aria-label="Movimentar estoque"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar<span className="estoque-rotulo-extra"> estoque</span><ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
       {podeAjustar && configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
+      {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferencia)}>Conferir estoque</DropdownMenuItem>}
       {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
       {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}
     </DropdownMenuContent></DropdownMenu>}
@@ -387,6 +405,21 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     { chave: "tipo", colunas: ["origem"], ativo: !!origemMov, limpar: () => edicaoHistorico.editar("origem", ""), conteudo: <label>Origem<SelectFiltro rotulo="Filtrar por origem" valor={edicaoHistorico.rascunho.origem} onChange={v => edicaoHistorico.editar("origem", v)} opcoes={[{ valor: "", texto: "Todas as origens" }, ...Object.entries(ROTULO_ORIGEM).map(([valor, texto]) => ({ valor, texto }))]} /></label> },
     { chave: "produto", naBarra: true, ativo: !!buscaMov, limpar: () => edicaoHistorico.editar("busca", ""), conteudo: <label>Produto, operação ou fornecedor<input aria-label="Buscar movimento no filtro" className={CAMPO} value={edicaoHistorico.rascunho.busca} onChange={e => edicaoHistorico.editar("busca", e.target.value)} /></label> },
   ];
+  if (conferindo) {
+    const produtoConferido = urlEstoque.get("produto");
+    const voltar = produtoConferido
+      ? <Botao variant="outline" onClick={() => navegarPara(`/estoque/produtos/${encodeURIComponent(produtoConferido)}`)}>Voltar ao produto</Botao>
+      : <Botao variant="outline" onClick={() => navegarPara(hrefSemConferencia)}>Voltar ao Estoque</Botao>;
+    const precisaSitio = !estoqueUnico && configuracao != null && !sitioEfetivo;
+    return <PaginaFinanceira>
+      <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
+      {precisaSitio
+        ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
+        : <ConferenciaEstoque saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
+            sitioNome={estoqueUnico ? "Estoque da fazenda" : sitioEfetivo ? nomeSitio(sitioEfetivo) : null} onConfirmado={() => saldos.recarregar()}
+            produtoIds={produtoConferido ? [produtoConferido] : undefined} />}
+    </PaginaFinanceira>;
+  }
   return <PaginaFinanceira>
     <PageHeader eyebrow="" titulo={titulo ?? "Estoque"} acao={acao} />
     {avisoFiltro && <p className="mt-4 text-sm text-amber-800">{avisoFiltro}</p>}
@@ -457,7 +490,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     <section ref={historicoRef} tabIndex={-1} className="estoque-historico mt-6 scroll-mt-4" aria-label="Histórico de movimentos">
       <Panel className="fin-painel overflow-hidden">
 
-      {movimentoId && <p className="mt-2 rounded-lg border border-border bg-surface p-3 text-sm">Movimento selecionado · <a href="/estoque?aba=movimentacoes" className="underline">Voltar ao histórico completo</a></p>}
+      {movimentoId && <p className="mt-2 rounded-lg border border-border bg-surface p-3 text-sm">Movimento selecionado · <a href="/estoque?aba=movimentacoes" onClick={irSemRecarregar} className="underline">Voltar ao histórico completo</a></p>}
       <BarraConsulta campos={camposHistorico} edicaoFiltros={edicaoHistorico} adicionais={<><label>Centro de custo<SelectFiltro rotulo="Filtrar histórico por centro de custo" valor={edicaoHistorico.rascunho.centro} onChange={v => edicaoHistorico.editar("centro", v)} opcoes={[{ valor: "", texto: "Todos os centros" }, { valor: SEM_VINCULO, texto: "Sem centro" }, ...centros.map((c) => ({ valor: c.id, texto: c.nome }))]} className="min-w-0 flex-[1_1_160px]" /></label>
 </>} criterios={centroMov ? [{id:"centro",rotulo:`Centro: ${centros.find(c=>c.id===centroMov)?.nome ?? "Sem centro"}`,limpar:()=>{setCentroMov("");setPaginaMov(1);}}] : []} onLimpar={()=>{setCentroMov("");setOrigemMov("");setBuscaMov("");setPaginaMov(1);}}>
         <label className="relative w-full min-w-0 flex-[2_1_260px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" aria-hidden="true" /><input type="search" aria-label="Buscar movimento" value={buscaMov} onChange={(e) => setBuscaMov(e.target.value)} placeholder="Buscar por produto, operação ou fornecedor…" className={`${CAMPO} w-full pl-9`} /></label>

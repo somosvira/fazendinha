@@ -30,6 +30,12 @@ describe("retorno financeiro", () => {
     expect(validarRetornoInterno(valor)).toBeNull();
     expect(linkOperacaoFinanceira("op", valor)).toBe("/financeiro/operacoes/op");
   });
+
+  it("aceita a ficha de um produto do Estoque e recusa subcaminhos dela", () => {
+    expect(validarRetornoInterno("/estoque/produtos/abc-123?aba=historico")).toBe("/estoque/produtos/abc-123?aba=historico");
+    expect(validarRetornoInterno("/estoque/produtos/abc/editar")).toBeNull();
+    expect(validarRetornoInterno("/estoque/produtos/")).toBeNull();
+  });
 });
 
 it("preserva o retorno do inventário para o recorte da ficha", () => {

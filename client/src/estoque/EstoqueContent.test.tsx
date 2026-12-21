@@ -474,11 +474,15 @@ describe("EstoqueContent — histórico ligado à origem", () => {
 });
 
 describe("EstoqueContent — atalho Ajustar quantidade", () => {
-  it("botão do cabeçalho abre o ajuste sem produto", async () => {
+  it("botão do cabeçalho abre o ajuste sem produto e guarda a volta ao Estoque", async () => {
+    window.history.replaceState(null, "", "/estoque?busca=vacina");
     render(<EstoqueContent />);
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ajustar quantidade" }));
-    expect(window.location.search).toBe("?tipo=AJUSTE_ESTOQUE");
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("tipo")).toBe("AJUSTE_ESTOQUE");
+    expect(params.get("produto")).toBeNull();
+    expect(params.get("returnTo")).toBe("/estoque?busca=vacina");
   });
 
   it("some para quem não tem a área financeiro", async () => {

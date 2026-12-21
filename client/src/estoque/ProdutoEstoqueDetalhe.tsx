@@ -12,6 +12,7 @@ import { ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, SlidersHorizon
 import { Tooltip } from "radix-ui";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
+import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
 import { rotuloUnidade } from "../lib/unidades";
 import { useEffect, useRef, useState } from "react";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
@@ -23,7 +24,7 @@ import { FormProduto, type CampoHerdavel } from "../financeiro/FormProduto";
 import { ValorizacaoProduto } from "./ValorizacaoProduto";
 import { PartidasProduto } from "./PartidasProduto";
 import { nomeLoteProduto } from "./SelecaoPartidas";
-import { podeAcessarArea, podeAjustarEstoque, podeDarBaixaEstoque, abrirAjusteEstoque, hrefReposicaoEstoque, lerOrigemReposicaoEstoque, lerSitioFichaReposicao } from "./navegacao";
+import { podeAcessarArea, podeAjustarEstoque, podeDarBaixaEstoque, abrirAjusteEstoque, hrefConferenciaProduto, hrefReposicaoEstoque, lerOrigemReposicaoEstoque, lerSitioFichaReposicao } from "./navegacao";
 import { obterProdutoEstoque, editarProduto, listarProdutos, listarLotesProduto, renomearLoteProduto, type LoteProdutoDTO, type MovimentoDTO, type ProdutoDTO, type ProdutoEstoqueDTO, type PaginaLotesProduto, type RetiradaCaixasDTO } from "./api";
 import { EsqueletoFicha } from "../components/Esqueleto";
 import { somenteConsulta } from "../lib/modoApp";
@@ -71,7 +72,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const estoqueUnico = configuracaoEstoque?.modo === "UNICO";
   const sitioDoSaldo = estoqueUnico ? undefined : sitioId;
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
-  const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(null);
+  const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(() => lerConsulta<ProdutoEstoqueDTO>(chaveConsulta("produto", produtoId, sitioDoSaldo)) ?? null);
   const [porPagina, setPorPagina] = useState(15);
   const [pagina, setPagina] = useState(1);
   const [partidaId, setPartidaId] = useState(() => new URLSearchParams(location.search).get("partidaId") ?? "");
@@ -111,8 +112,11 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   useEffect(() => {
     // Recarregar mantém a ficha montada: filtros e páginas das tabelas não se perdem.
     let vivo = true; setCarregando(true); setErro(null);
+    const chave = chaveConsulta("produto", produtoId, sitioDoSaldo);
+    const guardado = lerConsulta<ProdutoEstoqueDTO>(chave);
+    if (guardado) setDados(guardado);
     obterProdutoEstoque(produtoId, sitioDoSaldo)
-      .then(d => { if (vivo) setDados(d); })
+      .then(d => { gravarConsulta(chave, d); if (vivo) setDados(d); })
       .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
@@ -221,7 +225,9 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
           navegarPara(`/financeiro/operacoes/nova?${params}`);
         }} />}
       {podeDarBaixa && <AcaoFicha icone={PackageMinus} rotulo="Dar baixa" curto="Baixa" primario disabled={carregando} onClick={() => setDandoBaixa(true)} />}
-      {podeAjustar && <AcaoFicha icone={SlidersHorizontal} rotulo="Ajustar quantidade" curto="Ajustar" onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }} />}
+      {podeAjustar && <AcaoFicha icone={SlidersHorizontal} rotulo="Ajustar quantidade" curto="Ajustar" onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId);
+        // Sem lotes, o ajuste é a conferência rápida (somar/retirar com o valor à vista); com lotes, o formulário por lote.
+        if (produto.rastrearPartidas) abrirAjusteEstoque(produto.id); else navegarPara(hrefConferenciaProduto(produto.id)); }} />}
       <AcaoFicha icone={podeEditar ? Pencil : Eye} rotulo={podeEditar ? "Editar produto" : "Consultar cadastro"} curto={podeEditar ? "Editar" : "Cadastro"} disabled={salvando} onClick={() => { void abrirEdicao(); }} />
     </div></Tooltip.Provider> : undefined} />
     {produto?.sucessorEmbalagem && <p className="text-sm text-ink-2">Estoque reclassificado para <LinkInterno area="estoque" href={`/estoque/produtos/${produto.sucessorEmbalagem.id}`}>{produto.sucessorEmbalagem.nome}</LinkInterno>.</p>}
