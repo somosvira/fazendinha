@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   listarSaldos: vi.fn(),
   ajustarContagem: vi.fn(),
   registrarRetiradaCaixa: vi.fn(),
+  previaAjuste: vi.fn(),
   listarMovimentos: vi.fn(),
   registrarMovimento: vi.fn(),
   escrita: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock("../services/estoque/estoque.js", async (importOriginal) => {
     ...real,
     listarSaldos: mocks.listarSaldos,
     ajustarContagem: mocks.ajustarContagem,
+    previaAjuste: mocks.previaAjuste,
     listarMovimentos: mocks.listarMovimentos,
     registrarMovimento: mocks.registrarMovimento,
     obterCustoMedio: mocks.obterCustoMedio,
@@ -206,6 +208,43 @@ describe("escritas exigem a flag lancar", () => {
     await appCom(comLancar).request(path, init as RequestInit);
     expect(mocks.escrita).toHaveBeenCalled();
     expect(mocks.ajustarContagem).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 3, usuarioId: 7 }));
+  });
+});
+
+describe("conferência rápida", () => {
+  const comValores = { ...base, areas: ["pecuaria", "financeiro"], flags: ["lancar", "verValores"] };
+  const previa = { saldoAnterior: 2, saldoNovo: 6, diferenca: 4, saldoMudou: false, semBase: false, estimado: false, valorTotal: 110, custoUnitario: 27.5, impedimento: null };
+  const corpo = (extra: object) => ({ method: "POST", headers: json, body: JSON.stringify({ produtoId: uid(1), diferenca: 4, saldoEsperado: 2, ...extra }) });
+
+  it("prévia devolve o valor para quem vê valores e oculta para os demais", async () => {
+    mocks.previaAjuste.mockResolvedValue(previa);
+    const comValor = await appCom(comValores).request("/estoque/ajustes/previa", corpo({}));
+    expect(comValor.status).toBe(200);
+    expect(await comValor.json()).toEqual(previa);
+    expect(mocks.previaAjuste).toHaveBeenCalledWith(expect.objectContaining({ diferenca: 4, propriedadeId: 3 }));
+    const semValor = await appCom(comLancar).request("/estoque/ajustes/previa", corpo({}));
+    expect(await semValor.json()).toMatchObject({ saldoNovo: 6, valorTotal: null, custoUnitario: null });
+  });
+
+  it("prévia exige lancar", async () => {
+    expect((await appCom(semLancar).request("/estoque/ajustes/previa", corpo({}))).status).toBe(403);
+    expect(mocks.previaAjuste).not.toHaveBeenCalled();
+  });
+
+  it("ajuste com custo da primeira entrada exige ver valores", async () => {
+    const primeira = corpo({ observacao: "Conferência 21/12", custoUnitario: 0.35, referenciaValor: "NF 4512", evidenciaValor: "NF 4512 de 10/12" });
+    expect((await appCom(comLancar).request("/estoque/ajustes", primeira)).status).toBe(403);
+    expect(mocks.ajustarContagem).not.toHaveBeenCalled();
+    mocks.ajustarContagem.mockResolvedValue({ id: uid(1), operacaoId: uid(2), valorTotal: 35, custoUnitario: 0.35 });
+    const ok = await appCom(comValores).request("/estoque/ajustes", primeira);
+    expect(ok.status).toBe(201);
+    expect(await ok.json()).toMatchObject({ valorTotal: 35 });
+  });
+
+  it("resposta do ajuste oculta o valor sem verValores", async () => {
+    mocks.ajustarContagem.mockResolvedValue({ id: uid(1), operacaoId: uid(2), valorTotal: 110, custoUnitario: 27.5 });
+    const res = await appCom(comLancar).request("/estoque/ajustes", corpo({ observacao: "Conferência 21/12" }));
+    expect(await res.json()).toMatchObject({ valorTotal: null, custoUnitario: null });
   });
 });
 

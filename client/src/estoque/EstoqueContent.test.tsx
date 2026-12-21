@@ -8,7 +8,8 @@ import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
 
 vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
 
-import { EstoqueContent } from "./EstoqueContent";
+import { motivosForaDoDisponivel, EstoqueContent } from "./EstoqueContent";
+import type { SaldoDTO } from "./api";
 import { lerOrigemReposicaoEstoque } from "./navegacao";
 
 const pdf = vi.hoisted(() => ({ gerarPdfReposicao: vi.fn(), save: vi.fn() }));
@@ -292,7 +293,10 @@ describe("EstoqueContent — saldos e custo médio", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({ minimoEstoque: 50, abaixoMinimo: true })] }));
     render(<EstoqueContent />);
     const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
-    expect(tabela.getByText(/Abaixo do mínimo · Mín. 50 kg/)).toBeTruthy();
+    const icone = tabela.getByRole("button", { name: /Detalhes do saldo/ });
+    expect(tabela.queryByText(/Abaixo do mínimo/)).toBeNull();
+    fireEvent.click(icone);
+    expect(await screen.findByText("Abaixo do mínimo · Mínimo 50 kg")).toBeTruthy();
   });
 
   it("cada movimento distingue direção e origem", async () => {
@@ -473,12 +477,41 @@ describe("EstoqueContent — histórico ligado à origem", () => {
   });
 });
 
+describe("motivosForaDoDisponivel", () => {
+  it("troca o físico pelo motivo do que não está disponível", () => {
+    const base = saldo({ unidade: "ML", saldo: 20, saldoDisponivel: 0 }) as unknown as SaldoDTO;
+    expect(motivosForaDoDisponivel({ ...base, saldoVencido: 20 })).toEqual(["20 mL vencidos"]);
+    expect(motivosForaDoDisponivel({ ...base, saldoVencido: 5, saldoValidadeDesconhecida: 15 })).toEqual(["5 mL vencidos", "15 mL sem validade"]);
+    expect(motivosForaDoDisponivel({ ...base, rastrearPartidas: true })).toEqual(["20 mL sem lote"]);
+    expect(motivosForaDoDisponivel({ ...base, saldoDisponivel: 20 })).toEqual([]);
+  });
+});
+
 describe("EstoqueContent — atalho Ajustar quantidade", () => {
-  it("botão do cabeçalho abre o ajuste sem produto", async () => {
+  it("botão do cabeçalho abre o formulário de ajuste no próprio Estoque e guarda a volta", async () => {
+    window.history.replaceState(null, "", "/estoque?busca=vacina");
     render(<EstoqueContent />);
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "Conferir estoque" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ajustar quantidade" }));
+    const params = new URLSearchParams(window.location.search);
+    expect(window.location.pathname).toBe("/estoque");
+    expect(params.get("ajustar")).toBe("1");
+    expect(params.get("produto")).toBeNull();
+    expect(params.get("returnTo")).toBe("/estoque?busca=vacina");
+  });
+
+  it("menu da linha oferece Ajustar quantidade e abre o ajuste do produto no Estoque", async () => {
+    vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
+    window.history.replaceState(null, "", "/estoque");
+    render(<EstoqueContent />);
+    const tabela = await screen.findByRole("table", { name: "Saldos de estoque" });
+    fireEvent.pointerDown(within(tabela).getAllByRole("button", { name: /^Ações de / })[0], { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ajustar quantidade" }));
-    expect(window.location.search).toBe("?tipo=AJUSTE_ESTOQUE");
+    const params = new URLSearchParams(window.location.search);
+    expect(window.location.pathname).toBe("/estoque");
+    expect(params.get("ajustar")).toBe("1");
+    expect(params.get("produto")).toBe(produtoId);
   });
 
   it("some para quem não tem a área financeiro", async () => {

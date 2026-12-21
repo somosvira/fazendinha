@@ -22,7 +22,7 @@ import { Button as UiButton } from "@/components/ui/button";
 import { SelectCampo } from "./SelectCampo";
 import { Textarea } from "@/components/ui/textarea";
 import { DatePicker } from "@/components/DatePicker";
-import { type SyntheticEvent, type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type SyntheticEvent, type KeyboardEvent, type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmacaoCiencia } from "../components/ConfirmacaoCiencia";
 import { SelecaoPartidas, conferirDistribuicaoPartidas, ErroDistribuicaoPartidas, type DistribuicaoPartida } from "../estoque/SelecaoPartidas";
 import { ArrowUpDown, ChartPie, CircleAlert, FileText, Info, ListChecks, Loader2, Package, Paperclip, Plus, Trash2, Wand2 } from "lucide-react";
@@ -38,7 +38,7 @@ import { LinhaPrevia as ReviewLine } from "./LinhaPrevia";
 import { FORMAS_PAGAMENTO, parceiroCompativel, parcelasSugeridas } from "./lib/parceiros";
 import { deCentavos, paraCentavos, somarParcelas, type FrequenciaParcelas } from "./lib/parcelas";
 import { atualizarDocumentosRascunho, concluirEdicaoRascunho, contextoEdicaoRascunho, enfileirarSalvamentoRascunho, estadoRascunhoAtivo, guardarEdicaoRascunho, marcarEdicaoRascunho } from "./rascunhoAtivo";
-import { listarSaldos, obterCustoMedio, obterUltimoPreco, type SaldoDTO, type UltimoPrecoDTO } from "../estoque/api";
+import { listarSaldos, obterCustoMedio, obterUltimoPreco, previaAjusteEstoque, type PreviaAjusteDTO, type SaldoDTO, type UltimoPrecoDTO } from "../estoque/api";
 import { useConfiguracaoEstoque } from "../estoque/useConfiguracaoEstoque";
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "../estoque/SeletorProdutoCatalogo";
 import { UNIDADE_EMBALAGEM, descreverConversaoEmbalagem, embalagemDoItem, embalagemDoSnapshot, mesmaEmbalagem, quantidadeEstoqueEmbalagem, rotuloApresentacaoEmbalagem, rotuloEmbalagem, type EmbalagemItem } from "../estoque/embalagem";
@@ -463,7 +463,15 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   };
   useEffect(() => {
     if (ehAjuste && saldos === null) void carregarSaldos();
-    // Só ao entrar no tipo Ajuste; recargas seguintes são explícitas ("Atualizar saldo").
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ehAjuste]);
+  // Voltou à aba (ex.: depois de registrar uma compra em outra aba): o saldo se atualiza sozinho.
+  useEffect(() => {
+    if (!ehAjuste) return;
+    const aoVoltar = () => { if (document.visibilityState === "visible") void carregarSaldos(); };
+    window.addEventListener("focus", aoVoltar);
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => { window.removeEventListener("focus", aoVoltar); document.removeEventListener("visibilitychange", aoVoltar); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ehAjuste]);
   const saldoProduto = saldos?.find((saldo) => String(saldo.produtoId) === ajusteProdutoId) ?? null;
@@ -478,6 +486,23 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const contadaValida = (!contadaInteiraObrigatoria || Number.isInteger(contadaNumero)) && Number.isFinite(contadaNumero) && contadaNumero >= 0 && contadaNumero <= MAX_QTD_AJUSTE && Math.abs(contadaNumero * 1000 - contadaMilesimos) < 1e-6;
   const diferencaMilesimos = saldoProduto && contadaValida ? contadaMilesimos - Math.round(saldoParaContagem! * 1000) : null;
   const ajusteSemDiferenca = diferencaMilesimos === 0;
+  // Valor do ajuste pela mesma regra que grava (prévia somente leitura no servidor).
+  const [valorAjuste, setValorAjuste] = useState<PreviaAjusteDTO | null>(null);
+  const saldoEsperadoAjuste = saldoParaContagem == null ? null : Math.round(saldoParaContagem * 1000) / 1000;
+  useEffect(() => {
+    setValorAjuste(null);
+    if (!ehAjuste || !podeVerValores || !saldoProduto || !diferencaMilesimos || saldoEsperadoAjuste == null) return;
+    const controle = new AbortController();
+    const temporizador = window.setTimeout(() => {
+      previaAjusteEstoque({ produtoId: saldoProduto.produtoId, saldoEsperado: saldoEsperadoAjuste, diferenca: diferencaMilesimos / 1000 }, controle.signal)
+        .then(previa => { if (!controle.signal.aborted) setValorAjuste(previa); })
+        .catch(() => { /* sem prévia, o formulário segue igual */ });
+    }, 300);
+    return () => { controle.abort(); window.clearTimeout(temporizador); };
+  }, [ehAjuste, podeVerValores, saldoProduto?.produtoId, saldoEsperadoAjuste, diferencaMilesimos]);
+  const textoValorAjuste = !valorAjuste || valorAjuste.impedimento ? null
+    : valorAjuste.valorTotal != null ? `${valorAjuste.estimado ? "≈ " : ""}${valorAjuste.valorTotal < 0 ? "−" : "+"}${brl(Math.abs(valorAjuste.valorTotal))}`
+    : valorAjuste.semBase ? "sem valor registrado" : null;
   const diferencaApresentada = diferencaMilesimos === null || !saldoProduto ? "—"
     : `${diferencaMilesimos > 0 ? "+" : ""}${quantidadePrincipal(saldoProduto, diferencaMilesimos / 1000)}`;
   const unidadeAjuste = saldoProduto ? nomeUnidadeBase(saldoProduto) : "";
@@ -1308,7 +1333,13 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     catch (falha) { setErro(falha instanceof Error ? falha.message : String(falha)); }
   };
 
-  const campoDescricao = <label className="text-sm font-medium md:col-span-2 xl:col-span-3">{ehAjuste ? "Justificativa do ajuste *" : "Descrição *"}<Textarea id="campo-descricao" aria-label={ehAjuste ? "Justificativa do ajuste" : "Descrição"} aria-invalid={campoInvalido === "descricao" || undefined} aria-describedby={campoInvalido === "descricao" ? "erro-descricao" : undefined} required maxLength={ehAjuste ? 200 : 240} className={`${CAMPO} min-h-20${classeCampoErro("descricao")}`} placeholder={ehAjuste ? "Ex.: contagem física do inventário de setembro" : tipo === "SERVICO" ? "Ex.: manutenção preventiva do trator" : "Descreva o objetivo da operação"} value={descricao} onChange={(e) => { setDescricao(e.target.value); limparCampoInvalido("descricao"); }} />{campoInvalido === "descricao" && <CampoErro id="erro-descricao">{ehAjuste ? "Informe a justificativa do ajuste (pelo menos 5 caracteres)." : "Descreva a operação (pelo menos 2 caracteres)."}</CampoErro>}</label>;
+  // Enter na descrição tenta confirmar, como nos campos de uma linha; Shift+Enter quebra a linha.
+  const confirmarComEnter = (evento: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (evento.key !== "Enter" || evento.shiftKey || evento.nativeEvent.isComposing) return;
+    evento.preventDefault();
+    formularioRef.current?.requestSubmit();
+  };
+  const campoDescricao = <label className="text-sm font-medium md:col-span-2 xl:col-span-3">{ehAjuste ? "Justificativa do ajuste *" : "Descrição *"}<Textarea id="campo-descricao" enterKeyHint="go" onKeyDown={confirmarComEnter} aria-label={ehAjuste ? "Justificativa do ajuste" : "Descrição"} aria-invalid={campoInvalido === "descricao" || undefined} aria-describedby={campoInvalido === "descricao" ? "erro-descricao" : undefined} required maxLength={ehAjuste ? 200 : 240} className={`${CAMPO} min-h-20${classeCampoErro("descricao")}`} placeholder={ehAjuste ? "Ex.: contagem física do inventário de setembro" : tipo === "SERVICO" ? "Ex.: manutenção preventiva do trator" : "Descreva o objetivo da operação"} value={descricao} onChange={(e) => { setDescricao(e.target.value); limparCampoInvalido("descricao"); }} />{campoInvalido === "descricao" && <CampoErro id="erro-descricao">{ehAjuste ? "Informe a justificativa do ajuste (pelo menos 5 caracteres)." : "Descreva a operação (pelo menos 2 caracteres)."}</CampoErro>}</label>;
   const secaoAjuste = <section>
     <h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><Package aria-hidden /></span>{estoqueUnico ? "Contagem do estoque da fazenda" : "Contagem de estoque"}</h3>
     {carregandoModoEstoque && <p role="status" className="mb-3 text-sm text-ink-3">Consultando o controle de estoque…</p>}
@@ -1318,13 +1349,12 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
       <label className="text-sm font-medium">Produto *<SeletorProdutoLocal id="campo-ajusteProduto" rotulo="Produto" invalido={campoInvalido === "ajusteProduto"} descricaoId={campoInvalido === "ajusteProduto" ? "erro-ajusteProduto" : undefined} obrigatorio disabled={saldosCarregando && saldos === null} valor={ajusteProdutoId} opcoes={(saldos ?? []).map(s => ({ id: s.produtoId, nome: s.nome }))} onChange={valor => { setAjusteProdutoId(valor); setMedidaAjuste(null); setQuantidadeContada(""); setPartidasAjuste([]); limparCampoInvalido("ajusteProduto"); }} />{campoInvalido === "ajusteProduto" && <CampoErro id="erro-ajusteProduto">Selecione o produto que será contado.</CampoErro>}</label>
       <div className="text-sm font-medium">{estoqueUnico ? "Saldo da fazenda" : "Saldo atual"}<output aria-label="Saldo atual" className="mt-1.5 flex min-h-[42px] items-center rounded-lg border border-border bg-muted px-3 py-2.5 font-normal tabular-nums text-ink">{saldoProduto ? quantidadePrincipal(saldoProduto, saldoParaContagem!) : "—"}</output></div>
       {saldoProduto && ajustePermiteEmbalagem && <label className="text-sm font-medium">Registrar contagem em<SelectCampo aria-label="Registrar contagem em" className={SELECT} value={ajusteEmEmbalagens ? "EMBALAGEM" : "BASE"} pesquisavel={false} onValueChange={(valor) => { setMedidaAjuste(valor === "EMBALAGEM" ? "EMBALAGEM" : "BASE"); setQuantidadeContada(""); setPartidasAjuste([]); limparCampoInvalido("quantidadeContada"); }}><option value="EMBALAGEM">{nomeEmbalagem(saldoProduto, 2)}</option><option value="BASE">{unidadeAjuste}</option></SelectCampo></label>}
-      <label className="text-sm font-medium">Quantidade contada *<div className={`mt-1.5 flex min-h-[42px] items-center rounded-lg border bg-card transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${campoInvalido === "quantidadeContada" ? "border-destructive" : "border-input"}`}><Input id="campo-quantidadeContada" aria-label="Quantidade contada" aria-invalid={campoInvalido === "quantidadeContada" || undefined} aria-describedby={campoInvalido === "quantidadeContada" ? "erro-quantidadeContada" : ajusteEmEmbalagens && contadaValida ? "conversao-quantidadeContada" : undefined} required min="0" max={MAX_QTD_AJUSTE} step={ajusteEmEmbalagens || contadaInteiraObrigatoria ? "1" : "0.001"} type="number" className="h-auto min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 font-normal tabular-nums shadow-none outline-none focus-visible:ring-0 focus-visible:ring-offset-0" value={quantidadeContada} onChange={(e) => { setQuantidadeContada(e.target.value); limparCampoInvalido("quantidadeContada"); }} /><span aria-hidden className="pr-3 text-sm text-ink-3">{unidadeContada || "un"}</span></div>{ajusteEmEmbalagens && contadaValida && <output id="conversao-quantidadeContada" className="mt-1 block text-xs font-normal text-ink-3">{quantidadeBaseProduto(saldoProduto, contadaNumero)}</output>}{campoInvalido === "quantidadeContada" && <CampoErro id="erro-quantidadeContada">{quantidadeContada.trim() === "" ? "Informe a quantidade contada." : ajusteEmEmbalagens || contadaInteiraObrigatoria ? "Informe uma quantidade inteira que caiba no limite do ajuste." : "Informe um número entre 0 e 999.999.999,999, com até 3 casas decimais."}</CampoErro>}</label>
+      <label className="text-sm font-medium">Quantidade contada *<div className={`mt-1.5 flex min-h-[42px] items-center rounded-lg border bg-card transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${campoInvalido === "quantidadeContada" ? "border-destructive" : "border-input"}`}><Input id="campo-quantidadeContada" inputMode="decimal" enterKeyHint="go" aria-label="Quantidade contada" aria-invalid={campoInvalido === "quantidadeContada" || undefined} aria-describedby={campoInvalido === "quantidadeContada" ? "erro-quantidadeContada" : ajusteEmEmbalagens && contadaValida ? "conversao-quantidadeContada" : undefined} required min="0" max={MAX_QTD_AJUSTE} step={ajusteEmEmbalagens || contadaInteiraObrigatoria ? "1" : "0.001"} type="number" className="h-auto min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 font-normal tabular-nums shadow-none outline-none focus-visible:ring-0 focus-visible:ring-offset-0" value={quantidadeContada} onChange={(e) => { setQuantidadeContada(e.target.value); limparCampoInvalido("quantidadeContada"); }} /><span aria-hidden className="pr-3 text-sm text-ink-3">{unidadeContada || "un"}</span></div>{ajusteEmEmbalagens && contadaValida && <output id="conversao-quantidadeContada" className="mt-1 block text-xs font-normal text-ink-3">{quantidadeBaseProduto(saldoProduto, contadaNumero)}</output>}{campoInvalido === "quantidadeContada" && <CampoErro id="erro-quantidadeContada">{quantidadeContada.trim() === "" ? "Informe a quantidade contada." : ajusteEmEmbalagens || contadaInteiraObrigatoria ? "Informe uma quantidade inteira que caiba no limite do ajuste." : "Informe um número entre 0 e 999.999.999,999, com até 3 casas decimais."}</CampoErro>}</label>
     </div>
-    {saldoProduto && diferencaMilesimos !== null && <div role="status" aria-label="Diferença do ajuste" className={`mt-4 rounded-lg border px-4 py-3 text-sm ${ajusteSemDiferenca ? "border-border bg-muted text-[var(--warn)]" : "border-border bg-muted"}`}>{ajusteSemDiferenca ? <strong>Nenhum ajuste necessário: a quantidade contada é igual ao saldo atual.</strong> : <>Diferença: <strong>{diferencaApresentada}</strong> <span className="text-ink-3">({diferencaMilesimos > 0 ? "entrada" : "saída"} de ajuste)</span></>}</div>}
+    {saldoProduto && diferencaMilesimos !== null && <div role="status" aria-label="Diferença do ajuste" className={`mt-4 rounded-lg border px-4 py-3 text-sm ${ajusteSemDiferenca ? "border-border bg-muted text-[var(--warn)]" : "border-border bg-muted"}`}>{ajusteSemDiferenca ? <strong>Nenhum ajuste necessário: a quantidade contada é igual ao saldo atual.</strong> : <>Diferença: <strong>{diferencaApresentada}</strong> <span className="text-ink-3">({diferencaMilesimos > 0 ? "entrada" : "saída"} de ajuste)</span>{textoValorAjuste && <> · Valor: <strong className={valorAjuste?.valorTotal != null ? (valorAjuste.valorTotal < 0 ? "text-[var(--fin-saida)]" : "text-[var(--fin-entrada)]") : "text-ink-3"}>{textoValorAjuste}</strong></>}</>}</div>}
     {ajusteSemLastro && <div role="alert" className="mt-3 rounded-lg border border-border bg-muted p-3 text-sm"><p>Esta contagem precisa de uma entrada documentada ou de regularização do custo antes do ajuste. Registre a compra somente se ela ocorreu. Se o produto nunca teve entrada, registre o inventário inicial. Confira a quantidade e os demais dados da entrada.</p>{podeAjustarEstoque() && sitioDaOperacaoId != null && <div className="mt-2 flex flex-wrap gap-4">{([ ["COMPRA_ESTOQUE", "Registrar compra em outra aba"], ["INVENTARIO_INICIAL", "Registrar inventário inicial em outra aba"] ] as const).filter(([tipoEntrada]) => tipoEntrada !== "INVENTARIO_INICIAL" || saldoProduto?.temMovimentacao !== true).map(([tipoEntrada, rotulo]) => <a key={tipoEntrada} className="font-medium text-primary underline" href={`/financeiro/operacoes/nova?${new URLSearchParams({ tipo: tipoEntrada, produto: ajusteProdutoId, sitio: String(sitioDaOperacaoId), quantidadeBase: String(diferencaMilesimos! / 1000), returnTo: `/estoque/produtos/${ajusteProdutoId}` })}`} target="_blank" rel="noopener noreferrer">{rotulo}</a>)}</div>}<p className="mt-2">Ao voltar, atualize o saldo e confira a diferença; sua contagem será mantida.</p></div>}
     {config.produtos.find((p) => p.id === ajusteProdutoId)?.rastrearPartidas && diferencaMilesimos != null && diferencaMilesimos !== 0 && <><p className="mt-3 text-sm">Diferença: {Math.abs(diferencaMilesimos) / 1000} {unidadeAjuste}</p><SelecaoPartidas produtoId={ajusteProdutoId} dataFato={data} quantidade={String(Math.abs(diferencaMilesimos) / 1000)} unidade={unidadeAjuste} saida={diferencaMilesimos < 0} valor={partidasAjuste} campo="partidas" erroValidacao={erroPartidas?.campo.startsWith("partidas") ? erroPartidas : undefined} onChange={(partidas) => { setPartidasAjuste(partidas); setErroPartidas(null); setCampoInvalido(null); setErroConfirmacao(null); }} /></>}
-    {saldosErro && <CampoErro className="mt-3">{saldosErro}</CampoErro>}
-    <UiButton type="button" variant="outline" className="mt-3" disabled={saldosCarregando} onClick={() => { setErroConfirmacao(null); void carregarSaldos(); }}>Atualizar saldo</UiButton>
+    {saldosErro && <><CampoErro className="mt-3">{saldosErro}</CampoErro><UiButton type="button" variant="outline" size="sm" className="mt-2" disabled={saldosCarregando} onClick={() => { setErroConfirmacao(null); void carregarSaldos(); }}>Tentar de novo</UiButton></>}
     <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{campoDescricao}</div>
     </>}
   </section>;
@@ -1371,7 +1401,14 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     </section>
   </PaginaFinanceira>;
 
-  const tituloPagina = operacaoBase ? "Criar operação de correção" : atalhoInventario ? "Inventário inicial" : "Nova operação";
+  const rotuloRetornoEstoque = retornoEstoque?.startsWith("/estoque/produtos/") ? "Voltar ao produto" : "Voltar ao Estoque";
+  // Aberto a partir do Estoque: o caminho mostra a tela de origem, não Financeiro › Operações.
+  const produtoDoRetorno = retornoEstoque?.match(/^\/estoque\/produtos\/([^/?#]+)/)?.[1];
+  const caminhoOrigem = retornoEstoque ? [
+    { rotulo: "Estoque", href: produtoDoRetorno ? "/estoque" : retornoEstoque },
+    ...(produtoDoRetorno ? [{ rotulo: config.produtos.find(p => p.id === decodeURIComponent(produtoDoRetorno))?.nome ?? saldos?.find(s => String(s.produtoId) === decodeURIComponent(produtoDoRetorno))?.nome ?? "Produto", href: retornoEstoque }] : []),
+  ] : undefined;
+  const tituloPagina = operacaoBase ? "Criar operação de correção" : atalhoInventario ? "Inventário inicial" : atalhoAjuste ? "Ajustar quantidade" : "Nova operação";
   const solicitarSaida = (destino: string) => {
     if (salvando) return;
     if (!podeRascunho && alteradoPeloUsuario) {
@@ -1385,8 +1422,8 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
 
   if (escolherSitioOperacao) return <div className="shell-wide pagina-financeira financeiro-colorido">
     <div className="space-y-6 rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} />
-      <PageHeader titulo={tituloPagina} acao={retornoEstoque && <Button secondary onClick={() => solicitarSaida(retornoEstoque)}>Voltar ao produto</Button>} />
+      <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} origem={caminhoOrigem} />
+      <PageHeader titulo={tituloPagina} acao={retornoEstoque && <Button secondary onClick={() => solicitarSaida(retornoEstoque)}>{rotuloRetornoEstoque}</Button>} />
       <div className="max-w-3xl"><EscolhaSitio pergunta="Em qual sítio registrar esta operação?" sitios={sitiosDaFazenda} onEscolher={(id) => pedirTrocaSitio(id)} /></div>
     </div>
   </div>;
@@ -1401,8 +1438,8 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     <style>{`.shell-wide.pagina-operacao { box-sizing: border-box; padding-top: 16px; padding-bottom: 16px; overflow: hidden; } @media (max-width: 900px) { .shell-wide.pagina-operacao { padding-top: 56px; } }`}</style>
     <form ref={formularioRef} onSubmit={submit} onPointerDownCapture={registrarInteracao} onClickCapture={registrarInteracao} onKeyDownCapture={registrarInteracao} onChangeCapture={registrarInteracao} noValidate className="form-operacao fin-criacao-layout grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-4 overflow-hidden overscroll-contain">
       <div data-testid="campos-operacao" className="fin-criacao-form relative min-h-0 min-w-0 space-y-6 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} />
-        <PageHeader titulo={tituloPagina} acao={retornoEstoque && <Button secondary onClick={() => solicitarSaida(retornoEstoque)}>Voltar ao produto</Button>}>{!operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && (!atalhoInventario || alteradoPeloUsuario) && <div className="flex flex-wrap items-center gap-3"><span aria-live="polite" className={`text-xs font-medium ${estadoSalvamento === "ERRO" ? "text-destructive" : "text-ink-3"}`}>{estadoSalvamento === "SALVANDO" ? "Salvando…" : estadoSalvamento === "SALVO" ? "Rascunho salvo" : estadoSalvamento === "ERRO" ? "Falha ao salvar" : "Alterações não salvas"}</span>{podeRascunho && <Button type="button" secondary disabled={salvando} onClick={() => setConfirmarLimpeza(true)}>Limpar rascunho</Button>}</div>}</PageHeader>
+        <CaminhoOperacoes pagina={tituloPagina} aoSair={solicitarSaida} origem={caminhoOrigem} />
+        <PageHeader titulo={tituloPagina} acao={retornoEstoque && <Button secondary onClick={() => solicitarSaida(retornoEstoque)}>{rotuloRetornoEstoque}</Button>}>{!operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && (!atalhoInventario || alteradoPeloUsuario) && <div className="flex flex-wrap items-center gap-3"><span aria-live="polite" className={`text-xs font-medium ${estadoSalvamento === "ERRO" ? "text-destructive" : "text-ink-3"}`}>{estadoSalvamento === "SALVANDO" ? "Salvando…" : estadoSalvamento === "SALVO" ? "Rascunho salvo" : estadoSalvamento === "ERRO" ? "Falha ao salvar" : "Alterações não salvas"}</span>{podeRascunho && <Button type="button" secondary disabled={salvando} onClick={() => setConfirmarLimpeza(true)}>Limpar rascunho</Button>}</div>}</PageHeader>
         <ErrorBox erro={erro} />
         {!ehAjuste && revisaoModo !== revisaoModoInicial && <p role="status" className="text-sm text-ink-3">O modo financeiro do sítio mudou. Revise o pagamento ou recebimento antes de confirmar. Os dados preenchidos foram preservados.</p>}
         {!ehAjuste && semDestinoAtivo && <ErrorBox erro="Selecione um sítio ativo para registrar a operação." />}
@@ -1462,7 +1499,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
         {podeVerValores && !ehAjuste && !atalhoAjuste && !semDestinoAtivo && <Documentos bloqueado={salvando} anexos={anexos} setAnexos={setAnexos} anexosEnviando={anexosEnviando} recusasAnexos={recusasAnexos} documentosSalvos={documentosSalvos}atualizarDocumentoSalvo={atualizarDocumentoSalvo} removerDocumentoSalvo={removerDocumentoSalvo} selecionarAnexos={selecionarAnexos} />}
         {!podeVerValores && <p role="status" className="rounded-lg bg-muted p-3 text-sm">Este formulário não é salvo ao sair.</p>}
       </div>
-      <aside data-testid="resumo-operacao" className="fin-criacao-resumo flex min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-card text-ink"><Collapsible open={resumoAberto} onOpenChange={setResumoAberto} className="fin-criacao-previa flex max-h-[40dvh] min-h-0 flex-col overflow-hidden"><CollapsibleTrigger asChild><UiButton type="button" variant="ghost" className="fin-criacao-previa-gatilho w-full shrink-0 justify-between">{podeConfirmar ? `Revisar efeitos${ehAjuste ? "" : ` · ${brl(total)}`}` : ehAjuste && ajusteSemDiferenca ? "Nenhum ajuste necessário" : "Campos pendentes"}</UiButton></CollapsibleTrigger><CollapsibleContent forceMount className="fin-criacao-previa-conteudo flex min-h-0 flex-1 flex-col data-[state=closed]:hidden"><div data-testid="conteudo-resumo-operacao" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"><div className="flex items-center gap-2 text-xs font-semibold text-primary"><span className="fin-section-icon fin-form-icon"><ListChecks aria-hidden /></span>Prévia dos efeitos</div>{!podeConfirmar && <div id="motivo-pendencia" role="status" className="mt-3 rounded-lg border border-border bg-secondary p-3">
+      <aside data-testid="resumo-operacao" className="fin-criacao-resumo flex min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-card text-ink"><Collapsible open={resumoAberto} onOpenChange={setResumoAberto} className="fin-criacao-previa flex max-h-[40dvh] min-h-0 flex-col overflow-hidden"><CollapsibleTrigger asChild><UiButton type="button" variant="ghost" className="fin-criacao-previa-gatilho w-full shrink-0 justify-between">{podeConfirmar ? `Revisar efeitos${ehAjuste ? "" : ` · ${brl(total)}`}` : ehAjuste && ajusteSemDiferenca ? "Nenhum ajuste necessário" : `Falta: ${pendencias.join(", ") || "conferir campos"}`}</UiButton></CollapsibleTrigger><CollapsibleContent forceMount className="fin-criacao-previa-conteudo flex min-h-0 flex-1 flex-col data-[state=closed]:hidden"><div data-testid="conteudo-resumo-operacao" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"><div className="flex items-center gap-2 text-xs font-semibold text-primary"><span className="fin-section-icon fin-form-icon"><ListChecks aria-hidden /></span>Prévia dos efeitos</div>{!podeConfirmar && <div id="motivo-pendencia" role="status" className="mt-3 rounded-lg border border-border bg-secondary p-3">
           <p className="flex items-center gap-2 text-sm font-semibold"><CircleAlert size={16} className="shrink-0 text-[var(--warn)]" aria-hidden />{ehAjuste && ajusteSemDiferenca ? "Nenhum ajuste necessário" : "Campos pendentes"}</p>
           {ehAjuste && ajusteSemDiferenca ? <p className="mt-1 text-xs text-ink-3">A quantidade contada é igual ao saldo atual.</p> :
             <ul aria-label="Campos pendentes" className="mt-2 list-disc space-y-1 pl-5 text-xs text-ink-3">{pendencias.map(item => <li key={item}>{item}</li>)}</ul>}
