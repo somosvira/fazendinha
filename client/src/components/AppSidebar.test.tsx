@@ -28,6 +28,32 @@ function renderSidebar(props: Partial<ComponentProps<typeof AppSidebar>> = {}) {
   return { ...final, rerender: view.rerender };
 }
 
+describe("Gestão na sidebar", () => {
+  it("destaca Configurações sem os atalhos de Pessoas e ajustes da folha", () => {
+    renderSidebar({
+      current: "config", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Folha de pagamento" }],
+    });
+    expect(screen.getByRole("button", { name: "Configurações" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Financeiro" }));
+    expect(screen.getByRole("button", { name: "Folha de pagamento" }).hasAttribute("aria-current")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Configurar folha" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pessoas" })).toBeNull();
+  });
+
+  it("mantém a folha operacional para o perfil sem acesso à central", () => {
+    const { onNav } = renderSidebar({
+      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Folha de pagamento" }],
+      podeVer: id => id !== "config",
+    });
+    expect(screen.queryByRole("button", { name: "Configurar folha" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pessoas" })).toBeTruthy();
+    const folha = screen.getByRole("button", { name: "Folha de pagamento" });
+    expect(folha.getAttribute("aria-current")).toBe("page");
+    fireEvent.click(folha);
+    expect(onNav).toHaveBeenCalledWith("recorrentes");
+  });
+});
+
 describe("AppSidebar — trabalho ativo", () => {
   it("mostra o rascunho acima do Financeiro e abre o formulário ao clicar", () => {
     const onAbrir = vi.fn();

@@ -4,6 +4,10 @@ import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
 import "./operacao-detalhe.css";
 import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
+import { PagamentoFolhaDetalhe } from "./folha/PagamentoFolhaDetalhe";
+import { LinkFolhaCompromisso } from "./LinkFolhaCompromisso";
+import { getUsuario } from "../lib/auth";
+import { podeAcessarTab } from "../navegacaoAuth";
 import { bloquearAlteracaoAnimal, podeVerValoresFinanceiros } from "./permissoes";
 import { modoAppAtivo } from "../lib/modoApp";
 import { useFocoDaUrl } from "../lib/focoDaUrl";
@@ -18,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { brl, dataBR, ErrorBox, PaginaFinanceira, STATUS, TIPO_OPERACAO } from "./financeiro-ui";
 import { tituloCompromisso } from "./lib/compromissos";
 import { deCentavos, paraCentavos } from "./lib/parcelas";
+import { nomeMes } from "@/lib/calendario";
 import { HistoricoLiquidacoes, LinkConta } from "./HistoricoLiquidacoes";
 import { codigoOperacao, podeAcessarArea } from "../estoque/navegacao";
 import { VinculosPecuaria } from "./VinculosPecuaria";
@@ -205,6 +210,13 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   if (!operacao) return <PaginaFinanceira colorida>{breadcrumb}{erro ? <><ErrorBox erro={erro} /><Button variant="outline" onClick={() => { void carregar(); }}>Tentar novamente</Button></> : <SkeletonOperacao />}</PaginaFinanceira>;
 
   const resumoCancelamento = operacao.resumoCancelamento;
+  const usuario = getUsuario();
+  const podeVerFolha = !usuario || podeAcessarTab(usuario, "recorrentes");
+  const origemDaFolha = operacao.tipo === "FOLHA_SALARIAL";
+  const operacaoDePagamentoFolha = operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL";
+  const pagamentoFolha = podeVerValores ? operacao.pagamentoFolha : null;
+  const preparacaoFolha = podeVerValores && origemDaFolha ? operacao.preparacaoFolha : null;
+  const historicoFinanceiro = pagamentoFolha ? operacao.transacoes.filter(t => t.tipo === "REVERSAO") : operacao.transacoes;
   const transacoesOriginais = resumoCancelamento ? resumoCancelamento.transacoes : operacao.transacoes.filter((item) => item.tipo !== "REVERSAO" && item.status === "CONFIRMADA");
   const valorFinanceiro = transacoesOriginais.reduce((soma, item) => soma + Number(item.valorTotal), 0);
   const modoDoRegistro = modoFinanceiroVigente(privacidade, sitioDaOperacao,
@@ -219,13 +231,33 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
     parceiro: compromisso.parceiro ?? operacao.parceiro,
     operacao: { id: operacao.id, numero: operacao.numero, tipo: operacao.tipo, descricao: operacao.descricao },
   }));
+  const folhasVinculadas = new Map(compromissos.flatMap(({ itemFolha }) => {
+    if (!itemFolha) return [];
+    const { competencia, propriedadeId } = itemFolha.folha;
+    return [[`${propriedadeId}:${competencia.slice(0, 7)}`, itemFolha] as const];
+  }));
+  const precisaRetirarDaFolha = podeLancar && !origemDaFolha && !operacaoDePagamentoFolha && folhasVinculadas.size > 0 && operacao.status === "CONFIRMADA";
+  const podeCancelarOperacao = podeLancar && (podeAlterarAnimal || !operacao.itens.some(item => item.animalId))
+    && !origemDaFolha && !precisaRetirarDaFolha && operacao.status === "CONFIRMADA";
   const gastouSemConta = modoDoRegistro === "GASTOS" || operacao.compromissos.some(item => item.parcelaImediata) || operacao.transacoes.some(t => t.semMovimentoConta);
   const mostraDadosBancarios = podeVerValores && dadosBancariosVigentes && modoDoRegistro === "CONTAS";
   const liquidacoesConfirmadas = operacao.transacoes.filter(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo));
-  const resumoParcelas = podeVerValores && (operacao.compromissos.length > 0 || liquidacoesConfirmadas.length > 0) && operacao.valorTotal != null
+  const transacoesDaOperacao = new Set(liquidacoesConfirmadas.map(t => t.id));
+  const pagoEmOutrasOperacoes = operacao.compromissos.flatMap(c => c.liquidacoes ?? [])
+    .filter(l => !l.revogadoEm && l.transacao.status === "CONFIRMADA" && !transacoesDaOperacao.has(l.transacao.id))
+    .reduce((soma, l) => soma + (paraCentavos(l.valor) ?? 0), 0);
+  const resumoParcelas = preparacaoFolha ? {
+    pago: paraCentavos(preparacaoFolha.pago) ?? 0,
+    falta: paraCentavos(preparacaoFolha.emAberto) ?? 0,
+  } : pagamentoFolha ? {
+    pago: pagamentoFolha.baixas.reduce((soma, baixa) => soma + (baixa.ativo ? paraCentavos(baixa.valor) ?? 0 : 0), 0),
+    falta: null,
+  } : podeVerValores && (operacao.compromissos.length > 0 || liquidacoesConfirmadas.length > 0) && operacao.valorTotal != null
     && operacao.compromissos.every(item => item.saldoExigivel != null)
     ? {
-      pago: liquidacoesConfirmadas.reduce((soma, item) => soma + (paraCentavos(item.valorTotal ?? "") ?? 0), 0),
+      pago: origemDaFolha
+        ? operacao.compromissos.reduce((soma, item) => soma + (paraCentavos(item.valorLiquidado) ?? 0), 0)
+        : liquidacoesConfirmadas.reduce((soma, item) => soma + (paraCentavos(item.valorTotal) ?? 0), pagoEmOutrasOperacoes),
       falta: operacao.compromissos.reduce((soma, item) => soma + (paraCentavos(item.saldoExigivel ?? "") ?? 0), 0),
     }
     : null;
@@ -246,7 +278,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const transferenciasElegiveis = transferencias.filter((t) => [t.origem, t.destino].some((p) => p && p.status === "CONFIRMADO" && !p.reversao));
 
   const confirmarCancelamento = async () => {
-    if (!podeLancar || emCurso.current || motivo.trim().length < 5) return;
+    if (!podeCancelarOperacao || emCurso.current || motivo.trim().length < 5) return;
     emCurso.current = true; setSalvando(true); setErro(null);
     try {
       await estornarOperacao(operacao.id, motivo.trim(), ...(operacao.propriedadeId == null ? [] as [] : [operacao.propriedadeId] as [number]));
@@ -273,10 +305,15 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
     <ErrorBox erro={erro} />
 
     <div className="fin-ficha-operacao">
-      <PageHeader titulo={operacao.descricao || TIPO_OPERACAO[operacao.tipo]} contexto={<div className="fin-ficha-identificacao"><span>{codigoOperacao(operacao.numero)}</span><StatusDetalhe status={operacao.status} /><time dateTime={operacao.data} className="fin-operacao-data"><CalendarDays size={15} aria-hidden /><span className="sr-only">Data da operação: </span>{dataBR(operacao.data)}</time></div>} acao={<>
+      <PageHeader titulo={operacao.descricao || TIPO_OPERACAO[operacao.tipo]}
+        descricao={precisaRetirarDaFolha ? "Para cancelar esta operação, retire primeiro os compromissos vinculados à folha salarial." : undefined}
+        contexto={<div className="fin-ficha-identificacao"><span>{codigoOperacao(operacao.numero)}</span><StatusDetalhe status={operacao.status} /><time dateTime={operacao.data} className="fin-operacao-data"><CalendarDays size={15} aria-hidden /><span className="sr-only">Data da operação: </span>{dataBR(operacao.data)}</time></div>} acao={<>
+        {preparacaoFolha && podeVerFolha && operacao.propriedadeId != null && <LinkFolhaCompromisso item={{ folha: { competencia: preparacaoFolha.competencia, propriedadeId: operacao.propriedadeId } }} />}
+        {precisaRetirarDaFolha && podeVerFolha && [...folhasVinculadas].map(([chave, item]) => <LinkFolhaCompromisso key={chave} item={item}
+          rotulo={folhasVinculadas.size > 1 ? `Ver folha de ${nomeMes(item.folha.competencia.slice(0, 7))}` : undefined} />)}
         {podeLancar && podeAlterarAnimal && podeAcessarArea("pecuaria") && operacao.status === "CONFIRMADA" && operacao.tipo === "COMPRA_ANIMAIS" && itensDeAnimal(operacao).some((item) => situacaoDoAnimal(item, operacao.id)?.estado === "ATIVO") && <Button onClick={() => setDevolvendo(true)}>Devolver cabeças</Button>}
-        {podeLancar && (podeAlterarAnimal || !operacao.itens.some(item => item.animalId)) && operacao.status === "CONFIRMADA" && <Button variant="outline" className="fin-ficha-cancelar" onClick={() => setCancelando(true)}><CircleAlert size={16} aria-hidden />Cancelar operação</Button>}
-        {podeLancar && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (podeAlterarAnimal && operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
+        {podeCancelarOperacao && <Button variant="outline" className="fin-ficha-cancelar" onClick={() => setCancelando(true)}><CircleAlert size={16} aria-hidden />{operacaoDePagamentoFolha ? "Estornar pagamento de folha" : "Cancelar operação"}</Button>}
+        {podeLancar && !origemDaFolha && !operacaoDePagamentoFolha && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (podeAlterarAnimal && operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
       </>}>
         {operacao.corrigeOperacao && <Button variant="ghost" onClick={() => onAbrir(operacao.corrigeOperacao!.id)} className="mt-2 h-auto whitespace-normal p-0 text-xs font-semibold text-primary">Correção da {codigoOperacao(operacao.corrigeOperacao.numero)}</Button>}
         {operacao.correcoes?.map(correcao => <Button variant="ghost" key={correcao.id} onClick={() => onAbrir(correcao.id)} className="mt-2 h-auto whitespace-normal p-0 block text-xs font-semibold text-primary">Corrigida pela {codigoOperacao(correcao.numero)}</Button>)}
@@ -289,11 +326,20 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
           {operacao.centroCusto?.nome && <div><dt>{algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"}</dt><dd><Layers size={18} aria-hidden />{operacao.centroCusto.nome}</dd></div>}
           <div><dt>Categoria</dt><dd><Tag size={18} aria-hidden />{operacao.categoriaNome ?? (() => { const doItens = [...new Set(operacao.itens.map(i => i.categoriaNome).filter(Boolean))]; return doItens.length === 1 ? doItens[0] : doItens.length > 1 ? `${doItens.length} categorias nos itens` : "Sem categoria"; })()}</dd></div>
         </dl>
-        <div className="fin-ficha-total"><h2>{transferencia ? "Valor do estoque transferido" : perdas.length ? "Custo da perda" : "Valor da operação"}</h2><strong>{valorVisivel(operacao.valorTotal)}</strong>{gastouSemConta && resumoParcelas && <dl className="mt-3 grid gap-2 text-sm"><div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "Recebido" : "Pago"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.pago))}</dd></div><div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "A receber" : "A pagar"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.falta))}</dd></div></dl>}</div>
+        <div className="fin-ficha-total">
+          <h2>{preparacaoFolha ? "Total devido na folha" : transferencia ? "Valor do estoque transferido" : perdas.length ? "Custo da perda" : "Valor da operação"}</h2>
+          <strong>{valorVisivel(preparacaoFolha?.devido ?? operacao.valorTotal)}</strong>
+          {(gastouSemConta || origemDaFolha || pagamentoFolha || folhasVinculadas.size > 0) && resumoParcelas && <dl className="mt-3 grid gap-2 text-sm">
+            <div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "Recebido" : "Pago"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.pago))}</dd></div>
+            {resumoParcelas.falta != null && <div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "A receber" : "A pagar"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.falta))}</dd></div>}
+          </dl>}
+        </div>
       </div>
       {!podeVerValores && <p role="status" className="px-5 pb-4 text-sm text-muted-foreground">Valores financeiros ocultos pelo seu perfil. Quantidades, vínculos e histórico operacional continuam disponíveis.</p>}
 
     <div className="fin-ficha-grid">
+        {pagamentoFolha && <PagamentoFolhaDetalhe pagamento={pagamentoFolha} propriedadeId={operacao.propriedadeId}
+          mostrarConta={mostraDadosBancarios} mostrarBanco={podeVerValores && dadosBancariosVigentes} podeVerFolha={podeVerFolha} />}
         {transferencia && <div id="estoque-operacao" tabIndex={-1} className="lg:col-span-2">{transferencias.length ? <Transferencias transferencias={transferencias} /> : <p className="p-6 text-sm text-ink-3">Transferência sem movimentos originais identificados.</p>}</div>}
         {!transferencia && (perdas.length > 0 || operacao.itens.length > 0) && <section className="fin-operacao-secao fin-ficha-itens min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><Package aria-hidden /></span>{perdas.length ? "Perda de estoque" : "Itens da operação"}<span className="fin-ficha-contagem" aria-hidden>{perdas.length || operacao.itens.length} {(perdas.length || operacao.itens.length) === 1 ? "item" : "itens"}</span></h2><div className="fin-operacao-itens mt-3 grid gap-3">{perdas.length ? perdas.map((perda) => <div key={perda.movimentoId} className="space-y-2 break-words text-sm">
           <a className="font-semibold underline" href={`/estoque/produtos/${perda.produtoId}`}>{perda.produtoNome}</a>
@@ -350,16 +396,16 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
         })}</div>
       </section>}
 
-      {operacao.transacoes.length > 0 && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><ArrowUpDown aria-hidden /></span>Histórico financeiro<span className="fin-ficha-contagem" aria-hidden>{operacao.transacoes.length}</span></h2>
-        <TabelaFinanceira rotulo="Transações da operação" itens={operacao.transacoes} chaveDe={t => t.id} ancoraDe={t => `transacao-${t.id}`} compacta colunas={[
+      {historicoFinanceiro.length > 0 && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><ArrowUpDown aria-hidden /></span>Histórico financeiro<span className="fin-ficha-contagem" aria-hidden>{historicoFinanceiro.length}</span></h2>
+        <TabelaFinanceira rotulo="Transações da operação" itens={historicoFinanceiro} chaveDe={t => t.id} ancoraDe={t => `transacao-${t.id}`} compacta colunas={[
           { chave: "transacao", titulo: "Transação", principal: true, larguraMinima: 150, celula: t => <strong>{t.tipo === "PAGAMENTO" ? "Pagamento" : t.tipo === "RECEBIMENTO" ? "Recebimento" : t.tipo === "REVERSAO" ? "Estorno" : TIPOS_TRANSACAO[t.tipo] ?? t.tipo} #{t.seq}</strong> },
           { chave: "data", titulo: "Data", larguraMinima: 110, celula: t => dataBR(t.data ?? operacao.data) },
           { chave: "forma", titulo: "Forma", larguraMinima: 120, celula: t => t.formaPagamento ? FORMAS_PAGAMENTO[t.formaPagamento] ?? t.formaPagamento : "—" },
-          ...(mostraDadosBancarios && operacao.transacoes.some(t => t.movimentos.length > 0) ? [{ chave: "conta", titulo: "Conta", larguraMinima: 160, celula: (t: TransacaoOperacao) => t.movimentos.length ? <span className="grid gap-1">{t.movimentos.map(movimento => <span key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /></span>)}</span> : "—" }] : []),
-          ...(podeVerValores && dadosBancariosVigentes && operacao.transacoes.some(t => t.bancoReferencia) ? [{ chave: "banco", titulo: "Banco de referência", larguraMinima: 142, celula: (t: TransacaoOperacao) => t.bancoReferencia ?? "—" }] : []),
+          ...(mostraDadosBancarios && historicoFinanceiro.some(t => t.movimentos.length > 0) ? [{ chave: "conta", titulo: "Conta", larguraMinima: 160, celula: (t: TransacaoOperacao) => t.movimentos.length ? <span className="grid gap-1">{t.movimentos.map(movimento => <span key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /></span>)}</span> : "—" }] : []),
+          ...(podeVerValores && dadosBancariosVigentes && historicoFinanceiro.some(t => t.bancoReferencia) ? [{ chave: "banco", titulo: "Banco de referência", larguraMinima: 142, celula: (t: TransacaoOperacao) => t.bancoReferencia ?? "—" }] : []),
           { chave: "situacao", titulo: "Situação", larguraMinima: 120, celula: t => <StatusDetalhe status={t.status} /> },
           { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 110, celula: t => <strong className="fin-valor">{valorVisivel(t.valorTotal)}</strong> },
-          ...(podeLancar && operacao.status === "CONFIRMADA" && operacao.transacoes.some(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo)) ? [{ chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 120, celula: (t: TransacaoOperacao) => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo) ? <Button variant="outline" disabled={salvando} aria-label={`Estornar ${t.tipo === "PAGAMENTO" ? "pagamento" : "recebimento"} #${t.seq}`} onClick={() => { setErro(null); setMotivoEstorno(""); setEstornando(t); }}>Estornar</Button> : null }] : []),
+          ...(podeLancar && !operacaoDePagamentoFolha && operacao.status === "CONFIRMADA" && operacao.transacoes.some(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo)) ? [{ chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 120, celula: (t: TransacaoOperacao) => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo) ? <Button variant="outline" disabled={salvando} aria-label={`Estornar ${t.tipo === "PAGAMENTO" ? "pagamento" : "recebimento"} #${t.seq}`} onClick={() => { setErro(null); setMotivoEstorno(""); setEstornando(t); }}>Estornar</Button> : null }] : []),
         ]} />
       </section>}
       <DocumentosDaOperacao key={operacao.id} operacao={operacao} podeLancar={podeLancar} />
@@ -368,11 +414,27 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
     </div>
     </div>
     {gerenciandoProcedimentos && operacao.propriedadeId && <GerenciarProcedimentosServico key={operacao.id} servicoId={operacao.id} propriedadeId={operacao.propriedadeId} onFechar={() => setGerenciandoProcedimentos(false)} onSalvo={carregar} />}
-    {cancelando && podeLancar && <DialogFinanceiro icon={Ban} tom="alerta" titulo="Cancelar operação" eyebrow="Revisão obrigatória" onClose={() => { if (!salvando) setCancelando(false); }} rodape={<><Button variant="destructive" disabled={salvando || motivo.trim().length < 5} onClick={confirmarCancelamento} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Cancelando…" : "Confirmar cancelamento"}</Button></>}><ErrorBox erro={erro} /><div className="mt-5 space-y-2 rounded-xl border border-destructive/25 bg-[var(--fin-danger-bg)] p-4 text-sm text-destructive">{transferencia && transferenciasElegiveis.length > 0 && <p>• Reverter {transferenciasElegiveis.length} deslocamento{transferenciasElegiveis.length === 1 ? "" : "s"} de estoque.</p>}{!transferencia && quantidadeEstoque > 0 && <p>• Reverter {quantidadeEstoque} movimento{quantidadeEstoque === 1 ? "" : "s"} de estoque.</p>}{transacoesOriginais.length > 0 && <p>• Estornar {transacoesOriginais.length} transação{transacoesOriginais.length === 1 ? "" : "ões"} financeira{transacoesOriginais.length === 1 ? "" : "s"}, totalizando {brl(valorFinanceiro)}.</p>}{(resumoCancelamento?.compromissos.length ?? operacao.compromissos.length) > 0 && <p>• Cancelar {resumoCancelamento?.compromissos.length ?? operacao.compromissos.length} compromisso(s), com saldo exigível de {brl(valorCompromissos)}.</p>}</div>{resumoCancelamento && <div className="mt-4 space-y-3 rounded-xl border border-border p-4 text-sm"><strong>Efeitos elegíveis para este cancelamento</strong>{resumoCancelamento.transacoes.map((transacao) => <div key={transacao.id} className="rounded-lg bg-surface-2 p-3"><p><strong>{TIPOS_TRANSACAO[transacao.tipo] ?? transacao.tipo} · {brl(transacao.valorTotal)}</strong> · {dataBR(transacao.data)}</p>{mostraDadosBancarios && transacao.movimentos.map((movimento) => <p key={movimento.id} className="mt-1 text-xs text-ink-3">{movimento.direcaoInversa === "ENTRADA" ? "Entrada" : "Saída"} inversa em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /> · {brl(movimento.valor)}</p>)}</div>)}{transferencia && <Transferencias transferencias={transferenciasElegiveis} />}{!transferencia && resumoCancelamento.estoque.map((movimento) => <p key={movimento.id} className="text-xs text-ink-3">Reverter {movimento.tipo === "ENTRADA" ? "entrada" : movimento.tipo === "SAIDA" ? "saída" : "ajuste"} de {Number(movimento.quantidade).toLocaleString("pt-BR")} {movimento.unidade} de {movimento.produtoNome}.</p>)}{resumoCancelamento.compromissos.map((compromisso) => <p key={compromisso.id}>Parcela {compromisso.numeroParcela ?? compromisso.id}: pago {brl(compromisso.valorLiquidado)}, saldo a cancelar {brl(compromisso.saldoExigivel)}.</p>)}{mostraDadosBancarios && resumoCancelamento.impactosPorConta.map((impacto) => <p key={impacto.conta.id} className="text-xs text-ink-3">{impacto.conta.nome}: impacto no saldo {impactoLiquido(impacto).texto}</p>)}</div>}<ErrorBox erro={erro} /><label className="mt-5 block text-sm font-medium">Motivo do cancelamento *<Textarea aria-label="Motivo do cancelamento" maxLength={300} disabled={salvando} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Explique por que esta operação precisa ser cancelada" className="mt-1.5 min-h-24 w-full rounded-lg border border-border bg-card p-3 font-normal" /></label></DialogFinanceiro>}
+    {cancelando && podeCancelarOperacao && operacaoDePagamentoFolha && <DialogFinanceiro titulo="Estornar pagamento de folha" onClose={() => { if (!emCurso.current) setCancelando(false); }} tom="alerta"
+      rodape={<div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" disabled={salvando} onClick={() => setCancelando(false)}>Manter pagamento</Button>
+        <Button variant="destructive" disabled={salvando || motivo.trim().length < 5} onClick={() => void confirmarCancelamento()} aria-busy={salvando || undefined}>{salvando ? "Estornando…" : "Confirmar estorno"}</Button>
+      </div>}>
+      <div className="space-y-4 p-5">
+        <ErrorBox erro={erro} />
+        <p className="text-sm">O estorno reabre os valores baixados nesta operação e preserva o histórico da folha.</p>
+        {pagamentoFolha?.debitos.some(d => d.conciliado) && <p className="text-sm">Os débitos conciliados permanecerão no extrato com suas outras alocações.</p>}
+        {pagamentoFolha?.debitos.some(d => !d.conciliado) && <p className="text-sm">As saídas registradas por esta operação serão revertidas.</p>}
+        <label className="grid gap-1.5 text-sm font-medium">Motivo do estorno *
+          <Textarea required minLength={5} maxLength={300} value={motivo} onChange={e => setMotivo(e.target.value)} disabled={salvando} />
+        </label>
+      </div>
+    </DialogFinanceiro>}
+    {cancelando && podeCancelarOperacao && !operacaoDePagamentoFolha && <DialogFinanceiro icon={Ban} tom="alerta" titulo="Cancelar operação" eyebrow="Revisão obrigatória" onClose={() => { if (!salvando) setCancelando(false); }} rodape={<><Button variant="destructive" disabled={salvando || motivo.trim().length < 5} onClick={confirmarCancelamento} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Cancelando…" : "Confirmar cancelamento"}</Button></>}><ErrorBox erro={erro} /><div className="mt-5 space-y-2 rounded-xl border border-destructive/25 bg-[var(--fin-danger-bg)] p-4 text-sm text-destructive">{transferencia && transferenciasElegiveis.length > 0 && <p>• Reverter {transferenciasElegiveis.length} deslocamento{transferenciasElegiveis.length === 1 ? "" : "s"} de estoque.</p>}{!transferencia && quantidadeEstoque > 0 && <p>• Reverter {quantidadeEstoque} movimento{quantidadeEstoque === 1 ? "" : "s"} de estoque.</p>}{transacoesOriginais.length > 0 && <p>• Estornar {transacoesOriginais.length} transação{transacoesOriginais.length === 1 ? "" : "ões"} financeira{transacoesOriginais.length === 1 ? "" : "s"}, totalizando {brl(valorFinanceiro)}.</p>}{(resumoCancelamento?.compromissos.length ?? operacao.compromissos.length) > 0 && <p>• Cancelar {resumoCancelamento?.compromissos.length ?? operacao.compromissos.length} compromisso(s), com saldo exigível de {brl(valorCompromissos)}.</p>}</div>{resumoCancelamento && <div className="mt-4 space-y-3 rounded-xl border border-border p-4 text-sm"><strong>Efeitos elegíveis para este cancelamento</strong>{resumoCancelamento.transacoes.map((transacao) => <div key={transacao.id} className="rounded-lg bg-surface-2 p-3"><p><strong>{TIPOS_TRANSACAO[transacao.tipo] ?? transacao.tipo} · {brl(transacao.valorTotal)}</strong> · {dataBR(transacao.data)}</p>{mostraDadosBancarios && transacao.movimentos.map((movimento) => <p key={movimento.id} className="mt-1 text-xs text-ink-3">{movimento.direcaoInversa === "ENTRADA" ? "Entrada" : "Saída"} inversa em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /> · {brl(movimento.valor)}</p>)}</div>)}{transferencia && <Transferencias transferencias={transferenciasElegiveis} />}{!transferencia && resumoCancelamento.estoque.map((movimento) => <p key={movimento.id} className="text-xs text-ink-3">Reverter {movimento.tipo === "ENTRADA" ? "entrada" : movimento.tipo === "SAIDA" ? "saída" : "ajuste"} de {Number(movimento.quantidade).toLocaleString("pt-BR")} {movimento.unidade} de {movimento.produtoNome}.</p>)}{resumoCancelamento.compromissos.map((compromisso) => <p key={compromisso.id}>Parcela {compromisso.numeroParcela ?? compromisso.id}: pago {brl(compromisso.valorLiquidado)}, saldo a cancelar {brl(compromisso.saldoExigivel)}.</p>)}{mostraDadosBancarios && resumoCancelamento.impactosPorConta.map((impacto) => <p key={impacto.conta.id} className="text-xs text-ink-3">{impacto.conta.nome}: impacto no saldo {impactoLiquido(impacto).texto}</p>)}</div>}<ErrorBox erro={erro} /><label className="mt-5 block text-sm font-medium">Motivo do cancelamento *<Textarea aria-label="Motivo do cancelamento" maxLength={300} disabled={salvando} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Explique por que esta operação precisa ser cancelada" className="mt-1.5 min-h-24 w-full rounded-lg border border-border bg-card p-3 font-normal" /></label></DialogFinanceiro>}
     {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={operacao.propriedadeId} unidade={movimentoAberto.unidade} onFechar={() => setMovimentoAberto(null)} />}
     {devolvendo && <DevolucaoAnimais operacao={operacao} onFechar={() => setDevolvendo(false)} onCriada={(devolucao) => { setDevolvendo(false); onAbrir(devolucao.id); }} />}
     {compromissoAberto && <DialogFinanceiro tom="pendente" titulo="Detalhe da parcela" icon={CalendarDays} onClose={() => setCompromissoAberto(null)}><div><HistoricoLiquidacoes compromisso={parcelaAbertaAtual ? { ...compromissoAberto, liquidacoes: parcelaAbertaAtual.liquidacoes } : compromissoAberto} mostraDadosBancarios={mostraDadosBancarios} mostraBancoReferencia={dadosBancariosVigentes} podeVerValores={podeVerValores} podeLancar={podeLancar} onEstornado={async () => { if (contexto !== contextoOperacao.current) return; await carregar(); if (contexto === contextoOperacao.current) setCompromissoAberto(null); }} />
-      {config && podeLancar && ["PENDENTE", "PARCIAL"].includes(compromissoAberto.status) && <Button className="mt-4" onClick={() => { setLiquidando(compromissoAberto); setCompromissoAberto(null); }}>{compromissoAberto.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</Button>}
+      {podeVerFolha && compromissoAberto.itemFolha && <div className="mt-4"><LinkFolhaCompromisso compromisso={compromissoAberto} /></div>}
+      {config && podeLancar && !origemDaFolha && !compromissoAberto.itemFolha && ["PENDENTE", "PARCIAL"].includes(compromissoAberto.status) && <Button className="mt-4" onClick={() => { setLiquidando(compromissoAberto); setCompromissoAberto(null); }}>{compromissoAberto.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</Button>}
       </div></DialogFinanceiro>}
     {liquidando && podeLancar && config && <LiquidarCompromissoModal compromisso={liquidando} contas={config.contas} cobertura={config} onClose={() => setLiquidando(null)} onLiquidado={carregar} onErro={setErro} />}
     {estornando && podeLancar && <DialogFinanceiro icon={Undo2} tom="alerta" titulo="Estornar transação" onClose={() => { if (!emCurso.current) setEstornando(null); }} rodape={<><Button variant="destructive" disabled={salvando || motivoEstorno.trim().length < 5} onClick={() => { void confirmarEstorno(); }} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Estornando…" : "Confirmar estorno"}</Button></>}><ErrorBox erro={erro} /><p className="text-sm leading-6">O valor de {brl(estornando.valorTotal)} será estornado{estornando.semMovimentoConta || !mostraDadosBancarios || !operacao.transacoes.find(item => item.id === estornando.id)?.movimentos.length ? "." : " na conta."}</p><p className="mt-3 text-xs text-ink-3">O estorno será registrado na data de hoje, que precisa estar em um período aberto.</p><label className="mt-5 block text-sm font-medium">Motivo do estorno<Textarea disabled={salvando} maxLength={300} value={motivoEstorno} onChange={e => setMotivoEstorno(e.target.value)} className="mt-1.5 min-h-24 w-full rounded-lg border border-border p-3 font-normal" /></label></DialogFinanceiro>}

@@ -87,6 +87,9 @@ describe("roteamento da pecuária", () => {
     expect(parseRelatorioFinanceiroId("/financeiro/relatorios/novo")).toBeNull();
   });
   it("preserva subpáginas financeiras só na aba dona delas", () => {
+    expect(pathToTab("/configuracoes/financeiro")).toBe("config");
+    expect(isSubrotaFinanceira("config", "/configuracoes/financeiro")).toBe(true);
+    expect(isSubrotaFinanceira("config", "/configuracoes/financeiro/")).toBe(true);
     expect(isSubrotaFinanceira("relatorio", "/financeiro/relatorios/novo")).toBe(true);
     expect(isSubrotaFinanceira("relatorio", `/financeiro/relatorios/${uid(3)}`)).toBe(true);
     expect(isSubrotaFinanceira("lancar", "/financeiro/operacoes/nova")).toBe(true);

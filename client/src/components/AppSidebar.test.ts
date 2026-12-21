@@ -100,7 +100,8 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Operações")).toBeTruthy();
     expect(screen.getByText("Compromissos")).toBeTruthy();
     expect(screen.getByText("Contas e extratos")).toBeTruthy();
-    expect(screen.getByText("Configurações financeiras")).toBeTruthy();
+    expect(screen.queryByText("Configurações financeiras")).toBeNull();
+    expect(screen.getByText("Configurações")).toBeTruthy();
   });
 
   it("chama onNav com a Tab certa ao clicar num item", () => {

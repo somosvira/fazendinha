@@ -1,3 +1,4 @@
+import { sqlTransacaoSemFolha } from "./folha.regras.js";
 import { Prisma } from "@prisma/client";
 import { chaveNomeBanco, operacoesBancarias } from "./configuracao-gastos.js";
 import { ROTULO_TIPO } from "./relatorios.calc.js";
@@ -65,7 +66,12 @@ function filtroDeBusca(palavras: string[]) {
     to_char(periodo.data, 'YYYY-MM-DD'), to_char(periodo.data, 'DD/MM/YYYY'), to_char(periodo.data, 'DD-MM-YYYY'),
     periodo.seq,
     CASE WHEN periodo.numero_operacao IS NOT NULL THEN 'OP-' ||
-      lpad(periodo.numero_operacao::text, greatest(4, length(periodo.numero_operacao::text)), '0') END
+      lpad(periodo.numero_operacao::text, greatest(4, length(periodo.numero_operacao::text)), '0') END,
+    (
+      SELECT string_agg('OP-' || lpad(o.numero::text, greatest(4, length(o.numero::text)), '0') || ' ' || o.descricao, ' ')
+      FROM public."DebitoFolhaSalarial" d JOIN public."Operacao" o ON o.id = d."pagamentoId"
+      WHERE d."transacaoId" = periodo.origem_id AND d."revogadoEm" IS NULL
+    )
   )`);
   return Prisma.sql`LEFT JOIN public."Parceiro" parceiro_origem ON parceiro_origem.id = periodo.parceiro_origem_id
     LEFT JOIN public."Parceiro" parceiro_operacao ON parceiro_operacao.id = periodo.parceiro_operacao_id
@@ -78,8 +84,9 @@ function filtroDeBusca(palavras: string[]) {
             CASE WHEN c."parcelaImediata" THEN ' (entrada)' ELSE '' END
         END) AS rotulo
       FROM public."Liquidacao" l
-      JOIN public."CompromissoFinanceiro" c ON c.id = l."compromissoId" AND c."operacaoId" = periodo.operacao_id
-      WHERE l."transacaoId" = periodo.origem_id
+      JOIN public."CompromissoFinanceiro" c ON c.id = l."compromissoId"
+      WHERE l."transacaoId" = periodo.origem_id AND l."revogadoEm" IS NULL
+        AND (c."operacaoId" = periodo.operacao_id OR l."debitoFolhaId" IS NOT NULL)
     ) parcelas
     CROSS JOIN LATERAL (SELECT ${texto} AS texto) pesquisa
     WHERE NOT EXISTS (
@@ -98,7 +105,7 @@ const chaveTitulo = Prisma.sql`(
   CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(ltrim(trecho[1], '0'), ''), '0') AS digitos) numero
 ) ${collationPortugues}`;
 
-export function sqlPaginaBalanco(propriedadeId: number | null, inicio: Date, fim: Date, opcoes: OpcoesPaginaBalanco) {
+export function sqlPaginaBalanco(propriedadeId: number | null, inicio: Date, fim: Date, opcoes: OpcoesPaginaBalanco, verSalarios = true) {
   const palavras = opcoes.busca?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").split(/\s+/).filter(Boolean) ?? [];
   // PostgreSQL não armazena NUL em texto, portanto uma consulta que o contém não tem correspondências.
   const filtroImpossivel = palavras.some(palavra => palavra.includes("\0")) || opcoes.banco?.includes("\0");
@@ -142,7 +149,9 @@ export function sqlPaginaBalanco(propriedadeId: number | null, inicio: Date, fim
         SELECT vinculada.id, vinculada.numero, vinculada.tipo, vinculada.descricao, vinculada."valorTotal", vinculada."parceiroId"
         WHERE vinculada."propriedadeId" = t."propriedadeId"
       ) operacao ON true` : Prisma.empty}
-      WHERE t.data BETWEEN ${dataInicio}::date AND ${dataFim}::date
+      WHERE ${verSalarios ? Prisma.sql`true` : Prisma.sql`${sqlTransacaoSemFolha(Prisma.sql`t`)}
+          AND (original.id IS NULL OR ${sqlTransacaoSemFolha(Prisma.sql`original`)})`}
+        AND t.data BETWEEN ${dataInicio}::date AND ${dataFim}::date
         ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND t."propriedadeId" = ${propriedadeId}`}
         AND t.status IN ('CONFIRMADA', 'REVERTIDA')
         AND ${realizado(Prisma.sql`t`)}

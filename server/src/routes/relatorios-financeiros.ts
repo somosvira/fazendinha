@@ -5,6 +5,7 @@ import { exigeAba, exigePermissao, getUsuario } from "../middleware/permissao.js
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "../services/propriedade.js";
 import * as relatorios from "../services/financeiro/relatorios.js";
 import { configuracaoRelatorioFinanceiroSchema, rascunhoRelatorioFinanceiroSchema } from "../services/financeiro/relatorios.schemas.js";
+import { podeVerSalarios } from "../services/financeiro/visibilidade.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 
 function falha(c: Context, erro: unknown) {
@@ -49,7 +50,7 @@ export const relatoriosFinanceirosRouter = new Hono()
   .use("/financeiro/relatorios", exigePermissao("verValores"))
   .use("/financeiro/relatorios/*", exigePermissao("verValores"))
   .get("/financeiro/relatorios", aba, async (c) => {
-    try { return c.json(await relatorios.listarRelatorios(await resolverEscopoLeitura(c))); } catch (e) { return falha(c, e); }
+    try { return c.json(await relatorios.listarRelatorios(await resolverEscopoLeitura(c), podeVerSalarios(c))); } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/relatorios/rascunho", aba, exportar, async (c) => {
     try {
@@ -70,15 +71,15 @@ export const relatoriosFinanceirosRouter = new Hono()
   .post("/financeiro/relatorios", aba, exportar, validar("json", gerarRelatorioSchema), async (c) => {
     try {
       const { configuracao, versaoRascunho } = c.req.valid("json");
-      return c.json(await relatorios.gerarRelatorio(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), autor(c), configuracao, versaoRascunho), 201);
+      return c.json(await relatorios.gerarRelatorio(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), autor(c), configuracao, versaoRascunho, undefined, podeVerSalarios(c)), 201);
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/relatorios/:id", aba, async (c) => {
-    try { return c.json(await relatorios.obterRelatorio(c.req.param("id"), await resolverEscopoLeitura(c))); } catch (e) { return falha(c, e); }
+    try { return c.json(await relatorios.obterRelatorio(c.req.param("id"), await resolverEscopoLeitura(c), podeVerSalarios(c))); } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/relatorios/:id/download", aba, exportar, async (c) => {
     try {
-      const arquivo = await relatorios.baixarRelatorio(c.req.param("id"), await resolverEscopoLeitura(c));
+      const arquivo = await relatorios.baixarRelatorio(c.req.param("id"), await resolverEscopoLeitura(c), podeVerSalarios(c));
       c.header("Content-Type", "application/pdf");
       c.header("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`);
       return c.body(new Uint8Array(arquivo.buffer));

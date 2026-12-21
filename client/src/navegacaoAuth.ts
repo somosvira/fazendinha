@@ -3,7 +3,7 @@ import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
 import { pecuariaSomenteLeitura, areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
-import { isNovoAnimalRebanho, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
+import { isConfiguracaoFolha, isNovoAnimalRebanho, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
 import { modoAppAtivo, somenteConsulta, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
@@ -53,6 +53,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const dono = !!usuario.dono;
   // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
+  if ((tab === "recorrentes" || tab === "pessoas") && (usuario.id <= 0 || usuario.status !== "ATIVO")) return false;
   const admin = dono || usuario.flags.includes("gerenciarAcessos");
   const gestao = admin || !usuario.flags.includes("restringirGestao");
   if (tab === "assistente" || tab === "metas") return ACESSO_IA_METAS_ATIVO && gestao && usuario.id > 0 && usuario.status === "ATIVO";
@@ -68,6 +69,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const area = areaDaTab(tab);
   if (area && !temAcessoArea(usuario.areas, area, dono)) return false;
   if (area === "financeiro") {
+    if (tab === "recorrentes" || tab === "pessoas") return true;
     if (tab === "balanco") return dono || (usuario.abas.includes("caixinha") && usuario.flags.includes("verValores"));
     const abasFinanceiras = new Set(ABAS.map((aba) => aba.id));
     if (tab === "caixinha" && usuario.abas.includes("cadastros")) return true;
@@ -85,6 +87,8 @@ export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boo
     const flag = tablet[1] === "aprovacao" ? "revisarAplicacoesTablet" : tablet[1] === "templates" ? "gerenciarTemplatesTablet" : "enviarAplicacoesTablet";
     return usuario.id > 0 && podeAcessarTab(usuario, "pec-sanidade") && (!!usuario.dono || usuario.flags.includes(flag));
   }
+  if (isConfiguracaoFolha(url.pathname) && (!podeAcessarTab(usuario, "config") || !podeAcessarTab(usuario, "recorrentes")
+    || somenteConsulta() || (!usuario.dono && (!usuario.flags.includes("verValores") || !usuario.flags.includes("lancar"))))) return false;
   // O app do celular é só de consulta: os formulários de criação não abrem nem por link.
   if (somenteConsulta() && (isNovaOperacaoFinanceira(url.pathname) || isNovoRelatorioFinanceiro(url.pathname))) return false;
   return !!tab && podeAcessarTab(usuario, tab)
@@ -96,6 +100,7 @@ export function paginaInicialAutorizada(usuario: UsuarioSessao): string {
     const tab = aba.id as Tab;
     if (podeAcessarTab(usuario, tab)) return tabToPath(tab);
   }
+  if (podeAcessarTab(usuario, "pessoas")) return tabToPath("pessoas");
   if (temAcessoArea(usuario.areas, "pecuaria", !!usuario.dono)) return tabToPath("pec-rebanho");
   if (!podeAcessarTab(usuario, "config") && podeAcessarTab(usuario, "estoque")) return tabToPath("estoque");
   return tabToPath("config");

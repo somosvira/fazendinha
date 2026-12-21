@@ -11,6 +11,8 @@ import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { DateRangePicker, type DateRange } from "@/components/DateRangePicker";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { usePropriedades } from "../api/propriedades";
+import { getUsuario } from "../lib/auth";
+import { podeAcessarTab } from "../navegacaoAuth";
 import { descartarRascunhoRelatorioFinanceiro, gerarRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type ConfiguracaoRelatorioFinanceiro, type ConfiguracoesFinanceiras, type RascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
 import { Button, ErrorBox, TIPO_OPERACAO } from "./financeiro-ui";
 import { concluirEdicaoRascunhoRelatorio, contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, guardarEdicaoRascunhoRelatorio, limparRascunhoRelatorioAtivo, marcarEdicaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
@@ -146,8 +148,11 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
   });
 
   const verificarDownload = useVerificadorDownloadFinanceiro();
+  const usuario = getUsuario();
+  const podeVerFolha = !!usuario && podeAcessarTab(usuario, "recorrentes") && (usuario.dono || usuario.flags.includes("verValores"));
+  const filtroIndisponivel = !podeVerFolha && config.tipos.includes("FOLHA_SALARIAL");
   const gerar = async () => {
-    if (!podeGerar(config) || gerando) return;
+    if (!podeGerar(config) || gerando || filtroIndisponivel) return;
     setErro(null); setGerando(true); cancelarTimer();
     try {
       // A versão enviada precisa representar a configuração efetivamente gerada.
@@ -170,14 +175,17 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
 
   const range: DateRange = { start: dateFromIso(config.dataInicio), end: dateFromIso(config.dataFim) };
   const problemaPeriodo = erroPeriodo(config);
-  const tipos = useMemo(() => TIPOS_RELATORIO.map((tipo) => [tipo, TIPO_OPERACAO[tipo] ?? tipo] as const), []);
+  const tipos = useMemo(() => TIPOS_RELATORIO.filter(tipo => podeVerFolha || tipo !== "FOLHA_SALARIAL")
+    .map(tipo => [tipo, TIPO_OPERACAO[tipo] ?? tipo] as const), [podeVerFolha]);
+  const tiposVisiveis = filtroIndisponivel ? config.tipos.filter(tipo => tipo !== "FOLHA_SALARIAL") : config.tipos;
   const centros = useMemo<OpcaoValor[]>(() => [[SEM_VINCULO, SEM_CENTRO], ...cadastros.centrosCusto.map((c): OpcaoValor => [c.id, `${c.nome}${c.ativo ? "" : " (inativo)"}`])], [cadastros.centrosCusto]);
   const categorias = useMemo<OpcaoValor[]>(() => [[SEM_VINCULO, SEM_CATEGORIA], ...cadastros.categorias.map((c): OpcaoValor => [c.id, `${c.nome}${c.ativo ? "" : " (inativa)"}`])], [cadastros.categorias]);
   const gruposCadastrados = cadastros.gruposCategorias;
   const grupos = useMemo<OpcaoValor[]>(() => [[SEM_VINCULO, SEM_GRUPO], ...(gruposCadastrados ?? []).map((g): OpcaoValor => [g.id, `${g.nome}${g.ativo ? "" : " (inativo)"}`])], [gruposCadastrados]);
   const parceiros = useMemo<OpcaoValor[]>(() => [[SEM_VINCULO, "Sem parceiro"], ...cadastros.parceiros.map((p): OpcaoValor => [p.id, `${p.nome}${p.ativo ? "" : " (inativo)"}`])], [cadastros.parceiros]);
-  const resumo = resumoConfiguracao(config, { grupos: gruposCadastrados ?? [], categorias: cadastros.categorias, centrosCusto: cadastros.centrosCusto, parceiros: cadastros.parceiros, tipos: TIPO_OPERACAO });
-  const bloqueio = !config.nome.trim() ? "Informe um nome para o relatório." : problemaPeriodo;
+  const resumo = resumoConfiguracao(config, { grupos: gruposCadastrados ?? [], categorias: cadastros.categorias, centrosCusto: cadastros.centrosCusto, parceiros: cadastros.parceiros,
+    tipos: filtroIndisponivel ? { ...TIPO_OPERACAO, FOLHA_SALARIAL: "Filtro indisponível" } : TIPO_OPERACAO });
+  const bloqueio = filtroIndisponivel ? "Remova o filtro indisponível para gerar o relatório." : !config.nome.trim() ? "Informe um nome para o relatório." : problemaPeriodo;
   // Fazenda de um sítio não vê a camada; na visão consolidada o servidor emite para a principal.
   const ativas = propriedades.filter((p) => p.ativo);
   const idAtivo = getPropriedadeAtiva();
@@ -214,7 +222,11 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
 
         <SecaoFinanceira titulo="Filtros avançados" detalhe={`${config.tipos.length + config.status.length + config.centroCustoIds.length + config.parceiroIds.length + config.categoriaIds.length + config.grupoIds.length} selecionados`}>
         <div className="grid gap-4 md:grid-cols-2">
-          <MultiSelect label="Tipos de operação" placeholder="Todos os tipos" options={opcoesMultiSelect(tipos)} value={config.tipos} onValueChange={(value) => alterar("tipos", value)} />
+          <div className="space-y-2">
+            <MultiSelect label="Tipos de operação" placeholder="Todos os tipos" options={opcoesMultiSelect(tipos)} value={tiposVisiveis}
+              onValueChange={value => alterar("tipos", filtroIndisponivel ? [...value, "FOLHA_SALARIAL"] : value)} />
+            {filtroIndisponivel && <Button secondary onClick={() => alterar("tipos", tiposVisiveis)}>Remover filtro indisponível</Button>}
+          </div>
           <MultiSelect label="Situação da operação" placeholder="Todas as situações" ajuda="O filtro vale para operações e itens; o caixa inclui todo movimento." options={opcoesMultiSelect(STATUS_RELATORIO)} value={config.status} onValueChange={(value) => alterar("status", value)} />
           <MultiSelect label="Centro de custo" placeholder="Todos os centros de custo" options={opcoesMultiSelect(centros)} value={config.centroCustoIds} onValueChange={(value) => alterar("centroCustoIds", value)} />
           <MultiSelect label="Parceiro" placeholder="Todos os parceiros" options={opcoesMultiSelect(parceiros)} value={config.parceiroIds} onValueChange={(value) => alterar("parceiroIds", value)} />

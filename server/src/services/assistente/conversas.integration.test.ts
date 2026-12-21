@@ -31,7 +31,7 @@ describe.skipIf(process.env.AUTH_DB_INTEGRATION !== "1")("histórico privado com
           email: `historico-${sufixo}@example.test`,
           papel: "personalizado",
           areas: ["financeiro"],
-          abas: ["caixinha", "dashboard"],
+          abas: ["caixinha", "dashboard", "gastos"],
           flags: ["verValores", "verSalarios"],
           status: "ATIVO",
         },
@@ -58,6 +58,16 @@ describe.skipIf(process.env.AUTH_DB_INTEGRATION !== "1")("histórico privado com
       await expect(salvarConversa(entradaSaldo, ctx)).resolves.toEqual({ revisao: 1 });
       await expect(obterConversa(idSaldo, ctx)).resolves.toEqual({ mensagens: original, revisao: 1 });
 
+      const usuarioSemGastos = await prisma.usuario.update({
+        where: { id: usuario.id }, data: { abas: ["caixinha", "dashboard"] },
+      });
+      const ctxSemGastos = { ...ctx, usuario: usuarioSemGastos };
+      await expect(listarConversas(ctxSemGastos)).resolves.toEqual([]);
+      await expect(obterConversa(idSaldo, ctxSemGastos)).resolves.toBeNull();
+      await expect(salvarConversa({ ...entradaSaldo, versaoBase: 1 }, ctxSemGastos))
+        .rejects.toMatchObject({ code: "CONFLITO" });
+      await prisma.usuario.update({ where: { id: usuario.id }, data: { abas: usuario.abas } });
+
       await prisma.propriedade.update({ where: { id: sitio.id }, data: { modoFinanceiro: "GASTOS" } });
       await expect(listarConversas(ctx)).resolves.toEqual([]);
       await expect(obterConversa(idSaldo, ctx)).resolves.toBeNull();
@@ -77,6 +87,7 @@ describe.skipIf(process.env.AUTH_DB_INTEGRATION !== "1")("histórico privado com
       await expect(salvarConversa(entradaDespesa, ctx)).resolves.toEqual({ revisao: 1 });
       await expect(listarConversas(ctx)).resolves.toMatchObject([{ id: idDespesa, titulo: despesas[0].pergunta }]);
       const orientacao = await ferramentaFinanceiro.executar({ visao: "saldo", inicio: null, fim: null }, ctx);
+      expect(orientacao).toMatchObject({ modo: "esclarecimento", resposta: expect.stringContaining("O saldo bancário fica fora") });
       const comOrientacao = [...despesas, { pergunta: "Qual é o saldo atual?", resposta: apresentarComProva(orientacao, ctx) }];
       await expect(salvarConversa({ ...entradaDespesa, versaoBase: 1, mensagens: comOrientacao }, ctx))
         .resolves.toEqual({ revisao: 2 });

@@ -103,10 +103,20 @@ describe("autorização e extensibilidade", () => {
     expect(ferramentasDisponiveis(restrito).some(f => f.name === "consultar_financeiro")).toBe(false);
   });
   it("área e aba são conferidas novamente na execução, não só nos specs", async () => {
-    const usuario = { ...ctx.usuario, dono: false, areas: ["financeiro"], abas: ["caixinha"], flags: ["verValores", "verSalarios"] };
+    const usuario = { ...ctx.usuario, dono: false, areas: ["financeiro"], abas: ["caixinha", "gastos"], flags: ["verValores", "verSalarios"] };
     expect((await executarFerramenta("consultar_financeiro", { visao: "resumo", inicio: null, fim: null }, { ...ctx, usuario })).modo).toBe("acesso_negado");
     expect(mocks.dashboard).not.toHaveBeenCalled();
     expect((await consultar("resumo", null, null, { ...ctx, usuario: { ...usuario, areas: ["pecuaria"] } })).modo).toBe("acesso_negado");
+  });
+  it("exige Gastos para qualquer agregado salarial e a aba de contas para saldo", async () => {
+    const usuario = { ...ctx.usuario, dono: false, areas: ["financeiro"], abas: ["dashboard", "caixinha"], flags: ["verValores", "verSalarios"] };
+    expect((await consultar("resumo", null, null, { ...ctx, usuario })).modo).toBe("acesso_negado");
+    expect((await consultar("saldo", null, null, { ...ctx, usuario })).modo).toBe("acesso_negado");
+    expect((await consultar("saldo", null, null, { ...ctx, usuario: { ...usuario, abas: ["gastos"] } })).modo).toBe("acesso_negado");
+    expect((await consultar("pagar", null, null, { ...ctx, usuario: { ...ctx.usuario, id: 0 } })).modo).toBe("acesso_negado");
+    expect(mocks.dashboard).not.toHaveBeenCalled();
+    expect(mocks.contas).not.toHaveBeenCalled();
+    expect(mocks.compromissos).not.toHaveBeenCalled();
   });
   it("ajuda só oferece artigos de áreas/abas autorizadas e desconhecidos não vazam", () => {
     const restrito = { ...ctx, usuario: { ...ctx.usuario, dono: false, areas: ["pecuaria"], abas: [], flags: [] } };

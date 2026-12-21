@@ -26,7 +26,7 @@ Validação automatizada cobre carga inicial, paginação/filtros, debounce, res
 
 Páginas e ações vêm de um catálogo local e aparecem imediatamente. Registros são consultados em `GET /api/busca?q=`, após 200 ms sem digitação. São necessárias duas letras, ou um único dígito para identificadores curtos. A consulta aceita até 60 caracteres, ignora diferenças de caixa e acentos e exige todas as palavras. Caracteres `%`, `_` e `!` são tratados literalmente. Identificadores técnicos são encontrados pela igualdade completa; não entram como fragmentos que produziriam resultados aleatórios numa busca numérica.
 
-A busca cobre nomes, identificações operacionais e referências declaradas por cada fonte: brinco, nome, identificação provisória, eletrônico, SISBOV e referência IDEAGRI nos animais; nome/documento/nome fantasia/contato nos parceiros; número/referência e descrição nas operações; códigos de lotes de produtos; códigos de genitores e siglas raciais, além dos nomes dos cadastros. Não procura indiscriminadamente em todo JSON, anexos ou valores monetários.
+A busca cobre nomes, identificações operacionais e referências declaradas por cada fonte: brinco, nome, identificação provisória, eletrônico, SISBOV e referência IDEAGRI nos animais; nome/documento/nome fantasia/contato nos parceiros comerciais; número/referência e descrição nas operações; códigos de lotes de produtos; códigos de genitores e siglas raciais, além dos nomes dos cadastros. Não procura indiscriminadamente em todo JSON, anexos ou valores monetários.
 
 Também se compara a forma compacta, só com letras e dígitos: “dev001” encontra “DEV-001” e “DEV 001”. Essa comparação só entra em termos que misturam letras e dígitos, para não ampliar buscas de palavras.
 
@@ -146,6 +146,12 @@ Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cri
 
 O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.
 
+### Pessoas e gastos recorrentes
+
+A conta pessoal ativa com acesso ao Financeiro pode localizar funcionários e folhas, mesmo sem a aba Compromissos. A busca abre a ficha no sítio do vínculo ou a competência em Folha de pagamento. A permissão de ver valores controla os montantes no destino. A prévia do Excel depende de um arquivo e das decisões de identificação de cada linha. A baixa e a conciliação dependem dos saldos exibidos e da confirmação dentro do modal. A retirada depende da elegibilidade do item na competência e do motivo informado na folha. Essas ações ficam na tela de origem. Valores de salários e conteúdo dos arquivos ficam fora dos termos pesquisáveis.
+
+A configuração da recorrência pertence à folha do sítio e a adesão pertence à ficha do vínculo. A busca mantém esses destinos e exclui os valores líquidos da recorrência dos termos pesquisáveis.
+
 ## Reposição e retirada de caixas
 
 A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir da quantidade disponível por lote e sítio e dos limites do produto. Os atalhos de primeira entrada e a seleção do sítio de retirada dependem do produto aberto e ficam na própria tela de estoque. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.
@@ -153,6 +159,10 @@ A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso
 ### Correções na ficha reprodutiva
 
 A reversão de gestação e a definição de situação inicial dependem da matriz, do sítio, da autorização para lançar e dos fatos válidos atuais. A busca por animal continua levando à ficha. Essas ações ficam na aba Reprodução, sem atalhos globais para operações que podem estar indisponíveis ou depender de uma conferência.
+
+## Pessoas e folha de pagamento
+
+Colaboradores sem papel comercial aparecem apenas em Pessoas, pelo nome e no sítio autorizado. A busca global exclui seus documentos, contatos e endereços. Quem também é cliente ou fornecedor continua acessível pelo cadastro comercial. Configurar folha abre `/configuracoes/financeiro/folha` e exige acesso ao Financeiro, visualização de valores e permissão para lançar. O atalho de Contas financeiras segue a disponibilidade do modo Contas.
 
 ## Lactação e produção de leite
 

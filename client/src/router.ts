@@ -16,6 +16,8 @@ import { ASSISTENTE_ATIVO } from "./featureFlags";
 // Fonte única dos caminhos canônicos; Record<Tab, string> obriga toda aba nova
 // a declarar sua URL e permite validar subrotas sem listas paralelas.
 const PATH_BY_TAB: Record<Tab, string> = {
+  pessoas: "/gestao/pessoas",
+  recorrentes: "/financeiro/gastos-recorrentes",
   metas: "/metas",
   assistente: "/assistente",
   gerencial: "/gerencial",
@@ -70,6 +72,10 @@ export const DEFAULT_TAB: Tab = "dashboard";
 export function normalizarRotaPecuaria(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  if (path === PATH_BY_TAB.recorrentes && url.searchParams.get("aba") === "configuracao") {
+    url.pathname = CONFIG_FOLHA;
+    url.searchParams.delete("aba");
+  }
   if (path === "/assistente" && url.searchParams.get("aba") === "metas") { url.pathname = "/metas"; url.searchParams.delete("aba"); }
   if (path === "/pecuaria/reproducao" && url.searchParams.get("rotina") === "configuracao") {
     url.pathname = "/configuracoes/pecuaria/reproducao/politica";
@@ -180,9 +186,23 @@ export function parseRelatorioFinanceiroId(pathname: string): string | null {
   return match && !isNovoRelatorioFinanceiro(pathname) ? match[1] : null;
 }
 
+export function parsePessoaId(pathname: string): string | null {
+  return /^\/gestao\/pessoas\/([a-z0-9-]+)\/?$/i.exec(pathname)?.[1] ?? null;
+}
+
 /** Subpáginas (detalhe, formulário) que a aba precisa manter na barra de endereço. */
+export const CONFIG_FINANCEIRO = "/configuracoes/financeiro";
+export const CONFIG_FOLHA = CONFIG_FINANCEIRO + "/folha";
+
+export function isConfiguracaoFolha(pathname: string): boolean {
+  return pathname.replace(/\/$/, "").toLowerCase() === CONFIG_FOLHA;
+}
+
 export function isSubrotaFinanceira(tab: Tab, pathname: string): boolean {
+  if (tab === "config") return pathname === CONFIG_FINANCEIRO || pathname === CONFIG_FINANCEIRO + "/" || isConfiguracaoFolha(pathname);
   if (tab === "lancar") return parseOperacaoFinanceiraId(pathname) != null || isNovaOperacaoFinanceira(pathname);
+  if (tab === "pessoas") return parsePessoaId(pathname) != null;
+  if (tab === "recorrentes") return pathname === tabToPath("recorrentes");
   if (tab === "caixinha") return parseContaFinanceiraId(pathname) != null;
   if (tab === "relatorio") return parseRelatorioFinanceiroId(pathname) != null || isNovoRelatorioFinanceiro(pathname);
   return false;
@@ -274,6 +294,7 @@ export function pathToTab(pathname: string): Tab | null {
   if (path === "/ia" && !ASSISTENTE_ATIVO) return DEFAULT_TAB;
   if (path === "/pecuaria/rebanho/sanidade" || path === "/pecuaria/rebanho/sanidade/calendario") return "pec-sanidade";
   if (path === "/pecuaria/rebanho/nutricao") return "pec-nutricao";
+  if (path === CONFIG_FINANCEIRO || isConfiguracaoFolha(path)) return "config";
   if (path === "/pecuaria/rebanho/cadastros" || path.startsWith("/configuracoes/pecuaria")) return "config";
   if (path.startsWith("/pecuaria/rebanho/alertas/")) return "pec-alertas";
   if (path.startsWith("/pecuaria/sanidade/")) return "pec-sanidade";
@@ -281,6 +302,7 @@ export function pathToTab(pathname: string): Tab | null {
   if (path.startsWith("/pecuaria/visitas/")) return "pec-visitas";
   if (path.startsWith("/pecuaria/bezerreiro/")) return "pec-bezerreiro";
   if (path.startsWith("/pecuaria/leite/")) return "pec-leite";
+  if (parsePessoaId(path) != null) return "pessoas";
   if (parseProdutoEstoqueId(path) != null) return "estoque";
   if (parseContaFinanceiraId(path) != null) return "caixinha";
   if (parseOperacaoFinanceiraId(path) != null) return "lancar";

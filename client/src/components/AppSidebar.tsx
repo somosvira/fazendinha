@@ -13,7 +13,7 @@
 import "./sidebar-clara.css";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
+import { Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -44,7 +44,7 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
 
 type IconeNavegacao = ComponentType<SVGProps<SVGSVGElement>>;
 
-const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
+const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { pessoas: Users, recorrentes: Files, gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
 
 const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk };
 
@@ -103,9 +103,9 @@ const RAIL_HIDE = "sidebar-trilho-extra";
  *  quando a aba atual é uma das sub-abas dobradas nele (ex.: "Gastos" fica ativo
  *  em `caixinha`; "Configurações" em `cadastros`/`plano`/`acessos`). */
 function Item({ id, label, current, onNav, nested, chevron, activeWhen }: {
-  id: Tab; label: string; current: Tab; onNav: (t: Tab) => void; nested?: boolean; chevron?: boolean; activeWhen?: Tab[];
+  id: Tab; label: string; current: Tab | null; onNav: (t: Tab) => void; nested?: boolean; chevron?: boolean; activeWhen?: Tab[];
 }) {
-  const isOn = current === id || (activeWhen?.includes(current) ?? false);
+  const isOn = current != null && (current === id || (activeWhen?.includes(current) ?? false));
   const Icone = id === "assistente" ? Sparkles : id === "metas" ? Target : ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
   return (
     <Button variant="ghost"
@@ -333,8 +333,17 @@ export function AppSidebar({
 
   // IDs antigos de caixinha/categorias continuam aceitos por links históricos,
   // mas não aparecem como áreas financeiras independentes.
-  const DOBRADAS = new Set<Tab>(["plano"]);
-  const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id));
+  const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
+  // Perfis sem a central de configurações mantêm os atalhos já autorizados.
+  const central = !modoApp && podeVer("config");
+  const naCentral = central && (current === "config" || current === "pessoas" || current === "cadastros" || current === "plano");
+  const recorrentes = financeiro.some(t => t.id === "recorrentes");
+  const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id) && (!central || t.id !== "cadastros"));
+  const pessoas = financeiro.find(t => t.id === "pessoas");
+  if (pessoas && !central && !modoApp) {
+    const indice = itensFinanceiros.findIndex(t => t.id === "recorrentes");
+    itensFinanceiros.splice(indice >= 0 ? indice + 1 : itensFinanceiros.length, 0, pessoas);
+  }
   // wrapper: clicar em qualquer aba fecha o drawer no mobile
   const nav = (t: Tab) => { onNav(t); onMobileToggle(false); };
   const toggleExtras = (id: AreaTrabalhoId) => setOpenExtras((cur) => (cur === id ? null : id));
@@ -386,7 +395,7 @@ export function AppSidebar({
         </section>
       )}
       {itensFinanceiros.length > 0 && (
-        <div className="flex flex-col gap-px">
+        <div className={cn("flex flex-col gap-px", recorrentes && "menu-financeiro", recorrentes && !naCentral && (itensFinanceiros.some(t => t.id === current) || current === "plano") && "menu-financeiro-ativo")}>
           <GroupToggle id="financeiro" label="Financeiro" isOpen={!collapsedGroups.has("financeiro")} onToggle={() => toggleGroup("financeiro")} />
           {!collapsedGroups.has("financeiro") && (
             <div className="ml-[19px] mt-1 flex flex-col gap-px border-l border-[rgba(232,220,196,0.14)] pl-1 min-[901px]:max-[1101px]:ml-0 min-[901px]:max-[1101px]:border-l-0 min-[901px]:max-[1101px]:pl-0 [.side-collapsed_&]:ml-0 [.side-collapsed_&]:border-l-0 [.side-collapsed_&]:pl-0">
@@ -398,7 +407,7 @@ export function AppSidebar({
                   current={current}
                   onNav={nav}
                   nested
-                  chevron={t.id !== "dashboard" && t.id !== "lancar"}
+                  chevron={!recorrentes && t.id !== "dashboard" && t.id !== "lancar"}
                   activeWhen={t.id === "cadastros" ? ["plano"] : undefined}
                 />
               ))}
@@ -452,7 +461,7 @@ export function AppSidebar({
       )}
       {!modoApp && podeVer("config") && (
         <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
-          <Item id="config" label="Configurações" current={current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
+          <Item id="config" label="Configurações" current={naCentral ? "config" : current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
         </div>
       )}
     </div>

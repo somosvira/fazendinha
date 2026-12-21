@@ -104,6 +104,33 @@ it("protege o Balanço pela área, aba financeira e permissão de valores", () =
   expect(podeAcessarCaminho({ ...autorizado, areas: ["pecuaria"] }, caminho)).toBe(false);
 });
 
+describe("Pessoas e gastos recorrentes", () => {
+  it("inclui as duas páginas no Financeiro sem liberar outras abas", () => {
+    const perfil = { ...usuarioFinanceiro, abas: [], flags: [] };
+    for (const caminho of ["/gestao/pessoas", "/gestao/pessoas/funcionario-1", "/financeiro/gastos-recorrentes?competencia=2026-12"]) {
+      expect(podeAcessarCaminho(perfil, caminho)).toBe(true);
+      expect(destinoDepoisDoLogin(caminho, perfil)).toBe(caminho);
+      expect(podeAcessarCaminho(usuarioPecuaria, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...perfil, id: 0, dono: true }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...perfil, status: "INATIVO" }, caminho)).toBe(false);
+    }
+    expect(podeAcessarTab(perfil, "gastos")).toBe(false);
+    expect(podeAcessarTab(perfil, "lancar")).toBe(false);
+    const config = "/configuracoes/financeiro/folha?competencia=2026-12&compromissoId=cp-1&propriedadeId=7";
+    const legado = "/financeiro/gastos-recorrentes?aba=configuracao&competencia=2026-12&compromissoId=cp-1&propriedadeId=7";
+    const lancador = { ...perfil, flags: ["verValores", "lancar"] };
+    for (const caminho of [config, legado]) {
+      expect(podeAcessarCaminho(perfil, caminho)).toBe(false);
+      expect(podeAcessarCaminho(lancador, caminho)).toBe(true);
+      expect(destinoDepoisDoLogin(caminho, lancador)).toBe(config);
+      expect(podeAcessarCaminho({ ...lancador, flags: ["verValores"] }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...lancador, flags: ["lancar"] }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...lancador, flags: [...lancador.flags, "restringirGestao"] }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...lancador, areas: ["pecuaria"] }, caminho)).toBe(false);
+    }
+  });
+});
+
 it("preserva operações e estoque sem abrir IA, metas ou configurações pela URL ou busca", () => {
   const restrito = { ...usuarioFinanceiro, flags: ["lancar", "verValores", "restringirGestao"] };
   for (const caminho of ["/assistente", "/assistente?aba=radar", "/metas", "/configuracoes", "/financeiro/configuracoes", "/configuracoes/sitios"]) {

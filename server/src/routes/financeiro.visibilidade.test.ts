@@ -24,9 +24,9 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     expect(detalhe.valorTotal).toBe(visivel ? "987.65" : null);
     expect(detalhe.itens[0].quantidade).toBe("2");
     expect(detalhe.itens[0].valorUnitario).toBe(visivel ? "987.65" : null);
-    expect(mocks.obter).toHaveBeenCalledWith(uid(1), 3, visivel);
+    expect(mocks.obter).toHaveBeenCalledWith(uid(1), 3, visivel, visivel);
     expect((await (await api.request("/financeiro/operacoes")).json())[0].valorTotal).toBe(visivel ? "987.65" : null);
-    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, visivel);
+    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, visivel, visivel);
   });
   it("exige destino para o avulso sem conta no consolidado e rejeita sítios divergentes", async () => {
     const entrada = { tipo: "PAGAMENTO", valor: 50, data: "2026-09-10", descricao: "Frete" };
@@ -50,7 +50,7 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     const r = await (await app(verValores ? ["verValores"] : []).request("/financeiro/configuracoes")).json();
     expect(r.modosPorPropriedade).toEqual({ 3: "CONTAS" });
     expect(r.contas).toEqual([verValores ? conta : { ...conta, saldoAbertura: null, saldoAtual: null, ultimaOperacao: null }]);
-    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
+    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true, verValores);
   });
   it.each([
     { query: "", listaLegada: true, cadastra: true },
@@ -75,7 +75,7 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     mocks.produtos.mockResolvedValue([produto]);
     const r = await app(["verValores"], false, ["financeiro", "pecuaria"]).request("/financeiro/configuracoes?produtos=cadastro");
     expect(await r.json()).toMatchObject({ produtosCadastro: [produto], contas: [{ saldoAtual: "987.65" }] });
-    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
+    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true, true);
     expect(mocks.produtos).toHaveBeenCalledOnce();
   });
   it("rejeita um recorte de produtos desconhecido antes de carregar os cadastros", async () => {

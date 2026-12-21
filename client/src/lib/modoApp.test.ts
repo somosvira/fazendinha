@@ -46,10 +46,10 @@ describe("modo app do celular", () => {
 
   it("libera só a consulta do Financeiro (sem configurações nem formulários de criação), e do Estoque, mesmo para o dono", () => {
     definirModoAppParaTeste(true);
-    for (const caminho of ["/financeiro", "/financeiro/operacoes", "/financeiro/contas", "/financeiro/balanco", "/financeiro/relatorios", "/estoque", "/estoque/produtos/abc"]) {
+    for (const caminho of ["/financeiro", "/financeiro/gastos-recorrentes", "/gestao/pessoas", "/financeiro/operacoes", "/financeiro/contas", "/financeiro/balanco", "/financeiro/relatorios", "/estoque", "/estoque/produtos/abc"]) {
       expect(podeAcessarCaminho(dono, caminho), caminho).toBe(true);
     }
-    for (const caminho of ["/financeiro/configuracoes", "/financeiro/configuracoes/categorias", "/financeiro/operacoes/nova", "/financeiro/relatorios/novo", "/pecuaria/rebanho", "/leiloes/arremates", "/gerencial", "/assistente", "/metas", "/configuracoes", "/acessos", "/configuracoes/sitios", "/configuracoes/pecuaria/rebanho/categorias"]) {
+    for (const caminho of ["/financeiro/gastos-recorrentes?aba=configuracao", "/configuracoes/financeiro/folha", "/financeiro/configuracoes", "/financeiro/configuracoes/categorias", "/financeiro/operacoes/nova", "/financeiro/relatorios/novo", "/pecuaria/rebanho", "/leiloes/arremates", "/gerencial", "/assistente", "/metas", "/configuracoes", "/acessos", "/configuracoes/sitios", "/configuracoes/pecuaria/rebanho/categorias"]) {
       expect(podeAcessarCaminho(dono, caminho), caminho).toBe(false);
     }
     expect(paginaInicialAutorizada(dono)).toBe("/financeiro");

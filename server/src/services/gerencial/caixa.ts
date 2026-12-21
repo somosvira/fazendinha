@@ -1,5 +1,5 @@
+import { classificarLancamentoRealizado } from "../financeiro/classificacao.js";
 import { Prisma } from "@prisma/client";
-import { ratearTransacao } from "../financeiro/classificacao.js";
 import { consultarLancamentosRealizados } from "../financeiro/lancamentos-realizados.js";
 import { movimentoRealizado } from "../financeiro/dashboard.calc.js";
 import { textoDia } from "./presenca.calc.js";
@@ -17,7 +17,7 @@ export async function consultarCaixaTx(tx: Prisma.TransactionClient, propriedade
   for(const m of movimentos){const r=movimentoRealizado(m);if(!r)continue;
     meses.get(textoDia(m.transacao.data).slice(0,7))![r.campo]=meses.get(textoDia(m.transacao.data).slice(0,7))![r.campo].plus(r.valor);
     fontes.push({contaId:m.contaId,movimentoId:m.movimentoId,propriedadeId:m.transacao.propriedadeId,transacaoId:m.transacaoId,operacaoId:m.transacao.operacaoId,data:textoDia(m.transacao.data),campo:r.campo,valor:r.valor.toFixed(2)});
-    for(const p of ratearTransacao(m.transacao.operacao,m.transacaoId,m.valor)){
+    for(const p of classificarLancamentoRealizado(m)){
       const k=p.centroCustoId??"sem-centro";const c=centros.get(k)??{id:p.centroCustoId,nome:p.centroCustoNome??"Sem centro de custo",entradas:D(0),saidas:D(0)};
       c[r.campo]=c[r.campo].plus(p.valor.abs().mul(r.valor.isNegative()?-1:1));centros.set(k,c);
     }
