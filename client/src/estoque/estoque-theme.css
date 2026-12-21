@@ -12,6 +12,7 @@
 .estoque-content .estoque-alerta[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: 2px; }
 .estoque-content .estoque-alerta:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .estoque-content .estoque-ficha-opcoes { padding: 16px 24px; border-top: 1px solid var(--border); }
+.estoque-content .estoque-ficha-opcoes:empty { display: none; }
 .estoque-content .estoque-filtro-ficha { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 16px; }
 .estoque-content .estoque-filtro-ficha > label { min-width: 0; width: 280px; }
 .estoque-content .fin-paginacao > div { flex-wrap: wrap; gap: 8px; }

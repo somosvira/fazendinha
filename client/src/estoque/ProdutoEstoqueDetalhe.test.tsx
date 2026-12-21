@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { limparConsultasEstoque } from "./cacheConsulta";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
 import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, registrarBaixaEstoque, consultarValorizacao } from "./api";
@@ -26,7 +27,7 @@ beforeEach(() => {
   vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: [], total: 0 });
   vi.mocked(renomearLoteProduto).mockResolvedValue(lote);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); limparConsultasEstoque(); });
 describe("ficha do produto", () => {
   it("encaminha o produto genético adotado sem material ao cadastro de vínculo", async () => {
     const pendente = { ...produto, usoGenetico: true, materialGeneticoId: null, produtoCatalogoId: "comercial" };

@@ -200,7 +200,19 @@ export const estoqueRouter = new Hono()
       const input = c.req.valid("json");
       const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
-      return c.json(await svc.ajustarContagem({ ...input, propriedadeId, usuarioId: usuarioId(c) }), 201);
+      if (input.custoUnitario != null && !podeVerCustos(c)) return c.json({ error: "Sem permissão para registrar valores", code: "SEM_PERMISSAO" }, 403);
+      const resultado = await svc.ajustarContagem({ ...input, propriedadeId, usuarioId: usuarioId(c) });
+      return c.json(podeVerCustos(c) ? resultado : { ...resultado, valorTotal: null, custoUnitario: null }, 201);
+    } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
+  })
+  // Prévia da conferência rápida: saldo novo e valor do ajuste, sem gravar.
+  .post("/estoque/ajustes/previa", exigePermissao("lancar"), zValidator("json", svc.previaAjusteSchema), async (c) => {
+    try {
+      const input = c.req.valid("json");
+      const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
+      if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
+      const previa = await svc.previaAjuste({ ...input, propriedadeId });
+      return c.json(podeVerCustos(c) ? previa : { ...previa, valorTotal: null, custoUnitario: null });
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
   })
   .post("/estoque/retiradas-caixas", exigePermissao("lancar"), validarProduto(retiradaCaixaSchema), async (c) => {

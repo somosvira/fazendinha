@@ -1,0 +1,79 @@
+/* Conferência rápida do estoque: lista de produtos com somar/retirar e rodapé fixo com o efeito. */
+.conferencia-estoque { display: grid; gap: 16px; margin-top: 16px; }
+.conferencia-ferramentas { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.conferencia-busca { position: relative; flex: 1 1 280px; max-width: 420px; }
+.conferencia-busca > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
+.conferencia-busca input { padding-left: 36px; min-height: 40px; }
+.conferencia-modo [data-slot="toggle-group-item"] { min-height: 40px; padding-inline: 14px; font-size: 14px; }
+.conferencia-sitio { margin-left: auto; font-size: 14px; color: var(--muted-foreground); }
+
+.conferencia-tabela-moldura { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.conferencia-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.conferencia-tabela th { padding: 10px 14px; text-align: left; font-weight: 600; color: var(--muted-foreground); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.conferencia-tabela td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.conferencia-tabela tr:last-child td { border-bottom: 0; }
+.conferencia-tabela .num { text-align: right; font-variant-numeric: tabular-nums; }
+.conferencia-tabela td.num .conferencia-previa { align-items: flex-end; }
+.conferencia-linha.alterada { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.conferencia-linha.alterada > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.conferencia-linha.pendente { background: var(--fin-warning-bg); }
+.conferencia-linha.erro { background: var(--fin-danger-bg); }
+
+.conferencia-stepper { display: inline-grid; grid-template-columns: 40px minmax(72px, 96px) 40px; align-items: stretch; border: 1px solid var(--fin-control-border, var(--border)); border-radius: 8px; overflow: hidden; background: var(--background); }
+.conferencia-stepper > button { display: grid; place-items: center; color: var(--primary); background: var(--muted); border: 0; cursor: pointer; }
+.conferencia-stepper > button:hover { background: color-mix(in srgb, var(--primary) 12%, var(--muted)); }
+.conferencia-stepper > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.conferencia-stepper input { min-height: 40px; border: 0; border-inline: 1px solid var(--border); border-radius: 0; text-align: center; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: none; }
+
+.conferencia-previa { display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.conferencia-mais { color: var(--fin-entrada); }
+.conferencia-menos { color: var(--fin-saida); }
+.conferencia-sem-alteracao { font-size: 14px; color: var(--muted-foreground); }
+.conferencia-meta { margin-top: 2px; font-size: 14px; color: var(--muted-foreground); }
+.conferencia-aviso { margin-top: 6px; font-size: 14px; color: var(--fin-pendente); }
+.conferencia-erro { margin-top: 6px; font-size: 14px; color: var(--destructive); }
+.conferencia-ok { margin-top: 6px; font-size: 14px; color: var(--fin-entrada); }
+.conferencia-link { padding: 0; border: 0; background: none; color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.conferencia-lote { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; font-size: 14px; }
+.conferencia-lote label { display: grid; gap: 4px; font-weight: 500; }
+.conferencia-lote select { min-height: 36px; min-width: 200px; max-width: 100%; padding: 0 10px; border: 1px solid var(--input); border-radius: 8px; background: var(--card); font: inherit; font-weight: 400; }
+.conferencia-primeira-entrada { display: grid; grid-template-columns: minmax(120px, 160px) minmax(180px, 1fr); gap: 8px 12px; margin-top: 8px; font-size: 14px; }
+.conferencia-primeira-entrada label { display: grid; gap: 4px; font-weight: 500; }
+.conferencia-primeira-entrada .conferencia-aviso { grid-column: 1 / -1; margin-top: 0; }
+.conferencia-resumo-envio { padding: 10px 14px; border-radius: 8px; background: var(--fin-positive-bg); font-size: 14px; }
+.conferencia-resumo-envio.com-falha { background: var(--fin-warning-bg); }
+
+.conferencia-rodape { position: sticky; z-index: 30; bottom: 0; margin-inline: -4px; border-radius: 8px 8px 0 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); border: 1px solid var(--border); border-bottom: 0; background: var(--card); box-shadow: 0 -6px 18px rgb(0 0 0 / 6%); }
+.conferencia-rodape > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conferencia-contagem { font-size: 14px; color: var(--muted-foreground); }
+.conferencia-total { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.conferencia-revisao { width: 100%; border-collapse: collapse; font-size: 14px; }
+.conferencia-revisao th { padding: 8px 6px; text-align: left; font-weight: 600; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+.conferencia-revisao td { padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.conferencia-revisao .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.conferencia-revisao tfoot td { font-weight: 700; border-bottom: 0; }
+.conferencia-justificativa { display: grid; gap: 6px; margin-top: 16px; font-size: 14px; font-weight: 500; }
+
+@media (max-width: 767px) {
+  .conferencia-ferramentas { flex-direction: column; align-items: stretch; }
+  .conferencia-busca { max-width: none; flex-basis: auto; }
+  .conferencia-busca input, .conferencia-modo [data-slot="toggle-group-item"] { min-height: 44px; }
+  .conferencia-modo { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .conferencia-sitio { margin-left: 0; }
+  .conferencia-cartoes { display: grid; gap: 10px; padding: 0; list-style: none; }
+  .conferencia-linha { padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+  .conferencia-linha.alterada { box-shadow: inset 3px 0 0 var(--primary); }
+  .conferencia-nome { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+  .conferencia-controles { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .conferencia-stepper { grid-template-columns: 44px minmax(64px, 88px) 44px; }
+  .conferencia-stepper input { min-height: 44px; }
+  .conferencia-previa { align-items: flex-end; text-align: right; }
+  .conferencia-primeira-entrada { grid-template-columns: 1fr; }
+  .conferencia-lote, .conferencia-lote label, .conferencia-lote select { width: 100%; }
+  .conferencia-lote select, .conferencia-lote input { min-height: 44px; }
+  .conferencia-primeira-entrada input { min-height: 44px; }
+  .conferencia-rodape { padding-inline: 16px; }
+  .conferencia-rodape [data-slot="button"] { min-height: 44px; }
+  .conferencia-revisao .col-saldo { display: none; }
+}

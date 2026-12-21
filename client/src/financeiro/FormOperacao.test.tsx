@@ -1,6 +1,7 @@
 import { alterarControle } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { limparConsultasEstoque } from "../estoque/cacheConsulta";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FormOperacao } from "./FormOperacao";
 import { EVENTO_PEDIR_SITIO, setPropriedadeAtiva } from "../propriedadeScope";
@@ -34,7 +35,7 @@ vi.mock("../estoque/SeletorProdutoCatalogo", async (importOriginal) => {
   ) };
 });
 beforeEach(() => limparRascunhoAtivo());
-afterEach(() => { limparRascunhoAtivo(); cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { limparRascunhoAtivo(); limparConsultasEstoque(); cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const config: ConfiguracoesFinanceiras = {
   contas: [
@@ -1413,6 +1414,41 @@ describe("tipo Ajuste de estoque", () => {
     await alterarControle(select, { target: { value: uid(1) } });
   }
 
+  it("Enter na justificativa tenta confirmar o ajuste; Shift+Enter não envia", async () => {
+    const { fetchMock } = abrir();
+    await escolherProduto();
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "2" } });
+    const justificativa = screen.getByLabelText("Justificativa do ajuste");
+    await alterarControle(justificativa, { target: { value: "Contagem física" } });
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    fireEvent.keyDown(justificativa, { key: "Enter", shiftKey: true });
+    expect(chamadasAjuste(fetchMock)).toHaveLength(0);
+    fireEvent.keyDown(justificativa, { key: "Enter" });
+    await waitFor(() => expect(chamadasAjuste(fetchMock)).toHaveLength(1));
+  });
+
+  it("campo de quantidade abre o teclado numérico no celular", async () => {
+    abrir();
+    expect((await screen.findByLabelText("Quantidade contada")).getAttribute("inputmode")).toBe("decimal");
+  });
+
+  it("aberto pelo Estoque, o caminho volta para a tela de origem", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {})));
+    const { unmount } = render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" retornoEstoque="/estoque/produtos/abc" onSalvo={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Voltar ao produto" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Ajustar quantidade" })).toBeTruthy();
+    let caminho = within(screen.getByRole("navigation", { name: "Navegação estrutural" }));
+    expect(caminho.getByRole("link", { name: "Estoque" }).getAttribute("href")).toBe("/estoque");
+    expect(caminho.getByRole("link", { name: "Produto" }).getAttribute("href")).toBe("/estoque/produtos/abc");
+    expect(caminho.queryByRole("link", { name: "Operações" })).toBeNull();
+    unmount();
+    render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" retornoEstoque="/estoque?busca=vacina" onSalvo={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Voltar ao Estoque" })).toBeTruthy();
+    caminho = within(screen.getByRole("navigation", { name: "Navegação estrutural" }));
+    expect(caminho.getByRole("link", { name: "Estoque" }).getAttribute("href")).toBe("/estoque?busca=vacina");
+    expect(caminho.queryByRole("link", { name: "Financeiro" })).toBeNull();
+  });
+
   it("bloqueia o envio com saldo carregado até confirmar o controle de estoque", async () => {
     let responder!: (r: ReturnType<typeof resposta>) => void;
     const modo = vi.fn().mockReturnValueOnce(new Promise(resolve => { responder = resolve; })).mockResolvedValueOnce(modoPadrao);
@@ -1554,7 +1590,8 @@ describe("tipo Ajuste de estoque", () => {
       expect(parametros.get("quantidadeBase")).toBe("4");
       expect(parametros.get("produto")).toBe(uid(1));
       expect(screen.getByRole("link", { name: /Registrar inventário inicial em outra aba/ })).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar saldo" }));
+      expect(screen.queryByRole("button", { name: "Atualizar saldo" })).toBeNull();
+      fireEvent.focus(window);
       await waitFor(() => expect(screen.getByLabelText("Saldo atual").textContent).toContain("3"));
       expect((screen.getByLabelText("Quantidade contada") as HTMLInputElement).value).toBe("5");
       expect(screen.getByRole("status", { name: "Diferença do ajuste" }).textContent).toContain("+2");

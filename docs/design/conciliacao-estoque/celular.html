@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Conferência rápida do estoque (celular)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--primary:#006f68;--primary-2:#005d57;--primary-bg:#e0efec;--accent:#009c91;--canvas:#f7f8fa;--surface:#fff;--heading:#203c39;--muted:#526863;--border:#dfe7e5;--control:#7a928d;--amber:#775930;--amber-bg:#f6f0e5;--amber-line:#e6d3ad;--red:#8d3931;--red-bg:#fbefec;--red-line:#ecc8c4;--green:#1d6b3a;--green-bg:#e6f4ea}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Public Sans","Helvetica Neue",Arial,sans-serif;font-size:16px;color:var(--heading);background:#e9eeed}
+  .nota{background:var(--heading);color:#fff;font-size:14px;line-height:1.5;padding:10px 24px}
+  .nota strong{font-weight:600}
+  .palco{display:flex;gap:32px;flex-wrap:wrap;justify-content:center;padding:28px 16px 48px}
+  .cena{width:390px}
+  .cena > h2{font-size:16px;margin:0 0 4px}
+  .cena > p{font-size:14px;color:var(--muted);margin:0 0 12px;line-height:1.45;min-height:62px}
+  .tela{position:relative;width:390px;height:780px;background:var(--canvas);border:1px solid #cdd8d6;border-radius:28px;overflow:hidden;display:flex;flex-direction:column}
+  .topo{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 16px 12px}
+  .voltar{display:inline-flex;align-items:center;gap:6px;color:var(--primary);font-size:15px;font-weight:500;text-decoration:none;min-height:32px}
+  .titulo{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px}
+  h1{font-size:22px;margin:0}
+  .sitio{font-size:14px;color:var(--muted)}
+  .busca{margin-top:12px;display:flex;align-items:center;gap:8px;height:44px;border:1px solid var(--control);border-radius:8px;padding:0 12px;color:var(--muted);background:#fff}
+  .modo{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--control);border-radius:8px;overflow:hidden;height:44px}
+  .modo button{font:inherit;font-size:15px;border:0;background:#fff;color:var(--heading)}
+  .modo button[aria-pressed=true]{background:var(--primary);color:#fff;font-weight:600}
+  .lista{flex:1;overflow:auto;padding:12px 12px 140px;display:grid;gap:10px;align-content:start}
+  .item{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+  .item.alterado{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+  .item.pendente{border-color:var(--amber-line);box-shadow:inset 3px 0 0 #a66c16}
+  .item.erro{border-color:var(--red-line);box-shadow:inset 3px 0 0 var(--red)}
+  .nome{font-weight:600;font-size:16px;line-height:1.3}
+  .meta{font-size:14px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+  .linha{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+  .stepper{display:flex;align-items:stretch;height:44px;border:1px solid var(--control);border-radius:8px;overflow:hidden;background:#fff}
+  .stepper button{width:44px;border:0;background:var(--primary-bg);color:var(--primary);font-size:22px;font-weight:600;font-family:inherit}
+  .stepper .qtd{width:72px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;border-left:1px solid var(--border);border-right:1px solid var(--border)}
+  .stepper .qtd.foco{outline:2px solid var(--primary);outline-offset:-2px}
+  .un{font-size:14px;color:var(--muted)}
+  .previa{font-size:15px;font-variant-numeric:tabular-nums;text-align:right;line-height:1.35}
+  .previa strong{display:block;font-size:16px}
+  .mais{color:var(--green)} .menos{color:var(--red)}
+  .equiv{font-size:14px;color:var(--muted)}
+  .campo{margin-top:10px}
+  .campo label{display:block;font-size:15px;font-weight:500;margin-bottom:4px}
+  .input{height:44px;border:1px solid var(--control);border-radius:8px;display:flex;align-items:center;padding:0 12px;background:#fff;font-variant-numeric:tabular-nums}
+  .input .pref{color:var(--muted);margin-right:6px}
+  .input.vazio{color:var(--muted)}
+  .aviso{font-size:14px;color:var(--amber);background:var(--amber-bg);border-radius:6px;padding:6px 10px;margin-top:10px;line-height:1.4}
+  .erro-txt{font-size:14px;color:var(--red);background:var(--red-bg);border-radius:6px;padding:8px 10px;margin-top:10px;line-height:1.4}
+  .lotes{margin-top:10px;width:100%;height:40px;border:1px dashed var(--control);border-radius:8px;background:#fff;font:inherit;font-size:15px;color:var(--primary)}
+  .rodape{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:12px 16px 28px;box-shadow:0 -6px 18px rgba(32,60,57,.08)}
+  .resumo{display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums}
+  .resumo .q{font-size:15px;color:var(--muted)}
+  .resumo .v{font-size:20px;font-weight:700}
+  .btn{display:flex;align-items:center;justify-content:center;width:100%;height:48px;border-radius:8px;border:0;background:var(--primary);color:#fff;font:inherit;font-size:16px;font-weight:600;margin-top:10px}
+  .btn.sec{background:#fff;color:var(--primary);border:1px solid var(--primary)}
+  .btn[disabled]{background:#c8d4d2;color:#5c6f6b}
+  /* teclado ilustrativo */
+  .teclado{position:absolute;left:0;right:0;bottom:0;height:248px;background:#d1d5db;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 6px 30px}
+  .teclado span{background:#fff;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 1px 0 #9aa1aa}
+  .teclado span.cinza{background:#aeb4bc;font-size:16px}
+  .teclado span.ir{background:var(--primary);color:#fff;font-size:16px;font-weight:600}
+  .barra-teclado{position:absolute;left:0;right:0;bottom:248px;background:var(--surface);border-top:1px solid var(--border);padding:8px 16px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-variant-numeric:tabular-nums}
+  .barra-teclado b{font-size:16px}
+  /* folha de revisão */
+  .veu{position:absolute;inset:0;background:rgba(32,60,57,.45)}
+  .folha{position:absolute;left:0;right:0;bottom:0;max-height:88%;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+  .alca{width:40px;height:4px;border-radius:2px;background:#c3cecb;margin:8px auto 0}
+  .folha header{padding:10px 18px 8px;border-bottom:1px solid var(--border)}
+  .folha h3{font-size:20px;margin:0}
+  .folha .sub{font-size:14px;color:var(--muted);margin-top:2px}
+  .folha .corpo{overflow:auto;padding:4px 18px}
+  .rev{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+  .rev .n{font-weight:600;font-size:15px}
+  .rev .d{font-size:14px;color:var(--muted)}
+  .rev .r{text-align:right;font-size:15px;font-weight:600}
+  .rev .st{grid-column:1/-1;font-size:14px}
+  .ok{color:var(--green)}
+  .total{display:flex;justify-content:space-between;padding:12px 0 4px;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
+  .textarea{min-height:64px;border:1px solid var(--control);border-radius:8px;padding:10px 12px;font-size:15px;line-height:1.4}
+  .folha footer{padding:10px 18px 28px;border-top:1px solid var(--border)}
+  .dica{font-size:14px;color:var(--muted);margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<div class="nota"><strong>Mockup · Conferência rápida do estoque (celular, 390 px).</strong> Dados representativos do sítio principal. Tudo acontece dentro do Estoque; cada linha confirmada gera o mesmo ajuste de hoje (operação <em>Ajuste de estoque</em>, valorizado pelo custo médio). Ver também <a href="desktop.html" style="color:#9fe0d8">desktop.html</a>.</div>
+
+<div class="palco">
+
+<!-- 1. Lista em conferência -->
+<section class="cena">
+  <h2>1 · Conferindo</h2>
+  <p>"Somar ou retirar" é o padrão: toca + ou − e cada linha já mostra o novo saldo e quanto vale em reais. A linha alterada ganha a marca turquesa.</p>
+  <div class="tela">
+    <div class="topo">
+      <a class="voltar" href="#">‹ Estoque</a>
+      <div class="titulo"><h1>Conferir estoque</h1><span class="sitio">Sítio Boa Vista</span></div>
+      <div class="busca">⌕ Buscar produto</div>
+      <div class="modo" role="group" aria-label="Como informar"><button aria-pressed="true">Somar ou retirar</button><button aria-pressed="false">Quantidade contada</button></div>
+    </div>
+    <div class="lista">
+      <article class="item alterado">
+        <div class="nome">Azium Solução · MSD · 10 mL</div>
+        <div class="meta">Saldo 2 frascos · R$ 27,50 por frasco</div>
+        <div class="linha">
+          <div class="stepper"><button aria-label="Retirar 1">−</button><span class="qtd">+4</span><button aria-label="Somar 1">+</button></div>
+          <div class="previa">2 → 6 frascos<strong class="mais">+R$ 110,00</strong></div>
+        </div>
+      </article>
+      <article class="item alterado">
+        <div class="nome">Banamine · 50 mL</div>
+        <div class="meta">Saldo 10 frascos · R$ 118,83 por frasco</div>
+        <div class="linha">
+          <div class="stepper"><button>−</button><span class="qtd">+2</span><button>+</button></div>
+          <div class="previa">10 → 12 frascos<strong class="mais">+R$ 237,65</strong></div>
+        </div>
+      </article>
+      <article class="item alterado">
+        <div class="nome">TEC RELIN</div>
+        <div class="meta">Saldo 4 frascos · R$ 56,48 por frasco</div>
+        <div class="linha">
+          <div class="stepper"><button>−</button><span class="qtd">−2</span><button>+</button></div>
+          <div class="previa">4 → 2 frascos<strong class="menos">−R$ 112,95</strong></div>
+        </div>
+      </article>
+      <article class="item pendente">
+        <div class="nome">Agulha descartável 40×12</div>
+        <div class="meta">Saldo 0 un · sem valor registrado</div>
+        <div class="linha">
+          <div class="stepper"><button>−</button><span class="qtd">+100</span><button>+</button></div>
+          <div class="previa">0 → 100 un<strong>valor a informar</strong></div>
+        </div>
+        <div class="campo"><label>Valor por unidade *</label><div class="input vazio"><span class="pref">R$</span>0,00</div></div>
+        <div class="aviso">Primeira entrada deste produto: informe o valor pago e de onde ele vem (nota, inventário).</div>
+      </article>
+      <article class="item">
+        <div class="nome">Ganaseg 7% · 30 mL</div>
+        <div class="meta">Saldo 8 frascos em 2 lotes · R$ 44,89 por frasco</div>
+        <div class="linha">
+          <div class="stepper"><button>−</button><span class="qtd">0</span><button>+</button></div>
+          <div class="previa"><span class="equiv">sem alteração</span></div>
+        </div>
+      </article>
+    </div>
+    <div class="rodape">
+      <div class="resumo"><span class="q">4 produtos alterados</span><span class="v">+R$ 234,70</span></div>
+      <div class="meta" style="text-align:right">sem contar a agulha, que ainda não tem valor</div>
+      <button class="btn">Revisar e confirmar</button>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Digitando com teclado numérico -->
+<section class="cena">
+  <h2>2 · Digitando</h2>
+  <p>Tocar no número abre o teclado numérico. O "Ir" do teclado (Enter) passa para o próximo produto; no último, abre a revisão. A barra acima do teclado mantém a prévia à vista.</p>
+  <div class="tela">
+    <div class="topo">
+      <a class="voltar" href="#">‹ Estoque</a>
+      <div class="titulo"><h1>Conferir estoque</h1><span class="sitio">Sítio Boa Vista</span></div>
+      <div class="modo" role="group" aria-label="Como informar"><button aria-pressed="false">Somar ou retirar</button><button aria-pressed="true">Quantidade contada</button></div>
+    </div>
+    <div class="lista" style="padding-bottom:320px">
+      <article class="item alterado">
+        <div class="nome">Imizol Injetável · 15 mL</div>
+        <div class="meta">Saldo 3 frascos · R$ 57,87 por frasco</div>
+        <div class="linha">
+          <div><div class="stepper"><button>−</button><span class="qtd foco">6</span><button>+</button></div><div class="equiv" style="margin-top:4px">contados · = 90 mL</div></div>
+          <div class="previa">3 → 6 frascos<strong class="mais">+R$ 173,61</strong></div>
+        </div>
+      </article>
+    </div>
+    <div class="barra-teclado"><span>Imizol: 3 → <b>6 frascos</b></span><span class="mais"><b>+R$ 173,61</b></span></div>
+    <div class="teclado" aria-hidden="true">
+      <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="cinza">,</span><span>0</span><span class="ir">Ir</span>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Revisão -->
+<section class="cena">
+  <h2>3 · Revisar e confirmar</h2>
+  <p>Uma folha lista cada diferença e o total em reais. A justificativa já vem preenchida e vale para todos. Enter na justificativa confirma.</p>
+  <div class="tela">
+    <div class="topo"><a class="voltar" href="#">‹ Estoque</a><div class="titulo"><h1>Conferir estoque</h1></div></div>
+    <div class="veu"></div>
+    <div class="folha" role="dialog" aria-label="Revisar ajustes">
+      <div class="alca"></div>
+      <header><h3>Revisar 4 ajustes</h3><div class="sub">Sítio Boa Vista · entram no estoque com data de hoje</div></header>
+      <div class="corpo">
+        <div class="rev"><span class="n">Azium Solução</span><span class="r mais">+R$ 110,00</span><span class="d">2 → 6 frascos</span><span class="d" style="text-align:right">+4</span></div>
+        <div class="rev"><span class="n">Banamine</span><span class="r mais">+R$ 237,65</span><span class="d">10 → 12 frascos</span><span class="d" style="text-align:right">+2</span></div>
+        <div class="rev"><span class="n">TEC RELIN</span><span class="r menos">−R$ 112,95</span><span class="d">4 → 2 frascos</span><span class="d" style="text-align:right">−2</span></div>
+        <div class="rev"><span class="n">Agulha 40×12</span><span class="r mais">+R$ 35,00</span><span class="d">0 → 100 un · R$ 0,35/un · NF 4512</span><span class="d" style="text-align:right">+100</span></div>
+        <div class="total"><span>Efeito no estoque</span><span class="mais">+R$ 269,70</span></div>
+        <div class="campo"><label>Justificativa *</label><div class="textarea">Conferência 21/12 · Rafael Toledo</div></div>
+      </div>
+      <footer>
+        <button class="btn">Confirmar 4 ajustes</button>
+        <div class="dica">Cada produto é salvo separado: se um falhar, os outros continuam.</div>
+      </footer>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Resultado -->
+<section class="cena">
+  <h2>4 · Resultado</h2>
+  <p>O resultado aparece em cada linha. Se o saldo mudou no meio do caminho, só aquele produto volta para conferir; os demais já estão no estoque.</p>
+  <div class="tela">
+    <div class="topo">
+      <a class="voltar" href="#">‹ Estoque</a>
+      <div class="titulo"><h1>Conferir estoque</h1><span class="sitio">Sítio Boa Vista</span></div>
+    </div>
+    <div class="lista">
+      <div class="aviso" style="margin:0;background:var(--green-bg);color:var(--green)">3 ajustes registrados · +R$ 382,65 no estoque. 1 precisa de nova conferência.</div>
+      <article class="item erro">
+        <div class="nome">TEC RELIN</div>
+        <div class="meta">Saldo agora 3 frascos (antes 4) · R$ 56,48 por frasco</div>
+        <div class="erro-txt">O saldo mudou de 4 para 3 frascos enquanto você conferia. Confira: com −2 ele fica em 1 frasco.</div>
+        <div class="linha">
+          <div class="stepper"><button>−</button><span class="qtd">−2</span><button>+</button></div>
+          <div class="previa">3 → 1 frasco<strong class="menos">−R$ 112,95</strong></div>
+        </div>
+        <button class="btn sec" style="margin-top:12px">Tentar de novo este produto</button>
+      </article>
+      <article class="item"><div class="nome">Azium Solução · MSD · 10 mL</div><div class="meta ok">✓ Registrado · 6 frascos · OP-3746</div></article>
+      <article class="item"><div class="nome">Banamine · 50 mL</div><div class="meta ok">✓ Registrado · 12 frascos · OP-3747</div></article>
+      <article class="item"><div class="nome">Agulha descartável 40×12</div><div class="meta ok">✓ Registrado · 100 un · OP-3748</div></article>
+    </div>
+    <div class="rodape">
+      <button class="btn sec" style="margin-top:0">Voltar ao Estoque</button>
+    </div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

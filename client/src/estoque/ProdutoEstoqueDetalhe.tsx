@@ -12,6 +12,7 @@ import { ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, SlidersHorizon
 import { Tooltip } from "radix-ui";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
+import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
 import { rotuloUnidade } from "../lib/unidades";
 import { useEffect, useRef, useState } from "react";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
@@ -71,7 +72,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const estoqueUnico = configuracaoEstoque?.modo === "UNICO";
   const sitioDoSaldo = estoqueUnico ? undefined : sitioId;
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
-  const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(null);
+  const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(() => lerConsulta<ProdutoEstoqueDTO>(chaveConsulta("produto", produtoId, sitioDoSaldo)) ?? null);
   const [porPagina, setPorPagina] = useState(15);
   const [pagina, setPagina] = useState(1);
   const [partidaId, setPartidaId] = useState(() => new URLSearchParams(location.search).get("partidaId") ?? "");
@@ -111,8 +112,11 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   useEffect(() => {
     // Recarregar mantém a ficha montada: filtros e páginas das tabelas não se perdem.
     let vivo = true; setCarregando(true); setErro(null);
+    const chave = chaveConsulta("produto", produtoId, sitioDoSaldo);
+    const guardado = lerConsulta<ProdutoEstoqueDTO>(chave);
+    if (guardado) setDados(guardado);
     obterProdutoEstoque(produtoId, sitioDoSaldo)
-      .then(d => { if (vivo) setDados(d); })
+      .then(d => { gravarConsulta(chave, d); if (vivo) setDados(d); })
       .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
@@ -206,7 +210,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     { chave: "acoes", titulo: "Ações", alinhamento: "direita", acoes: true, celula: l => <DropdownMenu><DropdownMenuTrigger asChild><BotaoMenu variant="outline" aria-label={`Ações do lote ${nomeLoteProduto(l)}`} className="gap-2 bg-card text-sm font-semibold"><MoreHorizontal size={16} />Ações</BotaoMenu></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => filtrarLote(l.id)}>Ver movimentações</DropdownMenuItem>{podeEditar && <DropdownMenuItem onSelect={() => { setRenomeando(l.id); setNome(l.nome || ""); }}>Renomear lote</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu> },
   ];
   const configuracaoValidade = produto && !produto.servico && !produto.sucessorEmbalagem && podeEditar && sitioId
-    ? <PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} revisaoExterna={revisao} configuracao onMudou={() => setRevisao(r => r + 1)} /> : null;
+    ? <PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} revisaoExterna={revisao} somenteIdentificar unidade={unidade} onMudou={() => setRevisao(r => r + 1)} /> : null;
 
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href={origemReposicao ?? "/estoque"} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(origemReposicao ?? "/estoque"); } }}>{origemReposicao ? "Reposição" : "Estoque"}</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
@@ -221,7 +225,9 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
           navegarPara(`/financeiro/operacoes/nova?${params}`);
         }} />}
       {podeDarBaixa && <AcaoFicha icone={PackageMinus} rotulo="Dar baixa" curto="Baixa" primario disabled={carregando} onClick={() => setDandoBaixa(true)} />}
-      {podeAjustar && <AcaoFicha icone={SlidersHorizontal} rotulo="Ajustar quantidade" curto="Ajustar" onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }} />}
+      {podeAjustar && <AcaoFicha icone={SlidersHorizontal} rotulo="Ajustar quantidade" curto="Ajustar" onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId);
+        // Sem lotes, o ajuste é a conferência rápida (somar/retirar com o valor à vista); com lotes, o formulário por lote.
+        abrirAjusteEstoque(produto.id); }} />}
       <AcaoFicha icone={podeEditar ? Pencil : Eye} rotulo={podeEditar ? "Editar produto" : "Consultar cadastro"} curto={podeEditar ? "Editar" : "Cadastro"} disabled={salvando} onClick={() => { void abrirEdicao(); }} />
     </div></Tooltip.Provider> : undefined} />
     {produto?.sucessorEmbalagem && <p className="text-sm text-ink-2">Estoque reclassificado para <LinkInterno area="estoque" href={`/estoque/produtos/${produto.sucessorEmbalagem.id}`}>{produto.sucessorEmbalagem.nome}</LinkInterno>.</p>}

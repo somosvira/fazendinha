@@ -35,7 +35,7 @@ vi.mock("../../db.js", () => ({ prisma: {
 } }));
 vi.mock("../propriedade.js", () => ({ propriedadePrincipalId: mocks.propriedadePrincipalId, escopoPadraoLeitura: vi.fn().mockResolvedValue(1) }));
 
-import { obterCustosMedios, ajustarContagem, estornarMovimentoTx, listarMovimentos, listarSaldos, produtosComEstoque, produtoTemEstoque, registrarMovimento } from "./estoque.js";
+import { obterCustosMedios, ajustarContagem, previaAjuste, ajusteContagemSchema, estornarMovimentoTx, listarMovimentos, listarSaldos, produtosComEstoque, produtoTemEstoque, registrarMovimento } from "./estoque.js";
 
 const tx = () => ({
   $executeRaw: vi.fn().mockResolvedValue(0),
@@ -161,6 +161,65 @@ describe("ajustarContagem", () => {
     }
   });
 
+});
+
+describe("ajustarContagem — conferência rápida", () => {
+  it("diferença soma ao saldo sem pedir a quantidade contada e devolve o valor movido", async () => {
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(10) }]);
+    const r = await ajustarContagem({ produtoId: uid(3), diferenca: 3, saldoEsperado: 10, observacao: "Conferência 21/12", propriedadeId: 1, usuarioId: 7 });
+    expect(r).toMatchObject({ saldoAnterior: 10, quantidadeContada: 13, diferenca: 3, valorTotal: 18, custoUnitario: 6 });
+    expect(mocks.movCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ quantidade: 3 }) });
+  });
+  it("retirada maior que o saldo é recusada antes de gravar", async () => {
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(2) }]);
+    await expect(ajustarContagem({ produtoId: uid(3), diferenca: -3, saldoEsperado: 2, observacao: "Conferência 21/12", propriedadeId: 1 }))
+      .rejects.toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("passa do saldo") });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+  });
+  it("primeira entrada sem base usa o custo documentado", async () => {
+    mocks.movFindMany.mockResolvedValue([]);
+    mocks.saldosValor.mockResolvedValue([]);
+    const r = await ajustarContagem({ produtoId: uid(3), diferenca: 100, saldoEsperado: 0, custoUnitario: 0.35, referenciaValor: "NF 4512", evidenciaValor: "NF 4512 de 10/12", observacao: "Conferência 21/12", propriedadeId: 1 });
+    expect(r.valorTotal).toBe(35);
+    expect(mocks.movCreate.mock.calls[0][0].data).toMatchObject({ evidenciaValor: expect.objectContaining({ referencia: "NF 4512", valorTotal: "35.00" }) });
+  });
+  it("schema exige exatamente uma forma de quantidade e a origem do valor junto do custo", () => {
+    const base = { produtoId: uid(3), saldoEsperado: 1, observacao: "Conferência" };
+    expect(ajusteContagemSchema.safeParse({ ...base }).success).toBe(false);
+    expect(ajusteContagemSchema.safeParse({ ...base, quantidadeContada: 2, diferenca: 1 }).success).toBe(false);
+    expect(ajusteContagemSchema.safeParse({ ...base, diferenca: 0 }).success).toBe(false);
+    expect(ajusteContagemSchema.safeParse({ ...base, diferenca: 1, custoUnitario: 2 }).success).toBe(false);
+    expect(ajusteContagemSchema.safeParse({ ...base, diferenca: 1, custoUnitario: 2, referenciaValor: "NF 1", evidenciaValor: "NF 1 conferida" }).success).toBe(true);
+    expect(ajusteContagemSchema.safeParse({ ...base, quantidadeContada: 2 }).success).toBe(true);
+  });
+});
+
+describe("previaAjuste", () => {
+  beforeEach(() => { mocks.produtoFindFirst.mockResolvedValue({ id: uid(3), rastrearPartidas: false }); });
+  it("entrada pelo custo das bases, sem gravar", async () => {
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(20) }]);
+    const r = await previaAjuste({ produtoId: uid(3), diferenca: 4, saldoEsperado: 20, propriedadeId: 1 });
+    expect(r).toMatchObject({ saldoAnterior: 20, saldoNovo: 24, valorTotal: 24, custoUnitario: 6, semBase: false, estimado: false, saldoMudou: false, impedimento: null });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    expect(mocks.opCreate).not.toHaveBeenCalled();
+  });
+  it("saída usa o plano de saída (mesma regra do registro)", async () => {
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(20) }]);
+    const r = await previaAjuste({ produtoId: uid(3), quantidadeContada: 18, saldoEsperado: 20, propriedadeId: 1 });
+    expect(mocks.planoValor).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ quantidade: new Prisma.Decimal(2), partidas: [] }));
+    expect(r).toMatchObject({ diferenca: -2, valorTotal: -12 });
+  });
+  it("produto sem base pede valor e calcula com o custo informado", async () => {
+    mocks.movFindMany.mockResolvedValue([]);
+    mocks.saldosValor.mockResolvedValue([]);
+    expect(await previaAjuste({ produtoId: uid(3), diferenca: 100, saldoEsperado: 0, propriedadeId: 1 })).toMatchObject({ semBase: true, valorTotal: null });
+    expect(await previaAjuste({ produtoId: uid(3), diferenca: 100, saldoEsperado: 0, custoUnitario: 0.35, propriedadeId: 1 })).toMatchObject({ semBase: true, valorTotal: 35 });
+  });
+  it("sinaliza saldo que mudou e retirada além do saldo", async () => {
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(3) }]);
+    expect(await previaAjuste({ produtoId: uid(3), diferenca: -2, saldoEsperado: 4, propriedadeId: 1 })).toMatchObject({ saldoMudou: true, saldoNovo: 1 });
+    expect(await previaAjuste({ produtoId: uid(3), diferenca: -5, saldoEsperado: 3, propriedadeId: 1 })).toMatchObject({ impedimento: expect.stringContaining("passa do saldo"), valorTotal: null });
+  });
 });
 
 describe("registrarMovimento", () => {

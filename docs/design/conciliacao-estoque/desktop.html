@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Conferência rápida do estoque (desktop)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--primary:#006f68;--primary-bg:#e0efec;--accent:#009c91;--canvas:#f7f8fa;--surface:#fff;--heading:#203c39;--muted:#526863;--border:#dfe7e5;--control:#7a928d;--amber:#775930;--amber-bg:#f6f0e5;--amber-line:#e6d3ad;--red:#8d3931;--red-bg:#fbefec;--green:#1d6b3a;--green-bg:#e6f4ea}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Public Sans","Helvetica Neue",Arial,sans-serif;font-size:16px;color:var(--heading);background:var(--canvas)}
+  .nota{background:var(--heading);color:#fff;font-size:14px;line-height:1.5;padding:10px 24px}
+  .nota a{color:#9fe0d8}
+  .pagina{max-width:1240px;margin:0 auto;padding:24px 24px 120px}
+  .bloco{margin-top:36px}
+  .bloco > h2{font-size:18px;margin:0 0 6px}
+  .bloco > p{margin:0 0 14px;color:var(--muted);font-size:15px;max-width:74ch;line-height:1.5}
+  .caminho{font-size:14px;color:var(--muted)} .caminho a{color:var(--primary);text-decoration:none}
+  .cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-top:6px}
+  h1{font-size:24px;margin:0}
+  .acoes{display:flex;gap:10px;align-items:center}
+  .btn{height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--primary);background:var(--primary);color:#fff;font:inherit;font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+  .btn.sec{background:#fff;color:var(--primary)}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--primary)}
+  .ferr{display:flex;gap:12px;align-items:center;margin:18px 0 12px}
+  .busca{flex:1;max-width:360px;height:40px;border:1px solid var(--control);border-radius:8px;padding:0 12px;display:flex;align-items:center;color:var(--muted);background:#fff}
+  .modo{display:inline-grid;grid-template-columns:auto auto;border:1px solid var(--control);border-radius:8px;overflow:hidden;height:40px}
+  .modo button{font:inherit;font-size:15px;border:0;background:#fff;padding:0 14px;color:var(--heading)}
+  .modo button[aria-pressed=true]{background:var(--primary);color:#fff;font-weight:600}
+  .filtro{font-size:14px;color:var(--muted)}
+  .painel{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:14px;font-weight:600;color:var(--muted);text-align:left;padding:10px 16px;border-bottom:1px solid var(--border);white-space:nowrap;background:#fbfcfc}
+  td{font-size:15px;padding:10px 16px;border-bottom:1px solid var(--border);vertical-align:middle;font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:0}
+  .num{text-align:right}
+  tr.alterado td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+  tr.alterado{background:#f6fbfa}
+  tr.pendente td:first-child{box-shadow:inset 3px 0 0 #a66c16}
+  tr.pendente{background:#fffcf6}
+  .xs{font-size:14px;color:var(--muted);margin-top:2px}
+  .stepper{display:inline-flex;height:40px;border:1px solid var(--control);border-radius:8px;overflow:hidden;background:#fff}
+  .stepper button{width:36px;border:0;background:var(--primary-bg);color:var(--primary);font-size:18px;font-weight:600}
+  .stepper .qtd{width:78px;display:flex;align-items:center;justify-content:center;font-weight:600;border-left:1px solid var(--border);border-right:1px solid var(--border)}
+  .stepper .qtd.foco{outline:2px solid var(--primary);outline-offset:-2px}
+  .mais{color:var(--green)} .menos{color:var(--red)}
+  .val{display:inline-flex;align-items:center;height:40px;width:130px;border:1px solid var(--control);border-radius:8px;padding:0 10px;background:#fff;color:var(--muted)}
+  .tag{display:inline-block;font-size:14px;padding:1px 8px;border-radius:4px;background:var(--amber-bg);color:var(--amber);white-space:nowrap}
+  .lotes{font:inherit;font-size:14px;color:var(--primary);background:none;border:1px dashed var(--control);border-radius:6px;height:32px;padding:0 10px}
+  .barra{position:sticky;bottom:0;margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 -6px 18px rgba(32,60,57,.06)}
+  .barra .q{color:var(--muted);font-size:15px}
+  .barra .v{font-size:20px;font-weight:700;margin-left:16px;font-variant-numeric:tabular-nums}
+  .kbd{font-size:13px;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--muted);background:#fff}
+  /* diálogo */
+  .moldura{position:relative;height:620px;border:1px solid var(--border);border-radius:8px;background:rgba(32,60,57,.42);display:flex;align-items:center;justify-content:center}
+  .dialogo{width:620px;background:var(--surface);border-radius:10px;box-shadow:0 20px 50px rgba(32,60,57,.25);display:flex;flex-direction:column;max-height:560px}
+  .dialogo header{padding:18px 22px 10px}
+  .dialogo h3{font-size:23px;margin:0}
+  .dialogo .sub{font-size:14px;color:var(--muted);margin-top:4px}
+  .dialogo .corpo{padding:0 22px;overflow:auto}
+  .dialogo table td,.dialogo table th{padding:8px 6px}
+  .total td{font-weight:700;font-size:16px;border-top:2px solid var(--border)}
+  label.rot{display:block;font-size:16px;font-weight:500;margin:14px 0 4px}
+  .textarea{min-height:60px;border:1px solid var(--control);border-radius:8px;padding:10px 12px;font-size:15px}
+  .dialogo footer{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-top:1px solid var(--border);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="nota"><strong>Mockup · Conferência rápida do estoque (desktop).</strong> Mesmo fluxo do <a href="celular.html">celular</a>, em tabela: a lista de saldos entra em modo de conferência sem sair do Estoque. O detalhe do produto ganha o mesmo controle numa linha só.</div>
+
+<div class="pagina">
+
+<section class="bloco" style="margin-top:8px">
+  <h2>1 · Lista de saldos em modo de conferência</h2>
+  <p>"Conferir estoque" no cabeçalho liga o modo. As colunas de valor só aparecem para quem vê valores. Tab ou Enter avança para o próximo produto; Enter na última linha abre a revisão.</p>
+
+  <div class="caminho"><a href="#">Estoque</a> › Conferir estoque</div>
+  <div class="cab">
+    <h1>Conferir estoque</h1>
+    <div class="acoes"><button class="btn ghost">Sair sem salvar</button></div>
+  </div>
+  <div class="ferr">
+    <div class="busca">⌕ Buscar produto</div>
+    <div class="modo" role="group" aria-label="Como informar"><button aria-pressed="true">Somar ou retirar</button><button aria-pressed="false">Quantidade contada</button></div>
+    <span class="filtro">Sítio Boa Vista · 42 produtos</span>
+  </div>
+
+  <div class="painel">
+    <table>
+      <thead><tr><th>Produto</th><th class="num">Saldo atual</th><th class="num">Custo médio</th><th>Somar ou retirar</th><th class="num">Novo saldo</th><th class="num">Efeito no estoque</th></tr></thead>
+      <tbody>
+        <tr class="alterado"><td><strong>Azium Solução · MSD · 10 mL</strong><div class="xs">Anti-inflamatório</div></td><td class="num">2 frascos</td><td class="num">R$ 27,50</td><td><span class="stepper"><button>−</button><span class="qtd">+4</span><button>+</button></span></td><td class="num">6 frascos<div class="xs">= 60 mL</div></td><td class="num mais"><strong>+R$ 110,00</strong></td></tr>
+        <tr class="alterado"><td><strong>Banamine · 50 mL</strong><div class="xs">Anti-inflamatório</div></td><td class="num">10 frascos</td><td class="num">R$ 118,83</td><td><span class="stepper"><button>−</button><span class="qtd">+2</span><button>+</button></span></td><td class="num">12 frascos</td><td class="num mais"><strong>+R$ 237,65</strong></td></tr>
+        <tr class="alterado"><td><strong>TEC RELIN</strong><div class="xs">Hormônio</div></td><td class="num">4 frascos</td><td class="num">R$ 56,48</td><td><span class="stepper"><button>−</button><span class="qtd foco">−2</span><button>+</button></span></td><td class="num">2 frascos</td><td class="num menos"><strong>−R$ 112,95</strong></td></tr>
+        <tr class="pendente"><td><strong>Agulha descartável 40×12</strong><div class="xs"><span class="tag">Sem valor registrado</span></div></td><td class="num">0 un</td><td class="num"><span class="val">R$ 0,00 *</span></td><td><span class="stepper"><button>−</button><span class="qtd">+100</span><button>+</button></span></td><td class="num">100 un</td><td class="num"><span class="xs">informe o custo</span></td></tr>
+        <tr><td><strong>Ganaseg 7% · 30 mL</strong><div class="xs">2 lotes</div></td><td class="num">8 frascos</td><td class="num">R$ 44,89</td><td><span class="stepper"><button>−</button><span class="qtd">0</span><button>+</button></span> <button class="lotes">Distribuir em lotes</button></td><td class="num">—</td><td class="num">—</td></tr>
+        <tr><td><strong>Glutellac · 50 mL</strong><div class="xs">Mineral</div></td><td class="num">106 frascos</td><td class="num">R$ 29,53</td><td><span class="stepper"><button>−</button><span class="qtd">0</span><button>+</button></span></td><td class="num">—</td><td class="num">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="barra">
+    <div><span class="q">4 produtos alterados · 1 sem custo informado</span><span class="v mais">+R$ 234,70</span></div>
+    <div class="acoes"><span class="filtro"><span class="kbd">Enter</span> na última linha revisa</span><button class="btn">Revisar e confirmar</button></div>
+  </div>
+</section>
+
+<section class="bloco">
+  <h2>2 · Revisão (diálogo compartilhado)</h2>
+  <p>O diálogo lista só o que muda, com o valor de cada ajuste e o total. O botão diz quantos ajustes serão gravados. Enter na justificativa confirma.</p>
+  <div class="moldura">
+    <div class="dialogo" role="dialog" aria-label="Revisar ajustes">
+      <header><h3>Revisar 4 ajustes</h3><div class="sub">Sítio Boa Vista · data de hoje · valorizados pelo custo médio de cada produto</div></header>
+      <div class="corpo">
+        <table>
+          <thead><tr><th>Produto</th><th class="num">Saldo</th><th class="num">Ajuste</th><th class="num">Efeito</th></tr></thead>
+          <tbody>
+            <tr><td>Azium Solução</td><td class="num">2 → 6</td><td class="num">+4 frascos</td><td class="num mais">+R$ 110,00</td></tr>
+            <tr><td>Banamine</td><td class="num">10 → 12</td><td class="num">+2 frascos</td><td class="num mais">+R$ 237,65</td></tr>
+            <tr><td>TEC RELIN</td><td class="num">4 → 2</td><td class="num">−2 frascos</td><td class="num menos">−R$ 112,95</td></tr>
+            <tr><td>Agulha 40×12<div class="xs">R$ 0,35/un · NF 4512</div></td><td class="num">0 → 100</td><td class="num">+100 un</td><td class="num mais">+R$ 35,00</td></tr>
+            <tr class="total"><td colspan="3">Efeito no estoque</td><td class="num mais">+R$ 269,70</td></tr>
+          </tbody>
+        </table>
+        <label class="rot">Justificativa *</label>
+        <div class="textarea">Conferência 21/12 · Rafael Toledo</div>
+      </div>
+      <footer><button class="btn sec">Voltar e corrigir</button><button class="btn">Confirmar 4 ajustes</button></footer>
+    </div>
+  </div>
+</section>
+
+<section class="bloco">
+  <h2>3 · Ficha do produto</h2>
+  <p>Na ficha, "Ajustar quantidade" abre o mesmo controle no próprio bloco de saldo, sem ir ao Financeiro.</p>
+  <div class="painel" style="padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <div><div class="xs" style="margin:0">Saldo atual</div><div style="font-size:22px;font-weight:700">10 frascos <span class="xs" style="font-weight:400">= 500 mL · R$ 1.188,25</span></div></div>
+    <div style="display:flex;align-items:center;gap:14px">
+      <div class="modo" role="group"><button aria-pressed="true">Somar ou retirar</button><button aria-pressed="false">Contei</button></div>
+      <span class="stepper"><button>−</button><span class="qtd">+2</span><button>+</button></span>
+      <span>→ 12 frascos <strong class="mais">+R$ 237,65</strong></span>
+      <button class="btn">Confirmar ajuste</button>
+    </div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>
