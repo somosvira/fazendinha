@@ -319,6 +319,8 @@ export type AjusteConferenciaInput = {
   produtoId: string; saldoEsperado: number; observacao: string;
   diferenca?: number; quantidadeContada?: number;
   custoUnitario?: number; referenciaValor?: string; evidenciaValor?: string;
+  /** Produto com lotes: o lote que recebe ou perde a diferença (lote novo vai só com a validade). */
+  partidas?: Array<{ partidaId: string; quantidade: number } | { validade: string | null; quantidade: number }>;
 };
 export type AjusteConferenciaResultado = { id: string; operacaoId: string; saldoAnterior: number; quantidadeContada: number; diferenca: number; valorTotal: number | null; custoUnitario: number | null };
 export type PreviaAjusteDTO = {

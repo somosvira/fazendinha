@@ -55,7 +55,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   // terem backend real (ver data/acessos.ts).
   { id: "fin-relatorio", tab: "relatorio", label: "Relatórios", grupo: "Financeiro", sinonimos: ["central de relatórios", "relatório gerencial", "dre", "fluxo de caixa"], descricao: "Central de relatórios de toda a fazenda" },
   { id: "estoque", tab: "estoque", label: "Estoque", grupo: "Financeiro", sinonimos: ["insumo", "insumos", "saldo", "almoxarifado", "medicamento", "produto", "defensivo", "fertilizante"], descricao: "Estoque de insumos — saldos, movimentos e ajustes" },
-  { id: "acao-conferir-estoque", tab: "estoque", label: "Conferir estoque", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/estoque?conferir=1", sinonimos: ["ajustar estoque", "ajuste de estoque", "contagem", "inventário", "somar estoque", "retirar do estoque", "conciliação"], descricao: "Somar, retirar ou informar a contagem de vários produtos de uma vez" },
+  { id: "acao-conferir-estoque", tab: "estoque", label: "Ajustar quantidade do estoque", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/estoque?conferir=1", sinonimos: ["conferir estoque", "ajustar estoque", "ajuste de estoque", "contagem", "inventário", "somar estoque", "retirar do estoque", "conciliação"], descricao: "Somar, retirar ou informar a contagem de vários produtos de uma vez" },
   { id: "estoque-reposicao", tab: "estoque", label: "Reposição de estoque", grupo: "Financeiro", caminho: "/estoque?aba=reposicao", sinonimos: ["reposição", "estoque mínimo", "repor materiais"], descricao: "Saldos com necessidade ou aviso de reposição" },
 
   // — Pecuária: cadastro individual único, independentemente da finalidade —

@@ -474,15 +474,29 @@ describe("EstoqueContent — histórico ligado à origem", () => {
 });
 
 describe("EstoqueContent — atalho Ajustar quantidade", () => {
-  it("botão do cabeçalho abre o ajuste sem produto e guarda a volta ao Estoque", async () => {
+  it("botão do cabeçalho abre a conferência no próprio Estoque, sem ir ao Financeiro", async () => {
     window.history.replaceState(null, "", "/estoque?busca=vacina");
     render(<EstoqueContent />);
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    expect(screen.queryByRole("menuitem", { name: "Conferir estoque" })).toBeNull();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ajustar quantidade" }));
     const params = new URLSearchParams(window.location.search);
-    expect(params.get("tipo")).toBe("AJUSTE_ESTOQUE");
-    expect(params.get("produto")).toBeNull();
-    expect(params.get("returnTo")).toBe("/estoque?busca=vacina");
+    expect(window.location.pathname).toBe("/estoque");
+    expect(params.get("conferir")).toBe("1");
+    expect(params.get("tipo")).toBeNull();
+  });
+
+  it("menu da linha oferece Ajustar quantidade e leva à conferência do produto", async () => {
+    vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
+    window.history.replaceState(null, "", "/estoque");
+    render(<EstoqueContent />);
+    const tabela = await screen.findByRole("table", { name: "Saldos de estoque" });
+    const acoes = within(tabela).getAllByRole("button", { name: /^Ações de / })[0];
+    fireEvent.pointerDown(acoes, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ajustar quantidade" }));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("conferir")).toBe("1");
+    expect(params.get("produto")).toBeTruthy();
   });
 
   it("some para quem não tem a área financeiro", async () => {

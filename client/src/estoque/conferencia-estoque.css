@@ -34,6 +34,9 @@
 .conferencia-erro { margin-top: 6px; font-size: 14px; color: var(--destructive); }
 .conferencia-ok { margin-top: 6px; font-size: 14px; color: var(--fin-entrada); }
 .conferencia-link { padding: 0; border: 0; background: none; color: var(--primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.conferencia-lote { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; font-size: 14px; }
+.conferencia-lote label { display: grid; gap: 4px; font-weight: 500; }
+.conferencia-lote select { min-height: 36px; min-width: 200px; max-width: 100%; padding: 0 10px; border: 1px solid var(--input); border-radius: 8px; background: var(--card); font: inherit; font-weight: 400; }
 .conferencia-primeira-entrada { display: grid; grid-template-columns: minmax(120px, 160px) minmax(180px, 1fr); gap: 8px 12px; margin-top: 8px; font-size: 14px; }
 .conferencia-primeira-entrada label { display: grid; gap: 4px; font-weight: 500; }
 .conferencia-primeira-entrada .conferencia-aviso { grid-column: 1 / -1; margin-top: 0; }
@@ -67,6 +70,8 @@
   .conferencia-stepper input { min-height: 44px; }
   .conferencia-previa { align-items: flex-end; text-align: right; }
   .conferencia-primeira-entrada { grid-template-columns: 1fr; }
+  .conferencia-lote, .conferencia-lote label, .conferencia-lote select { width: 100%; }
+  .conferencia-lote select, .conferencia-lote input { min-height: 44px; }
   .conferencia-primeira-entrada input { min-height: 44px; }
   .conferencia-rodape { padding-inline: 16px; }
   .conferencia-rodape [data-slot="button"] { min-height: 44px; }

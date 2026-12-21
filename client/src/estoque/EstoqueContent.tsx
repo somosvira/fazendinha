@@ -21,7 +21,7 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal } from "lucide-react";
+import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
@@ -38,7 +38,7 @@ import { FormProduto } from "../financeiro/FormProduto";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
 import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
 import {
-  abrirAjusteEstoque, destinoDoMovimento, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
+  destinoDoMovimento, hrefConferenciaProduto, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
@@ -329,9 +329,9 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
         return porEmbalagem ? `${fmtMoneyExact(s.custoMedio * fatorEmbalagem(s))}/${nomeEmbalagem(s, 1)}` : `${fmtMoneyExact(s.custoMedio)}/${s.unidadeContagem || rotuloUnidade(s.unidade)}`;
       } },
     ] : []),
-    ...(podeDarBaixa ? [{ chave: "acoes", titulo: "Ações", acoes: true, alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
-      if (s.controlePorCaixa) return null;
-      if (s.saldo <= 0 && !s.porSitio?.some(sitio => sitio.saldo > 0)) return null;
+    ...(podeDarBaixa || podeAjustar ? [{ chave: "acoes", titulo: "Ações", acoes: true, alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
+      const baixaDisponivel = podeDarBaixa && !s.controlePorCaixa && (s.saldo > 0 || !!s.porSitio?.some(sitio => sitio.saldo > 0));
+      if (!baixaDisponivel && !podeAjustar) return null;
       return <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Botao type="button" size="icon" variant="ghost" aria-label={`Ações de ${s.nome}`} onClick={evento => evento.stopPropagation()}>
@@ -339,7 +339,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
           </Botao>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={evento => evento.stopPropagation()}>
-          <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome, unidade: s.unidade, conteudoEmbalagem: s.conteudoEmbalagem, rotuloEmbalagem: s.rotuloEmbalagem, embalagem: s.embalagem } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>
+          {baixaDisponivel && <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome, unidade: s.unidade, conteudoEmbalagem: s.conteudoEmbalagem, rotuloEmbalagem: s.rotuloEmbalagem, embalagem: s.embalagem } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>}
+          {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferenciaProduto(s.produtoId))}><SlidersHorizontal size={16} aria-hidden="true" />Ajustar quantidade</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>;
     } }] : []),
@@ -389,8 +390,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const acao = <div className="estoque-cabecalho-acoes flex flex-wrap gap-2">
     {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline" aria-label="Movimentar estoque"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar<span className="estoque-rotulo-extra"> estoque</span><ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
       {podeAjustar && configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
-      {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferencia)}>Conferir estoque</DropdownMenuItem>}
-      {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
+      {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferencia)}>Ajustar quantidade</DropdownMenuItem>}
       {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}
     </DropdownMenuContent></DropdownMenu>}
     {podeCadastrarProduto && <Button onClick={() => setCadastrandoProduto(true)}><Plus size={16} /> Cadastrar produto</Button>}
@@ -412,7 +412,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       : <Botao variant="outline" onClick={() => navegarPara(hrefSemConferencia)}>Voltar ao Estoque</Botao>;
     const precisaSitio = !estoqueUnico && configuracao != null && !sitioEfetivo;
     return <PaginaFinanceira>
-      <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
+      <PageHeader eyebrow="" titulo="Ajustar quantidade" acao={voltar} />
       {precisaSitio
         ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
         : <ConferenciaEstoque saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
