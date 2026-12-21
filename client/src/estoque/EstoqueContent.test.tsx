@@ -474,29 +474,30 @@ describe("EstoqueContent — histórico ligado à origem", () => {
 });
 
 describe("EstoqueContent — atalho Ajustar quantidade", () => {
-  it("botão do cabeçalho abre a conferência no próprio Estoque, sem ir ao Financeiro", async () => {
+  it("botão do cabeçalho abre o formulário de ajuste no próprio Estoque e guarda a volta", async () => {
     window.history.replaceState(null, "", "/estoque?busca=vacina");
     render(<EstoqueContent />);
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
-    expect(screen.queryByRole("menuitem", { name: "Conferir estoque" })).toBeNull();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Ajustar quantidade" }));
+    expect(await screen.findByRole("menuitem", { name: "Conferir estoque" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ajustar quantidade" }));
     const params = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe("/estoque");
-    expect(params.get("conferir")).toBe("1");
-    expect(params.get("tipo")).toBeNull();
+    expect(params.get("ajustar")).toBe("1");
+    expect(params.get("produto")).toBeNull();
+    expect(params.get("returnTo")).toBe("/estoque?busca=vacina");
   });
 
-  it("menu da linha oferece Ajustar quantidade e leva à conferência do produto", async () => {
+  it("menu da linha oferece Ajustar quantidade e abre o ajuste do produto no Estoque", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     window.history.replaceState(null, "", "/estoque");
     render(<EstoqueContent />);
     const tabela = await screen.findByRole("table", { name: "Saldos de estoque" });
-    const acoes = within(tabela).getAllByRole("button", { name: /^Ações de / })[0];
-    fireEvent.pointerDown(acoes, { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(within(tabela).getAllByRole("button", { name: /^Ações de / })[0], { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ajustar quantidade" }));
     const params = new URLSearchParams(window.location.search);
-    expect(params.get("conferir")).toBe("1");
-    expect(params.get("produto")).toBeTruthy();
+    expect(window.location.pathname).toBe("/estoque");
+    expect(params.get("ajustar")).toBe("1");
+    expect(params.get("produto")).toBe(produtoId);
   });
 
   it("some para quem não tem a área financeiro", async () => {

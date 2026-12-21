@@ -38,11 +38,12 @@ import { FormProduto } from "../financeiro/FormProduto";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
 import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
 import {
-  destinoDoMovimento, hrefConferenciaProduto, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
+  abrirAjusteEstoque, destinoDoMovimento, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
 import { ConferenciaEstoque } from "./ConferenciaEstoque";
+import { AjusteOperacaoEstoque } from "./AjusteOperacaoEstoque";
 import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
 import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
@@ -232,6 +233,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const podeAjustar = podeAjustarEstoque();
   // Conferência rápida: mesma rota, sem sair do Estoque; o voltar devolve a lista como estava.
   const conferindo = podeAjustar && urlEstoque.get("conferir") === "1";
+  // Ajustar quantidade: o formulário de operação de ajuste, aberto aqui mesmo no Estoque.
+  const ajustando = podeAjustar && urlEstoque.get("ajustar") === "1";
   const comConferencia = (ativa: boolean) => { const p = new URLSearchParams(consultaUrl); p.delete("produto"); if (ativa) p.set("conferir", "1"); else p.delete("conferir"); const q = p.toString(); return `${window.location.pathname}${q ? `?${q}` : ""}`; };
   const hrefConferencia = comConferencia(true), hrefSemConferencia = comConferencia(false);
   const podeDarBaixa = !!configuracao && podeDarBaixaEstoque();
@@ -340,7 +343,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={evento => evento.stopPropagation()}>
           {baixaDisponivel && <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome, unidade: s.unidade, conteudoEmbalagem: s.conteudoEmbalagem, rotuloEmbalagem: s.rotuloEmbalagem, embalagem: s.embalagem } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>}
-          {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferenciaProduto(s.produtoId))}><SlidersHorizontal size={16} aria-hidden="true" />Ajustar quantidade</DropdownMenuItem>}
+          {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque(s.produtoId)}><SlidersHorizontal size={16} aria-hidden="true" />Ajustar quantidade</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>;
     } }] : []),
@@ -390,7 +393,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const acao = <div className="estoque-cabecalho-acoes flex flex-wrap gap-2">
     {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline" aria-label="Movimentar estoque"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar<span className="estoque-rotulo-extra"> estoque</span><ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
       {podeAjustar && configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
-      {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferencia)}>Ajustar quantidade</DropdownMenuItem>}
+      {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferencia)}>Conferir estoque</DropdownMenuItem>}
+      {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
       {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}
     </DropdownMenuContent></DropdownMenu>}
     {podeCadastrarProduto && <Button onClick={() => setCadastrandoProduto(true)}><Plus size={16} /> Cadastrar produto</Button>}
@@ -405,6 +409,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     { chave: "tipo", colunas: ["origem"], ativo: !!origemMov, limpar: () => edicaoHistorico.editar("origem", ""), conteudo: <label>Origem<SelectFiltro rotulo="Filtrar por origem" valor={edicaoHistorico.rascunho.origem} onChange={v => edicaoHistorico.editar("origem", v)} opcoes={[{ valor: "", texto: "Todas as origens" }, ...Object.entries(ROTULO_ORIGEM).map(([valor, texto]) => ({ valor, texto }))]} /></label> },
     { chave: "produto", naBarra: true, ativo: !!buscaMov, limpar: () => edicaoHistorico.editar("busca", ""), conteudo: <label>Produto, operação ou fornecedor<input aria-label="Buscar movimento no filtro" className={CAMPO} value={edicaoHistorico.rascunho.busca} onChange={e => edicaoHistorico.editar("busca", e.target.value)} /></label> },
   ];
+  if (ajustando) {
+    const retorno = urlEstoque.get("returnTo");
+    return <AjusteOperacaoEstoque produtoId={urlEstoque.get("produto") ?? undefined} retorno={retorno?.startsWith("/estoque") ? retorno : "/estoque"} />;
+  }
   if (conferindo) {
     const produtoConferido = urlEstoque.get("produto");
     const voltar = produtoConferido
@@ -412,7 +420,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       : <Botao variant="outline" onClick={() => navegarPara(hrefSemConferencia)}>Voltar ao Estoque</Botao>;
     const precisaSitio = !estoqueUnico && configuracao != null && !sitioEfetivo;
     return <PaginaFinanceira>
-      <PageHeader eyebrow="" titulo="Ajustar quantidade" acao={voltar} />
+      <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
       {precisaSitio
         ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
         : <ConferenciaEstoque saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
