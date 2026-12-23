@@ -58,7 +58,7 @@ O inventário inclui os consumidores de `BuscaAnimal`, `SeletorAnimais`, `Dialog
 
 ## Validação executada
 
-A revisão automatizada usa Vitest com DOM simulado e respostas de API controladas. Todos os 244 casos distintos dos 22 arquivos abaixo passaram, considerando a repetição do cenário que excedeu o timeout de 5 s em execução concorrente. A repetição de `Iatf.indicacao` usou `--testTimeout=20000`; os nove casos passaram. As baterias usaram até dois workers e não acessaram o banco.
+A revisão automatizada usa Vitest com DOM simulado e respostas de API controladas. Todos os 244 casos distintos dos 22 arquivos abaixo passaram, considerando a repetição do cenário que excedeu o timeout de 5 s em execução concorrente. Os nove casos de `Iatf.indicacao` passaram com `--testTimeout=20000` na repetição. As baterias usaram até dois workers e não acessaram o banco.
 
 | Arquivos de testes executados | Casos aprovados |
 | --- | ---: |
@@ -75,6 +75,13 @@ Os testes da integração verificam a revalidação de IDs, a exclusão do lote 
 
 Os resultados abaixo complementam essa bateria com navegação automatizada e leitura do banco local.
 
+## Decisões após a revisão
+
+1. Corrigir a consulta e a seleção compartilhada primeiro. Isso cobre os consumidores de uma só vez e mantém as regras de data e autorização no servidor.
+2. Conservar seletores clínicos e históricos nos fluxos com regras próprias. Integrar o seletor de rebanho na programação guiada antes da conferência de aptidão.
+3. Revalidar os IDs na confirmação e descartar consultas obsoletas. Ao trocar de sítio, manter texto e critérios compatíveis, retirar o lote, limpar a seleção anterior e recomeçar na primeira página.
+4. Conferir sobreposição e retorno do foco na filiação. O formulário de origem deve continuar aberto e a confirmação deve devolver o teclado ao controle do genitor escolhido.
+
 ## Prova da consulta e do modal em ambiente local
 
 A versão isolada a partir de `origin/staging` foi exercitada com o PostgreSQL local em modo de leitura. A base de teste tinha 73 animais ativos, 53 em um dos sítios. O teste usa o roteador Hono real, o middleware de permissão e uma sessão de teste. Para repetir, em `server`, com `DATABASE_URL` apontando para a base local `fazendinha_seedatev3`, executar `node --import tsx scripts/homologar-busca-animais.mjs`. O script recusa outro destino, exige transação somente leitura e informa as contagens sem nomes e identificadores de animais.
@@ -85,6 +92,7 @@ A versão isolada a partir de `origin/staging` foi exercitada com o PostgreSQL l
 | Matriz dos 68 campos | 387 requisições, 328 pares distintos de campo e operador, nenhuma divergência de IDs, ordem ou total. Inclui consultas sem permissão, filtros inválidos e paginação. |
 | Referência independente | Cadastros, localização, baixas, datas de nascimento, partos válidos e lactações vigentes conferidos diretamente no banco. Nove animais tinham DEL, oito tinham dias pós-parto e quatro tinham os dois indicadores. |
 | Cobertura dos demais filtros | A referência foi a projeção sem filtros, com as condições aplicadas de forma independente pelo script. Essa comparação verifica a filtragem, não a exatidão clínica de cada dado de origem. |
+| Modal no Chromium | Os 68 campos foram aplicados individualmente no sítio com 53 animais. Cada prévia e total foram comparados com a referência. A verificação incluiu número de linhas, primeiro animal ou estado vazio, conforme o resultado. |
 | Cabeçalho no Chromium | Aplicar Sexo → Fêmea reduziu o resultado de 73 para 71. Foram visitados os 27 caminhos do mapa de abas e os caminhos de animais e lotes. Em 23 endereços o teste ficou na tela de origem. Os outros seis abriram o Financeiro por redirecionamento do app e só foram validados no destino. |
 | Seleção e layout | Resumo e retorno, seleção em duas páginas, seleção dos 53 animais do sítio, confirmação única em 390 px, menus flutuantes, múltiplas opções e edição pelo chip. Oito campos em uma, duas ou quatro linhas conforme a largura, de 320 a 1440 px em 11 medidas. |
 
@@ -97,3 +105,16 @@ Dos 68 campos, 51 tinham ao menos um valor preenchido na consulta local. Para os
 - Manejo inclui movimentação, dieta, ganho médio diário, ECC, data e peso do desmame.
 
 O perfil de teste do cabeçalho redirecionou `/gestao/pessoas`, `/financeiro/gastos-recorrentes`, `/metas`, `/assistente`, `/financeiro/configuracoes/categorias` e `/ia` para `/financeiro`. As rotas de rascunho financeiro e alertas exigem uma identidade individual, indisponível na sessão compartilhada de teste. A busca foi verificada separadamente das funções próprias dessas páginas. Nenhum registro operacional foi confirmado. A prova local não cobre publicação em staging, dispositivo físico ou homologação pelos usuários da fazenda.
+
+### Fluxos de seleção no navegador
+
+| Entrada | Antes do filtro | Com DEL informado | Conferência após a escolha |
+| --- | ---: | ---: | --- |
+| Movimentar animais | 53 | 9 | Um animal devolvido ao formulário. |
+| Trazer animais | 50 | 9 | Lote de destino excluído da consulta. Nenhum participante da página pertencia ao lote de destino. |
+| Novo ciclo sanitário | 53 | 9 | Sítio e data de início do formulário preservados. Um participante no rascunho. |
+| Programação guiada | 51 | 9 | Somente fêmeas. Ao aplicar uma, a prévia de aptidão retornou exatamente um animal. |
+
+Na ficha de uma matriz, a filiação encontrou 50 candidatas a mãe e dois candidatos a pai. A consulta excluiu o próprio animal. A confirmação individual devolveu o genitor ao formulário aberto. Os ensaios incluíram o menu de opções dentro de filtros avançados, retorno por Escape e foco na ação de troca.
+
+Na sessão descartável do navegador, as colunas persistiram após recarregar a página e respeitaram o limite de seis escolhas. A busca salva reaplicou o filtro e pôde ser excluída. A personalização ocultou um critério, persistiu após recarregar e permitiu exibi-lo novamente.

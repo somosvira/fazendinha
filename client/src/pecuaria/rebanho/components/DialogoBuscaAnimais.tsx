@@ -12,6 +12,7 @@ export function DialogoBuscaAnimais({
   bloqueado,
   sobreFormulario,
   onEscapeKeyDown,
+  onCloseAutoFocus,
   children,
 }: {
   aberto: boolean;
@@ -22,6 +23,7 @@ export function DialogoBuscaAnimais({
   bloqueado?: boolean;
   sobreFormulario?: boolean;
   onEscapeKeyDown?: (evento: KeyboardEvent) => void;
+  onCloseAutoFocus?: (evento: Event) => void;
   children: ReactNode;
 }) {
   return (
@@ -34,6 +36,7 @@ export function DialogoBuscaAnimais({
       corpoLivre
       bloqueado={bloqueado}
       onEscapeKeyDown={onEscapeKeyDown}
+      onCloseAutoFocus={onCloseAutoFocus}
       className={sobreFormulario ? "busca-animais z-[1420]" : "busca-animais"}
       overlayClassName={sobreFormulario ? "z-[1410]" : undefined}
       rotuloFechar="Fechar busca"

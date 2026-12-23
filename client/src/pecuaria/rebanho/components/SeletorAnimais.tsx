@@ -17,6 +17,7 @@ export type PropsSeletor = {
   rotuloConfirmar?: string;
   onConfirmar: (animais: AnimalResumo[]) => void | Promise<void>;
   onCancelar: () => void;
+  onCloseAutoFocus?: (evento: Event) => void;
 };
 
 // Somente a seleção explícita volta ao formulário. Revalidar inclusive o que saiu da página.
@@ -58,6 +59,7 @@ export function SeletorAnimais(props: PropsSeletor) {
       podeConsultar
       escopo={data ? data.split("-").reverse().join("/") : "Rebanho"}
       onFechar={onCancelar}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       onAbrir={() => undefined}
       selecao={{
         modo: unica ? "unica" : "multipla",

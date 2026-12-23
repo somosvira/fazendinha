@@ -200,24 +200,37 @@ it("sobrepõe o formulário de origem e devolve o foco ao fechar cada camada com
   expect(selecionar).not.toHaveBeenCalled();
 });
 
-it("devolve o foco à ação do genitor após a confirmação substituir a busca", async () => {
+it.each(["Mãe", "Pai"])("devolve o foco ao botão de %s mesmo se o primeiro quadro ocorrer antes da montagem", async (origem) => {
+  const mae = origem === "Mãe";
+  consultar.mockResolvedValue(resultado([{ ...animal, sexo: mae ? "F" : "M" }]));
   function Filiacao() {
-    const [valor, setValor] = useState<AnimalSelecionado | null>(null);
+    const [materno, setMaterno] = useState<AnimalSelecionado | null>(mae ? null : segundo);
+    const [paterno, setPaterno] = useState<AnimalSelecionado | null>(mae ? segundo : null);
     return (
       <DialogFinanceiro titulo="Filiação" onClose={vi.fn()}>
-        <BuscaAnimal sexo="F" valor={valor} onSelecionar={setValor} ariaLabel="Mãe" />
+        <BuscaAnimal sexo="F" valor={materno} onSelecionar={setMaterno} ariaLabel="Mãe" />
+        <BuscaAnimal sexo="M" valor={paterno} onSelecionar={setPaterno} ariaLabel="Pai" />
       </DialogFinanceiro>
     );
   }
   render(<Filiacao />);
-  const abrir = screen.getByRole("button", { name: "Busca avançada · Mãe" });
+  const abrir = screen.getByRole("button", { name: "Busca avançada · " + origem });
   act(() => abrir.focus());
   fireEvent.click(abrir);
   fireEvent.click((await screen.findAllByRole("checkbox", { name: "Selecionar DEV-019 Estrela" }))[0]);
-  fireEvent.click(screen.getByRole("button", { name: "Usar animal (1)" }));
-  const trocar = await screen.findByRole("button", { name: "Trocar animal selecionado" });
-  await waitFor(() => expect(document.activeElement).toBe(trocar));
-  expect(screen.getByText("DEV-019")).toBeTruthy();
+  const quadro = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+    callback(performance.now());
+    return 1;
+  });
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Usar animal (1)" }));
+    await screen.findByText("DEV-019");
+    const botoes = screen.getAllByRole("button", { name: "Trocar animal selecionado" });
+    expect(botoes).toHaveLength(2);
+    await waitFor(() => expect(document.activeElement).toBe(botoes[mae ? 0 : 1]));
+  } finally {
+    quadro.mockRestore();
+  }
 });
 it("descarta resposta anterior ao trocar filtro", async () => {
   let resolver: (r: ResultadoBusca) => void = () => {};

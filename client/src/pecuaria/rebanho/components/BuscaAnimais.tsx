@@ -55,6 +55,7 @@ type Props = {
   escopo: string;
   podeConsultar: boolean;
   podeVerCaminho?: (caminho: string) => boolean;
+  onCloseAutoFocus?: (evento: Event) => void;
   onFechar: () => void;
   onAbrir: (id: string, caminho: string) => void;
   selecao?: SelecaoBusca;
@@ -117,6 +118,7 @@ function BuscaAberta({
   escopo,
   podeConsultar,
   podeVerCaminho,
+  onCloseAutoFocus,
   onFechar,
   onAbrir,
   selecao,
@@ -497,6 +499,7 @@ function BuscaAberta({
     <DialogoBuscaAnimais
       aberto={aberto}
       sobreFormulario
+      onCloseAutoFocus={onCloseAutoFocus}
       titulo={selecao?.titulo ?? "Buscar animais"}
       contexto={escopo}
       campo={input}

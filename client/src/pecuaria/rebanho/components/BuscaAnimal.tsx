@@ -79,11 +79,15 @@ export function BuscaAnimal({ sexo, excluirId, valor, onSelecionar, ariaLabel }:
       </button>
     </div>
     {avancada && <SeletorAnimais unica incluirBaixados titulo={ariaLabel} sexo={sexo} excluirAnimalId={excluirId}
-      onCancelar={() => setAvancada(false)} onConfirmar={([a]) => {
-        selecionar(a);
-        setAvancada(false);
-        // A escolha substitui o botão que abriu a busca.
-        requestAnimationFrame(() => trocarRef.current?.focus({ preventScroll: true }));
+      onCancelar={() => setAvancada(false)} onConfirmar={([a]) => { selecionar(a); setAvancada(false); }}
+      onCloseAutoFocus={evento => {
+        // Só a confirmação substitui o acionador. No cancelamento o diálogo restaura o foco normalmente.
+        const botao = trocarRef.current;
+        if (!botao?.isConnected || botao.disabled || botao.closest('[inert], [aria-hidden="true"]')) return;
+        const dialogoAtivo = document.activeElement?.closest('[role="dialog"]');
+        if (dialogoAtivo && !dialogoAtivo.contains(botao)) return;
+        evento.preventDefault();
+        botao.focus({ preventScroll: true });
       }} />}
     {aberto && texto.trim().length > 0 && <div className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-lg">
       {buscando ? <p className="p-3 text-sm text-ink-3">Buscando…</p>
