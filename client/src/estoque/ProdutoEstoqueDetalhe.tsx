@@ -8,8 +8,9 @@ import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas"
 import { Button as BotaoMenu } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./estoque-theme.css";
-import { ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, SlidersHorizontal, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, Power, PowerOff, SlidersHorizontal, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { Tooltip } from "radix-ui";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
 import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
@@ -39,6 +40,8 @@ import { caixasDisponiveis } from "./retiradaCaixas";
 
 /** Links antigos com `?aba=lotes|validades` levam à seção Validades da página única. */
 const pedeValidades = () => { const aba = new URLSearchParams(location.search).get("aba"); return aba === "validades" || aba === "lotes"; };
+
+const temEstoque = (p: ProdutoEstoqueDTO) => Number(p.saldo) !== 0 || !!p.porSitio?.some(s => s.saldo !== 0);
 
 type AcaoFichaProps = { icone: LucideIcon; rotulo: string; curto: string } & (
   { href: string } | { onClick: () => void; disabled?: boolean; primario?: boolean }
@@ -106,6 +109,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [salvando, setSalvando] = useState(false);
   const enviandoNome = useRef(false);
   const [restaurando, setRestaurando] = useState(false);
+  const [desativando, setDesativando] = useState(false);
   const usuario = getUsuario();
   const podeEditar = !somenteConsulta() && (!usuario || !!usuario.dono || usuario.flags.includes("lancar"));
   useEffect(() => { let vivo = true; listarPropriedades({ incluirInativos: true }).then((s) => { if (vivo) setSitios(s); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, []);
@@ -164,6 +168,15 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
       setRevisao((r) => r + 1);
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { setRestaurando(false); }
   }
+  /** Produto inativo sai das listas do Estoque com o saldo e o valor: só desativa quem está zerado em todos os sítios. */
+  async function alternarAtivo(ativo: boolean) {
+    if (!podeEditar || salvando) return; setSalvando(true); setErro(null);
+    try {
+      if (!ativo && temEstoque(await obterProdutoEstoque(produtoId))) throw new Error("Este produto ainda tem estoque. Zere o saldo antes de desativar.");
+      await editarProduto(produtoId, { ativo });
+      setRevisao((r) => r + 1);
+    } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { setSalvando(false); setDesativando(false); }
+  }
   const total = lotes?.total ?? 0;
 
   const unidade = produto ? rotuloUnidade(produto.unidade) : "";
@@ -214,7 +227,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
 
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href={origemReposicao ?? "/estoque"} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(origemReposicao ?? "/estoque"); } }}>{origemReposicao ? "Reposição" : "Estoque"}</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
-    <PageHeader eyebrow="" titulo={<span ref={retornoRetirada} tabIndex={-1}>{produto?.nome ?? "Ficha do produto"}</span>} acao={produto ? <Tooltip.Provider delayDuration={200}><div className="produto-ficha-acoes">
+    <PageHeader eyebrow="" titulo={<span ref={retornoRetirada} tabIndex={-1}>{produto?.nome ?? "Ficha do produto"}{produto?.ativo === false && <> <Pill tone="neutral">Inativo</Pill></>}</span>} acao={produto ? <Tooltip.Provider delayDuration={200}><div className="produto-ficha-acoes">
       {podeOperarCaixas && produto.temMovimentacao === true && produto.fatorCaixa && (temRetirada
         ? temEscopoCaixas && podeEditar && <AcaoFicha icone={PackageMinus} rotulo="Registrar retirada" curto="Retirada" disabled={carregando} onClick={() => setRetiradaAberta(true)} />
         : <AcaoFicha icone={PackageSearch} rotulo="Ver reposição" curto="Reposição" href={hrefReposicao} />)}
@@ -229,6 +242,9 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
         // Sem lotes, o ajuste é a conferência rápida (somar/retirar com o valor à vista); com lotes, o formulário por lote.
         abrirAjusteEstoque(produto.id); }} />}
       <AcaoFicha icone={podeEditar ? Pencil : Eye} rotulo={podeEditar ? "Editar produto" : "Consultar cadastro"} curto={podeEditar ? "Editar" : "Cadastro"} disabled={salvando} onClick={() => { void abrirEdicao(); }} />
+      {podeEditar && !produto.sucessorEmbalagem && (produto.ativo === false
+        ? <AcaoFicha icone={Power} rotulo="Reativar produto" curto="Reativar" disabled={salvando || carregando} onClick={() => { void alternarAtivo(true); }} />
+        : !temEstoque(produto) && <AcaoFicha icone={PowerOff} rotulo="Desativar produto" curto="Desativar" disabled={salvando || carregando} onClick={() => setDesativando(true)} />)}
     </div></Tooltip.Provider> : undefined} />
     {produto?.sucessorEmbalagem && <p className="text-sm text-ink-2">Estoque reclassificado para <LinkInterno area="estoque" href={`/estoque/produtos/${produto.sucessorEmbalagem.id}`}>{produto.sucessorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.produtoAnteriorEmbalagem && <p className="text-sm text-ink-2">Cadastro anterior <LinkInterno area="estoque" href={`/estoque/produtos/${produto.produtoAnteriorEmbalagem.id}`}>{produto.produtoAnteriorEmbalagem.nome}</LinkInterno>.</p>}
@@ -253,6 +269,8 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
       {podeAcessarArea("pecuaria") && <Panel className="mt-5 overflow-hidden"><UsoProdutoDietas produtoId={produto.id} propriedadeId={estoqueUnico ? null : sitioId} saldo={Number(produto.saldo)} unidade={unidade} /></Panel>}
     </>}
     {produto && sitioId && podeAcessarArea("financeiro") && (!!usuario?.dono || !!usuario?.flags.includes("verValores")) && <ValorizacaoProduto produtoId={produtoId} propriedadeId={sitioId} podeEditar={podeEditar} unidade={unidade} revisaoExterna={revisao} onSalvo={() => setRevisao(r => r+1)} />}
+    <ConfirmDialog open={desativando && !!produto} title={`Desativar ${produto?.nome ?? ""}?`} message="O produto sai das listas do Estoque e de novas operações. O histórico continua e você pode reativar depois."
+      confirmLabel="Desativar" cancelLabel="Manter ativo" tone="danger" processando={salvando} onConfirm={() => { void alternarAtivo(false); }} onCancel={() => { if (!salvando) setDesativando(false); }} />
     {renomeando && <DialogFinanceiro titulo="Renomear lote" icon={Pencil} onClose={() => { if (!salvando) setRenomeando(null); }} rodape={<><Button type="submit" form="renomear-lote" carregando={salvando} disabled={!nome.trim()}>Salvar nome</Button></>}>
       <form id="renomear-lote" className="grid gap-3" onSubmit={e => { e.preventDefault(); void salvarNome(); }}><ErrorBox erro={erro} /><div className="flex items-start gap-2"><label className="flex-1 text-sm">Novo nome<input required maxLength={160} className={classeInput} value={nome} onChange={e => setNome(e.target.value)} /></label></div></form>
     </DialogFinanceiro>}
