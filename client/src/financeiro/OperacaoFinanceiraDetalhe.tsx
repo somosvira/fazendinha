@@ -6,6 +6,7 @@ import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
 import { PagamentoFolhaDetalhe } from "./folha/PagamentoFolhaDetalhe";
 import { LinkFolhaCompromisso } from "./LinkFolhaCompromisso";
+import { ParceiroOperacao } from "./ContextoOperacao";
 import { getUsuario } from "../lib/auth";
 import { podeAcessarTab } from "../navegacaoAuth";
 import { bloquearAlteracaoAnimal, podeVerValoresFinanceiros } from "./permissoes";
@@ -331,7 +332,9 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
         <dl className="fin-ficha-metadados">
           <DadoOperacao titulo="Tipo de operação" icone={Package}>{TIPO_OPERACAO[operacao.tipo]}</DadoOperacao>
           <DadoOperacao titulo="Parceiro" icone={Building2}>
-            {operacao.parceiro ? modoAppAtivo() ? operacao.parceiro.nome : <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a> : "Sem parceiro"}
+            {!operacao.parceiro ? "Sem parceiro" : modoAppAtivo()
+              ? <ParceiroOperacao parceiro={operacao.parceiro} />
+              : <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a>}
           </DadoOperacao>
           {precoCombinado && <DadoOperacao titulo="Preço combinado" icone={Tag}>{precoCombinado}</DadoOperacao>}
           {operacao.centroCusto?.nome && <DadoOperacao titulo={algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"} icone={Layers}>{operacao.centroCusto.nome}</DadoOperacao>}

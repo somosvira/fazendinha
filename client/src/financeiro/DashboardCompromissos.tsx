@@ -51,7 +51,8 @@ export function DashboardCompromissos({ itens, href, onLiquidar, resumo, integra
           <ListaMovel rotulo="Compromissos prioritários" itens={grupo.itens} chaveDe={item => item.id} onAbrir={setSelecionado}
             movel={linhaMovelCompromisso(colunaSitio, item => (item.itemFolha || item.folhaParcela)
               ? <LinkFolhaCompromisso compromisso={item} />
-              : onLiquidar && <Button className="compromisso-atalho" variant="link" aria-label={item.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}
+              : !onLiquidar ? (item.tipo === "PAGAR" ? "A pagar" : "A receber")
+              : <Button className="compromisso-atalho" variant="link" aria-label={item.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}
                   onClick={() => onLiquidar(item)}>{item.tipo === "PAGAR" ? "Pagar" : "Receber"}</Button>)} />
         </div> : <TabelaFinanceira compacta rotulo="Compromissos do período" itens={grupo.itens.slice(0, 5)} chaveDe={item => item.id} classeLinha={() => "fin-linha"} colunas={[
           { chave: "descricao", titulo: "Descrição", principal: true, larguraMinima: 200, celula: item => <div className="max-w-48"><span className="block truncate font-semibold" title={tituloCompromisso(item)}>{tituloCompromisso(item)}</span><p className="mt-1 truncate text-muted-foreground" title={item.parceiro?.nome}>{item.parceiro?.nome ?? "Sem parceiro"}{colunaSitio.mostrar && ` · ${colunaSitio.nome(item.propriedadeId)}`}</p></div> },

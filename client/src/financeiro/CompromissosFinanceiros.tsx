@@ -50,15 +50,17 @@ function criteriosIniciaisCompromissos() {
   };
 }
 
-function AcaoCompromisso({ c, podeLancar, pagar, movel = false }: {
-  c: Compromisso; podeLancar: boolean; pagar: (c: Compromisso) => void; movel?: boolean;
+function AcaoCompromisso({ c, podeLancar, pagar, movel }: {
+  c: Compromisso; podeLancar: boolean; pagar: (c: Compromisso) => void; movel?: "porTipo" | "mista";
 }) {
   const emAberto = ["PENDENTE", "PARCIAL"].includes(c.status);
   if (c.folhaParcela && c.propriedadeId != null && podeLancar && emAberto) {
     return <ShadcnButton variant="outline" onClick={e => { e.stopPropagation(); pagar(c); }}>Pagar todos</ShadcnButton>;
   }
   if (c.folhaParcela || c.itemFolha) return <LinkFolhaCompromisso compromisso={c} />;
-  if (!podeLancar || !emAberto) return null;
+  if (!podeLancar || !emAberto) {
+    return movel === "mista" ? (c.tipo === "PAGAR" ? "A pagar" : "A receber") : null;
+  }
   const rotulo = c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento";
   return <ShadcnButton variant="outline" aria-label={rotulo} className={movel ? "compromisso-atalho" : "w-full md:w-auto"}
     onClick={e => { e.stopPropagation(); pagar(c); }}>{movel ? c.tipo === "PAGAR" ? "Pagar" : "Receber" : rotulo}</ShadcnButton>;
@@ -196,7 +198,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
       </BarraConsulta>
       {visao === "calendario" ? <CalendarioCompromissos itens={lista} mes={mes} onChangeMes={setMes} onLiquidar={podeLancar ? setPagando : undefined} /> : <>
       {lista.length ? <>
-        <TabelaFinanceira iconeDe={c => c.tipo === "RECEBER" ? ICONES_TABELA.receber : ICONES_TABELA.pagar} ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(campos, edicao, consultaColunas.erro)} compacta rotulo="Compromissos financeiros" itens={lista.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={c => c.id} onAbrir={setSelecionado} classeLinha={c => c.vencido ? "compromisso-vencido" : ""} movel={linhaMovelCompromisso(colunaSitio, c => <AcaoCompromisso c={c} podeLancar={podeLancar} pagar={setPagando} movel />)} colunas={[
+        <TabelaFinanceira iconeDe={c => c.tipo === "RECEBER" ? ICONES_TABELA.receber : ICONES_TABELA.pagar} ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(campos, edicao, consultaColunas.erro)} compacta rotulo="Compromissos financeiros" itens={lista.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={c => c.id} onAbrir={setSelecionado} classeLinha={c => c.vencido ? "compromisso-vencido" : ""} movel={linhaMovelCompromisso(colunaSitio, c => <AcaoCompromisso c={c} podeLancar={podeLancar} pagar={setPagando} movel={situacoes.length === 1 ? "porTipo" : "mista"} />)} colunas={[
           { chave: "descricao", titulo: "Compromisso", principal: true, larguraMinima: 240, larguraFlexivel: true, celula: c => <><strong>{tituloCompromisso(c)}</strong><div className="mt-1 text-xs text-ink-3"><LinkOperacaoFinanceira id={c.operacao.id} numero={c.operacao.numero} /></div></> },
           ...(colunaSitio.mostrar ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (c: Compromisso) => <span className="break-words text-ink-2">{colunaSitio.nome(c.propriedadeId)}</span> }] : []),
           { chave: "parceiro", titulo: "Parceiro", larguraMinima: 180, celula: c => c.folhaParcela ? <ContagemFolha compromisso={c} /> : <ParceiroOperacao parceiro={c.parceiro} /> },

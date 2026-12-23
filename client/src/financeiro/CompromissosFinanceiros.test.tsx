@@ -233,6 +233,19 @@ it("o seletor de tipo mostra o saldo de cada lado, sem somar entradas e saídas"
   expect(listarCompromissos).toHaveBeenCalledTimes(1);
 });
 
+it("no celular distingue vencidos de mesmo nome e valor em modo de consulta", async () => {
+  vi.stubGlobal("innerWidth", 320);
+  const item = compromissosSelecao[0];
+  vi.mocked(listarCompromissos).mockResolvedValue([item, { ...item, id: uid(305), tipo: "RECEBER" }]);
+  render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
+  const lista = within(await screen.findByRole("list", { name: "Compromissos financeiros" }));
+  expect(lista.queryByText("A pagar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Vencidos/ }));
+  expect(lista.getByText("A pagar")).toBeTruthy();
+  expect(lista.getByText("A receber")).toBeTruthy();
+  expect(lista.queryByRole("button", { name: /Registrar/ })).toBeNull();
+});
+
 it("o botão de vencidos filtra os dois tipos e mantém os totais separados", async () => {
   vi.mocked(listarCompromissos).mockResolvedValue(compromissosSelecao);
   render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);

@@ -188,7 +188,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const mostrarSitio = !sitioId && sitios.length > 1;
   const tituloSaldo = `Saldo ${estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}`;
   const hojeISO = hoje();
-  const podeAjustar = !!produto && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
+  const podeAjustar = !!produto && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
   const sitiosAtivos = sitios.filter(sitio => sitio.ativo);
   const sitioDaRetirada = sitioId ?? produto?.propriedadeId ?? (sitiosAtivos.length === 1 ? sitiosAtivos[0].id : undefined);
   const podeOperarCaixas = produto?.controlePorCaixa && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem;

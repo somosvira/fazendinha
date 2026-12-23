@@ -83,6 +83,7 @@
   .fin-ficha-metadados dt > svg { flex-shrink: 0; color: var(--primary); }
   .fin-ficha-metadados dd, .fin-ficha-metadados a { justify-content: center; text-wrap: balance; }
   .fin-ficha-metadados a { position: relative; min-width: 0; }
+  .fin-ficha-metadados .operacoes-parceiro-trigger { text-align: center; min-height: 44px; max-width: 100%; }
   .fin-ficha-metadados a::after { content: ""; position: absolute; inset: -10px 0; }
   .fin-ficha-total { padding-top: 12px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
   .fin-ficha-total h2 { margin-bottom: 4px; }

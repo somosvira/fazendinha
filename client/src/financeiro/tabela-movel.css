@@ -114,8 +114,8 @@
 .fin-linha-abrir { min-width: 0; display: block; text-align: start; width: 100%; cursor: pointer; }
 .fin-linha-abrir:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .fin-lista-movel-acao :is(button, a) { min-height: 44px; min-width: 44px; }
-.fin-linha-contexto:has(.fin-lista-movel-acao:not(:empty)) { margin-top: 6px; }
-.fin-lista-movel-acao:not(:empty) { margin-block: -6px; }
+.fin-linha-contexto:has(.fin-lista-movel-acao :is(button, a)) { margin-top: 6px; }
+.fin-lista-movel-acao:has(:is(button, a)) { margin-block: -6px; }
 
 /* Linha montada das colunas (ListaMovelColunas). */
 .fin-lista-movel-corpo[data-abre] { cursor: pointer; }
