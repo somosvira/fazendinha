@@ -29,11 +29,12 @@ type Grupo = { grupo: GrupoPlannerInput; nome: string; secao: "REPRODUCAO" | "SA
   contexto: Record<string, unknown>; membros: Membro[] };
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 
-async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: number, data: string, apenasContextos = false) {
+async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: number, data: string, apenasContextos = false, apenasAnimais?: string[]) {
   const referencia = dia(data);
-  const locais = await tx.localizacaoAnimal.findMany({ where: { propriedadeId, desde: { lte: referencia }, OR: [{ ate: null }, { ate: { gt: referencia } }],
-    animal: { dataEntrada: { lte: referencia }, dataNascimento: { lte: referencia }, baixas: { none: { estornadaEm: null, data: { lt: referencia } } } } }, orderBy: { animalId: "asc" } });
-  const ids = [...new Set(locais.map(l => l.animalId))];
+  const locais = await tx.localizacaoAnimal.findMany({ where: { propriedadeId, ...(apenasAnimais ? { animalId: { in: apenasAnimais } } : {}), desde: { lte: referencia }, OR: [{ ate: null }, { ate: { gt: referencia } }],
+    animal: { ...(apenasAnimais ? { sexo: "F" as const } : {}), dataEntrada: { lte: referencia }, dataNascimento: { lte: referencia }, baixas: { none: { estornadaEm: null, data: { lt: referencia } } } } }, orderBy: { animalId: "asc" } });
+  const restritos = apenasAnimais && new Set(apenasAnimais);
+  const ids = [...new Set(locais.map(l => l.animalId))].filter(id => !restritos || restritos.has(id));
   const agenda = await carregarAgendaRetornosTx(tx, ids, referencia);
   const cache = await carregarContextosVisitaTx(tx, ids, referencia, agenda.proximos);
   const contextos = new Map<string, Contexto>();
@@ -215,11 +216,19 @@ export async function consultarPlannerTx(tx: Prisma.TransactionClient, input: z.
 export async function consultarAgenda(input: z.infer<typeof consultaPlannerSchema>) {
   return transacaoPecuaria(tx => consultarPlannerTx(tx, input, true));
 }
-export async function previaGrupoPlanner(input: z.infer<typeof previaGrupoPlannerSchema>) {
+type EntradaPrevia = z.infer<typeof previaGrupoPlannerSchema> & { apenasIncluidos?: boolean };
+export async function previaGrupoPlanner(input: EntradaPrevia) {
   return transacaoPecuaria(tx => previaGrupoPlannerTx(tx, input));
 }
-export async function previaGrupoPlannerTx(tx: Prisma.TransactionClient, input: z.infer<typeof previaGrupoPlannerSchema>) {
-    const grupo = await resolverGrupoTx(tx, input.propriedadeId, input.data, input.grupo);
+export async function previaGrupoPlannerTx(tx: Prisma.TransactionClient, input: EntradaPrevia) {
+    const ids = input.apenasIncluidos && input.grupo.origem === "LIVRE" && input.grupo.tipo === "INICIAR_IATF"
+      ? [...new Set(input.grupo.incluidosManualmente)] : undefined;
+    let base: Awaited<ReturnType<typeof carregarBaseTx>> | undefined;
+    if (ids) {
+      base = await carregarBaseTx(tx, input.propriedadeId, input.data, true, ids);
+      // A consulta restrita existe apenas para hidratar a seleção da programação.
+    }
+    const grupo = await resolverGrupoTx(tx, input.propriedadeId, input.data, input.grupo, base);
     const porSituacao = new Map<string,number>();
     if(input.grupo.origem === "LIVRE") for(const membro of grupo.membros) {
       const situacao = typeof membro.contexto.situacao === "string" ? membro.contexto.situacao : "NAO_INFORMADA";

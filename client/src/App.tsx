@@ -1,3 +1,4 @@
+import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/busca-contrato";
 import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
@@ -786,6 +787,7 @@ export function App() {
         />
       )}
     <Fragment key={usuario.id}>
+    <UsuarioBuscaContexto.Provider value={usuario.id}>
     <PrivacidadeFinanceiraContexto.Provider value={privacidadeFinanceira}>
     <div className={"app" + (sideColapsada ? " side-collapsed" : "")}>
       <a className="skip-link" href="#main-content">Ir para o conteúdo</a>
@@ -867,6 +869,7 @@ export function App() {
       />
     </div>
     </PrivacidadeFinanceiraContexto.Provider>
+    </UsuarioBuscaContexto.Provider>
     </Fragment>
     </>
   );

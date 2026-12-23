@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { ToastProvider } from "@/components/Toast";
 import { DetalheLote } from "./DetalheLote";
 import {
-  buscarLote, buscarResumoLote, desfazerMovimentacao, listarAnimais, listarAuditoriaCadastro, listarMovimentacoesDoLote,
+  buscarLote, buscarResumoLote, consultarBusca, desfazerMovimentacao, listarAnimais, listarAuditoriaCadastro, listarMovimentacoesDoLote,
   movimentarAnimais, obterCatalogos, RebanhoApiError,
 } from "../api";
 import type {
@@ -17,6 +17,7 @@ vi.mock("../api", async (importOriginal) => ({
   buscarLote: vi.fn(),
   buscarResumoLote: vi.fn(),
   listarAnimais: vi.fn(),
+  consultarBusca: vi.fn(),
   listarAuditoriaCadastro: vi.fn(),
   listarMovimentacoesDoLote: vi.fn(),
   desfazerMovimentacao: vi.fn(),
@@ -171,6 +172,12 @@ describe("DetalheLote — animais do lote", () => {
   });
 
   it("'Trazer animais' seleciona um animal de outro lote e move para este lote", async () => {
+    vi.mocked(consultarBusca).mockImplementation(async consulta=>{
+      const filtro=consulta as {excluirLoteId?:string;animalIds?:string[]};
+      expect(filtro.excluirLoteId).toBe("lote-1");
+      const itens=[outroAnimal].filter(a=>!filtro.animalIds||filtro.animalIds.includes(a.id)).map(a=>({...a,valores:{}}));
+      return {itens,total:itens.length,painel:painelVazio,opcoes:{}} as never;
+    });
     vi.mocked(movimentarAnimais).mockResolvedValue({ movimentacaoId: "mov-novo", movidos: 1 });
     await montar();
     fireEvent.click(primeiro("button", /Trazer animais/));
@@ -179,6 +186,7 @@ describe("DetalheLote — animais do lote", () => {
     fireEvent.click(primeiro("checkbox", "Selecionar 0003"));
     fireEvent.click(primeiro("button", "Continuar (1)"));
 
+    await screen.findByRole("button",{name:"Movimentar"});
     const painel = await screen.findByRole("dialog");
     expect(within(painel).getByText(/Lote 1/)).toBeTruthy();
     fireEvent.click(within(painel).getByRole("button", { name: "Movimentar" }));

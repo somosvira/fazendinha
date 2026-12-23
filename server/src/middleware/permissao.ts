@@ -6,8 +6,9 @@ export function getUsuario(c: Context): UsuarioContexto | null {
   return (c.get("usuario") as UsuarioContexto | undefined) ?? null;
 }
 
-// As três prévias também são aceitas como consultas pelo roteador do Rebanho.
+// A busca e as prévias também são aceitas como consultas pelo roteador do Rebanho.
 export function consultaPecuaria(c: Context): boolean {
+  if (c.req.method === "POST" && c.req.path === "/api/pecuaria/rebanho/animais/consulta") return true;
   return c.req.method === "GET" || c.req.method === "HEAD" ||
     (c.req.method === "POST" && /\/(?:visitas\/selecoes\/previa|protocolos\/operacao\/(?:participacoes\/previa|modelos\/estimativa))\/?$/.test(c.req.path));
 }
