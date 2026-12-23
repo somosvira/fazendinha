@@ -266,15 +266,18 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   // Aba Produtos: o que está em estoque (saldo diferente de zero) e o que pede reposição.
   // Aba Catálogo: todos os produtos cadastrados na fazenda, com ou sem saldo.
   const saldosEmEstoque = saldos.data.filter(emEstoque);
-  const saldosBase = (() => {
+  const filtrarSaldos = (lista: SaldoDTO[]) => {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
-    const filtrados = consultaSaldos.filtrar(aba === "catalogo" ? saldos.data : saldosEmEstoque).filter((s) => {
+    return consultaSaldos.filtrar(lista).filter((s) => {
       if (temFiltroCatalogo && !idsFiltrados?.has(s.produtoId)) return false;
       if (soAbaixoMin && !s.abaixoMinimo) return false;
       if (soNegativos && s.saldo >= 0) return false;
       if (!termo) return true;
       return s.nome.toLocaleLowerCase("pt-BR").includes(termo) || (s.categoria?.nome ?? "").toLocaleLowerCase("pt-BR").includes(termo);
     });
+  };
+  const saldosBase = (() => {
+    const filtrados = filtrarSaldos(aba === "catalogo" ? saldos.data : saldosEmEstoque);
     return [...filtrados].sort((a, b) => {
       if (ordem === "valor") return (b.valor ?? 0) - (a.valor ?? 0) || a.nome.localeCompare(b.nome, "pt-BR");
       if (ordem === "categoria") return (a.categoria?.nome ?? "").localeCompare(b.categoria?.nome ?? "", "pt-BR") || a.nome.localeCompare(b.nome, "pt-BR");
@@ -283,6 +286,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   })();
 
   const saldosVisiveis = ordenacaoSaldos.ordenar(saldosBase);
+  // Busca vazia em Produtos: os cadastrados sem saldo que batem com ela estão no Catálogo.
+  const semSaldoNaBusca = aba === "produtos" && busca.trim() && saldosVisiveis.length === 0 ? filtrarSaldos(saldos.data) : [];
   const totalPaginasSaldos = Math.max(1, Math.ceil(saldosVisiveis.length / porPaginaSaldos));
   const paginaSaldosAtual = Math.min(paginaSaldos, totalPaginasSaldos);
   const saldosDaPagina = saldosVisiveis.slice((paginaSaldosAtual - 1) * porPaginaSaldos, paginaSaldosAtual * porPaginaSaldos);
@@ -509,6 +514,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
           : saldos.erro ? <Empty>Não foi possível consultar os saldos: {saldos.erro} <Button secondary onClick={saldos.recarregar}>Tentar novamente</Button></Empty>
           : saldos.data.length === 0 ? <Empty>Nenhum produto cadastrado.</Empty>
           : aba !== "catalogo" && saldosEmEstoque.length === 0 ? <Empty>Nenhum produto em estoque. Os cadastrados ficam na aba Catálogo.</Empty>
+          : semSaldoNaBusca.length > 0 ? <Empty acao={<Button secondary onClick={() => mudarAba("catalogo")}>Ver no Catálogo</Button>}>{semSaldoNaBusca.length === 1 ? `${semSaldoNaBusca[0].nome} está no Catálogo, sem estoque.` : `${semSaldoNaBusca.length} produtos da busca estão no Catálogo, sem estoque.`}</Empty>
           : saldosVisiveis.length === 0 ? <Empty>{filtrosAtivos ? "Nenhum produto bate com a busca." : "Nenhum produto para exibir."}</Empty>
           : <>
               {<TabelaFinanceira iconeDe={iconeDoProduto} ordenacao={ordenacaoSaldos.controle} compacta filtrosColunas={filtrosDasColunas(camposSaldos, edicaoCompletaSaldos, consultaSaldos.erro)} rotulo="Saldos de estoque" itens={saldosDaPagina} colunas={colunasSaldos} chaveDe={(s) => s.produtoId} destinoDe={(s) => `/estoque/produtos/${s.produtoId}`} classeLinha={s => s.saldo < 0 ? "bg-[color:var(--fin-danger-bg)]/40" : s.abaixoMinimo ? "bg-amber-50/40" : ""} />}

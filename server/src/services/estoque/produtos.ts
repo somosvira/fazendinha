@@ -285,6 +285,19 @@ function validarReposicaoProduto(
 }
 
 /** Cria o produto dentro de uma transação já aberta (ex.: material genético cria o produto junto). */
+/**
+ * Recusa nome que só difere de outro produto por maiúsculas, acentos ou espaços; o índice único compara o texto exato.
+ * A trava por nome normalizado faz dois cadastros simultâneos esperarem um pelo outro.
+ */
+async function exigirNomeProdutoLivre(tx: Prisma.TransactionClient, nome: string, ignorarId: string | null = null) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('produto-nome:' || public.normalizar_nome_produto_v1(${nome})))`;
+  const [homonimo] = await tx.$queryRaw<{ nome: string; ativo: boolean }[]>`
+    SELECT "nome", "ativo" FROM public."Produto"
+    WHERE public.normalizar_nome_produto_v1("nome") = public.normalizar_nome_produto_v1(${nome}) AND "id" IS DISTINCT FROM ${ignorarId}
+    ORDER BY "ativo" DESC LIMIT 1`;
+  if (homonimo) throw new FinanceiroError("CONFLITO", `Já existe um produto com este nome: “${homonimo.nome}”${homonimo.ativo ? "" : " (inativo)"}.`, "nome");
+}
+
 export async function criarProdutoTx(tx: Prisma.TransactionClient, input: ProdutoInput, usuarioId?: number | null) {
   const { produtoCatalogoId, ...campos } = input;
   const { fornecedorIds = [], centroCustoIds = [], perfilSanitario, perfilNutricional, produto } = separarRelacoes(campos);
@@ -314,6 +327,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   if (perfilSanitario && !produto.usoSanitario) throw new FinanceiroError("VALIDACAO", "Selecione o uso sanitário para preencher esse perfil", "usoSanitario");
   await validarTipoAplicacaoPerfil(tx, perfilSanitario?.tipoAplicacaoId);
   if (perfilNutricional && !produto.usoNutricional) throw new FinanceiroError("VALIDACAO", "Selecione o uso nutricional para preencher esse perfil", "usoNutricional");
+  await exigirNomeProdutoLivre(tx, produto.nome!);
   const criado = await tx.produto.create({
     data: {
       ...produto,
@@ -449,6 +463,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       }
 
       await validarTipoAplicacaoPerfil(tx, perfilSanitario?.tipoAplicacaoId, anterior.perfilSanitarioProduto?.tipoAplicacaoId);
+      if (nome.nome !== undefined && nome.nome !== anterior.nome) await exigirNomeProdutoLivre(tx, nome.nome, id);
       const atualizado = await tx.produto.update({
         where: { id },
         data: {
