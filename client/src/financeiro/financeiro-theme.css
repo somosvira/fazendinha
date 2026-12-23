@@ -222,12 +222,14 @@
 /* Pecuária ocupa a área útil; outros módulos conservam seu limite. */
 .pecuaria-content .pagina-financeira{max-width:none;width:100%;min-width:0}
 
+.shell-wide.pagina-operacao { box-sizing: border-box; padding-block: 16px; overflow: hidden; }
+
 /* A prévia e os campos têm rolagens independentes quando há espaço para duas colunas. */
 .financeiro-colorido .form-operacao.fin-criacao-layout {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
-@media (width > 900px), (width > 700px) and (height > 520px) {
+@media (width > 900px) {
   .financeiro-colorido .form-operacao.fin-criacao-layout {
     grid-template-columns: minmax(0, 1fr) clamp(244px, 25vw, 348px);
     grid-template-rows: minmax(0, 1fr);

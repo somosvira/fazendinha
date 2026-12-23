@@ -8,10 +8,11 @@ import type { Compromisso, Conta } from "./novo-api";
 import { navegarPara } from "../router";
 import { brl, Empty, tamanhoValorDestaque, type TomFinanceiro } from "./financeiro-ui";
 
-export function resumoVencidos(itens: Compromisso[], tipo: Compromisso["tipo"]) {
+export function resumoVencidos(itens: Compromisso[], tipo: Compromisso["tipo"], compacto = false) {
   const vencidos = itens.filter(item => item.vencido && item.tipo === tipo);
   if (!vencidos.length) return undefined;
   const centavos = vencidos.reduce((total, item) => total + Math.round(Number(item.saldoPendente) * 100), 0);
+  if (compacto) return `Vencido ${brl(centavos / 100)}`;
   return `Vencido: ${brl(centavos / 100)} · ${vencidos.length} ${vencidos.length === 1 ? "item" : "itens"}`;
 }
 

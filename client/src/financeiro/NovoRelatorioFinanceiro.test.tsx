@@ -51,6 +51,15 @@ function selecionar(filtro: string, opcao: string) {
 }
 
 describe("novo relatório financeiro", () => {
+  it("acomoda o nome em duas linhas no celular sem gravar quebras de linha", () => {
+    vi.stubGlobal("innerWidth", 320);
+    renderizar();
+    const nome = screen.getByLabelText<HTMLTextAreaElement>("Nome do relatório");
+    expect(nome.rows).toBe(2);
+    fireEvent.change(nome, { target: { value: "Relatório financeiro\nagosto" } });
+    expect(nome.value).toBe("Relatório financeiro agosto");
+  });
+
   it("só abrir a tela não cria rascunho, nem com os efeitos repetidos do StrictMode", async () => {
     render(<StrictMode><NovoRelatorioFinanceiro cadastros={cadastros} rascunho={null} onVoltar={vi.fn()} onGerado={vi.fn()} /></StrictMode>);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 900)); });

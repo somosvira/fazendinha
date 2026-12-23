@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: [], total: 0 });
   vi.mocked(renomearLoteProduto).mockResolvedValue(lote);
 });
-afterEach(() => { cleanup(); limparConsultasEstoque(); });
+afterEach(() => { cleanup(); limparConsultasEstoque(); vi.unstubAllGlobals(); });
 describe("ficha do produto", () => {
   it("encaminha o produto genético adotado sem material ao cadastro de vínculo", async () => {
     const pendente = { ...produto, usoGenetico: true, materialGeneticoId: null, produtoCatalogoId: "comercial" };
@@ -376,6 +376,17 @@ it("leva o saldo sem abertura ao inventário e preserva o retorno à ficha", asy
   expect(parametros.get("tipo")).toBe("INVENTARIO_INICIAL");
   expect(parametros.get("produto")).toBe("p");
   expect(parametros.get("returnTo")).toBe("/estoque/produtos/p");
+});
+
+it("no celular volta à reposição pela seta junto do título e mantém filtro e página", async () => {
+  vi.stubGlobal("innerWidth", 320);
+  history.replaceState(null, "", "/estoque/produtos/p?origem=reposicao&filtro=agora&pagina=2&sitioProduto=2");
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  const titulo = await screen.findByRole("heading", { name: "Ração", level: 1 });
+  const voltar = within(titulo.parentElement!).getByRole("link", { name: "Voltar para Reposição" });
+  expect(voltar.textContent).toBe("");
+  fireEvent.click(voltar);
+  expect(location.pathname + location.search).toBe("/estoque?aba=reposicao&filtro=agora&pagina=2");
 });
 
 it("distingue uma caixa indisponível e volta à consulta de reposição com o recorte da origem", async () => {

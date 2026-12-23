@@ -18,3 +18,22 @@ it("apresenta o próximo vencimento fora dos sete dias sem alterar o grupo e abr
   fireEvent.click(screen.getByRole("button", { name: /Manutenção do trator/ }));
   expect(screen.getByRole("dialog", { name: "Detalhes do compromisso" })).toBeTruthy();
 });
+
+it("no celular preserva os nomes e separa abrir o detalhe de registrar pagamento", () => {
+  vi.stubGlobal("innerWidth", 360);
+  try {
+    const pagar = vi.fn();
+    const item: Compromisso = { id: uid(2), seq: 2, tipo: "PAGAR", status: "PENDENTE", saldoPendente: "975.50", valorOriginal: "975.50", valorLiquidado: "0", dataVencimento: getHojeISO(), numeroParcela: 1, totalParcelas: 1, vencido: false, parceiro: null, operacao: { id: uid(12), numero: 12, descricao: "Manutenção do trator", tipo: "SERVICO" } };
+    render(<DashboardCompromissos integrado itens={[item]} href="/financeiro/compromissos" onLiquidar={pagar} />);
+    expect(screen.getByRole("tab", { name: "Próximos 7 dias (1)" }).textContent).toBe("7 dias (1)");
+    expect(screen.getByRole("link", { name: "Ver todos" }).getAttribute("href")).toBe("/financeiro/compromissos");
+    fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
+    expect(pagar).toHaveBeenCalledWith(item);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Manutenção do trator/ }));
+    expect(screen.getByRole("dialog", { name: "Detalhes do compromisso" })).toBeTruthy();
+    expect(pagar).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

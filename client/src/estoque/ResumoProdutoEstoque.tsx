@@ -65,7 +65,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, revisao, p
   const dadosSaldo = <>
             {limites.minimoEstoque != null && <div><dt>Estoque mínimo{fatorCaixa != null && <AjudaCampo rotulo="Detalhes do estoque mínimo" texto={`Limite de ${quantidadeNaUnidade(limites.minimoEstoque)}. A reposição fica prioritária quando o saldo chega a esse limite ou fica abaixo dele.`} />}</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}{equivalencia(limites.minimoEstoque)}</dd></div>}
             {limites.avisoReposicao != null && <div><dt>Aviso de reposição{fatorCaixa != null && <AjudaCampo rotulo="Detalhes do aviso de reposição" texto={`A faixa de aviso vai até ${quantidadeNaUnidade(limites.avisoReposicao)}.`} />}</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}{equivalencia(limites.avisoReposicao)}</dd></div>}
-            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{moedaCusto.format(custoPorEmbalagem ? Number(produto.custoMedio) * fatorEmbalagem(produto) : Number(produto.custoMedio))}<small>por {custoPorEmbalagem ? nomeEmbalagem(produto, 1) : produto.unidadeContagem || unidade}</small></dd></div></>}
+            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{moedaCusto.format(custoPorEmbalagem ? Number(produto.custoMedio) * fatorEmbalagem(produto) : Number(produto.custoMedio))}<small className="estoque-custo-unidade">por {custoPorEmbalagem ? nomeEmbalagem(produto, 1) : produto.unidadeContagem || unidade}</small></dd></div></>}
   </>;
 
   return <>
@@ -119,7 +119,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, revisao, p
       <Panel className="overflow-hidden">
         <section aria-labelledby="ficha-cadastro">
           <div className="produto-ficha-secao-titulo"><h2 id="ficha-cadastro" className="h2">Cadastro</h2>{doCatalogo && <Pill>Do catálogo</Pill>}</div>
-          <dl className="produto-ficha-cadastro">
+          <dl className="produto-ficha-cadastro fin-dados-pareados">
             {doCatalogo && <div className="min-w-0"><dt>Nome</dt><dd className="break-words font-medium">{produto.nome}</dd><dd className="mt-1"><OrigemCampo campo="nome" origem={produto.origemCampos?.nome ?? "fazenda"} ocupado={restaurando} somenteLeitura={!podeEditar} onRestaurar={onRestaurar} /></dd></div>}
             {campos.map(([campo, rotulo, valor]) => <div key={rotulo} className="min-w-0">
               <dt>{rotulo}</dt><dd className="break-words font-medium">{valor || "Não informado"}</dd>

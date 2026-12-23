@@ -1,7 +1,7 @@
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
 import { alterarControle } from "../lib/controles.fixture";
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
 import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
@@ -275,6 +275,53 @@ const operacoesConsulta = [
   { id: uid(81), numero: 81, descricao: "Venda mensal", tipo: "VENDA", status: "CONFIRMADA", valorTotal: "100.00", compromissos: [] },
   { id: uid(82), numero: 82, descricao: "Visita técnica", tipo: "SERVICO", status: "CANCELADA", valorTotal: null, compromissos: [] },
 ].map(item => ({ ...item, data: "2026-10-01", parceiro: null, movimentosEstoque: [], transacoes: [], itens: [], documentos: [] }));
+
+describe("Operações no celular", () => {
+  beforeEach(() => {
+    vi.stubGlobal("innerWidth", 360);
+    vi.mocked(listarOperacoes).mockResolvedValueOnce([{
+      ...operacoesConsulta[0], parceiro: { id: uid(20), nome: "Cooperativa" },
+      compromissos: [{ id: uid(22), status: "PENDENTE", tipo: "PAGAR", saldoPendente: "200", valorOriginal: "200", dataVencimento: "2026-10-05" }],
+    }, operacoesConsulta[2]] as never);
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("mostra a identificação e a pendência sem repetir todos os campos da ficha", async () => {
+    render(<OperacoesFinanceiras podeLancar={false} />);
+    const lista = within(await screen.findByRole("list", { name: "Operações do período" }));
+    expect(lista.getByText("Reposição mensal")).toBeTruthy();
+    expect(lista.getByText(/R\$\s*200,00/)).toBeTruthy();
+    expect(lista.queryByText("Cooperativa")).toBeNull();
+    expect(lista.queryByRole("button", { name: /^Ações OP-/ })).toBeNull();
+    expect(lista.getByText("Cancelada")).toBeTruthy();
+    expect(lista.queryByText(/Confirmada|Tipo de operação|Impacto gerado/)).toBeNull();
+    fireEvent.click(lista.getByRole("button", { name: "Ver contas a pagar" }));
+    const dialogo = screen.getByRole("dialog", { name: "Contas a pagar" });
+    expect(within(dialogo).getByRole("link", { name: "Ver compromisso" }).getAttribute("href")).toContain(uid(22));
+    expect(window.location.pathname).toBe("/financeiro/operacoes");
+    fireEvent.click(within(dialogo).getByRole("button", { name: /Fechar/ }));
+    fireEvent.click(lista.getByText("Reposição mensal"));
+    expect(window.location.pathname).toBe(`/financeiro/operacoes/${uid(80)}`);
+  });
+
+  it("identifica o resultado pelo número quando a busca é por código", async () => {
+    render(<OperacoesFinanceiras podeLancar={false} />);
+    const lista = within(await screen.findByRole("list", { name: "Operações do período" }));
+    expect(lista.queryByText("OP-0080")).toBeNull();
+    await alterarControle(screen.getByRole("textbox", { name: "Buscar operações" }), { target: { value: "OP-0080" } });
+    expect(lista.getByText("OP-0080")).toBeTruthy();
+    expect(lista.queryByText("Visita técnica")).toBeNull();
+  });
+
+  it("respeita a restrição de valores na linha e no detalhe das parcelas", async () => {
+    vi.mocked(permissoes.podeVerValoresFinanceiros).mockReturnValue(false);
+    render(<OperacoesFinanceiras podeLancar={false} podeVerValores={false} />);
+    const lista = within(await screen.findByRole("list", { name: "Operações do período" }));
+    expect(lista.queryByText(/R\$/)).toBeNull();
+    fireEvent.click(lista.getByRole("button", { name: "Ver contas a pagar" }));
+    expect(within(screen.getByRole("dialog")).queryByText(/R\$/)).toBeNull();
+  });
+});
 
 describe("OperacoesFinanceiras — filtros das colunas e painel completo", () => {
   it("não repete busca e período nos cabeçalhos de Operação e Data", async () => {

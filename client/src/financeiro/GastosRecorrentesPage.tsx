@@ -1,6 +1,7 @@
 import "./folha/recorrentes.css";
+import { useTelaPequena } from "./useTelaPequena";
 import { useCallback, useEffect, useState } from "react";
-import { CheckCheck, ReceiptText, UserRound, MoreHorizontal, Users, ListFilter, ArrowUpRight } from "lucide-react";
+import { CheckCheck, ChevronDown, ReceiptText, UserRound, MoreHorizontal, Users, ListFilter, ArrowUpRight } from "lucide-react";
 import { Button as UiButton } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,7 @@ function ControleCompetencia({ competencia, onChange }: { competencia: string; o
   const mes = numero - 1;
   const inicio = new Date(ano, mes, 1);
   const rotulo = nomeMes(competencia);
-  return <DateRangePicker somenteMes showIcon anchor="right" triggerLabel={rotulo} triggerAriaLabel={`Competência: ${rotulo}`}
+  return <DateRangePicker somenteMes showIcon anchor="right" triggerClassName="max-sm:w-full max-sm:min-h-11" triggerLabel={rotulo} triggerAriaLabel={`Competência: ${rotulo}`}
     value={{ start: inicio, end: new Date(ano, mes + 1, 0) }}
     onChange={({ start }) => { if (start) onChange(`${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}`); }} />;
 }
@@ -45,6 +46,7 @@ function OperacoesDaFolha({ folhaId, compromissoId, sitio, revisao, retorno, pod
   folhaId: string; compromissoId: string; sitio: number; revisao: number; retorno: string; podeAbrir: boolean;
 }) {
   const [pagina, setPagina] = useState(1);
+  const celular = useTelaPequena(639);
   const consultar = useCallback((signal: AbortSignal) => {
     void revisao;
     return consultarOperacoesFolha(sitio, folhaId, pagina, compromissoId, signal);
@@ -56,6 +58,13 @@ function OperacoesDaFolha({ folhaId, compromissoId, sitio, revisao, retorno, pod
     <EstadoLeitura {...leitura} />
     {dados && <>
       <TabelaFinanceira compacta rotulo="Operações da folha" itens={dados.itens} chaveDe={op => op.id} vazio="Nenhum pagamento registrado nesta competência."
+        destinoDe={celular && podeAbrir ? op => enderecoOperacaoFolha(op.id, retorno, sitio) : undefined}
+        movel={{
+          titulo: op => codigoOperacao(op.numero),
+          valor: op => brl(op.valor),
+          detalhe: op => [dataBR(op.data), op.contaNome ?? op.bancoReferencia].filter(Boolean).join(" · "),
+          estado: op => <StatusPill status={op.status} />,
+        }}
         colunas={[
           { chave: "op", titulo: "Operação", principal: true, larguraMinima: 115, celula: op => <strong>{codigoOperacao(op.numero)}</strong> },
           { chave: "data", titulo: "Data do pagamento", larguraMinima: 140, celula: op => dataBR(op.data) },
@@ -79,19 +88,20 @@ function situacaoParcela(parcela: ParcelaFolha) {
 }
 
 function ResumoDaParcela({ parcela, abrir }: { parcela: ParcelaFolha; abrir: (destino: "todos" | "pagamentos" | "pendente") => void }) {
+  const celular = useTelaPequena(639);
   const { devido, pago, emAberto, pessoas } = parcela.resumo;
   const percentual = percentualPago(pago, devido);
   return <>
-    <div className="folha-totais">
+    <div className="folha-totais" data-extenso={[devido, pago, emAberto].some(v => brl(v).length > 11) || undefined}>
       {([["Devido aos funcionários", devido, "todos"], ["Já pago", pago, "pagamentos"], ["Falta pagar", emAberto, "pendente"]] as const).map(([rotulo, valor, destino]) =>
-        <button type="button" key={destino} onClick={() => abrir(destino)}>
-          <span>{rotulo} <ArrowUpRight size={15} aria-hidden /></span>
+        <button type="button" key={destino} aria-label={`${rotulo} ${brl(valor)}`} onClick={() => abrir(destino)}>
+          <span>{celular && destino === "todos" ? "Devido" : rotulo} <ArrowUpRight size={15} aria-hidden /></span>
           <strong>{brl(valor)}</strong>
         </button>)}
     </div>
     <div className="folha-vencimento">
       {situacaoParcela(parcela)}
-      <span>Vencimento em <strong>{dataBR(parcela.vencimento)}</strong></span>
+      <span>{celular ? "Vence" : "Vencimento em"} <strong>{dataBR(parcela.vencimento)}</strong></span>
       <span>· {pessoas} {pessoas === 1 ? "pessoa" : "pessoas"}</span>
       {percentual != null && <div className="folha-progresso">
         <ProgressoFolha percentual={percentual} barra />
@@ -106,6 +116,18 @@ function podeMudarVencimento(item: ItemFolha) {
 }
 
 function itemPagavel(item: ItemFolha) { return item.situacao !== "CANCELADO" && Number(item.emAberto) > 0; }
+
+function situacaoSemValores(item: Pick<ItemFolha, "situacao" | "vencimento">) {
+  if (item.situacao === "LIQUIDADO") return <Pill tone="green">Pago</Pill>;
+  if (item.situacao === "CANCELADO") return <Pill>Cancelado</Pill>;
+  return item.vencimento < hoje() ? <Pill tone="red">Vencido</Pill> : <Pill tone="amber">Pendente</Pill>;
+}
+
+function situacaoItem(item: ItemFolha, celular = false) {
+  if (item.situacao === "CANCELADO") return <Pill>Cancelado</Pill>;
+  if (!itemPagavel(item)) return <Pill tone="green">Pago</Pill>;
+  return <Pill tone="amber">{celular && item.situacao === "PARCIAL" ? "Parcial" : "Pendente"}</Pill>;
+}
 
 function contextoDaUrl() {
   const params = new URLSearchParams(window.location.search);
@@ -210,19 +232,32 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
     setGesto(acao);
   }
 
-  function acoesItem(item: ItemFolha) {
+  function acoesDisponiveis(item: ItemFolha) {
     const pagar = podeLancar && itemPagavel(item);
     const ver = podeAbrirOperacao && !!item.operacoes.length;
     const corrigir = podeLancar && (item.podeCorrigir ?? (!item.adotado && item.situacao === "PENDENTE"));
     const retirar = podeLancar && item.podeRetirar;
+    return pagar || ver || corrigir || retirar ? { pagar, ver, corrigir, retirar } : null;
+  }
+
+  function acoesItem(item: ItemFolha, celular = false) {
+    const acoes = acoesDisponiveis(item);
+    if (!acoes) return null;
+    const { pagar, ver, corrigir, retirar } = acoes;
     const destino = ver && !pagar && item.operacoes.length === 1
       ? enderecoOperacaoFolha(item.operacoes[0].id, retorno, propriedadeId!) : null;
-    if (!pagar && !ver && !corrigir && !retirar) return null;
     return <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <UiButton type="button" variant="ghost" size="icon" aria-label={`Ações para ${item.nome}`}>
-          <MoreHorizontal aria-hidden />
-        </UiButton>
+        {celular ? (
+          <UiButton type="button" variant="ghost" size="sm" className="min-h-11 gap-1 px-0">
+            {situacaoItem(item, true)}<ChevronDown aria-hidden />
+            <span className="sr-only">Ações para {item.nome}</span>
+          </UiButton>
+        ) : (
+          <UiButton type="button" variant="ghost" size="icon" aria-label={`Ações para ${item.nome}`}>
+            <MoreHorizontal aria-hidden />
+          </UiButton>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {pagar && <DropdownMenuItem onSelect={() => selecionar(item, "individual")}>Registrar pagamento</DropdownMenuItem>}
@@ -248,12 +283,17 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
         {dados && <>
           <CabecalhoTabela titulo="Funcionários da folha" />
           <TabelaFinanceira compacta rotulo="Funcionários da folha" itens={dados.itens} chaveDe={i => i.id}
+            movel={{
+              titulo: i => i.nome,
+              detalhe: i => i.funcao,
+              valor: i => <><span className="sr-only">Vencimento </span>{dataBR(i.vencimento)}</>,
+              estado: situacaoSemValores,
+            }}
             vazio="Nenhum compromisso ativo nesta competência." colunas={[
               { chave: "nome", titulo: "Funcionário", principal: true, larguraFlexivel: true, celula: i => <div className="folha-nome"><span aria-hidden><UserRound size={18} /></span><strong>{i.nome}</strong></div> },
               { chave: "funcao", titulo: "Cargo", celula: i => i.funcao || "—" },
               { chave: "vencimento", titulo: "Vencimento", celula: i => dataBR(i.vencimento) },
-              { chave: "situacao", titulo: "Situação", celula: i => i.situacao === "LIQUIDADO" ? <Pill tone="green">Pago</Pill>
-                : i.situacao === "CANCELADO" ? <Pill>Cancelado</Pill> : i.vencimento < hoje() ? <Pill tone="red">Vencido</Pill> : <Pill tone="amber">Pendente</Pill> },
+              { chave: "situacao", titulo: "Situação", celula: situacaoSemValores },
             ]} />
           <PaginacaoFolha dados={dados} onPagina={setPagina} rotulo="Páginas da folha" />
         </>}
@@ -307,7 +347,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
         {parcela && folha && propriedadeId != null && <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold">{nomeMes(competencia)}</h2>
+              <h2 className="text-lg font-semibold max-sm:sr-only">{nomeMes(competencia)}</h2>
               {parcela.situacao === "CANCELADO" ? <Pill>Cancelada</Pill>
                 : !parcela.resumo.pendentes ? <Pill tone="green">Paga</Pill>
                 : Number(parcela.resumo.pago) > 0 ? <Pill tone="amber">Parcialmente paga</Pill> : <Pill>Em aberto</Pill>}
@@ -350,6 +390,14 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
                 <EstadoLeitura {...detalhe} />
                 {detalhe.dados && <>
                   <TabelaFinanceira compacta rotulo="Funcionários da folha" itens={dadosTabela.itens} chaveDe={item => item.id} vazio="Nenhum funcionário encontrado."
+                    movel={{
+                      titulo: i => i.nome,
+                      valor: i => <><span className="sr-only">Devido no mês </span>{brl(i.devido)}</>,
+                      detalhe: i => i.adotado && "Compromisso de outra operação",
+                      complemento: i => i.situacao === "PARCIAL" && `Falta ${brl(i.emAberto)}`,
+                      estado: i => !acoesDisponiveis(i) && situacaoItem(i, true),
+                      acao: i => acoesItem(i, true),
+                    }}
                     ordenacao={ordem.controle} colunas={[
                       { chave: "nome", titulo: "Funcionário", principal: true, larguraFlexivel: true, larguraMinima: 190, celula: i => <div className="folha-nome">
                         <span aria-hidden><UserRound size={18} /></span>
@@ -361,7 +409,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
                       { chave: "devido", titulo: "A pagar no mês", alinhamento: "direita", larguraMinima: 135, valor: true, celula: i => brl(i.devido) },
                       { chave: "pago", titulo: "Pago", alinhamento: "direita", larguraMinima: 112, celula: i => brl(i.pago) },
                       { chave: "emAberto", titulo: "Em aberto", alinhamento: "direita", larguraMinima: 112, celula: i => brl(i.emAberto) },
-                      { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 104, celula: i => i.situacao === "CANCELADO" ? <Pill>Cancelado</Pill> : itemPagavel(i) ? <Pill tone="amber">Pendente</Pill> : <Pill tone="green">Pago</Pill> },
+                      { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 104, celula: situacaoItem },
                       { chave: "acao", titulo: "Ações", acoes: true, larguraMinima: 84, celula: acoesItem },
                     ]} />
                   <PaginacaoFolha dados={dadosTabela} onPagina={setPagina} rotulo="Páginas da folha" />

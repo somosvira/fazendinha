@@ -88,7 +88,7 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
         setConflito(false);
         setErroSalvar(null);
       }}>Usar configuração salva</Button>}
-      {podeEditar && <div className="flex justify-end"><Button type="submit" disabled={!podeSalvar}>Salvar configuração de estoque</Button></div>}
+      {podeEditar && <div className="flex justify-end"><Button type="submit" className="max-sm:w-full max-sm:h-auto max-sm:min-h-11 max-sm:whitespace-normal" disabled={!podeSalvar}>Salvar configuração de estoque</Button></div>}
     </form>}
     <ConfirmDialog
       open={confirmando}
