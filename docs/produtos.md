@@ -35,7 +35,7 @@ Acréscimos em `Produto`:
 | Campo | Regra |
 |---|---|
 | `produtoCatalogoId?` | FK `RESTRICT`, **único**: no máximo um produto da fazenda por item do catálogo |
-| `nome` | Continua obrigatório e único. Na adoção recebe o nome do catálogo (ver Herança) |
+| `nome` | Continua obrigatório e único. No cadastro e na edição, a comparação ignora maiúsculas, acentos e espaços repetidos. Na adoção recebe o nome do catálogo (ver Herança) |
 | `apresentacao?`, `fabricanteId?`, `classificacaoTecnicaId?` | Null em produto adotado = herda do catálogo. Preenchido = alterado pela fazenda |
 | `codigoReferencia?`, `observacao?`, `conservacao?` | Só da fazenda; não herdam |
 

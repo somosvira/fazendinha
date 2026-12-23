@@ -70,6 +70,37 @@ function chamouSaldos(fetchMock: ReturnType<typeof mockFetch>) {
   return fetchMock.mock.calls.some(([url]) => /\/estoque\/saldos/.test(String(url)));
 }
 
+describe("busca de produto cadastrado sem estoque", () => {
+  const abrir = async (saldos: unknown[]) => {
+    vi.stubGlobal("fetch", mockFetch({ saldos }));
+    render(<EstoqueContent />);
+    await screen.findByText("Ração");
+  };
+  const buscar = (termo: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Buscar produto" }), { target: { value: termo } });
+  const zerado = (n: number, nome: string) => saldo({ produtoId: uid(n), nome, saldo: 0, valor: 0 });
+
+  it("avisa que o produto está no Catálogo e leva até ele mantendo a busca", async () => {
+    await abrir([saldo({}), zerado(2, "Biovit")]);
+    buscar("BIOVIT");
+    expect(await screen.findByText("Biovit está no Catálogo, sem estoque.")).toBeTruthy();
+    expect(screen.queryByText("Nenhum produto bate com a busca.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver no Catálogo" }));
+    expect(await screen.findByRole("link", { name: "Biovit" })).toBeTruthy();
+    expect(new URLSearchParams(location.search).get("aba")).toBe("catalogo");
+  });
+  it("conta os produtos sem estoque quando a busca encontra vários", async () => {
+    await abrir([saldo({}), zerado(2, "Biovit"), zerado(3, "Biovit Plus")]);
+    buscar("biovit");
+    expect(await screen.findByText("2 produtos da busca estão no Catálogo, sem estoque.")).toBeTruthy();
+  });
+  it("mantém o aviso de busca vazia quando o produto não existe", async () => {
+    await abrir([saldo({}), zerado(2, "Biovit")]);
+    buscar("inexistente");
+    expect(await screen.findByText("Nenhum produto bate com a busca.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ver no Catálogo" })).toBeNull();
+  });
+});
+
 describe("EstoqueContent — filtro inicial vindo do módulo", () => {
   it("usa o escopo consolidado da sidebar e descarta filtro de sítio redundante", async () => {
     window.history.replaceState(null, "", "/estoque?propriedadeId=7");
