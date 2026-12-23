@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { limparConsultasEstoque } from "./cacheConsulta";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
 import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, registrarBaixaEstoque, consultarValorizacao } from "./api";
@@ -26,7 +27,7 @@ beforeEach(() => {
   vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: [], total: 0 });
   vi.mocked(renomearLoteProduto).mockResolvedValue(lote);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); limparConsultasEstoque(); });
 describe("ficha do produto", () => {
   it("encaminha o produto genético adotado sem material ao cadastro de vínculo", async () => {
     const pendente = { ...produto, usoGenetico: true, materialGeneticoId: null, produtoCatalogoId: "comercial" };
@@ -588,4 +589,53 @@ it("não oferece retirada quando o físico não forma nenhuma embalagem elegíve
   render(<ProdutoEstoqueDetalhe produtoId="p" />);
   await screen.findByRole("link", { name: "Ver reposição" });
   expect(screen.queryByRole("button", { name: "Registrar retirada" })).toBeNull();
+});
+
+describe("desativar produto na ficha", () => {
+  // Quem lança, com Pecuária só para consulta e gestão restrita, não abre Configurações: a ficha é o caminho.
+  const lancador = { ...operadorEstoque, areas: ["financeiro", "pecuaria"], flags: ["lancar", "restringirGestao", "pecuariaSomenteLeitura"] };
+  const zerado = { ...produto, nome: "Biovit", ativo: true, saldo: "0", rastrearPartidas: false };
+
+  it("desativa o produto sem estoque depois de confirmar e oferece reativar", async () => {
+    vi.mocked(getUsuario).mockReturnValue(lancador);
+    vi.mocked(obterProdutoEstoque).mockResolvedValue(zerado);
+    vi.mocked(editarProduto).mockImplementation(async (_id, dados) => {
+      vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...zerado, ativo: dados.ativo });
+      return { ...zerado, ativo: dados.ativo } as never;
+    });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "Desativar produto" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Desativar produto" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Desativar Biovit?" });
+    expect(editarProduto).not.toHaveBeenCalled();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Desativar" }));
+    await waitFor(() => expect(editarProduto).toHaveBeenCalledWith("p", { ativo: false }));
+    expect(await screen.findByText("Inativo")).toBeTruthy();
+    const reativar = await screen.findByRole("button", { name: "Reativar produto" }) as HTMLButtonElement;
+    await waitFor(() => expect(reativar.disabled).toBe(false));
+    fireEvent.click(reativar);
+    await waitFor(() => expect(editarProduto).toHaveBeenLastCalledWith("p", { ativo: true }));
+  });
+  it.each([
+    { caso: "com saldo", dados: { saldo: "12" }, flags: ["lancar"] },
+    { caso: "com saldos opostos entre sítios", dados: { porSitio: [{ propriedadeId: 1, saldo: 5 }, { propriedadeId: 2, saldo: -5 }] }, flags: ["lancar"] },
+    { caso: "sem permissão de lançar", dados: {}, flags: [] },
+  ])("não oferece desativar $caso", async ({ dados, flags }) => {
+    vi.mocked(getUsuario).mockReturnValue({ ...lancador, flags });
+    vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...zerado, ...dados });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    await screen.findByRole("heading", { name: "Saldo consolidado" });
+    expect(screen.queryByRole("button", { name: "Desativar produto" })).toBeNull();
+  });
+  it("não desativa quando outro sítio ainda tem estoque", async () => {
+    vi.mocked(getUsuario).mockReturnValue(lancador);
+    setPropriedadeAtiva(1);
+    vi.mocked(obterProdutoEstoque).mockImplementation(async (_id, sitio) => sitio ? { ...zerado, propriedadeId: 1 } : { ...zerado, saldo: "8" });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "Desativar produto" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Desativar produto" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Desativar Biovit?" })).getByRole("button", { name: "Desativar" }));
+    expect(await screen.findByText("Este produto ainda tem estoque. Zere o saldo antes de desativar.")).toBeTruthy();
+    expect(editarProduto).not.toHaveBeenCalled();
+  });
 });

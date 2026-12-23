@@ -1,4 +1,5 @@
 import { ColunasProvider } from "./components/colunas/ColunasProvider";
+import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/busca-contrato";
 import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
@@ -15,7 +16,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { CONFIG_FINANCEIRO, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
+import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -326,7 +327,6 @@ export function App() {
   function caminhoFolha(destino: "folha" | "configuracao" | "central" = "folha") {
     const params = new URLSearchParams();
     if (propAtiva != null) params.set("propriedadeId", String(propAtiva));
-    if (destino === "configuracao") params.set("aba", "configuracao");
     if (tab === "recorrentes" || naCentralFinanceira()) {
       const atual = new URLSearchParams(window.location.search);
       for (const chave of ["competencia", "compromissoId"]) {
@@ -334,7 +334,7 @@ export function App() {
         if (valor) params.set(chave, valor);
       }
     }
-    const rota = destino === "central" ? CONFIG_FINANCEIRO : tabToPath("recorrentes");
+    const rota = destino === "central" ? CONFIG_FINANCEIRO : destino === "configuracao" ? CONFIG_FOLHA : tabToPath("recorrentes");
     return rota + (params.size ? "?" + params : "");
   }
 
@@ -346,7 +346,7 @@ export function App() {
         ? `?${new URLSearchParams({ propriedadeId: String(propAtiva) })}`
         : "";
       const alvo = t === "recorrentes" ? caminhoFolha()
-        : t === "config" && (tab === "recorrentes" || tab === "pessoas" || tab === "cadastros" || tab === "plano")
+        : t === "config" && (naCentralFinanceira() || tab === "recorrentes" || tab === "pessoas" || tab === "cadastros" || tab === "plano")
           ? caminhoFolha("central")
           : tabToPath(t) + contextoGerencial;
       if (window.location.pathname + window.location.search !== alvo) navegarPara(alvo);
@@ -750,7 +750,7 @@ export function App() {
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
     : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores} podeAbrirOperacao={canAccessTab("lancar")} />
-    : tab === "recorrentes" ? <GastosRecorrentesPage key={String(propAtiva) + ":" + podeVerValores} propriedadeId={propAtiva} onNav={navegarTab} podeVerValores={podeVerValores} podeLancar={podeVerValores && podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
+    : (tab === "recorrentes" || tab === "config" && isConfiguracaoFolha(window.location.pathname)) ? <GastosRecorrentesPage key={window.location.pathname + ":" + propAtiva + ":" + podeVerValores} propriedadeId={propAtiva} onNav={navegarTab} podeVerValores={podeVerValores} podeLancar={podeVerValores && podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
     : !centralLegada && (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
     ? <FinanceiroContent tab={tab} onNav={navegarTab} centralFinanceira={canAccessTab("config")} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
@@ -765,7 +765,7 @@ export function App() {
             podeCadastros={canAccessTab("cadastros")}
             mostraContas={mostraContas}
             pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
-            folhaHref={podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
+            folhaHref={canAccessTab("config") && podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
             podePecuaria={canAccessTab("config") && canAccessTab("pec-rebanho")}
             podeLancarPecuaria={lancarPecuaria}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
@@ -788,6 +788,7 @@ export function App() {
         />
       )}
     <Fragment key={usuario.id}>
+    <UsuarioBuscaContexto.Provider value={usuario.id}>
     <PrivacidadeFinanceiraContexto.Provider value={privacidadeFinanceira}>
     <div className={"app" + (sideColapsada ? " side-collapsed" : "")}>
       <a className="skip-link" href="#main-content">Ir para o conteúdo</a>
@@ -804,9 +805,6 @@ export function App() {
         current={tab}
         onNav={navegarTab}
         financeiro={visibleTabs}
-        emConfiguracaoFolha={tab === "recorrentes" && new URLSearchParams(window.location.search).get("aba") === "configuracao"}
-        configurarFolha={propAtiva != null && podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes")
-          ? () => navegarPara(caminhoFolha("configuracao")) : undefined}
         podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}
         areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
@@ -865,13 +863,14 @@ export function App() {
             if (Number.isInteger(sitio) && sitio > 0 && sitio <= 2147483647) { setPropriedadeAtiva(sitio); setPropAtiva(sitio); }
             setDeepLinkFiltros(null);
             if (caminho === "/pecuaria/rebanho/animais/novo" && validarRetornoRebanho(contextoRebanhoAtual())) abrirNovoAnimal();
-            else navegarPara(caminho);
+            else navegarPara(isConfiguracaoFolha(destino.pathname) ? caminhoFolha("configuracao") : caminho);
           });
         }}
         podeVer={tabDisponivel}
       />
     </div>
     </PrivacidadeFinanceiraContexto.Provider>
+    </UsuarioBuscaContexto.Provider>
     </Fragment>
     </ColunasProvider>
   );

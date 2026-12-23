@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { consultarPlannerTx, incluirGrupoPlannerTx, previaGrupoPlannerTx } from "./planner.js";
-import { consultaPlannerSchema, incluirGrupoPlannerSchema, previaGrupoPlannerSchema } from "./planner.schemas.js";
+import { consultaPlannerSchema, incluirGrupoPlannerSchema, previaGrupoPlannerSchema, previaSelecaoLivreSchema } from "./planner.schemas.js";
 
 vi.mock("./selecao-contexto.js", () => ({ ampliarContextosSelecaoTx: vi.fn(), referenciasFiltrosSelecaoTx: vi.fn(async () => []) }));
 const mocks = vi.hoisted(() => ({ contextos: new Map<string, Record<string, unknown>>(), adicionar: vi.fn() }));
@@ -208,4 +208,32 @@ it("aptidão devida aparece sem agendamento, separada do DG, com identidade comp
   expect(aptidao).toMatchObject({ nome: "Avaliação de aptidão devida", secao: "REPRODUCAO", tipo: "EXAME_SANITARIO", previstaPara: null,
     contexto: { finalidade: "APTIDAO_REPRODUTIVA", necessidadesPorAnimal: { [animais[0].id]: necessidadeId } } });
   expect(planner.grupos.some(g => g.grupo.origem === "PROTOCOLO")).toBe(true);
+});
+
+describe("prévia restrita da programação", () => {
+  it("lê somente as fêmeas selecionadas no sítio antes de paginar", async () => {
+    const { tx, leitor, animais } = fonte(4);
+    const ids = [animais[1].id, animais[3].id];
+    const grupo = { origem: "LIVRE", nome: "Programação", tipo: "INICIAR_IATF",
+      criterios: { versao: 2, todas: [], qualquer: [], ordenacao: [{ campo: "BRINCO", direcao: "ASC" }], politicaDesconhecidos: "EXCLUIR" },
+      incluidosManualmente: ids,
+    };
+    const entrada = previaSelecaoLivreSchema.parse({ ...consulta, grupo, apenasIncluidos: true, tamanhoPagina: 1 });
+    const primeira = await previaGrupoPlannerTx(tx, entrada);
+    const segunda = await previaGrupoPlannerTx(tx, { ...entrada, pagina: 2 });
+    expect(primeira.total).toBe(2);
+    expect(primeira.animais.map(a => a.animalId)).toEqual([ids[0]]);
+    expect(segunda.animais.map(a => a.animalId)).toEqual([ids[1]]);
+    expect(segunda.fingerprint).toBe(primeira.fingerprint);
+    expect(leitor.localizacaoAnimal.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ propriedadeId: 1, animalId: { in: ids }, animal: expect.objectContaining({ sexo: "F" }) }),
+    }));
+    const anterior = await previaGrupoPlannerTx(tx, { ...entrada, apenasIncluidos: false, tamanhoPagina: 4 });
+    expect(anterior.total).toBe(4);
+    expect(anterior.fingerprint).not.toBe(primeira.fingerprint);
+    const fora = previaSelecaoLivreSchema.parse({ ...entrada, grupo: { ...grupo, incluidosManualmente: [randomUUID()] } });
+    await expect(previaGrupoPlannerTx(tx, fora)).rejects.toThrow(/fora do sítio/);
+    expect(previaSelecaoLivreSchema.safeParse({ ...entrada, grupo: { ...grupo, tipo: "EXAME_SANITARIO" } }).success).toBe(false);
+    expect(previaSelecaoLivreSchema.safeParse({ ...entrada, grupo: { ...grupo, incluidosManualmente: Array.from({ length: 101 }, () => randomUUID()) } }).success).toBe(false);
+  });
 });

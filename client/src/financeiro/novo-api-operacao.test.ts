@@ -22,3 +22,10 @@ it("abre tentativa de reprodução no sítio do fato a partir do Serviço", () =
   expect(url.pathname).toBe("/pecuaria/reproducao");
   expect(Object.fromEntries(url.searchParams)).toEqual({ animalId: "matriz-1", tentativaId: "tentativa-1", propriedadeId: "4", returnTo: "/financeiro/operacoes/1" });
 });
+
+it("não mostra [object Object] quando o servidor devolve o erro como objeto", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: false, error: { name: "ZodError", issues: [] } }), { status: 400 })));
+  const falha = await obterOperacao("op").catch((erro: Error) => erro) as Error;
+  expect(falha.message).not.toContain("[object Object]");
+  expect(falha.message.length).toBeGreaterThan(10);
+});

@@ -3,6 +3,8 @@ import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnimalResumo } from "../types";
+import type { PropsSeletor } from "../components/SeletorAnimais";
+const seletor = vi.hoisted(() => ({ props: null as PropsSeletor | null }));
 vi.mock("../api", () => ({ obterCatalogos: vi.fn().mockResolvedValue({ propriedades: [{ id: 1, nome: "Sítio A" }] }), buscarFichaAnimal: vi.fn() }));
 const mocks = vi.hoisted(() => ({ prever: vi.fn(), criar: vi.fn(), adicionar: vi.fn(), preverAdicao: vi.fn(), rodadas: vi.fn(), rodada: vi.fn(), etapas: vi.fn(), participantes: vi.fn(), tarefas: vi.fn(), cabecalhoComum: vi.fn(), etapasComuns: vi.fn(), tarefasComuns: vi.fn(), eventoComum: vi.fn() }));
 vi.mock("./rodadas-api", async (original) => ({ ...await original<typeof import("./rodadas-api")>(), preverRodada: mocks.prever, criarRodada: mocks.criar, adicionarParticipantes: mocks.adicionar, preverParticipantes: mocks.preverAdicao, listarRodadas: mocks.rodadas, consultarRodada: mocks.rodada, listarEtapasRodada: mocks.etapas, listarParticipantesRodada: mocks.participantes, listarTarefasEtapa: mocks.tarefas }));
@@ -10,7 +12,10 @@ vi.mock("../protocolos/api", async original => ({ ...await original<typeof impor
 vi.mock("../protocolos/ProcedimentosProtocolo", () => ({ ProcedimentosProtocolo: () => null }));
 vi.mock("../reproducao/RegularizarOrigem", () => ({ RegularizarOrigem: ({ propriedadeId }: { propriedadeId: number }) => <p data-testid="regularizacao-sitio">{propriedadeId}</p>, consumoMantidoUltimaAnulacao: () => false }));
 vi.mock("./api", async (original) => ({ ...await original<typeof import("./api")>(), reqSanidade: vi.fn().mockResolvedValue([{ id: "p", nome: "Protocolo publicado", versao: 2, ativo: true, publicadoEm: "2026-10-01" }]) }));
-vi.mock("../components/SeletorAnimais", () => ({ SeletorAnimais: ({ onConfirmar }: { onConfirmar: (v: AnimalResumo[]) => void }) => <button onClick={() => onConfirmar([{ id: "a", brinco: "A01", propriedade: { id: 1, nome: "Sítio A" } }, { id: "b", brinco: "A02", propriedade: { id: 1, nome: "Sítio A" } }] as AnimalResumo[])}>Usar animais</button> }));
+vi.mock("../components/SeletorAnimais", () => ({ SeletorAnimais: (props: PropsSeletor) => {
+  seletor.props = props;
+  return <button onClick={() => props.onConfirmar([{ id: "a", brinco: "A01", propriedade: { id: 1, nome: "Sítio A" } }, { id: "b", brinco: "A02", propriedade: { id: 1, nome: "Sítio A" } }] as AnimalResumo[])}>Usar animais</button>;
+} }));
 vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, ...props }: { value: string; onChange: (v: string) => void }) => <input {...props} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
 import { FormRodada } from "./FormRodada";
 import { AgendaRodadas } from "./AgendaRodadas";
@@ -20,7 +25,7 @@ const previa = { itens: [{ animalId: "a", inicio: "2026-10-06", tarefas: [{ etap
 const pagina = <T,>(itens: T[]) => ({ itens, total: itens.length, pagina: 1, porPagina: 10 });
 beforeEach(() => { window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda&rodadaId=r"); vi.clearAllMocks(); mocks.cabecalhoComum.mockResolvedValue({ ...rodada, modo: "COLETIVO", tipo: "SANITARIO", contagens: { total: 2, atendidos: 0, pendentes: 2 }, precisaoTemporal: "DIA" }); mocks.etapasComuns.mockResolvedValue(pagina([{ id: "e", nome: "Exame", ordem: 1, diaRelativo: 0, unidadeIntervalo: "DIAS", previstaPara: "2026-10-06", precisaoTemporal: "DIA", contagens: { total: 2, atendidos: 0, pendentes: 2 } }])); mocks.tarefasComuns.mockResolvedValue(pagina([])); mocks.prever.mockResolvedValue(previa); mocks.preverAdicao.mockResolvedValue(previa); mocks.criar.mockResolvedValue(rodada); mocks.rodadas.mockResolvedValue(pagina([rodada])); mocks.rodada.mockResolvedValue(rodada); mocks.etapas.mockResolvedValue(pagina([{ id: "e", ordem: 1, diaRelativo: 0, tipo: "EXAME", contagens: { total: 7, pendentes: 5, realizadas: 2, dispensadas: 0, atrasadas: 1 }, contagensFiltradas: { total: 1, pendentes: 1, realizadas: 0, dispensadas: 0, atrasadas: 0 } }])); mocks.participantes.mockResolvedValue(pagina([])); mocks.tarefas.mockResolvedValue(pagina([{ id: "t", etapaId: "e", execucaoId: "x", previstaPara: "2026-10-06", situacao: "PENDENTE", parametros: { tipo: "EXAME" }, execucao: { animalId: "a", propriedadeId: 1, animal: { id: "a", brinco: "A01", nome: null }, protocolo: rodada.protocolo } }])); });
 afterEach(cleanup);
-async function preparar() { await screen.findByRole("option", { hidden: true, name: "Sítio A" }); await alterarControle(screen.getByLabelText("Sítio na data de início"), { target: { value: "1" } }); await alterarControle(screen.getByLabelText("Nome do ciclo"), { target: { value: "Campanha de outubro" } }); expect(screen.queryByLabelText("Buscar animais selecionados")).toBeNull(); fireEvent.click(screen.getByRole("combobox", { name: "Protocolo publicado" })); fireEvent.click(await screen.findByRole("option", { name: "Protocolo publicado · v2" })); await alterarControle(screen.getByLabelText("Início de referência"), { target: { value: "2026-10-06" } }); fireEvent.click(screen.getByRole("button", { name: /Selecionar animais/ })); fireEvent.click(screen.getByRole("button", { name: "Usar animais" })); }
+async function preparar() { await screen.findByRole("option", { hidden: true, name: "Sítio A" }); await alterarControle(screen.getByLabelText("Sítio na data de início"), { target: { value: "1" } }); await alterarControle(screen.getByLabelText("Nome do ciclo"), { target: { value: "Campanha de outubro" } }); expect(screen.queryByLabelText("Buscar animais selecionados")).toBeNull(); fireEvent.click(screen.getByRole("combobox", { name: "Protocolo publicado" })); fireEvent.click(await screen.findByRole("option", { name: "Protocolo publicado · v2" })); await alterarControle(screen.getByLabelText("Início de referência"), { target: { value: "2026-10-06" } }); fireEvent.click(screen.getByRole("button", { name: /Selecionar animais/ })); expect(seletor.props).toMatchObject({ propriedadeId: 1, data: "2026-10-06", limite: 100 }); fireEvent.click(screen.getByRole("button", { name: "Usar animais" })); }
 describe("ciclos de protocolos", () => {
   it("conserva contagens no seletor comum sem duplicar a comparação das etapas", async () => {
     const contagens = { total: 2, pendentes: 2, atendidos: 0 };
@@ -67,7 +72,10 @@ describe("ciclos de protocolos", () => {
   });
   it("adição mantém versão e datas próprias e usa prévia do ciclo", async () => {
     render(<FormRodada rodada={rodada} onFechar={vi.fn()} onSalvo={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Selecionar animais/ })); fireEvent.click(screen.getByRole("button", { name: "Usar animais" }));
+    fireEvent.click(screen.getByRole("button", { name: /Selecionar animais/ }));
+    expect(seletor.props).toMatchObject({ propriedadeId: 1, limite: 100 });
+    expect(seletor.props?.data).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Usar animais" }));
     expect(screen.getByLabelText("Protocolo publicado")).toHaveProperty("disabled", true);
     await alterarControle(screen.getByLabelText("Início de A02"), { target: { value: "2026-10-08" } });
     await alterarControle(screen.getByLabelText("Motivo da data diferente"), { target: { value: "Animal entrou dois dias depois" } });

@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConferenciaEstoque, diferencaDaLinha, lerNumero } from "./ConferenciaEstoque";
+import { confirmarAjusteConferencia, listarPartidasProduto, previaAjusteEstoque, type LoteProdutoDTO, type PreviaAjusteDTO, type SaldoDTO } from "./api";
+import { podeVerValoresFinanceiros } from "@/financeiro/permissoes";
+
+vi.mock("../lib/auth", async original => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: () => ({ id: 4, nome: "Ana Souza" }) }));
+vi.mock("@/financeiro/permissoes", () => ({ podeVerValoresFinanceiros: vi.fn(() => true) }));
+vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), previaAjusteEstoque: vi.fn(), confirmarAjusteConferencia: vi.fn(), listarPartidasProduto: vi.fn() }));
+
+const saldo = (over: Partial<SaldoDTO>): SaldoDTO => ({
+  produtoId: "p1", nome: "Azium", materialGeneticoId: null, categoria: null, unidade: "UN", centrosCusto: [], saldo: 2,
+  custoMedio: 27.5, valor: 55, minimoEstoque: null, abaixoMinimo: false, unidadeContagem: "frasco", ...over,
+} as SaldoDTO);
+const previa = (over: Partial<PreviaAjusteDTO>): PreviaAjusteDTO => ({
+  saldoAnterior: 2, saldoNovo: 6, diferenca: 4, saldoMudou: false, semBase: false, estimado: false, valorTotal: 110, custoUnitario: 27.5, impedimento: null, ...over,
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.mocked(podeVerValoresFinanceiros).mockReturnValue(true);
+  vi.mocked(previaAjusteEstoque).mockImplementation(async input => previa({ diferenca: input.diferenca!, saldoNovo: 2 + input.diferenca!, valorTotal: input.diferenca! * 27.5 }));
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
+
+async function aguardarPrevia() { await act(async () => { await vi.advanceTimersByTimeAsync(350); }); }
+
+describe("conferência rápida do estoque", () => {
+  it("lê números com vírgula e calcula a diferença no modo escolhido", () => {
+    expect(lerNumero("1,5")).toBe(1.5);
+    expect(lerNumero("1.000,25")).toBe(1000.25);
+    expect(lerNumero("")).toBeNull();
+    const p = saldo({ saldo: 2 });
+    expect(diferencaDaLinha(p, "DIFERENCA", "4")).toBe(4);
+    expect(diferencaDaLinha(p, "CONTAGEM", "6")).toBe(4);
+    expect(diferencaDaLinha(p, "CONTAGEM", "2")).toBeNull();
+  });
+
+  it("soma com o +, mostra o novo saldo e o valor pela prévia do servidor", async () => {
+    render(<ConferenciaEstoque saldos={[saldo({})]} onConfirmado={vi.fn()} autoFoco={false} />);
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: "Aumentar Azium" }));
+    expect((screen.getByRole("textbox", { name: "Somar ou retirar de Azium" }) as HTMLInputElement).value).toBe("4");
+    await aguardarPrevia();
+    expect(previaAjusteEstoque).toHaveBeenLastCalledWith({ produtoId: "p1", saldoEsperado: 2, diferenca: 4 }, expect.any(AbortSignal));
+    expect(await screen.findAllByText("+R$ 110,00")).not.toHaveLength(0);
+    expect(screen.getByText("1 produto alterado")).toBeTruthy();
+  });
+
+  it("revisa e confirma cada produto com a justificativa do lote, e Enter confirma", async () => {
+    vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 2, quantidadeContada: 6, diferenca: 4, valorTotal: 110, custoUnitario: 27.5 });
+    const onConfirmado = vi.fn();
+    render(<ConferenciaEstoque saldos={[saldo({})]} onConfirmado={onConfirmado} autoFoco={false} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Somar ou retirar de Azium" }), { target: { value: "4" } });
+    await aguardarPrevia();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 1 ajuste" });
+    const justificativa = within(modal).getByRole("textbox", { name: "Justificativa" });
+    expect((justificativa as HTMLTextAreaElement).value).toMatch(/^Conferência \d\d\/\d\d · Ana Souza$/);
+    fireEvent.keyDown(justificativa, { key: "Enter" });
+    await waitFor(() => expect(confirmarAjusteConferencia).toHaveBeenCalledWith(expect.objectContaining({ produtoId: "p1", saldoEsperado: 2, diferenca: 4, observacao: expect.stringContaining("Ana Souza") })));
+    await waitFor(() => expect(onConfirmado).toHaveBeenCalled());
+    expect(await screen.findByText("1 ajuste registrado.")).toBeTruthy();
+  });
+
+  it("produto sem valor registrado pede o valor e a origem antes de liberar", async () => {
+    vi.mocked(previaAjusteEstoque).mockImplementation(async input => previa({ semBase: true, valorTotal: input.custoUnitario != null ? input.diferenca! * input.custoUnitario : null, custoUnitario: input.custoUnitario ?? null }));
+    vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 0, quantidadeContada: 100, diferenca: 100, valorTotal: 35, custoUnitario: 0.35 });
+    render(<ConferenciaEstoque saldos={[saldo({ produtoId: "p2", nome: "Agulha", saldo: 0, custoMedio: null, unidadeContagem: null })]} onConfirmado={vi.fn()} autoFoco={false} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Somar ou retirar de Agulha" }), { target: { value: "100" } });
+    await aguardarPrevia();
+    expect(await screen.findByText("Informe o valor pago e de onde ele vem.", { exact: false })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: /Valor por .* de Agulha/ }), { target: { value: "0,35" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Origem do valor de Agulha" }), { target: { value: "NF 4512 de 10/12" } });
+    await aguardarPrevia();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar 1 ajuste" }));
+    await waitFor(() => expect(confirmarAjusteConferencia).toHaveBeenCalledWith(expect.objectContaining({ diferenca: 100, custoUnitario: 0.35, referenciaValor: "NF 4512 de 10/12", evidenciaValor: "NF 4512 de 10/12" })));
+  });
+
+  it("mostra o impedimento da retirada e o conflito por produto sem desfazer os outros", async () => {
+    vi.mocked(previaAjusteEstoque).mockImplementation(async input => input.produtoId === "p1"
+      ? previa({ diferenca: -1, saldoNovo: 1, valorTotal: -27.5 })
+      : previa({ diferenca: -1, saldoNovo: 2, valorTotal: -10 }));
+    vi.mocked(confirmarAjusteConferencia).mockImplementation(async input => {
+      if (input.produtoId === "p3") throw new Error("O estoque mudou desde a consulta.");
+      return { id: "m1", operacaoId: "o1", saldoAnterior: 2, quantidadeContada: 1, diferenca: -1, valorTotal: -27.5, custoUnitario: 27.5 };
+    });
+    render(<ConferenciaEstoque saldos={[saldo({}), saldo({ produtoId: "p3", nome: "Banamine", saldo: 3, custoMedio: 10 })]} onConfirmado={vi.fn()} autoFoco={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir Azium" }));
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir Banamine" }));
+    await aguardarPrevia();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar 2 ajustes" }));
+    expect(await screen.findByText("O estoque mudou desde a consulta.")).toBeTruthy();
+    expect(screen.getByText(/1 ajuste registrado\. 1 precisa de nova conferência\./)).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "Somar ou retirar de Banamine" }) as HTMLInputElement).value).toBe("-1");
+  });
+
+  it("sem permissão de valores, não mostra custo nem efeito em reais", async () => {
+    vi.mocked(podeVerValoresFinanceiros).mockReturnValue(false);
+    render(<ConferenciaEstoque saldos={[saldo({})]} onConfirmado={vi.fn()} autoFoco={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar Azium" }));
+    await aguardarPrevia();
+    expect(screen.queryByText(/R\$/)).toBeNull();
+  });
+
+  it("produto com lotes ajusta no próprio Estoque: retirada usa o único lote com saldo", async () => {
+    const lote = (o: Partial<LoteProdutoDTO>): LoteProdutoDTO => ({ id: "l1", codigo: "L1", nome: "Lote março", validade: "2027-03-01", saldo: "2", origemRastreio: "MANUAL", ...o });
+    vi.mocked(listarPartidasProduto).mockResolvedValue([lote({}), lote({ id: "l2", nome: "Lote vazio", saldo: "0" })]);
+    vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 2, quantidadeContada: 1, diferenca: -1, valorTotal: -27.5, custoUnitario: 27.5 });
+    render(<ConferenciaEstoque saldos={[saldo({ rastrearPartidas: true, nome: "Ganaseg" })]} onConfirmado={vi.fn()} autoFoco={false} />);
+    expect(screen.queryByRole("button", { name: "Ajustar por lote" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Somar ou retirar de Ganaseg" }), { target: { value: "-1" } });
+    const seletor = await screen.findByRole("combobox", { name: "Lote de Ganaseg" }) as HTMLSelectElement;
+    expect(seletor.value).toBe("l1");
+    expect(within(seletor).queryByRole("option", { name: /Lote vazio/ })).toBeNull();
+    await aguardarPrevia();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 1 ajuste" });
+    expect(within(modal).getByText("Lote março")).toBeTruthy();
+    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar 1 ajuste" }));
+    await waitFor(() => expect(confirmarAjusteConferencia).toHaveBeenCalledWith(expect.objectContaining({ diferenca: -1, partidas: [{ partidaId: "l1", quantidade: -1 }] })));
+  });
+
+  it("produto com lotes: entrada pede o lote e aceita lote novo com validade", async () => {
+    vi.mocked(listarPartidasProduto).mockResolvedValue([
+      { id: "l1", codigo: "L1", nome: "Lote A", validade: null, saldo: "1", origemRastreio: "MANUAL" },
+      { id: "l2", codigo: "L2", nome: "Lote B", validade: null, saldo: "1", origemRastreio: "MANUAL" },
+    ]);
+    vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 2, quantidadeContada: 5, diferenca: 3, valorTotal: 82.5, custoUnitario: 27.5 });
+    render(<ConferenciaEstoque saldos={[saldo({ rastrearPartidas: true, nome: "Ganaseg" })]} onConfirmado={vi.fn()} autoFoco={false} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Somar ou retirar de Ganaseg" }), { target: { value: "3" } });
+    const seletor = await screen.findByRole("combobox", { name: "Lote de Ganaseg" }) as HTMLSelectElement;
+    expect(seletor.value).toBe("");
+    await aguardarPrevia();
+    expect(screen.getByText(/1 com pendência/)).toBeTruthy();
+    fireEvent.change(seletor, { target: { value: "novo" } });
+    fireEvent.change(screen.getByLabelText("Validade do lote novo de Ganaseg"), { target: { value: "2027-06-30" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 1 ajuste" });
+    expect(within(modal).getByText("Lote novo · validade 30/06/2027")).toBeTruthy();
+    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar 1 ajuste" }));
+    await waitFor(() => expect(confirmarAjusteConferencia).toHaveBeenCalledWith(expect.objectContaining({ partidas: [{ validade: "2027-06-30", quantidade: 3 }] })));
+  });
+});

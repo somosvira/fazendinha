@@ -8,6 +8,20 @@ vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolved
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(listarPartidasNutricionais).mockResolvedValue([]); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("controle de lotes por validade", () => {
+  it("na ficha, só avisa o estoque sem validade e não mostra a chave de ativação", async () => {
+    vi.mocked(listarPartidasNutricionais).mockResolvedValue([{ id: "l", codigo: "LEGADO", nome: "Sem validade", validade: null, saldo: "20", origemRastreio: "LEGADO_NAO_IDENTIFICADO" }]);
+    render(<PartidasProduto somenteIdentificar unidade="un" produtoId="p" propriedadeId={2} rastreado onMudou={vi.fn()} />);
+    expect(await screen.findByText("20 un sem validade")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText("Ativo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Identificar validade" }));
+    expect(screen.getByRole("button", { name: "Confirmar identificação" })).toBeTruthy();
+  });
+  it("na ficha, sem estoque sem validade, não mostra nada", async () => {
+    const { container } = render(<PartidasProduto somenteIdentificar produtoId="p" propriedadeId={2} rastreado onMudou={vi.fn()} />);
+    await waitFor(() => expect(listarPartidasNutricionais).toHaveBeenCalled());
+    expect(container.innerHTML).toBe("");
+  });
   it("na edição, ativar abre a prévia e exige confirmação", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 0, saldos: [] }) }));
     const onMudou = vi.fn();

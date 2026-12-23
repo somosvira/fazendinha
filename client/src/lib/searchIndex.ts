@@ -45,7 +45,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   // — Financeiro (grupo "Visão & gestão" / abas do ABAS) —
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
   { id: "gestao-pessoas", tab: "pessoas", label: "Pessoas", grupo: "Financeiro", sinonimos: ["funcionários", "colaboradores", "trabalhadores", "admissão", "equipe"] },
-  { id: "config-folha", tab: "recorrentes", label: "Configurar folha", caminho: "/financeiro/gastos-recorrentes?aba=configuracao", grupo: "Financeiro", exigeLancamento: true, exigeValores: true, sinonimos: ["vencimento", "recorrência salarial"] },
+  { id: "config-folha", tab: "config", label: "Configurar folha", caminho: "/configuracoes/financeiro/folha", grupo: "Financeiro", exigeLancamento: true, exigeValores: true, sinonimos: ["vencimento", "recorrência salarial"] },
   { id: "fin-recorrentes", tab: "recorrentes", label: "Folha de pagamento", grupo: "Financeiro", sinonimos: ["folha salarial", "gastos recorrentes", "pagamentos de pessoal"] },
   { id: "fin-gastos", tab: "gastos", label: "Compromissos", grupo: "Financeiro", sinonimos: ["gastos", "despesa", "despesas", "custo", "custos", "saída", "saídas", "lançamentos", "notas"], descricao: "Valores a pagar e a receber" },
   { id: "fin-lancar", tab: "lancar", label: "Operações", grupo: "Financeiro", sinonimos: ["lançar", "lançamento", "registrar", "entrada", "receita", "saída", "nova nota", "nova operação"], descricao: "Fatos de negócio e seus efeitos financeiros e físicos" },
@@ -55,6 +55,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   // terem backend real (ver data/acessos.ts).
   { id: "fin-relatorio", tab: "relatorio", label: "Relatórios", grupo: "Financeiro", sinonimos: ["central de relatórios", "relatório gerencial", "dre", "fluxo de caixa"], descricao: "Central de relatórios de toda a fazenda" },
   { id: "estoque", tab: "estoque", label: "Estoque", grupo: "Financeiro", sinonimos: ["insumo", "insumos", "saldo", "almoxarifado", "medicamento", "produto", "defensivo", "fertilizante"], descricao: "Estoque de insumos — saldos, movimentos e ajustes" },
+  { id: "acao-conferir-estoque", tab: "estoque", label: "Conferir estoque", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/estoque?conferir=1", sinonimos: ["ajustar estoque", "ajuste de estoque", "contagem", "inventário", "somar estoque", "retirar do estoque", "conciliação"], descricao: "Somar, retirar ou informar a contagem de vários produtos de uma vez" },
   { id: "estoque-reposicao", tab: "estoque", label: "Reposição de estoque", grupo: "Financeiro", caminho: "/estoque?aba=reposicao", sinonimos: ["reposição", "estoque mínimo", "repor materiais"], descricao: "Saldos com necessidade ou aviso de reposição" },
 
   // — Pecuária: cadastro individual único, independentemente da finalidade —

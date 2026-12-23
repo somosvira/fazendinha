@@ -55,7 +55,7 @@ export function ConfiguracaoFolha({ propriedadeId, podeLancar, voltar, children 
   const consultar = useCallback((signal: AbortSignal) => consultarRecorrenciaFolha(propriedadeId!, signal), [propriedadeId]);
   const leitura = useConsultaFolha(consultar, propriedadeId != null);
   return <PaginaFinanceira>
-    <PageHeader titulo="Configurar folha" acao={<Button secondary onClick={voltar}><ArrowLeft size={16} aria-hidden />Voltar para a folha</Button>} />
+    <PageHeader titulo="Configurar folha" acao={<Button secondary onClick={voltar}><ArrowLeft size={16} aria-hidden />Voltar para Configurações</Button>} />
     <Panel>
       <EstadoLeitura {...leitura} />
       {propriedadeId == null && <Empty>Selecione um sítio para configurar a folha.</Empty>}

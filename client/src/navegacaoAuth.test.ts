@@ -116,9 +116,18 @@ describe("Pessoas e gastos recorrentes", () => {
     }
     expect(podeAcessarTab(perfil, "gastos")).toBe(false);
     expect(podeAcessarTab(perfil, "lancar")).toBe(false);
-    const config = "/financeiro/gastos-recorrentes?aba=configuracao";
-    expect(podeAcessarCaminho(perfil, config)).toBe(false);
-    expect(podeAcessarCaminho({ ...perfil, flags: ["verValores", "lancar"] }, config)).toBe(true);
+    const config = "/configuracoes/financeiro/folha?competencia=2026-12&compromissoId=cp-1&propriedadeId=7";
+    const legado = "/financeiro/gastos-recorrentes?aba=configuracao&competencia=2026-12&compromissoId=cp-1&propriedadeId=7";
+    const lancador = { ...perfil, flags: ["verValores", "lancar"] };
+    for (const caminho of [config, legado]) {
+      expect(podeAcessarCaminho(perfil, caminho)).toBe(false);
+      expect(podeAcessarCaminho(lancador, caminho)).toBe(true);
+      expect(destinoDepoisDoLogin(caminho, lancador)).toBe(config);
+      expect(podeAcessarCaminho({ ...lancador, flags: ["verValores"] }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...lancador, flags: ["lancar"] }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...lancador, flags: [...lancador.flags, "restringirGestao"] }, caminho)).toBe(false);
+      expect(podeAcessarCaminho({ ...lancador, areas: ["pecuaria"] }, caminho)).toBe(false);
+    }
   });
 });
 

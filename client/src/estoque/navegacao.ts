@@ -1,17 +1,20 @@
-import { abrirRotaNovaOperacao } from "../router";
+import { navegarPara } from "../router";
 import { somenteConsulta } from "../lib/modoApp";
 import type { MovimentoDTO } from "./api";
 import { temAcessoArea, type AreaId } from "../lib/areas";
 import { getUsuario } from "../lib/auth";
 
-/** Atalho da tela de Estoque para "Nova operação" do tipo Ajuste de estoque.
- *  Contrato de URL (lido por OperacoesFinanceiras):
- *    /financeiro/operacoes/nova?tipo=AJUSTE_ESTOQUE[&produto=<produtoId>]
- *  O ajuste em si é uma operação financeira (não há mais contagem por modal). */
-export function abrirAjusteEstoque(produtoId?: string) {
-  abrirRotaNovaOperacao(produtoId ? { ajusteEstoqueProdutoId: produtoId } : { ajusteEstoque: true });
+/** Ajuste de estoque sem sair do Estoque: o mesmo formulário de operação (Ajuste de estoque),
+ *  aberto em /estoque?ajustar=1[&produto=<produtoId>]&returnTo=<tela de origem>.
+ *  O returnTo devolve à lista ou à ficha do produto ao voltar ou depois de salvar. */
+export const hrefAjusteEstoque = (produtoId?: string, returnTo = window.location.pathname + window.location.search) =>
+  `/estoque?${new URLSearchParams({ ajustar: "1", ...(produtoId ? { produto: produtoId } : {}), returnTo })}`;
+export function abrirAjusteEstoque(produtoId?: string, returnTo?: string) {
+  navegarPara(hrefAjusteEstoque(produtoId, returnTo));
 }
 
+/** Conferência rápida de um produto: volta à ficha dele. */
+export const hrefConferenciaProduto = (produtoId: string) => `/estoque?${new URLSearchParams({ conferir: "1", produto: produtoId })}`;
 export const codigoOperacao = (numero: number) => `OP-${String(numero).padStart(4, "0")}`;
 
 export type DestinoMovimento = { href: string; rotulo: string; area: AreaId };

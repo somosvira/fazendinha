@@ -92,7 +92,7 @@ function comIncluirInativos(path: string, incluirInativos?: boolean): string {
 
 // ---------- animais ----------
 
-export const listarAnimais = (filtros: ListarFiltros, propriedadeId?: number, signal?: AbortSignal) => {
+export const listarAnimais = (filtros: ListarFiltros, propriedadeId?: number | null, signal?: AbortSignal) => {
   const params = new URLSearchParams();
   for (const [chave, valor] of Object.entries(filtros)) {
     if (Array.isArray(valor)) valor.forEach(v => params.append(chave, String(v)));
@@ -318,3 +318,7 @@ export const obterPainelRebanho = (opts?: { periodoDias?: number }) => {
 };
 
 export const obterCatalogos = (signal?: AbortSignal) => req<Catalogos>("/catalogos", { signal });
+
+/** Consulta estruturada para o diálogo. O sítio explícito do formulário prevalece sobre a preferência da sessão. */
+export const consultarBusca = <T>(consulta: import("./components/busca-contrato").ConsultaBusca & { versao: 1 }, signal?: AbortSignal) =>
+  req<T>("/animais/consulta", { method: "POST", body: JSON.stringify(consulta), signal }, consulta.propriedadeId);

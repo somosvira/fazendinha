@@ -1,8 +1,20 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SelecaoAnimaisProgramacao } from "./SelecaoAnimaisProgramacao";
 import { obterOpcoesSelecao, previaGrupo, type PreviaPlanner, type AnimalPlanner } from "./planner-api";
+import { revalidarSelecao, type PropsSeletor } from "../components/SeletorAnimais";
+import type { AnimalResumo } from "../types";
+const seletor = vi.hoisted(() => ({ props: null as PropsSeletor | null }));
+vi.mock("../components/SeletorAnimais", () => ({
+  revalidarSelecao: vi.fn(),
+  SeletorAnimais: (props: PropsSeletor) => {
+    seletor.props = props;
+    return <div role="dialog" aria-label="Busca 68 filtros">
+      <button onClick={() => props.onCancelar()}>Cancelar busca rebanho</button>
+    </div>;
+  },
+}));
 import { criteriosVazios } from "./EditorSelecaoVisita";
 const previa = (animais: AnimalPlanner[], total: number): PreviaPlanner => ({ animais, total, pagina: 1, tamanhoPagina: 10, fingerprint: "teste", grupo: { grupo: { origem: "LIVRE", nome: "Seleção", criterios: criteriosVazios(), tipo: "INICIAR_IATF", incluidosManualmente: [] }, nome: "Seleção", secao: "REPRODUCAO", janela: "EXTRA", tipo: "INICIAR_IATF", protocolo: null, turma: null, etapa: null, previstaPara: null, precisaoTemporal: null, criterios: criteriosVazios(), totalAnimais: total, totalProcedimentos: total, emVisitaAberta: 0 } });
 vi.mock("./planner-api", async original => ({ ...await original<typeof import("./planner-api")>(), obterOpcoesSelecao: vi.fn(), previaGrupo: vi.fn() }));
@@ -93,4 +105,77 @@ it("descarta as alterações do diálogo ao cancelar", async () => {
   expect(identificar).not.toHaveBeenCalled();
   abrirBusca();
   expect((await screen.findByRole("checkbox", { name: "Selecionar 123" })).getAttribute("aria-checked")).toBe("true");
+});
+
+it("hidrata seleção no buscador de 68 filtros e revalida apenas os IDs escolhidos na programação", async () => {
+  const resumo = (id: string) => ({ id, brinco: id } as AnimalResumo);
+  const antigo = resumo("anterior"), novo = resumo("novo");
+  vi.mocked(revalidarSelecao).mockResolvedValue([antigo]);
+  const identificados: AnimalPlanner[] = [{ animalId: "novo", brinco: "novo", motivos: [], tarefaId: null, visitasAbertas: [],
+    impedimentoProgramacao: "Aguarda exame de aptidão" }];
+  vi.mocked(previaGrupo).mockResolvedValue(previa(identificados, 1));
+  const selecionar = vi.fn(), identificar = vi.fn();
+  render(<SelecaoAnimaisProgramacao propriedadeId={1} data="2026-11-07" inicio="2026-11-07T08:00"
+    selecionados={["anterior"]} onSelecionados={selecionar} onIdentificados={identificar} />);
+  expect(screen.getByRole("button", { name: "Selecionar animais" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Buscar no rebanho" }));
+  await screen.findByRole("dialog", { name: "Busca 68 filtros" });
+  expect(revalidarSelecao).toHaveBeenCalledWith(["anterior"], {
+    propriedadeId: 1, sexo: "F", data: "2026-11-07", somenteAtivos: true,
+  });
+  expect(seletor.props).toMatchObject({ propriedadeId: 1, sexo: "F", data: "2026-11-07", limite: 100, inicial: [antigo] });
+  expect(previaGrupo).not.toHaveBeenCalled();
+  await act(async () => { await seletor.props!.onConfirmar([novo]); });
+  expect(previaGrupo).toHaveBeenCalledWith(1, "2026-11-07", expect.objectContaining({
+    tipo: "INICIAR_IATF", incluidosManualmente: ["novo"],
+  }), 1, 100, "2026-11-07T11:00:00.000Z", true);
+  expect(identificar).toHaveBeenCalledWith(identificados);
+  expect(selecionar).toHaveBeenCalledWith(["novo"]);
+});
+
+it("preserva a seleção se a consulta restrita devolver um animal ausente", async () => {
+  vi.mocked(revalidarSelecao).mockResolvedValue([]);
+  vi.mocked(previaGrupo).mockResolvedValue(previa([], 0));
+  const selecionar = vi.fn(), identificar = vi.fn();
+  render(<SelecaoAnimaisProgramacao propriedadeId={1} data="2026-11-07" selecionados={[]}
+    onSelecionados={selecionar} onIdentificados={identificar} />);
+  fireEvent.click(screen.getByRole("button", { name: "Buscar no rebanho" }));
+  await screen.findByRole("dialog", { name: "Busca 68 filtros" });
+  await expect(seletor.props!.onConfirmar([{ id: "novo" } as AnimalResumo])).rejects.toThrow(/seleção mudou/);
+  expect(selecionar).not.toHaveBeenCalled();
+  expect(identificar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar busca rebanho" }));
+  expect(screen.queryByRole("dialog", { name: "Busca 68 filtros" })).toBeNull();
+});
+
+
+it("descarta a hidratação anterior quando muda o contexto da programação", async () => {
+  let hidratar: (animais: AnimalResumo[]) => void = () => undefined;
+  vi.mocked(revalidarSelecao).mockImplementationOnce(() => new Promise(resolve => { hidratar = resolve; }));
+  const selecionar = vi.fn(), identificar = vi.fn();
+  const props = { propriedadeId: 1, data: "2026-11-07", selecionados: ["a"], onSelecionados: selecionar, onIdentificados: identificar };
+  const view = render(<SelecaoAnimaisProgramacao {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Buscar no rebanho" }));
+  expect(screen.getByRole("status").textContent).toContain("Consultando seleção");
+  view.rerender(<SelecaoAnimaisProgramacao {...props} propriedadeId={2} />);
+  await act(async () => { hidratar([{ id: "a" } as AnimalResumo]); });
+  expect(screen.queryByRole("dialog", { name: "Busca 68 filtros" })).toBeNull();
+  expect(selecionar).not.toHaveBeenCalled();
+  expect(identificar).not.toHaveBeenCalled();
+});
+
+it("permite tentar novamente após falha ao recuperar o grupo inicial", async () => {
+  vi.mocked(revalidarSelecao).mockRejectedValueOnce(new Error("Falha na consulta"));
+  const props = { propriedadeId: 1, data: "2026-11-07", selecionados: ["a"], onSelecionados: vi.fn(), onIdentificados: vi.fn() };
+  render(<SelecaoAnimaisProgramacao {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Buscar no rebanho" }));
+  await screen.findByText("Falha na consulta");
+  expect(screen.queryByRole("dialog", { name: "Busca 68 filtros" })).toBeNull();
+  expect(props.onSelecionados).not.toHaveBeenCalled();
+  const animal = { id: "a" } as AnimalResumo;
+  vi.mocked(revalidarSelecao).mockResolvedValueOnce([animal]);
+  fireEvent.click(screen.getByRole("button", { name: "Buscar no rebanho" }));
+  await screen.findByRole("dialog", { name: "Busca 68 filtros" });
+  expect(seletor.props?.inicial).toEqual([animal]);
+  expect(screen.queryByText("Falha na consulta")).toBeNull();
 });
