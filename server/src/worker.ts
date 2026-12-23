@@ -33,11 +33,18 @@ export default {
     }
     // Manter rotinas existentes a cada 15 minutos.
     if (controller.cron && Math.floor(controller.scheduledTime / 60_000) % 15 !== 0) return;
-    try {
-      const resumo = await comPrismaPorRequisicao(() => processarRecorrenciaFolha(new Date(controller.scheduledTime)));
-      if (resumo.competencias || resumo.falhas) console.info("[folha/recorrencia]", resumo);
-    } catch (erro) {
-      console.error("[folha/recorrencia] falha na rodada", erro instanceof Error ? erro.name : "Erro");
+    const agora = new Date(controller.scheduledTime);
+    const [hora, minuto] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(agora).split(":").map(Number);
+    // Folha e Radar mudam uma vez por dia: rodam às 7h e repetem às 7h15 para cobrir uma falha.
+    // Cada consulta mantém o banco do Neon ligado (e cobrado) por mais 5 minutos.
+    const rodadaDaManha = !controller.cron || (hora === 7 && minuto < 30);
+    if (rodadaDaManha) {
+      try {
+        const resumo = await comPrismaPorRequisicao(() => processarRecorrenciaFolha(agora));
+        if (resumo.competencias || resumo.falhas) console.info("[folha/recorrencia]", resumo);
+      } catch (erro) {
+        console.error("[folha/recorrencia] falha na rodada", erro instanceof Error ? erro.name : "Erro");
+      }
     }
     if (env.LEILOES_ERURAL_ENABLED && new Date(controller.scheduledTime).getUTCMinutes() === 0) {
       try { await comPrismaPorRequisicao(() => sincronizarAmostraErural(new Date(controller.scheduledTime))); }
@@ -55,13 +62,11 @@ export default {
       try { await avaliarAlertasTemporais(db, new Date(controller.scheduledTime)); await avaliarAlertasReprodutivos(db, new Date(controller.scheduledTime)); }
       finally { await db.$disconnect(); }
     }
-    if (env.ASSISTENTE_CONSULTA_ENABLED) {
-      try { await comPrismaPorRequisicao(() => processarRadarDiario(new Date(controller.scheduledTime))); }
+    if (rodadaDaManha && env.ASSISTENTE_CONSULTA_ENABLED) {
+      try { await comPrismaPorRequisicao(() => processarRadarDiario(agora)); }
       catch { console.error("[assistente/radar] processamento diário indisponível"); }
     }
     // Uma rodada por dia, às 6h de Brasília: o cron de 15 minutos só entra no primeiro quarto de hora.
-    const agora = new Date(controller.scheduledTime);
-    const [hora, minuto] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(agora).split(":").map(Number);
     if (hora === 6 && minuto < 15) {
       try { console.info("[metas/apuracao]", await comPrismaPorRequisicao(() => apurarMetasAutomaticas(null, agora))); }
       catch { console.error("[metas/apuracao] apuração automática indisponível"); }
