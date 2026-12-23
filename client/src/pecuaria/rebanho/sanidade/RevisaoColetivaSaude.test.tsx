@@ -160,6 +160,8 @@ it("confere o calendário por identificador, preserva avisos e retira do ciclo s
 it("deixa selecionar novamente após retirar o último participante de um ciclo livre da Agenda", async () => {
   render(<FormRodada contextoColetivo="Sanidade · Agenda" onFechar={vi.fn()} onSalvo={vi.fn()}/>);
   await screen.findByRole("option", { hidden: true, name: "Sede" });
+  expect(screen.getByRole("button", { name: "Selecionar animais" })).toHaveProperty("disabled", true);
+  await selecionar("Sítio na data de início", "1");
   clicar("Selecionar animais");
   clicar("Usar Estrela");
   colar(linha("F0").getByLabelText("Início"), "01/01/2020\tData especial");

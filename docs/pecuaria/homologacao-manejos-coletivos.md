@@ -23,7 +23,15 @@ Em Reprodução, **Começar protocolo** levou as duas matrizes à etapa Animais.
 - O servidor rejeitou o uso de uma chave com um parto diferente, folha desatualizada e formato de exame divergente. Rejeitou também saldo insuficiente, precisão excessiva do exame e participante repetido. A recusa de um item de exame preservou a atomicidade do grupo.
 - Na interface, o teste de regressão de parto combina sucesso, recusa, perda de resposta e uma linha vazia. A recuperação deve repetir somente o pedido sem confirmação, com a chave original. A correção da recusa exige outra revisão. A linha vazia permanece selecionada.
 - Duas instâncias da folha com serviço simulado disputam a mesma versão. A segunda deve recarregar a folha atual e preservar os valores confirmados pela primeira, inclusive ao registrar zero em outro animal. Durante a recarga a grade antiga fica oculta.
-- A criação de um ciclo agora grava o autor também na programação. O ensaio com banco e reversão confirmou a mesma autoria na auditoria e na nova programação. Os ciclos anteriores conservam o histórico original.
+- A criação de um ciclo agora grava o autor também na programação. O ensaio com banco e reversão confirmou a mesma autoria na auditoria e na nova programação. O código não altera programações anteriores.
+
+### Ensaio com a versão integrada
+
+Depois da integração com a busca de animais, os cenários abaixo foram exercitados com o navegador, a API e o PostgreSQL local, dentro de uma transação temporária. A consulta posterior confirmou a reversão das matrizes, do usuário temporário e da folha de teste.
+
+1. O servidor interrompeu a conexão depois de processar o segundo de três partos. A repetição automática enviou o mesmo pedido, inclusive a chave. A terceira linha foi recusada por brinco em uso. Só ela voltou à revisão depois da correção. O recibo final mostrou três partos.
+2. Com a folha aberta no navegador, um segundo operador de teste registrou 11 L pelo serviço. A versão anterior recebeu HTTP 409. Ao voltar à lista, a interface exibiu 11 L e a outra célula vazia. Depois de lançar zero para a segunda matriz, a consulta exibiu duas medições e 11 L no total.
+3. Em largura de celular simulada, oito das dez matrizes receberam valores de teste. A revisão mostrou oito resumos e duas linhas sem alteração. O rascunho foi descartado.
 
 ## Limites
 
