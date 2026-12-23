@@ -311,7 +311,7 @@ export const financeiroRouter = new Hono()
     try { return c.json(await rascunhos.obterRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c))); }
     catch (e) { return falha(c, e); }
   })
-  .put("/financeiro/operacoes/rascunho", exigePermissao("lancar"), zValidator("json", rascunhoOperacaoSchema), async (c) => {
+  .put("/financeiro/operacoes/rascunho", exigePermissao("lancar"), validarCadastro(rascunhoOperacaoSchema), async (c) => {
     try {
       return c.json(await rascunhos.salvarRascunho({
         ...c.req.valid("json"), propriedadeId: await resolverDestinoOperacao(c), usuarioId: exigirUsuarioId(c),
@@ -322,7 +322,7 @@ export const financeiroRouter = new Hono()
     try { await rascunhos.descartarRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c)); return c.body(null, 204); }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/rascunho/confirmacao", exigePermissao("lancar"), zValidator("json", z.object({ versao: z.number().int().positive().optional(), chave: z.string().uuid().optional(), cienciaSaldoNegativo: z.string().max(128).optional() })), async (c) => {
+  .post("/financeiro/operacoes/rascunho/confirmacao", exigePermissao("lancar"), validarCadastro(z.object({ versao: z.number().int().positive().optional(), chave: z.string().uuid().optional(), cienciaSaldoNegativo: z.string().max(128).optional() })), async (c) => {
     try {
       const body = c.req.valid("json"); const propriedadeId = await resolverDestinoOperacao(c); const uid = exigirUsuarioId(c);
       const previa = await rascunhos.lerPreviaRascunho(propriedadeId, uid);
@@ -337,7 +337,7 @@ export const financeiroRouter = new Hono()
     try { return c.json(operacoes.simularParcelas(c.req.valid("json"))); }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/rascunho/documentos/intencao", exigePermissao("lancar"), zValidator("json", uploadIntentSchema), async (c) => {
+  .post("/financeiro/operacoes/rascunho/documentos/intencao", exigePermissao("lancar"), validarCadastro(uploadIntentSchema), async (c) => {
     try {
       const propriedadeId = await resolverDestinoOperacao(c); const uid = exigirUsuarioId(c);
       const rascunho = await rascunhos.obterRascunho(propriedadeId, uid);
@@ -345,7 +345,7 @@ export const financeiroRouter = new Hono()
       return c.json(await documentos.solicitarUploadRascunho(rascunho.id, propriedadeId, uid, c.req.valid("json")), 201);
     } catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/rascunho/documentos/confirmacao-upload", exigePermissao("lancar"), zValidator("json", uploadConfirmacaoSchema), async (c) => {
+  .post("/financeiro/operacoes/rascunho/documentos/confirmacao-upload", exigePermissao("lancar"), validarCadastro(uploadConfirmacaoSchema), async (c) => {
     try { return c.json(await documentos.confirmarUpload(c.req.valid("json").uploadToken, await resolverDestinoOperacao(c), exigirUsuarioId(c)), 201); }
     catch (e) { return falha(c, e); }
   })
@@ -358,7 +358,7 @@ export const financeiroRouter = new Hono()
       return c.body(null, 204);
     } catch (e) { return falha(c, e); }
   })
-  .patch("/financeiro/operacoes/rascunho/documentos/:id", exigePermissao("lancar"), zValidator("json", z.object({ tipo: tipoDocumentoFinanceiroSchema.optional(), numero: z.string().max(80).nullable().optional() })), async (c) => {
+  .patch("/financeiro/operacoes/rascunho/documentos/:id", exigePermissao("lancar"), validarCadastro(z.object({ tipo: tipoDocumentoFinanceiroSchema.optional(), numero: z.string().max(80).nullable().optional() })), async (c) => {
     try {
       const propriedadeId = await resolverDestinoOperacao(c); const uid = exigirUsuarioId(c);
       const rascunho = await rascunhos.obterRascunho(propriedadeId, uid);
@@ -382,7 +382,7 @@ export const financeiroRouter = new Hono()
     }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes", exigePermissao("lancar"), zValidator("json", operacaoSchema.and(z.object({ cienciaSaldoNegativo: z.string().max(128).optional() }))), async (c) => {
+  .post("/financeiro/operacoes", exigePermissao("lancar"), validarCadastro(operacaoSchema.and(z.object({ cienciaSaldoNegativo: z.string().max(128).optional() }))), async (c) => {
     try {
       const { cienciaSaldoNegativo, ...input } = c.req.valid("json");
       if (input.corrigeOperacaoId && !podeVerValores(c)) return c.json({ error: "É necessário poder ver valores para corrigir uma operação." }, 403);
@@ -392,7 +392,7 @@ export const financeiroRouter = new Hono()
       return c.json(apresentarValores(c, await operacoes.criarOperacao({ ...input, propriedadeId, usuarioId: usuarioId(c) }, podeVerValores(c) ? { origem: "direta", token: cienciaSaldoNegativo } : undefined), valoresOperacao), 201);
     } catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/:id/estorno", exigePermissao("lancar"), exigePermissao("verValores"), zValidator("json", estornoSchema), async (c) => {
+  .post("/financeiro/operacoes/:id/estorno", exigePermissao("lancar"), exigePermissao("verValores"), validarCadastro(estornoSchema), async (c) => {
     try {
       const propriedadeId = await resolverEscopoEscrita(c);
       const animais = await operacoes.contarAnimaisOperacao(c.req.param("id"), propriedadeId);
@@ -404,11 +404,11 @@ export const financeiroRouter = new Hono()
     }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/:id/documentos/intencao", exigePermissao("lancar"), zValidator("json", uploadIntentSchema), async (c) => {
+  .post("/financeiro/operacoes/:id/documentos/intencao", exigePermissao("lancar"), validarCadastro(uploadIntentSchema), async (c) => {
     try { return c.json(await documentos.solicitarUploadOperacao(c.req.param("id"), await resolverEscopoEscrita(c), usuarioId(c), c.req.valid("json"), podeVerSalarios(c)), 201); }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/:id/documentos/confirmacao-upload", exigePermissao("lancar"), zValidator("json", uploadConfirmacaoSchema), async (c) => {
+  .post("/financeiro/operacoes/:id/documentos/confirmacao-upload", exigePermissao("lancar"), validarCadastro(uploadConfirmacaoSchema), async (c) => {
     try { return c.json(await documentos.confirmarUpload(c.req.valid("json").uploadToken, await resolverEscopoEscrita(c), usuarioId(c), podeVerSalarios(c)), 201); }
     catch (e) { return falha(c, e); }
   })
@@ -427,7 +427,7 @@ export const financeiroRouter = new Hono()
     try { return c.json(await operacoes.liquidarCompromisso(c.req.param("id"), { ...c.req.valid("json"), propriedadeId: await resolverEscopoEscrita(c), usuarioId: usuarioId(c) }), 201); }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/transferencias", exigePermissao("lancar"), zValidator("json", transferenciaSchema), async (c) => {
+  .post("/financeiro/transferencias", exigePermissao("lancar"), validarCadastro(transferenciaSchema), async (c) => {
     try {
       const input = c.req.valid("json");
       const propriedadeId = await resolverEscopoEscrita(c, input.propriedadeId ?? null);
@@ -450,7 +450,7 @@ export const financeiroRouter = new Hono()
       return c.json(apresentarValores(c, await operacoes.criarTransacaoAvulsa({ ...input, propriedadeId, usuarioId: usuarioId(c) }), valoresTransacao), 201);
     } catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/transacoes/:id/estorno", exigePermissao("lancar"), exigePermissao("verValores"), zValidator("json", estornoSchema), async (c) => {
+  .post("/financeiro/transacoes/:id/estorno", exigePermissao("lancar"), exigePermissao("verValores"), validarCadastro(estornoSchema), async (c) => {
     try {
       const propriedadeId = await resolverEscopoEscrita(c);
       return c.json(apresentarValores(c, await operacoes.estornarTransacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c), verSalarios: podeVerSalarios(c) }), valoresTransacao), 201);
