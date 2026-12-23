@@ -60,6 +60,11 @@ describe("Pecuária somente para consulta", () => {
     for (const path of ["/painel", "/animais", "/animais/a", "/lotes/l/resumo", "/sanidade/exames", "/reproducao", "/leite", "/alertas", "/relatorios"]) {
       expect((await consulta.request(base + path)).status).toBe(200);
     }
+    expect((await consulta.request(base + "/animais/consulta", { method: "POST" })).status).toBe(200);
+    for (const path of ["/animais", "/animais/consulta/alterar", "/outro/animais/consulta"]) {
+      expect((await consulta.request(base + path, { method: "POST" })).status).toBe(403);
+    }
+    expect((await rebanho(usuario({ areas: [] })).request(base + "/animais/consulta", { method: "POST" })).status).toBe(403);
     expect((await consulta.request(base + "/visitas/selecoes/previa", { method: "POST" })).status).toBe(200);
   });
   it("não estende o lançamento financeiro à pecuária, inclusive alertas e tablet", async () => {

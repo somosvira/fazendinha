@@ -20,4 +20,10 @@ export const previaGrupoPlannerSchema = z.object({ propriedadeId: z.number().int
 export const incluirGrupoPlannerSchema = z.object({ chave: z.string().uuid(), propriedadeId: z.number().int().positive(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/), grupo: grupoPlannerSchema, excluidos: z.array(z.string().uuid()).max(100000).default([]) }).strict();
 export type GrupoPlannerInput = z.infer<typeof grupoPlannerSchema>;
 
-export const previaSelecaoLivreSchema = previaGrupoPlannerSchema.extend({ grupo: grupoLivreSchema }).strict();
+export const previaSelecaoLivreSchema = previaGrupoPlannerSchema.extend({
+  grupo: grupoLivreSchema, apenasIncluidos: z.boolean().optional(),
+}).strict().superRefine((entrada, ctx) => {
+  if (entrada.apenasIncluidos && (entrada.grupo.tipo !== "INICIAR_IATF" || entrada.grupo.incluidosManualmente.length > 100)) {
+    ctx.addIssue({ code: "custom", path: ["grupo", "incluidosManualmente"], message: "A consulta restrita da programação admite até 100 animais selecionados." });
+  }
+});

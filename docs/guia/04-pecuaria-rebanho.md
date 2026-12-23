@@ -6,6 +6,18 @@ Animal é a identidade permanente. Categoria, finalidade, sítio, lote, papel re
 
 O brinco é identificação de uso; o ID preserva os vínculos. Uma cria sem brinco definitivo pode receber identificação provisória explícita e ser completada depois, conservando a mesma identidade e história.
 
+## Buscar animal
+
+Abra **Buscar animal** no cabeçalho ou pressione `Ctrl/⌘ Shift K`. A lista começa nos ativos. Escolha a situação, o sexo, a categoria, o lote ou a situação reprodutiva nas listas de cada campo. No celular, toque em **Básicos** para ver os oito atalhos. O campo **Reprodução** filtra pela situação reprodutiva. A busca é atualizada assim que você escolhe uma opção. Para idade, DEL e dias pós-parto, abra o campo, informe o intervalo e clique em **Aplicar filtro**.
+
+Para usar outros critérios ou combinar vários valores do mesmo campo, abra **Filtros avançados**. Escolha o eixo na barra à esquerda e preencha os campos à direita. No celular, escolha o eixo no topo. Para localizar um campo em qualquer eixo, pesquise pelo nome. Nos menus de múltipla escolha, clique nos valores que deseja incluir. Clique de novo para retirar um valor ou escolha **Todos** para limpar o campo. Clique fora do menu ou pressione Esc para fechar a lista. Você pode combinar vários eixos antes de confirmar. Confira a contagem no rodapé e clique em **Aplicar filtros**. Cada filtro volta à busca como um chip acima da tabela. Clique nele para editar ou no × para remover.
+
+Para localizar vacas recém-paridas em lactação, defina **Dias pós-parto** entre 0 e 30 e escolha **DEL** com a condição **Com informação**. DEL conta os dias desde o início da lactação vigente. Dias pós-parto conta desde o último parto válido. Os dois podem ter datas diferentes. O dia zero é um valor válido.
+
+Abra o resumo para conferir o animal sem perder a busca. Em **Filtros avançados**, use **Personalizar** e clique no ícone de olho ao lado de um campo para ocultá-lo ou exibi-lo. Confirme em **Aplicar filtros** ou use **Cancelar** para descartar todas as alterações. Você também pode salvar até oito buscas neste navegador por usuário e sítio.
+
+Nos formulários de seleção múltipla, marque animais em várias páginas e use **Ver seleção** para revisar o conjunto antes de confirmar. Cancelar descarta as alterações da seleção. Na programação reprodutiva, confira ainda os impedimentos na prévia.
+
 ## Cadastro, entrada e nascimento
 
 Animal comprado registra entrada e origem; o cadastro zootécnico não deve ser presumido como pagamento financeiro. Animal nascido pode ser cadastrado ao registrar o parto de sua mãe. Sexo, origem, datas, saldo de partos anteriores e filiação precisam refletir evidências.

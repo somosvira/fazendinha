@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "@/components/Toast";
 import { ListaLotes } from "./ListaLotes";
-import { RebanhoApiError, criarLote, desfazerMovimentacao, editarLote, listarAnimais, listarLotes, listarMovimentacoes, movimentarAnimais, obterCatalogos } from "../api";
+import { RebanhoApiError, consultarBusca, criarLote, desfazerMovimentacao, editarLote, listarAnimais, listarLotes, listarMovimentacoes, movimentarAnimais, obterCatalogos } from "../api";
 import type { Catalogos, Lote } from "../types";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 
@@ -15,6 +15,7 @@ vi.mock("../api", async (importOriginal) => ({
   criarLote: vi.fn(),
   editarLote: vi.fn(),
   listarAnimais: vi.fn(),
+  consultarBusca: vi.fn(),
   obterCatalogos: vi.fn(),
   movimentarAnimais: vi.fn(),
   listarMovimentacoes: vi.fn(),
@@ -58,6 +59,12 @@ beforeEach(() => {
   vi.mocked(editarLote).mockImplementation((id, patch) => Promise.resolve({ ...lotesMock.find((l) => l.id === id)!, ...patch }));
   vi.mocked(obterCatalogos).mockResolvedValue(catalogosMock);
   vi.mocked(listarAnimais).mockResolvedValue({ itens: [], total: 0, painel: { totalAtivos: 0, porCategoria: [], porSitio: [], femeasAtivas: 0, receptorasAtivas: 0 } });
+  vi.mocked(consultarBusca).mockImplementation(async consulta => {
+    const resposta = await listarAnimais({ page:1, pageSize:20, situacao:"ATIVO" });
+    const ids = (consulta as {animalIds?:string[]}).animalIds;
+    const itens = resposta.itens.filter(a=>!ids||ids.includes(a.id)).map(a=>({...a,valores:{}}));
+    return {...resposta,itens,total:itens.length,opcoes:{}} as never;
+  });
   vi.mocked(listarMovimentacoes).mockResolvedValue({ itens: [], total: 0 });
 });
 afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
@@ -199,12 +206,12 @@ describe("Lotes do rebanho", () => {
     fireEvent.click(screen.getByRole("button", { name: /Movimentar animais/ }));
 
     expect(await screen.findByRole("heading", { name: "Selecionar animais" })).toBeTruthy();
-    fireEvent.click(primeiro("checkbox", "Selecionar 0001"));
+    fireEvent.click((await screen.findAllByRole("checkbox",{name:"Selecionar 0001"}))[0]);
     fireEvent.click(screen.getByRole("button", { name: "Continuar (1)" }));
 
     const painel = await screen.findByRole("heading", { name: "Movimentar animal" });
     expect(painel).toBeTruthy();
-    await alterarControle(screen.getByLabelText("Sítio de destino"), { target: { value: "1" } });
+    await alterarControle(await screen.findByLabelText("Sítio de destino"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Movimentar" }));
     await waitFor(() => expect(movimentarAnimais).toHaveBeenCalledWith({ animalIds: ["a1"], propriedadeId: 1, loteId: null, data: expect.any(String), motivo: null }));
     // move e desfazer recarregam as duas seções (lotes + histórico)
@@ -230,9 +237,9 @@ describe("Lotes do rebanho", () => {
     fireEvent.click(screen.getByRole("button", { name: /Movimentar animais/ }));
     expect(await screen.findByRole("heading", { name: "Selecionar animais" })).toBeTruthy();
     await screen.findAllByText("0001");
-    fireEvent.click(primeiro("checkbox", "Selecionar 0001"));
+    fireEvent.click((await screen.findAllByRole("checkbox",{name:"Selecionar 0001"}))[0]);
     fireEvent.click(screen.getByRole("button", { name: "Continuar (1)" }));
-    await alterarControle(screen.getByLabelText("Sítio de destino"), { target: { value: "1" } });
+    await alterarControle(await screen.findByLabelText("Sítio de destino"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Movimentar" }));
 
     await screen.findByText("1 animal movimentado");

@@ -249,15 +249,15 @@ describe("mini abas por tipo de registro", () => {
 describe("busca só de animais (Ctrl/⌘ Shift K)", () => {
   const vaca = { id: "a1", brinco: "DEV-019", nome: "Lactantes 19", sexo: "F", situacao: "ATIVO", categoria: null, propriedade: {id:7,nome:"Sede"}, lote: null };
   function prepararFetch() {
-    const mock = vi.fn(async (url: string) => ({ok:true,json:async()=>url.includes("/catalogos")?{propriedades:[],lotes:[],racas:[],motivosBaixa:[]}:url.includes("/categorias")?{itens:[]}:{itens:[vaca],total:1,painel:{}}}));
+    const mock = vi.fn(async (url: string) => ({ok:true,json:async()=>url.includes("/catalogos")?{propriedades:[],lotes:[],racas:[],motivosBaixa:[]}:url.includes("/categorias")?{itens:[]}:{itens:[vaca],total:1,painel:{},opcoes:{}}}));
     vi.stubGlobal("fetch", mock);return mock;
   }
   it("abre a listagem sem termo e Enter navega à ficha exata sem chamar a busca global", async () => {
     const mock=prepararFetch();const props=baseProps();render(h(CommandPalette,{...props,modo:"animais"}));
     await act(async()=>{await new Promise(r=>setTimeout(r,0));});
-    expect(screen.getByRole("button",{name:/DEV-019/})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Ver resumo de DEV-019"})).toBeTruthy();
     expect(mock.mock.calls.some(([url])=>url.startsWith("/api/busca"))).toBe(false);
-    expect(mock.mock.calls.some(([url])=>url.startsWith("/api/pecuaria/rebanho/animais?"))).toBe(true);
+    expect(mock.mock.calls.some(([url])=>url.startsWith("/api/pecuaria/rebanho/animais/consulta"))).toBe(true);
     expect(screen.queryByRole("navigation",{name:"Tipos de resultado"})).toBeNull();
     fireEvent.keyDown(screen.getByRole("searchbox",{name:"Buscar animal"}),{key:"Enter"});
     expect(props.onNav).not.toHaveBeenCalled();

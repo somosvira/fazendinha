@@ -1,3 +1,5 @@
+import { consultarBusca } from "../../services/pecuaria/rebanho/busca.js";
+import { consultaBuscaSchema } from "../../services/pecuaria/rebanho/busca.calc.js";
 import { listarResponsaveis } from "../../services/pecuaria/responsaveis/responsaveis.js";
 import { leiteRetiradasInternasRouter } from "./leite-retiradas-internas.js";
 import { relatoriosOperacionaisRouter } from "./relatorios-operacionais.js";
@@ -142,6 +144,12 @@ export const rebanhoRouter = new Hono()
     try {
       const escopo = await resolverEscopoLeitura(c);
       return c.json(await animais.listar(c.req.valid("query"), escopo));
+    } catch (e) { return falha(c, e); }
+  })
+  .post("/animais/consulta", validar(consultaBuscaSchema), async (c) => {
+    try {
+      c.header("Cache-Control", "private, no-store");
+      return c.json(await consultarBusca(c.req.valid("json"), await resolverEscopoLeitura(c)));
     } catch (e) { return falha(c, e); }
   })
   .post("/animais", validar(cadastrarAnimalSchema), async (c) => {
