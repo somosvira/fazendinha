@@ -216,7 +216,7 @@ export const simulacaoParcelasSchema = z.object({
 
 export const operacaoSchema = z.object({
   ...composicaoCompra,
-  documentacaoValor: z.object({ referencia: z.string().trim().min(2).max(200), evidencia: z.string().trim().min(5).max(2000) }).strict().optional(),
+  documentacaoValor: z.object({ referencia: z.string().trim().min(2, "Informe a referência do inventário ou origem (pelo menos 2 caracteres).").max(200), evidencia: z.string().trim().min(5, "Informe a evidência do valor do inventário (pelo menos 5 caracteres).").max(2000) }).strict().optional(),
   chave: z.string().uuid("Atualize a confirmação e tente novamente").optional(),
   tipo: z.enum([
     "COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "SERVICO", "VENDA", "APORTE", "RETIRADA",
@@ -363,7 +363,7 @@ export const transacaoAvulsaSchema = z.object({
   propriedadeId: propriedadeIdOpcional,
 });
 
-export const estornoSchema = z.object({ motivo: z.string().trim().min(5).max(300) });
+export const estornoSchema = z.object({ motivo: z.string().trim().min(5, "Informe o motivo do estorno (pelo menos 5 caracteres).").max(300) });
 
 export const rascunhoOperacaoSchema = z.object({
   dados: z.record(z.unknown()),

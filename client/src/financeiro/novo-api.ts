@@ -211,7 +211,7 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
     throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
   });
   const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new ApiError(corpo.error ?? mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes, corpo.saldos);
+  if (!resposta.ok) throw new ApiError(typeof corpo.error === "string" ? corpo.error : mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes, corpo.saldos);
   return corpo as T;
 }
 

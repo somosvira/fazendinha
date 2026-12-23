@@ -167,6 +167,9 @@ function trocarMedidaItem(item: ItemForm, emEmbalagem: boolean): ItemForm {
   };
 }
 
+/** Entradas sem compra: o servidor exige a referência e a evidência do valor informado. */
+const TIPOS_COM_EVIDENCIA = new Set(["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"]);
+
 export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebido = null, condicaoInicial, tipoInicial, produtoInicial, quantidadeInicial, sitioEsperado, retornoEstoque, arremateSimulado = false, operacaoBase = null, onCorrecaoConfirmada, onSalvo }: { config: ConfiguracoesFinanceiras; rascunho?: RascunhoOperacao | null; condicaoInicial?: Condicao; tipoInicial?: string; produtoInicial?: string; quantidadeInicial?: string; sitioEsperado?: number; retornoEstoque?: string; arremateSimulado?: boolean; operacaoBase?: Operacao | null; onCorrecaoConfirmada?: (operacao: Pick<Operacao, "id">) => void; onSalvo: (operacao: Pick<Operacao, "id">) => void }) {
   const [escolhasItens, setEscolhasItens] = useState<Record<number, ProdutoEscolhido>>({});
   const [produtosSelecionados, setProdutosSelecionados] = useState<ConfiguracoesFinanceiras["produtos"]>([]);
@@ -613,7 +616,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     }) : [];
     return {
       tipo, data, descricao: descricao.trim(), valorTotal: comItens ? undefined : valorOperacao,
-      ...(["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"].includes(tipo) ? { documentacaoValor: { referencia: referenciaValor, evidencia: evidenciaValor } } : {}),
+      ...(TIPOS_COM_EVIDENCIA.has(tipo) ? { documentacaoValor: { referencia: referenciaValor, evidencia: evidenciaValor } } : {}),
       descontoComercial: compraComComposicao ? descontoComercial || undefined : undefined, logistica: logisticaPayload,
       parceiroId: parceiroId || undefined, categoriaId: !comItens && categoriaId ? categoriaId : undefined,
       centroCustoId: centroCustoId || undefined, corrigeOperacaoId: operacaoBase?.id, precoAnimais: ehCompraAnimais ? unidadePrecoAnimal : undefined,
@@ -1030,6 +1033,9 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const parceiroValido = !exigeParceiro || !!parceiroSelecionado;
   const composicaoValida = !compraComComposicao || composicaoCompra.valido;
   const freteValido = !logisticaPayload || !!logisticaCategoriaId;
+  const exigeEvidenciaValor = TIPOS_COM_EVIDENCIA.has(tipo);
+  const referenciaValorValida = !exigeEvidenciaValor || referenciaValor.trim().length >= 2;
+  const evidenciaValorValida = !exigeEvidenciaValor || evidenciaValor.trim().length >= 5;
   const totalValido = total > 0 || (!permiteFinanceiro && total >= 0);
   const pendenciasPrevia = ehAjuste ? [
     !saldoProduto && "Produto",
@@ -1045,6 +1051,8 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     !centrosValidos && "Centro de custo dos itens",
     !composicaoValida && "Desconto comercial",
     !freteValido && "Categoria do frete",
+    !referenciaValorValida && "Referência do inventário ou origem",
+    !evidenciaValorValida && "Evidência do valor do inventário",
     !totalValido && "Valor da operação",
     !contaValida && (modoFinanceiro ? "Conta financeira" : "Modo de operação do sítio"),
     exigeRevisaoBanco && "Banco de referência",
@@ -1129,6 +1137,8 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     } else if (permiteFinanceiro && !(total > 0)) {
       return { campo: "valorOperacao", elementId: "campo-valorOperacao" };
     }
+    if (!referenciaValorValida) return { campo: "documentacaoValor.referencia", elementId: "campo-documentacaoValor.referencia" };
+    if (!evidenciaValorValida) return { campo: "documentacaoValor.evidencia", elementId: "campo-documentacaoValor.evidencia" };
     if (!freteValido) return { campo: "logistica.categoriaId", elementId: "campo-logistica.categoriaId" };
     if (!contaValida) return { campo: "contaId", elementId: "campo-contaId" };
     if (exigeRevisaoBanco) return { campo: "bancoReferencia", elementId: bancoPendente ? "secao-bancoReferencia" : "campo-bancoReferencia" };
@@ -1465,7 +1475,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
           onAtualizar={(id, patch) => { setAnimais((atuais) => atuais.map((animal) => animal.id === id ? { ...animal, ...patch } : animal)); setErrosAnimais(({ [animais.findIndex((animal) => animal.id === id)]: _descartado, ...resto }) => resto); }}
           onRemover={(id) => { if (contextoCache) removerCacheAnimal(chaveCacheAnimal(contextoCache, rascunhoCacheId, `edicao:${id}`)); setAnimais((atuais) => atuais.filter((animal) => animal.id !== id)); setErrosAnimais({}); limparCampoInvalido(`animal-${id}`); }}
         />}<ItensOperacao escolhasItens={escolhasItens} propriedadeId={sitioAtivoId ?? undefined} contextoTipo={({ COMPRA_ESTOQUE: "Compra para estoque", INVENTARIO_INICIAL: "Inventário inicial", BONIFICACAO: "Bonificação", VENDA: "Venda" } as Record<string, string>)[tipo] ?? "Operação"} compraAnimais={ehCompraAnimais} deslocamento={ehCompraAnimais ? animais.length : 0} dataFato={data} itens={itens} setItens={alterarListaItens} config={config} ultimosPrecos={ultimosPrecos} custosMedios={custosMedios} movimentaEstoque={movimentaEstoque} saidaEstoque={tipo === "VENDA" || tipo === "DEVOLUCAO"} atualizarItem={atualizarItem} permiteEmbalagem={TIPOS_COM_EMBALAGEM.has(tipo)} escolherProdutoItem={escolherProdutoItem} usarProdutoExistente={usarProdutoExistente} conflitosCatalogo={conflitosCatalogo} aceitaCatalogo={TIPOS_COM_CATALOGO.has(tipo)} itemInvalidoId={itemInvalidoId} porItem={porItem} centroCustoOperacao={centroCustoId} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} erroPartidas={erroPartidas} /></> :<section><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ArrowUpDown aria-hidden /></span>Valor do serviço</h3><label className="block max-w-xs text-sm font-medium">Valor total *<Input id="campo-valorOperacao" aria-label="Valor total da operação" aria-invalid={campoInvalido === "valorOperacao" || undefined} aria-describedby={campoInvalido === "valorOperacao" ? "erro-valorOperacao" : undefined} required min="0.01" step="0.01" type="number" className={CAMPO + classeCampoErro("valorOperacao")} value={valorOperacao} onChange={(e) => { setValorOperacao(e.target.value); limparCampoInvalido("valorOperacao"); }} onBlur={(e) => setValorOperacao(normalizarMoeda(e.target.value))} />{campoInvalido === "valorOperacao" && <CampoErro id="erro-valorOperacao">Informe um valor total maior que zero.</CampoErro>}</label></section>}
-        {["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"].includes(tipo) && <section className="grid gap-3 rounded-lg border border-border p-4"><h3 className="font-semibold">Evidência do valor disponibilizado</h3><label className="text-sm">Referência do inventário ou origem<Input aria-label="Referência do inventário ou origem" required minLength={2} maxLength={200} value={referenciaValor} onChange={e=>setReferenciaValor(e.target.value)} /></label><label className="text-sm">Evidência do valor do inventário<Textarea aria-label="Evidência do valor do inventário" required minLength={5} maxLength={2000} value={evidenciaValor} onChange={e=>setEvidenciaValor(e.target.value)} /></label></section>}
+        {exigeEvidenciaValor && <section className="grid gap-3 rounded-lg border border-border p-4"><h3 className="font-semibold">Evidência do valor disponibilizado</h3><label className="text-sm">Referência do inventário ou origem *<Input id="campo-documentacaoValor.referencia" aria-label="Referência do inventário ou origem" aria-invalid={campoInvalido === "documentacaoValor.referencia" || undefined} aria-describedby={campoInvalido === "documentacaoValor.referencia" ? "erro-documentacaoValor.referencia" : undefined} required minLength={2} maxLength={200} className={classeCampoErro("documentacaoValor.referencia")} value={referenciaValor} onChange={e => { setReferenciaValor(e.target.value); limparCampoInvalido("documentacaoValor.referencia"); }} />{campoInvalido === "documentacaoValor.referencia" && <CampoErro id="erro-documentacaoValor.referencia">Informe a referência do inventário ou origem (pelo menos 2 caracteres).</CampoErro>}</label><label className="text-sm">Evidência do valor do inventário *<Textarea id="campo-documentacaoValor.evidencia" aria-label="Evidência do valor do inventário" aria-invalid={campoInvalido === "documentacaoValor.evidencia" || undefined} aria-describedby={campoInvalido === "documentacaoValor.evidencia" ? "erro-documentacaoValor.evidencia" : undefined} required minLength={5} maxLength={2000} className={classeCampoErro("documentacaoValor.evidencia")} value={evidenciaValor} onChange={e => { setEvidenciaValor(e.target.value); limparCampoInvalido("documentacaoValor.evidencia"); }} />{campoInvalido === "documentacaoValor.evidencia" && <CampoErro id="erro-documentacaoValor.evidencia">Informe a evidência do valor do inventário (pelo menos 5 caracteres).</CampoErro>}</label></section>}
         {compraComComposicao && <section aria-label="Desconto e frete da nota" className="fin-criacao-extras grid items-start gap-4">
           <div className="grid min-w-0 gap-3 rounded-lg border border-border p-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
