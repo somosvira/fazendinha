@@ -47,6 +47,8 @@ Os documentos reúnem propostas, descrições de implementação e decisões de 
 
 ## Evidências e referências históricas
 
+A [homologação local dos manejos coletivos](pecuaria/homologacao-manejos-coletivos.md) cobre Reprodução, Produção de leite e Sanidade. O relatório separa a revisão no navegador, os testes com PostgreSQL e as verificações pendentes.
+
 A [pesquisa de interfaces agro](design/pesquisa-interfaces-agro.md) documenta referências examinadas em uma revisão anterior.
 
 ### Referência visual de responsividade

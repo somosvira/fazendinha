@@ -1,0 +1,44 @@
+.san-coletivo .pm-edicao > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.san-coletivo fieldset { min-width: 0; }
+.san-coletivo.pm-pagina .san-dados-comuns {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+}
+.san-coletivo .san-dados-comuns > * { min-width: 0; }
+.san-coletivo.pm-pagina .san-aplicacao-comum {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: end;
+}
+/* No coletivo, data e hora ocupam células inteiras como os demais campos. */
+.san-coletivo .san-aplicacao-comum > div.grid { display: contents; }
+.san-coletivo .san-aplicacao-comum > div.grid > * { min-width: 0; }
+.san-coletivo .san-dados-comuns .campo-formulario-rotulo { font-size: 14px; }
+.san-coletivo .san-dados-comuns > fieldset {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: start;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  padding: 10px 0 0;
+}
+.san-coletivo .san-dados-comuns > fieldset > p { margin-top: 0; align-self: center; }
+.san-coletivo .pm-edicao:not(:has(.pm-planilha)) + footer {
+  border-top: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .san-coletivo > footer button { flex: 1 1 auto; white-space: normal; height: auto; min-height: 44px; }
+  .san-coletivo.pm-pagina .san-dados-comuns { padding: 10px; }
+}

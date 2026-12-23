@@ -3,15 +3,21 @@ import { preferirTabelas } from "@/lib/visualizacao.fixture";
 // @vitest-environment jsdom
 import { abrirFiltrosConsulta, alterarControle, aplicarFiltrosConsulta, esperarOpcoes, mudarCampo } from "@/lib/controles.fixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({ req: vi.fn() }));
 vi.mock("./api", async (original) => ({ ...await original<typeof import("./api")>(), reqSanidade: mocks.req, listarServicos: vi.fn().mockResolvedValue([]) }));
 vi.mock("../protocolos/api", async original => ({ ...await original<typeof import("../protocolos/api")>(), reqProtocolo: vi.fn().mockResolvedValue({ itens: ["A", "B"].map(id => ({ id, nome: `Protocolo ${id}`, versao: 1 })), total: 2, pagina: 1, porPagina: 10 }) }));
-vi.mock("../api", () => ({ listarAnimais: vi.fn().mockResolvedValue({ itens: [] }), listarLotes: vi.fn().mockResolvedValue([]), buscarFichaAnimal: vi.fn() }));
+vi.mock("../api", () => ({
+  consultarBusca: vi.fn().mockResolvedValue({ itens: [], total: 0, opcoes: {}, painel: {
+    totalAtivos: 0, porCategoria: [], porSitio: [], femeasAtivas: 0, receptorasAtivas: 0,
+  } }),
+  obterCatalogos: vi.fn().mockResolvedValue({ propriedades: [], lotes: [], racas: [] }), listarCategorias: vi.fn().mockResolvedValue({ itens: [] }), listarAnimais: vi.fn().mockResolvedValue({ itens: [] }), listarLotes: vi.fn().mockResolvedValue([]), buscarFichaAnimal: vi.fn() }));
 vi.mock("./SanidadeAnimal", () => ({ SanidadeAnimal: ({ onMudou, filtrosUI, somenteCarencias }: { onMudou?: (id?: string) => void; filtrosUI?: import("react").ReactNode | ((acao: import("react").ReactNode) => import("react").ReactNode); somenteCarencias?: boolean }) => <div data-testid="consulta-sanitaria" data-somente-carencias={String(somenteCarencias)}>{typeof filtrosUI === "function" ? filtrosUI(null) : filtrosUI}<button onClick={() => onMudou?.("salva")}>Salvar aplicação de teste</button></div> }));
 vi.mock("./RateioServico", () => ({ RateioServico: () => <p>Gerenciador aberto</p> }));
 vi.mock("./DetalheSanitario", () => ({ DetalheSanitario: ({ tipo }: { tipo: string }) => <p>Detalhe {tipo}</p> }));
 import { Sanidade } from "./Sanidade";
+import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
+import { ToastProvider } from "@/components/Toast";
 import { FormFatoSanitario } from "./FormFatoSanitario";
 import { listarAnimais, buscarFichaAnimal } from "../api";
 
@@ -289,4 +295,72 @@ it('abre Todos os cuidados pela URL sem substituir o calendário ou o contrato d
  await waitFor(()=>expect(new URLSearchParams(window.location.search).get('visaoAgenda')).toBe('tarefas'));
  fireEvent.pointerDown(screen.getByRole('button',{name:'Gerenciar'}),{button:0,ctrlKey:false,pointerType:"mouse"});
  expect(await screen.findByRole('menuitem',{name:'Calendário sanitário'})).toBeTruthy();
+});
+
+it("leva à seleção na própria página e volta ao recorte da Sanidade", async () => {
+  mocks.req.mockResolvedValue([]);
+  vi.mocked(listarAnimais).mockResolvedValue({ itens: [], total: 0 } as unknown as Awaited<ReturnType<typeof listarAnimais>>);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=exames&buscaAnimal=ABC");
+  render(<ToastProvider><Sanidade podeLancar /></ToastProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar animais" }));
+  expect(await screen.findByLabelText("Buscar por brinco ou nome")).toBeTruthy();
+  expect(new URLSearchParams(location.search).get("aba")).toBe("animais");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à Sanidade" }));
+  expect(await screen.findByRole("tab", { name: "Exames", selected: true })).toBeTruthy();
+  expect(new URLSearchParams(location.search).get("buscaAnimal")).toBe("ABC");
+});
+
+it("impede o lançamento coletivo sem permissão mesmo com o link direto", async () => {
+  mocks.req.mockResolvedValue([]);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=animais");
+  render(<Sanidade podeLancar={false} />);
+  expect(await screen.findByRole("tab", { name: "Agenda" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Selecionar animais" })).toBeNull();
+  expect(screen.queryByLabelText("Buscar por brinco ou nome")).toBeNull();
+});
+
+it("inicia o ciclo na página e mantém a seleção por lote e lista de brincos", async () => {
+  mocks.req.mockResolvedValue([]);
+  vi.mocked(listarAnimais).mockResolvedValue({ itens: [], total: 0 } as unknown as Awaited<ReturnType<typeof listarAnimais>>);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda");
+  render(<Sanidade podeLancar />);
+  expect(screen.queryByRole("button", { name: "Novo ciclo" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByLabelText("Nome do ciclo")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar animais" }));
+  const seletor = within(await screen.findByRole("dialog", { name: /Selecionar animais/ }));
+  expect(seletor.getByRole("combobox", { name: "Lote" })).toBeTruthy();
+  fireEvent.click(seletor.getByRole("button", { name: "Filtros avançados" }));
+  fireEvent.change(screen.getByLabelText("Procurar filtro"), { target: { value: "Brinco" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Brinco · Condição" }), { target: { value: "list" } });
+  expect(screen.getByPlaceholderText("Separe os brincos por vírgula, espaço ou linha")).toBeTruthy();
+});
+
+it("preserva o rascunho do ciclo quando cancela a volta ou troca de sítio", async () => {
+  mocks.req.mockResolvedValue([]);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda");
+  render(<Sanidade podeLancar />);
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  fireEvent.change(screen.getByLabelText("Nome do ciclo"), { target: { value: "Campanha" } });
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à agenda" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+  await waitFor(() => expect(screen.queryByText("Continuar editando")).toBeNull());
+  const trocarSitio = vi.fn();
+  act(() => { void executarComGuardaNavegacao(trocarSitio, "troca-sitio"); });
+  fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+  await waitFor(() => expect(screen.queryByText("Continuar editando")).toBeNull());
+  expect(trocarSitio).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Nome do ciclo")).toHaveProperty("value", "Campanha");
+});
+
+it("mantém o acesso ao ciclo coletivo quando a agenda filtra um animal", async () => {
+  mocks.req.mockResolvedValue([]);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda&visaoAgenda=rodadas&animalId=A");
+  render(<Sanidade podeLancar />);
+  expect(screen.getByRole("button", { name: "Iniciar protocolo" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Novo ciclo" }));
+  expect(screen.getByLabelText("Nome do ciclo")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

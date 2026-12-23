@@ -72,13 +72,13 @@ export function CamposTriEstado({ rotulo, valor, onChange, segmentado = false, d
   if (segmentado) return <Segmentado rotulo={rotulo} valor={valor} onChange={onChange} destacarRotulo={destacarRotulo} opcoes={[["", "Não informado"], ["NAO", "Não"], ["SIM", "Sim"]]} />;
   return <label className="grid gap-1 text-sm">{rotulo}<SelectCampo className={classeInput} value={valor} onValueChange={novoValor => onChange(novoValor)}><option value="">Não informado</option><option value="SIM">Sim</option><option value="NAO">Não</option></SelectCampo></label>;
 }
-export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef, erroEscore = false, revisaoEscore = false, escalaLegada = false, mostrarEscore = true, modeloRegistro = false, inducao }: { inducao?: ReactNode; modeloRegistro?: boolean; mostrarEscore?: boolean; escalaLegada?: boolean; revisaoEscore?: boolean; valor: DadosParto; onChange: (v: DadosParto) => void; animalId: string; propriedadeId?: number; escoreRef?: React.Ref<HTMLInputElement>; erroEscore?: boolean }) {
+export function useConsultasPosParto(valor: DadosParto, animalId?: string, propriedadeId?: number) {
   const [doencas, setDoencas] = useState<Array<{ id: string; nome: string }>>([]);
   const [ocorrencias, setOcorrencias] = useState<Array<{ id: string; inicio: string; doenca: { nome: string } }>>([]);
   const [erroRp, setErroRp] = useState<string | null>(null);
   const [lendoRp, setLendoRp] = useState(false);
-  const [repetirRp, setRepetirRp] = useState(0);
-  const [repetirPeso, setRepetirPeso] = useState(0);
+  const [revisaoRp, setRevisaoRp] = useState(0);
+  const [revisaoPeso, setRevisaoPeso] = useState(0);
   useEffect(() => {
     setDoencas([]); setOcorrencias([]); setErroRp(null);
     if (valor.retencaoPlacenta !== "SIM" || !valor.retencaoAcao || !animalId) {
@@ -90,7 +90,7 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
     const consulta = valor.retencaoAcao === "CRIAR" ? reqV4<Array<{ id: string; nome: string }>>("/sanidade/doencas", undefined, "GET", propriedadeId).then(v => { if (ativo) setDoencas(v); }) : reqV4<Array<{ id: string; inicio: string; doenca: { nome: string } }>>(`/sanidade/ocorrencias?animalId=${encodeURIComponent(animalId)}`, undefined, "GET", propriedadeId).then(v => { if (ativo) setOcorrencias(v); });
     void consulta.catch(e => { if (ativo) setErroRp(e.message); }).finally(() => { if (ativo) setLendoRp(false); });
     return () => { ativo = false; };
-  }, [valor.retencaoPlacenta, valor.retencaoAcao, animalId, propriedadeId, repetirRp]);
+  }, [valor.retencaoPlacenta, valor.retencaoAcao, animalId, propriedadeId, revisaoRp]);
   const [pesagens, setPesagens] = useState<HistoricoPesagem[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -100,7 +100,14 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
     let ativo = true; setCarregando(true);
     reqV4<{ historicoPesagens: HistoricoPesagem[] }>(`/animais/${encodeURIComponent(animalId)}`, undefined, "GET", propriedadeId).then(f => { if (ativo) setPesagens(f.historicoPesagens); }).catch(e => { if (ativo) setErro(e.message); }).finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
-  }, [animalId, valor.pesoAcao, propriedadeId, repetirPeso]);
+  }, [animalId, valor.pesoAcao, propriedadeId, revisaoPeso]);
+  return {
+    doencas, ocorrencias, erroRp, lendoRp, repetirRp: () => setRevisaoRp(v => v + 1),
+    pesagens, erro, carregando, repetirPeso: () => setRevisaoPeso(v => v + 1),
+  };
+}
+export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef, erroEscore = false, revisaoEscore = false, escalaLegada = false, mostrarEscore = true, modeloRegistro = false, inducao }: { inducao?: ReactNode; modeloRegistro?: boolean; mostrarEscore?: boolean; escalaLegada?: boolean; revisaoEscore?: boolean; valor: DadosParto; onChange: (v: DadosParto) => void; animalId: string; propriedadeId?: number; escoreRef?: React.Ref<HTMLInputElement>; erroEscore?: boolean }) {
+  const { doencas, ocorrencias, erroRp, lendoRp, repetirRp, pesagens, erro, carregando, repetirPeso } = useConsultasPosParto(valor, animalId, propriedadeId);
   function mudar<K extends keyof DadosParto>(campo: K, v: DadosParto[K]) { onChange({ ...valor, [campo]: v }); }
   function mudarPeso(pesoAcao: string) {
     onChange({ ...valor, pesoAcao, pesagemId: "" });
@@ -135,26 +142,26 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
           </label>
         </div>
         <ErrorBox erro={erroRp} />
-        {erroRp && <Button type="button" variant="outline" className="justify-self-start" onClick={() => setRepetirRp(v => v + 1)}>Repetir consulta de retenção</Button>}
+        {erroRp && <Button type="button" variant="outline" className="justify-self-start" onClick={repetirRp}>Repetir consulta de retenção</Button>}
         {lendoRp && <p role="status" className="text-sm">Consultando registros de retenção…</p>}
         {valor.retencaoAcao === "CRIAR" && <>
           <p className="text-sm text-ink-3">Antes de registrar, serão conferidos os impactos configurados nos protocolos da matriz. A ocorrência e os efeitos confirmam juntos.</p>
           <label className="grid gap-1 text-sm">
             <span>Doença da ocorrência <span aria-hidden="true">*</span></span>
-            <SelectCampo id="doenca-rp-parto" disabled={lendoRp} aria-required="true" className={classeInput} value={valor.doencaId} onValueChange={doencaId => onChange({ ...valor, doencaId, doencaRotulo: doencas.find(d => d.id === doencaId)?.nome })}>
+            <SelectCampo id={"doenca-rp-parto"} disabled={lendoRp} aria-required="true" className={classeInput} value={valor.doencaId} onValueChange={doencaId => onChange({ ...valor, doencaId, doencaRotulo: doencas.find(d => d.id === doencaId)?.nome })}>
               <option value="">Selecione a doença de retenção</option>
               {doencas.map(d => <option key={d.id} value={d.id}>{d.nome}</option>)}
             </SelectCampo>
           </label>
           <label className="grid gap-1 text-sm">
             <span>Início real da ocorrência <span aria-hidden="true">*</span></span>
-            <DatePicker id="data-rp-parto" aria-required="true" className={modeloRegistro ? undefined : classeInput} value={valor.retencaoData} onChange={v => mudar("retencaoData", v)} />
+            <DatePicker id={"data-rp-parto"} aria-required="true" className={modeloRegistro ? undefined : classeInput} value={valor.retencaoData} onChange={v => mudar("retencaoData", v)} />
           </label>
         </>}
         {valor.retencaoAcao === "VINCULAR" && (
           <label className="grid gap-1 text-sm">
             <span>Ocorrência existente <span aria-hidden="true">*</span></span>
-            <SelectCampo id="ocorrencia-rp-parto" disabled={lendoRp} aria-required="true" className={classeInput} value={valor.ocorrenciaId} onValueChange={ocorrenciaId => {
+            <SelectCampo id={"ocorrencia-rp-parto"} disabled={lendoRp} aria-required="true" className={classeInput} value={valor.ocorrenciaId} onValueChange={ocorrenciaId => {
               const ocorrencia = ocorrencias.find(o => o.id === ocorrenciaId);
               onChange({ ...valor, ocorrenciaId, ocorrenciaRotulo: ocorrencia && `${ocorrencia.doenca.nome} · ${formatBRDateISO(ocorrencia.inicio)}` });
             }}>
@@ -189,20 +196,20 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1 text-sm">
             <span>Data real da pesagem <span aria-hidden="true">*</span></span>
-            <DatePicker id="data-peso-parto" aria-required="true" className={modeloRegistro ? undefined : classeInput} value={valor.pesoData} onChange={v => mudar("pesoData", v)} />
+            <DatePicker id={"data-peso-parto"} aria-required="true" className={modeloRegistro ? undefined : classeInput} value={valor.pesoData} onChange={v => mudar("pesoData", v)} />
           </label>
           <label className="grid min-w-0 gap-1 text-sm">
             <span>Peso da matriz (kg) <span aria-hidden="true">*</span></span>
-            <Input id="peso-matriz-parto" aria-required="true" className={classeInput} type="number" min="0.001" max="99999" step="any" value={valor.pesoKg} onChange={e => mudar("pesoKg", e.target.value)} />
+            <Input id={"peso-matriz-parto"} aria-required="true" className={classeInput} type="number" min="0.001" max="99999" step="any" value={valor.pesoKg} onChange={e => mudar("pesoKg", e.target.value)} />
           </label>
         </div>
       )}
       {valor.pesoAcao === "VINCULAR" && <>
         <ErrorBox erro={erro} />
-        {erro && <Button type="button" variant="outline" className="justify-self-start" onClick={() => setRepetirPeso(v => v + 1)}>Repetir consulta de pesagens</Button>}
+        {erro && <Button type="button" variant="outline" className="justify-self-start" onClick={repetirPeso}>Repetir consulta de pesagens</Button>}
         <label className="grid gap-1 text-sm">
           <span>Pesagem existente <span aria-hidden="true">*</span></span>
-          <SelectCampo id="pesagem-parto" aria-required="true" className={classeInput} disabled={carregando} value={valor.pesagemId} onValueChange={pesagemId => {
+          <SelectCampo id={"pesagem-parto"} aria-required="true" className={classeInput} disabled={carregando} value={valor.pesagemId} onValueChange={pesagemId => {
             const pesagem = pesagens.find(p => p.id === pesagemId);
             onChange({ ...valor, pesagemId, pesagemRotulo: pesagem && `${pesagem.pesoKg} kg · ${formatBRDateISO(pesagem.data)}` });
           }}>
@@ -217,7 +224,7 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
       <div className={modeloRegistro ? "parto-pos-bloco grid gap-3 sm:grid-cols-2" : "grid grid-cols-2 items-center gap-3"}>
         <ConfirmacaoCiencia
           className={modeloRegistro ? "self-center font-semibold [&>label]:items-center" : "self-center [&>label]:items-center"}
-          id="registrar-ecc-matriz"
+          id={"registrar-ecc-matriz"}
           checked={valor.escoreAtivo}
           onChange={ativo => onChange({ ...valor, escoreAtivo: ativo })}
         >
@@ -225,11 +232,11 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
         </ConfirmacaoCiencia>
         {valor.escoreAtivo && (
           <div className="grid min-w-0 gap-1">
-            <label className="grid gap-1 text-sm" htmlFor="valor-ecc-parto">
+            <label className="grid gap-1 text-sm" htmlFor={"valor-ecc-parto"}>
               <span>Valor do escore <span aria-hidden="true">*</span></span>
-              <Input id="valor-ecc-parto" ref={escoreRef} aria-required="true" aria-invalid={erroEscore || undefined} aria-describedby={erroEscore ? "erro-ecc-parto" : undefined} inputMode="decimal" className={classeInput} value={valor.escoreValor} onChange={e => mudar("escoreValor", e.target.value)} />
+              <Input id={"valor-ecc-parto"} ref={escoreRef} aria-required="true" aria-invalid={erroEscore || undefined} aria-describedby={erroEscore ? "erro-ecc-parto" : undefined} inputMode="decimal" className={classeInput} value={valor.escoreValor} onChange={e => mudar("escoreValor", e.target.value)} />
             </label>
-            {erroEscore && <span id="erro-ecc-parto" className="text-sm text-destructive">Informe um valor numérico.</span>}
+            {erroEscore && <span id={"erro-ecc-parto"} className="text-sm text-destructive">Informe um valor numérico.</span>}
           </div>
         )}
       </div>
@@ -248,12 +255,16 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
   </section>;
 }
 export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, lotes, lactacao, setLactacao, animalId, propriedadeId, lotesCarregando = false, onDestinoPendente, revelarExplicacao = 0, revelarEscore = 0, revelarPos = 0, revelarDestino = 0, etapa, onEtapa, data }: { etapa?: "parto" | "pos"; onEtapa?: (etapa: "parto" | "pos") => void; data?: string; revelarPos?: number; revelarDestino?: number; revelarEscore?: number; revelarExplicacao?: number; lotesCarregando?: boolean; onDestinoPendente?: (pendente: boolean) => void; valor: DadosParto; onChange: (v: DadosParto) => void; crias: CriaInput[]; setCrias: (v: CriaInput[]) => void; onEditarCrias?: () => void; lotes: Lote[]; lactacao: boolean; setLactacao: (v: boolean) => void; animalId: string; propriedadeId?: number }) {
+  const prefixo = useId();
   const [abaLivre, setAba] = useState("parto");
   const [criaAtiva, setCriaAtiva] = useState(0);
   const aba = etapa ?? abaLivre;
   const emEtapas = etapa !== undefined;
   const selecionada = Math.min(criaAtiva, crias.length - 1);
   const nascimento = valor.desfecho === "NASCIMENTO" && valor.desfechoEscolhido !== false;
+  useEffect(() => {
+    if (valor.desfechoEscolhido === false) setAba("parto");
+  }, [valor.desfechoEscolhido]);
   const explicacaoRef = useRef<HTMLTextAreaElement>(null);
   const escoreRef = useRef<HTMLInputElement>(null);
   const partoRef = useRef<HTMLElement>(null);
@@ -336,7 +347,9 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
   function cria(i: number, v: Partial<CriaInput>) { onEditarCrias?.(); setCrias(crias.map((c, j) => j === i ? { ...c, ...v } : c)); }
   function removerCria(i: number) {
     onEditarCrias?.();
-    escolhasManuais.current = new Set([...escolhasManuais.current].filter(j => j !== i).map(j => j > i ? j - 1 : j));
+    const anteriores = [...escolhasManuais.current];
+    escolhasManuais.current.clear();
+    anteriores.filter(j => j !== i).forEach(j => escolhasManuais.current.add(j > i ? j - 1 : j));
     automaticos.current = new Map([...automaticos.current].filter(([j]) => j !== i).map(([j, id]) => [j > i ? j - 1 : j, id]));
     setCrias(crias.filter((_, j) => j !== i));
     if (emEtapas) setCriaAtiva(Math.max(0, i - 1));
@@ -356,17 +369,17 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
   const observacoes = <label className="grid gap-1 text-sm">Observações do parto<textarea className={classeInput} maxLength={1000} value={valor.observacao} onChange={e => mudar("observacao", e.target.value)} /></label>;
   return <div className={emEtapas ? "parto-em-etapas" : "grid gap-4"}>
     <div hidden={emEtapas && aba !== "parto"} className={emEtapas ? undefined : "overflow-hidden rounded-lg border border-border"}>
-      {!emEtapas && <CabecalhoParto rotulo="Parto e crias" id="painel-parto" aberto={aba === "parto"} onClick={() => setAba(aba === "parto" ? "" : "parto")}
+      {!emEtapas && <CabecalhoParto rotulo="Parto e crias" id={`${prefixo}-painel-parto`} aberto={aba === "parto"} onClick={() => setAba(aba === "parto" ? "" : "parto")}
         resumo={valor.desfecho === "ABORTO" ? "Aborto" : `Nascimento · ${crias.length} ${crias.length === 1 ? "cria" : "crias"}`} />}
-      <section id="painel-parto" ref={partoRef} hidden={aba !== "parto"} onInvalidCapture={e => revelarInvalido("parto", e)} className={emEtapas ? "grid gap-4" : "grid gap-4 p-4"}>
+      <section id={`${prefixo}-painel-parto`} ref={partoRef} hidden={aba !== "parto"} onInvalidCapture={e => revelarInvalido("parto", e)} className={emEtapas ? "grid gap-4" : "grid gap-4 p-4"}>
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <div className="flex flex-wrap items-end gap-3">
             <label className="grid min-w-0 flex-1 gap-1 text-sm">Hora<Input className={classeInput} type="time" value={valor.hora} onChange={e => onChange({ ...valor, hora: e.target.value, horarioEstimado: e.target.value ? valor.horarioEstimado : false })} /></label>
             <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" disabled={!valor.hora} checked={valor.horarioEstimado} onChange={e => mudar("horarioEstimado", e.target.checked)} /> Horário estimado</label>
           </div>
-          <CampoResponsavel id="parto-responsavel" rotulo="Responsável pelo parto" classeInput={classeInput} valor={comoResponsavel(valor.responsavel)} onChange={v => mudar("responsavel", v)} />
+          <CampoResponsavel id={`${prefixo}-parto-responsavel`} rotulo="Responsável pelo parto" classeInput={classeInput} valor={comoResponsavel(valor.responsavel)} onChange={v => mudar("responsavel", v)} />
         </div>
-        <div className="grid items-start gap-3 sm:grid-cols-2">
+        <div id={`${prefixo}-outros`} className="grid items-start gap-3 sm:grid-cols-2">
           <Segmentado rotulo="Desfecho" obrigatorio valor={valor.desfechoEscolhido === false ? "" : valor.desfecho}
             onChange={v => {
               const desfecho = v as DadosParto["desfecho"];
@@ -378,9 +391,9 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
           {!emEtapas && induzido}
         </div>
         <label className="grid gap-1 text-sm">Assistência<textarea className={classeInput} maxLength={1000} value={valor.assistenciaDescricao} onChange={e => mudar("assistenciaDescricao", e.target.value)} /></label>
-        {nascimento && <section className="grid gap-3" aria-labelledby="titulo-crias-parto">
+        {nascimento && <section className="grid gap-2" aria-labelledby={`${prefixo}-titulo-crias-parto`}>
           <div className="parto-crias-cabecalho">
-            <h3 id="titulo-crias-parto" className="font-semibold">Crias{emEtapas ? ` · ${crias.length}` : ""}</h3>
+            <h3 id={`${prefixo}-titulo-crias-parto`} className="font-semibold">Crias{emEtapas ? ` · ${crias.length}` : ""}</h3>
             {emEtapas && adicionar}
           </div>
           {emEtapas && crias.length > 1 && <div className="parto-crias-opcoes" role="group" aria-label="Selecionar cria">
@@ -399,8 +412,8 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
               <Segmentado somenteLeitura={!!c.animalExistenteId} rotulo="Sexo da cria" obrigatorio valor={c.sexo} onChange={v => cria(i, { sexo: v as CriaInput["sexo"] })} opcoes={[["F", "Fêmea"], ["M", "Macho"]]} />
               <Segmentado somenteLeitura={!!c.animalExistenteId} rotulo="Condição da cria" obrigatorio valor={c.viva ? "VIVA" : "NATIMORTA"} onChange={v => cria(i, { viva: v === "VIVA" })} opcoes={[["VIVA", "Viva"], ["NATIMORTA", "Natimorta"]]} />
               <label className="grid content-start gap-1 text-sm">Brinco
-                <Input readOnly={!!c.animalExistenteId} aria-label="Brinco" aria-describedby={`ajuda-brinco-${i}`} className={classeInput} maxLength={39} value={c.brinco ?? ""} onChange={e => cria(i, { brinco: e.target.value || undefined })} />
-                <span id={`ajuda-brinco-${i}`} className="text-xs text-ink-3">{c.animalExistenteId ? "Identificação na ficha da cria." : c.viva ? "Sem brinco, a cria viva recebe identificação provisória." : "Identificação informada no registro do parto."}</span>
+                <Input readOnly={!!c.animalExistenteId} aria-label="Brinco" aria-describedby={`${prefixo}-ajuda-brinco-${i}`} className={classeInput} maxLength={39} value={c.brinco ?? ""} onChange={e => cria(i, { brinco: e.target.value || undefined })} />
+                <span id={`${prefixo}-ajuda-brinco-${i}`} className="text-xs text-ink-3">{c.animalExistenteId ? "Identificação na ficha da cria." : c.viva ? "Sem brinco, a cria viva recebe identificação provisória." : "Identificação informada no registro do parto."}</span>
               </label>
               <label className="grid content-start gap-1 text-sm">Peso ao nascer (kg)<Input className={classeInput} type="number" min="0.001" max="99999" step="any" value={c.pesoKg ?? ""} onChange={e => cria(i, { pesoKg: e.target.value ? Number(e.target.value) : undefined })} /></label>
               {emEtapas && !c.animalExistenteId && <label className="grid gap-1 text-sm sm:col-span-2">Nome da cria<Input className={classeInput} maxLength={120} value={c.nome ?? ""} onChange={e => cria(i, { nome: e.target.value || undefined })} /></label>}
@@ -436,12 +449,12 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
       </section>
     </div>
     <div hidden={emEtapas && aba !== "pos"} className={emEtapas ? undefined : "overflow-hidden rounded-lg border border-border"}>
-      {!emEtapas && <CabecalhoParto rotulo="Pós-parto" id="painel-pos-parto" aberto={aba === "pos"} onClick={() => setAba(aba === "pos" ? "" : "pos")} resumo={[
+      {!emEtapas && <CabecalhoParto rotulo="Pós-parto" id={`${prefixo}-painel-pos-parto`} aberto={aba === "pos"} onClick={() => setAba(aba === "pos" ? "" : "pos")} resumo={[
         valor.retencaoPlacenta === "SIM" ? "Retenção informada" : valor.retencaoPlacenta === "NAO" ? "Sem retenção" : null,
         valor.pesoAcao === "REGISTRAR" ? "Registrar pesagem" : valor.pesoAcao === "VINCULAR" ? "Vincular pesagem" : null,
         valor.escoreAtivo ? "Registrar ECC" : null,
       ].filter(Boolean).join(" · ") || "Sem informações"} />}
-      <section id="painel-pos-parto" hidden={aba !== "pos"} onInvalidCapture={e => revelarInvalido("pos", e)} className={emEtapas ? "grid gap-4" : "p-4"}>
+      <section id={`${prefixo}-painel-pos-parto`} hidden={aba !== "pos"} onInvalidCapture={e => revelarInvalido("pos", e)} className={emEtapas ? "grid gap-4" : "p-4"}>
         {emEtapas && <ResumoNascimento data={data} desfecho={valor.desfecho} crias={nascimento ? crias : []} />}
         <PostParto modeloRegistro inducao={emEtapas ? induzido : undefined} valor={valor} onChange={onChange} animalId={animalId} propriedadeId={propriedadeId} escoreRef={escoreRef}
           erroEscore={revelarEscore > 0 && valor.escoreAtivo && !escoreNumericoValido(valor.escoreValor)} />
@@ -501,7 +514,8 @@ export function ConferenciaRegistroParto({ parto, valor, lotes }: { parto: Parto
     ...(peso?.acao === "REGISTRAR" ? [["Nova pesagem da matriz", `${peso.pesoKg.toLocaleString("pt-BR")} kg · ${formatBRDateISO(peso.data)}`]] : []),
     ...(peso?.acao === "VINCULAR" ? [["Pesagem vinculada", valor.pesagemRotulo || "Pesagem selecionada"]] : []),
     ...(parto.escoreMatriz?.acao === "REGISTRAR" ? [["Escore de condição corporal (ECC)", parto.escoreMatriz.valor.toLocaleString("pt-BR")]] : []),
-    ["Registrar início de lactação", parto.desfecho === "ABORTO" ? tri(parto.iniciarLactacao ?? false) : "Automático para a matriz leiteira"],
+    ["Registrar início de lactação", parto.partosConferidosNaData?.some(p => p.comLactacao) ? "Manter a lactação iniciada nesta data"
+      : parto.desfecho === "ABORTO" ? tri(parto.iniciarLactacao ?? false) : "Automático para a matriz leiteira"],
     ...(parto.observacao ? [[parto.desfecho === "ABORTO" ? "Explicação do aborto" : "Observações", parto.observacao]] : []),
   ];
   return <section className="grid gap-4" aria-label="Conferência de parto">

@@ -151,3 +151,20 @@ it("encontra o registro da planilha de leite na rotina de ordenhas", () => {
   expect(buscar(COMANDOS, "planilha").find(c => c.id === "leite-ordenhas")?.caminho)
     .toBe("/pecuaria/leite?leiteSecao=ordenhas");
 });
+
+it("leva às movimentações na aba Histórico da Reprodução", () => {
+  for (const termo of ["histórico reprodutivo", "movimentações reprodução"]) {
+    expect(buscar(COMANDOS, termo).find(c => c.id === "repro-historico")).toMatchObject({
+      tab: "pec-reproducao", caminho: "/pecuaria/reproducao?rotina=historico",
+    });
+  }
+});
+
+it.each([
+  ["secagem coletiva", "pec-leite", "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual"],
+  ["registrar medições", "pec-leite", "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual"],
+  ["coleta coletiva", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
+  ["aplicação sanitária coletiva", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
+])("leva %s à seleção e exige permissão de lançamento", (termo, tab, caminho) => {
+  expect(buscar(COMANDOS, termo)).toContainEqual(expect.objectContaining({ tab, caminho, exigeLancamento: true }));
+});

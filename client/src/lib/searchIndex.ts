@@ -67,7 +67,11 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "acao-novo-animal", caminho: "/pecuaria/rebanho/animais/novo", exigeLancamento: true, tab: "pec-rebanho", label: "Novo animal", grupo: "Ações", acao: true, sinonimos: ["cadastrar animal", "novo animal", "cadastrar gado", "nova vaca", "registrar gado", "novo bovino"], descricao: "Cadastrar um novo animal no rebanho" },
 
 
-  // Registros coletivos preexistentes permanecem acessíveis dentro de Pecuária.
+  // O destino é a seleção de animais. A busca nunca cria lançamentos ou pré-seleciona o grupo.
+  { id: "acao-manejo-leite", tab: "pec-leite", label: "Medições e secagem em grupo", grupo: "Ações", acao: true, exigeLancamento: true,
+    caminho: "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual", sinonimos: ["registrar medições", "registrar secagem", "secagem coletiva", "controle leiteiro", "planilha de produção", "ordenha"] },
+  { id: "acao-manejo-sanitario", tab: "pec-sanidade", label: "Manejo sanitário em grupo", grupo: "Ações", acao: true, exigeLancamento: true,
+    caminho: "/pecuaria/sanidade?aba=animais", sinonimos: ["selecionar animais", "aplicação sanitária coletiva", "coleta coletiva", "protocolos coletivos", "planilha de sanidade"] },
 
 
   // — Administração (rodapé da sidebar) —
@@ -99,12 +103,15 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
     ["configuracoes", "Configurações de produção", "tanques recipientes ordenha posições vigência"],
   ].map(([secao, label, termos]) => ({ id: `leite-${secao}`, tab: "pec-leite" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/leite?leiteSecao=${secao}`, sinonimos: termos.split(" ") })),
   ...[
-    ["ciclos", "Manejo reprodutivo", "tentativas avaliação gestação inseminação cobertura diagnóstico DG"],
+    ["ciclos", "Animais e acompanhamentos", "manejo reprodutivo matrizes pré-parto seleção tentativas avaliação gestação inseminação cobertura diagnóstico DG"],
+    ["historico", "Histórico reprodutivo", "reprodução últimas movimentações eventos partos avaliações diagnósticos tentativas ciclos restrições"],
+    ["geral", "Visão geral da reprodução", "painel reprodução"],
     ["programacoes", "Programações de protocolos", "iatf rodadas tarefas agenda etapas automação atendimento coletivo"],
     ["partos", "Partos", "nascimentos crias aborto natimorto"],
     // Aba oculta por ora; a busca leva aos Relatórios da Pecuária.
     // ["indicadores", "Indicadores reprodutivos", "fertilidade concepção iep"],
   ].map(([rotina, label, termos]) => ({ id: `repro-${rotina}`, tab: "pec-reproducao" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/reproducao?rotina=${rotina}`, sinonimos: termos.split(" ") })),
+  { id: "repro-filas", tab: "pec-reproducao", label: "Filas de manejo reprodutivo", grupo: "Pecuária", caminho: "/pecuaria/reproducao?rotina=ciclos&visao=filas", sinonimos: ["aptidão", "pendências", "avaliações", "reconfirmação"] },
   ...[
     ["agenda", "Agenda sanitária", "tarefas protocolos rodadas"], ["ocorrencias", "Ocorrências sanitárias", "doenças tratamentos"],
     ["aplicacoes", "Aplicações sanitárias", "vacinas medicamentos"], ["exames", "Exames", "coletas resultados"], ["carencias", "Carências", "leite carne prazos"],

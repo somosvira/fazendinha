@@ -1,4 +1,4 @@
-import { reqV4, type FatoReprodutivo } from "./api";
+import { reqV4, type FatoReprodutivo, type PartoInput } from "./api";
 
 export type PartoDeclaradoInput = {
   id: string;
@@ -65,7 +65,10 @@ export function revisarPartoDeclarado(
 }
 
 export type ContextoParto = {
+  ultimoPartoEm?: string | null;
+  partosNaData?: PartoInput["partosConferidosNaData"];
   situacao: string;
+  lactacaoAnterior?: { id: string; versao: number; inicio: string; inicioHorario: string | null } | null;
   tentativaVinculadaForaDoSitio?: boolean;
   gestacao: {
     id: string;

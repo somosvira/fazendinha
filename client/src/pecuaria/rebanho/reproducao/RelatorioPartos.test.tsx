@@ -1,8 +1,9 @@
 import {acionarMenuRelatorio} from "../../relatorios/consulta-relatorio.fixture";
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor,act } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor,act, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { RelatorioPartos, type SnapshotRelatorioPartos } from "./RelatorioPartos";
+import { RelatorioPartos, type PartoRelatorio, type SnapshotRelatorioPartos } from "./RelatorioPartos";
+import { PartosVisual } from "../../relatorios/PartosVisual";
 import { reqV4 } from "./api";
 vi.mock("./api", () => ({ reqV4: vi.fn() }));
 const snapshot:SnapshotRelatorioPartos={versao:1,emitidoEm:'2026-10-14T12:00:00Z',propriedadeId:7,periodo:{inicio:'2026-09-01',fim:'2026-09-30'},totalPartos:0,partos:[]};
@@ -14,3 +15,16 @@ it('resposta atrasada de outro sítio não aparece após trocar escopo',async()=
 it('reabre snapshot sem recalcular e carrega o período salvo nos filtros',async()=>{const salvo={...snapshot,periodo:{inicio:'2025-01-01',fim:'2025-12-31'}};vi.mocked(reqV4).mockImplementation(async path=>path.includes('/partos?')?snapshot:path.includes('/emissoes/antiga')?{id:'antiga',snapshot:salvo}:[{id:'antiga',criadoEm:'2026-01-02T12:00:00Z'}]);render(<RelatorioPartos propriedadeId={7} podeLancar={false}/>);await screen.findAllByText('Nenhum parto válido neste período.');const antes=vi.mocked(reqV4).mock.calls.length;await acionarMenuRelatorio('Emissões anteriores');fireEvent.click(await screen.findByRole('button',{name:/Emitido em 02\/01\/2026/}));await screen.findByText('Emissão preservada');expect(vi.mocked(reqV4).mock.calls.slice(antes)).toEqual([['/reproducao/relatorios/emissoes/antiga?propriedadeId=7',undefined,'GET',7]]);await abrirFiltros();expect(screen.getByLabelText('Início (inclusive)')).toHaveProperty('value','01/01/2025');expect(screen.getByLabelText('Fim (inclusive)')).toHaveProperty('value','31/12/2025')});
 it('datas editadas mantêm o resultado até aplicar explicitamente',async()=>{render(<RelatorioPartos propriedadeId={7} podeLancar={false}/>);await screen.findAllByText('Nenhum parto válido neste período.');await abrirFiltros();const antes=vi.mocked(reqV4).mock.calls.length;fireEvent.change(screen.getByLabelText('Início (inclusive)'),{target:{value:'2026-08-01'}});expect(reqV4).toHaveBeenCalledTimes(antes)});
 it('retry de emissão preservada repete o ID sem consultar fatos vivos',async()=>{let falhou=false;vi.mocked(reqV4).mockImplementation(async path=>{if(path.includes('/partos?'))return snapshot;if(path.includes('/emissoes/antiga')){if(!falhou){falhou=true;throw Error('Falha na abertura')}return{id:'antiga',snapshot}}return[{id:'antiga',criadoEm:'2026-01-02T12:00:00Z'}]});render(<RelatorioPartos propriedadeId={7} podeLancar={false}/>);await screen.findAllByText('Nenhum parto válido neste período.');await acionarMenuRelatorio('Emissões anteriores');fireEvent.click(await screen.findByRole('button',{name:/Emitido em 02\/01\/2026/}));await screen.findByRole('alert');const antes=vi.mocked(reqV4).mock.calls.length;fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));await screen.findByText('Emissão preservada');expect(vi.mocked(reqV4).mock.calls.slice(antes)).toEqual([['/reproducao/relatorios/emissoes/antiga?propriedadeId=7',undefined,'GET',7]])});
+
+it("ordena a consulta visual inteira sem reordenar o snapshot emitido", () => {
+  const p: PartoRelatorio = { id: "p", versao: 1, matriz: { id: "a", brinco: "001", nome: null }, data: "2026-09-01", ocorridoEm: null, horarioEstimado: false, desfecho: "NASCIMENTO", tipo: "NORMAL", induzido: null, dificuldade: null, assistenciaDescricao: null, retencaoPlacenta: null, responsavel: null, observacao: null, lancador: null, criadoEm: "2026-09-01", ocorrenciasRetencaoPlacenta: [], pesosMatriz: [], escoresMatriz: [], crias: [] };
+  const partos = Array.from({ length: 9 }, (_, i) => ({ ...p, id: `p${i}`, data: `2026-09-0${i + 1}`, matriz: { ...p.matriz, brinco: `Vaca ${i + 1}` } }));
+  const ids = partos.map(p => p.id);
+  render(<PartosVisual snapshot={{ ...snapshot, totalPartos: partos.length, partos }} />);
+  const tabela = within(screen.getByRole("table", { name: "Partos do período" }));
+  expect(tabela.queryByText("Vaca 1")).toBeNull();
+  fireEvent.click(tabela.getByRole("columnheader", { name: "Matriz" }));
+  expect(tabela.getAllByRole("row")[1].textContent).toContain("Vaca 1");
+  expect(tabela.getByRole("columnheader", { name: "Matriz" }).getAttribute("aria-sort")).toBe("ascending");
+  expect(partos.map(p => p.id)).toEqual(ids);
+});

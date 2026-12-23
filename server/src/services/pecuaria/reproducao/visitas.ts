@@ -873,7 +873,7 @@ export async function sugestoesVisita(
   // Somente vínculos explícitos permitem agrupar a agenda; datas iguais não criam uma etapa.
   const tarefasAgenda = tarefasIatf.length ? await prisma.tarefaProtocolo.findMany({
     where: { id: { in: tarefasIatf.map(t => t.id) } },
-    select: { id: true, etapaId: true, execucaoId: true, etapa: { select: { nome: true, ordem: true, protocoloId: true, momento: { select: { id: true, nome: true } } } } },
+    select: { id: true, etapaId: true, execucaoId: true, etapa: { select: { nome: true, ordem: true, protocoloId: true, protocolo: { select: { nome: true } }, diaRelativo: true, unidadeIntervalo: true, momento: { select: { id: true, nome: true } } } } },
   }) : [];
   // Posição da etapa no protocolo (início, meio ou fim): a agenda filtra os manejos por ela.
   const limitesEtapas = tarefasAgenda.length ? await prisma.etapaProtocolo.groupBy({
@@ -884,7 +884,7 @@ export async function sugestoesVisita(
     const limites = limitesPorProtocolo.get(etapa.protocoloId);
     return etapa.ordem === limites?.ultima ? "FIM" as const : etapa.ordem === limites?.primeira ? "INICIO" as const : "MEIO" as const;
   };
-  const etapaAgendaPorTarefa = new Map(tarefasAgenda.map(t => [t.id, { etapaId: t.etapaId, etapaNome: t.etapa.nome, etapaPosicao: posicaoEtapa(t.etapa), momentoId: t.etapa.momento?.id ?? null, momentoNome: t.etapa.momento?.nome ?? null, participacaoId: t.execucaoId }]));
+  const etapaAgendaPorTarefa = new Map(tarefasAgenda.map(t => [t.id, { etapaId: t.etapaId, etapaNome: t.etapa.nome, protocoloNome: t.etapa.protocolo.nome, diaRelativo: t.etapa.diaRelativo, unidadeIntervalo: t.etapa.unidadeIntervalo, etapaPosicao: posicaoEtapa(t.etapa), momentoId: t.etapa.momento?.id ?? null, momentoNome: t.etapa.momento?.nome ?? null, participacaoId: t.execucaoId }]));
   const ids = locais.map(l => l.animalId);
   const agenda = await carregarAgendaRetornosTx(prisma, ids, dia(data));
   const cache = await carregarContextosVisitaTx(prisma, ids, dia(data), agenda.proximos);

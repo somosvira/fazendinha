@@ -196,3 +196,15 @@ it("exibe a identidade genética de uma TE documentada mesmo sem produto de esto
   expect(screen.getByText("D-12")).toBeTruthy();
   expect(screen.queryByText("Produto utilizado")).toBeNull();
 });
+
+it("preserva a conferência do parto já registrado ao continuar sem tentativa", async () => {
+  const partosNaData = [{ id: "anterior", versao: 1, comLactacao: false }];
+  abrir({ situacao: "VAZIA", gestacao: null, tentativas: [], partosNaData });
+  vi.mocked(registrarParto).mockResolvedValue({ id: "novo", animalId: "receptora", data: "2026-11-27" });
+  expect(await screen.findByText(/Já há um parto registrado em 27\/11\/2026/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continuar sem tentativa" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Salvar teste" }));
+  await vi.waitFor(() => expect(registrarParto).toHaveBeenCalledWith(expect.objectContaining({
+    partosConferidosNaData: partosNaData, semTentativa: true,
+  })));
+});

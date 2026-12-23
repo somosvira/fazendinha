@@ -20,3 +20,13 @@
 .fin-cabecalho-ordem > svg { color: var(--primary); flex-shrink: 0; }
 /* Em colunas alinhadas à direita, ícones de filtro e ordem ficam antes do título, para o texto alinhar com os valores. */
 th.text-right .fin-cabecalho-ordem, th.text-right .operacoes-cabecalho-filtro { flex-direction: row-reverse; }
+
+/* O título é um botão nativo; o restante da célula também aciona a ordem. */
+th[data-ordenavel] { cursor: pointer; }
+.fin-ordenar-coluna { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0; border-radius: 4px; text-align: inherit; white-space: inherit; font: inherit; color: inherit; cursor: pointer; }
+.fin-ordenar-coluna > svg { flex-shrink: 0; color: var(--muted-foreground); }
+th[aria-sort] .fin-ordenar-coluna > svg, th[data-ordenavel]:hover .fin-ordenar-coluna { color: var(--primary); }
+.fin-ordenar-coluna:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+th.text-right .fin-ordenar-coluna { flex-direction: row-reverse; }
+.fin-cabecalho-ordem [data-somente-icone] { min-width: 24px; justify-content: center; }
+@media print { .fin-ordenar-coluna > svg { display: none; } }

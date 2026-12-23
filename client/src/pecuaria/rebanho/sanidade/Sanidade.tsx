@@ -13,7 +13,8 @@ import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
 import { PeriodoFinanceiroControl } from "@/financeiro/PeriodoFinanceiroControl";
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
-import { linkFichaAnimal } from "../lib/navegacao";
+import { contextoRebanhoAtual, linkFichaAnimal, retornoRebanhoDaUrl } from "../lib/navegacao";
+import { ListaAnimais } from "../telas/ListaAnimais";
 import { LinkInterno } from "../../../components/LinkInterno";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { RegularizacaoTarefa } from "./RegularizacaoTarefa";
@@ -192,6 +193,11 @@ export function Sanidade(props: { podeLancar: boolean }) {
 function SanidadeRotina({ podeLancar }: { podeLancar: boolean }) {
   const participacaoRota = window.location.pathname.match(/^\/pecuaria\/sanidade\/participacoes\/([^/]+)\/?$/);
   if (participacaoRota) return <ParticipacaoProtocolo key={participacaoRota[1]} id={decodeURIComponent(participacaoRota[1])} tipo="SANITARIO" propriedadeId={Number(new URLSearchParams(window.location.search).get("sitio")) || getPropriedadeAtiva() || undefined} podeLancar={podeLancar} />;
+  if (podeLancar && new URLSearchParams(window.location.search).get("aba") === "animais") {
+    return <ListaAnimais variante="sanidade" podeLancar={podeLancar}
+      onAbrirAnimal={id => navegarPara(linkFichaAnimal(id) + "#sanidade")}
+      onVoltarSanidade={() => navegarPara(retornoRebanhoDaUrl("/pecuaria/sanidade"))} />;
+  }
   return <ConteudoSanidade podeLancar={podeLancar}/>;
 }
 function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
@@ -273,6 +279,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     setRevisao((v) => v + 1);
   }
   const [painel, setPainel] = useState<Painel | null>(null);
+  const [iniciandoCiclo, setIniciandoCiclo] = useState(false);
+  const [cicloSalvoId, setCicloSalvoId] = useState("");
   const [novoFato, setNovoFato] = useState<TipoFatoSanitario | null>(null);
   const [animalDaAcao, setAnimalDaAcao] = useState<{ animalId: string; propriedadeId: number } | null>(null);
   const [tarefaAplicacao, setTarefaAplicacao] =
@@ -306,6 +314,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   useEffect(() => {
     const restaurar = () => {
       const url = estadoDaUrl();
+      setIniciandoCiclo(false);
       setAba(url.aba); setAnimalId(url.animalId); setLoteId(url.loteId); setBuscaAnimal(url.buscaAnimal);
       setDoencaVisual(new URLSearchParams(window.location.search).get("doencaId") ?? "");
       setVisaoAgenda(url.visaoAgenda);
@@ -519,6 +528,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
         );
   }, [animal?.propriedade?.id]);
   function abrir(p: Painel) {
+    if (p.tipo === "protocolo" && !animalId) { setIniciandoCiclo(true); return; }
     if (p.tipo === "ocorrencia" || p.tipo === "exame" || p.tipo === "protocolo") { setNovoFato(p.tipo); setCadastroId(""); setTarefaExameId(null); setAnimalDaAcao(null); return; }
     setDestinoConsumo(""); setAdministracao("");
     setPainel(p);
@@ -851,6 +861,18 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
                 ...(ocorrenciasVisiveis.some(o => o.status === "ANULADO" || !!o.fim !== !!ocorrenciasVisiveis[0].fim) ? [{ chave: "situacao", titulo: "Situação", celula: (o: Ocorrencia) => <EstadoSanitario tom={o.status === "ANULADO" ? "neutro" : o.fim ? "verde" : "atencao"}>{o.status === "ANULADO" ? "Anulada" : o.fim ? "Encerrada" : "Aberta"}</EstadoSanitario> }] : []),
                 { chave: "acoes", titulo: "Ações", acoes: true, celula: (o) => <div className="sanidade-acoes-linha" onClick={(e) => e.stopPropagation()}>{podeLancar && o.status === "VALIDO" && <>{!o.fim && <button type="button" className={classeAcaoEncerrar} aria-label="Encerrar ocorrência" title="Encerrar" onClick={() => { setAnimalDaAcao({ animalId: o.animalId, propriedadeId: o.propriedadeId }); abrir({ tipo: "encerrar", id: o.id }); }}><Check size={16} aria-hidden /><span>Encerrar</span></button>}<button type="button" className={classeAcaoAnular} aria-label="Anular ocorrência" title="Anular" onClick={() => { setAnimalDaAcao({ animalId: o.animalId, propriedadeId: o.propriedadeId }); abrir({ tipo: "anular-ocorrencia", id: o.id }); }}><Ban size={16} aria-hidden /><span>Anular</span></button></>}</div> },
   ];
+  if (podeLancar && iniciandoCiclo) {
+    return <PaginaFinanceira>
+      <FormRodada contextoColetivo="Sanidade · Agenda" onFechar={() => setIniciandoCiclo(false)}
+        onSalvo={id => {
+          setIniciandoCiclo(false);
+          setCicloSalvoId(id);
+          setVisaoAgenda("rodadas");
+          setRodadaId(id);
+          setRevisao(v => v + 1);
+        }} />
+    </PaginaFinanceira>;
+  }
   return (
     <PaginaFinanceira><div className="sanidade-pagina">
       {executandoEtapa && <ExecutarEtapa key={executandoEtapa.map(t => t.id).join(":")} tarefas={executandoEtapa} onFechar={() => setExecutandoEtapa(null)} onSalvo={() => { setExecutandoEtapa(null); setRevisao((v) => v + 1); }} />}
@@ -875,7 +897,10 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           }}
         />
       )}
-      {!(aba === "agenda" && visaoAgenda === "rodadas" && rodadaId) && <PageHeader titulo="Sanidade" acao={<div className="flex flex-wrap items-center gap-2">{acessosTablet.length > 0 && <DropdownMenu><DropdownMenuTrigger asChild><UiButton variant="outline" className="min-h-10 gap-2 rounded-lg px-4">{pendenciasTablet > 0 ? `Tablet (${pendenciasTablet})` : "Tablet"}<ChevronDown size={16} aria-hidden /></UiButton></DropdownMenuTrigger><DropdownMenuContent align="end">{acessosTablet.map(([flag, rota, rotulo]) => <DropdownMenuItem key={flag} onSelect={() => navegarPara("/pecuaria/sanidade/tablet" + rota)}>{rotulo}{flag === "revisarAplicacoesTablet" && pendenciasTablet > 0 ? ` (${pendenciasTablet})` : ""}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}<DropdownMenu><DropdownMenuTrigger asChild><UiButton variant="outline" className="min-h-10 gap-2 rounded-lg px-4">Gerenciar<ChevronDown size={16} aria-hidden /></UiButton></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => navegarPara("/pecuaria/sanidade/calendario")}>Calendário sanitário</DropdownMenuItem><DropdownMenuItem onSelect={() => navegarPara("/configuracoes/pecuaria/sanidade/protocolos")}>Gerenciar protocolos</DropdownMenuItem>{podeGerenciarServicos && <DropdownMenuItem onSelect={() => setRateando(true)}>Gerenciar procedimentos</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>{podeLancar && ["agenda", "ocorrencias", "exames"].includes(aba) && <Button onClick={() => abrir({ tipo: aba === "agenda" ? "protocolo" : aba === "ocorrencias" ? "ocorrencia" : "exame" })}><Plus size={16} aria-hidden />{aba === "agenda" ? "Iniciar protocolo" : aba === "ocorrencias" ? "Nova ocorrência" : "Registrar coleta / exame"}</Button>}</div>} />}
+      {!(aba === "agenda" && visaoAgenda === "rodadas" && rodadaId) && <PageHeader titulo="Sanidade" acao={<div className="flex flex-wrap items-center gap-2">{acessosTablet.length > 0 && <DropdownMenu><DropdownMenuTrigger asChild><UiButton variant="outline" className="min-h-10 gap-2 rounded-lg px-4">{pendenciasTablet > 0 ? `Tablet (${pendenciasTablet})` : "Tablet"}<ChevronDown size={16} aria-hidden /></UiButton></DropdownMenuTrigger><DropdownMenuContent align="end">{acessosTablet.map(([flag, rota, rotulo]) => <DropdownMenuItem key={flag} onSelect={() => navegarPara("/pecuaria/sanidade/tablet" + rota)}>{rotulo}{flag === "revisarAplicacoesTablet" && pendenciasTablet > 0 ? ` (${pendenciasTablet})` : ""}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}<DropdownMenu><DropdownMenuTrigger asChild><UiButton variant="outline" className="min-h-10 gap-2 rounded-lg px-4">Gerenciar<ChevronDown size={16} aria-hidden /></UiButton></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => navegarPara("/pecuaria/sanidade/calendario")}>Calendário sanitário</DropdownMenuItem><DropdownMenuItem onSelect={() => navegarPara("/configuracoes/pecuaria/sanidade/protocolos")}>Gerenciar protocolos</DropdownMenuItem>{podeGerenciarServicos && <DropdownMenuItem onSelect={() => setRateando(true)}>Gerenciar procedimentos</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>{podeLancar && <Button secondary onClick={() => {
+        const consulta = new URLSearchParams({ aba: "animais", retorno: contextoRebanhoAtual() });
+        navegarPara("/pecuaria/sanidade?" + consulta);
+      }}>Selecionar animais</Button>}{podeLancar && ["agenda", "ocorrencias", "exames"].includes(aba) && <Button onClick={() => abrir({ tipo: aba === "agenda" ? "protocolo" : aba === "ocorrencias" ? "ocorrencia" : "exame" })}><Plus size={16} aria-hidden />{aba === "agenda" ? "Iniciar protocolo" : aba === "ocorrencias" ? "Nova ocorrência" : "Registrar coleta / exame"}</Button>}</div>} />}
       {!(aba === "agenda" && visaoAgenda === "rodadas" && rodadaId) && <div className="sanidade-navegacao" ref={abasSanidade}>
       <SubTabs variant="financeiro" ariaLabel="Sanidade"
         className="sanidade-abas-principais"
@@ -924,7 +949,9 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           {aba === "agenda" && (
             <>
 
-              {visaoAgenda === "cuidados" ? <AgendaCuidados filtros={{animalId,busca:buscaAnimal,loteId,de,ate,pagina}} revisao={revisao} onFiltros={v=>{setAnimalId(v.animalId);setBuscaAnimal(v.busca);setLoteId(v.loteId);setDe(v.de);setAte(v.ate);setPagina(v.pagina)}}/> : visaoAgenda === "rodadas" ? <AgendaRodadas filtrosColunas={filtrosColunas} filtrosUI={(acao) => filtrosTabela(acao)} filtros={{ animalId, buscaAnimal, loteId, de, ate, situacao, pagina, porPagina: 10 }} podeLancar={podeLancar} recarregarToken={revisao} onAcao={(acao, t) => { if (acao === "consultar") { abrirDetalhe("execucao", t.execucaoId, t.execucao.propriedadeId); return; } setAnimalDaAcao({ animalId: t.execucao.animalId, propriedadeId: t.propriedadeAtualId ?? t.execucao.propriedadeId }); abrir({ tipo: acao, id: acao === "cancelar" ? t.execucaoId : t.id }); }} rodadaId={rodadaId} onAbrir={(id) => { const url = new URL(window.location.href); if (id) url.searchParams.set("rodadaId", id); else url.searchParams.delete("rodadaId"); for (const chave of ["protocoloContexto", "protocoloBusca", "protocoloSituacao", "abaCiclo", "etapaId", "paginaEtapas", "paginaParticipantes", "paginaTarefas"]) url.searchParams.delete(chave); navegarPara(url.pathname + url.search); setRodadaId(id); }} onExecutar={setExecutandoEtapa} /> : <>
+              {cicloSalvoId && cicloSalvoId === rodadaId && <p role="status">Ciclo salvo.</p>}
+              {visaoAgenda === "cuidados" ? <AgendaCuidados filtros={{animalId,busca:buscaAnimal,loteId,de,ate,pagina}} revisao={revisao} onFiltros={v=>{setAnimalId(v.animalId);setBuscaAnimal(v.busca);setLoteId(v.loteId);setDe(v.de);setAte(v.ate);setPagina(v.pagina)}}/> : visaoAgenda === "rodadas" ? <AgendaRodadas filtrosColunas={filtrosColunas}
+                filtrosUI={filtrosTabela(podeLancar && animalId ? <Button onClick={() => setIniciandoCiclo(true)}>Novo ciclo</Button> : undefined)} filtros={{ animalId, buscaAnimal, loteId, de, ate, situacao, pagina, porPagina: 10 }} podeLancar={podeLancar} recarregarToken={revisao} onAcao={(acao, t) => { if (acao === "consultar") { abrirDetalhe("execucao", t.execucaoId, t.execucao.propriedadeId); return; } setAnimalDaAcao({ animalId: t.execucao.animalId, propriedadeId: t.propriedadeAtualId ?? t.execucao.propriedadeId }); abrir({ tipo: acao, id: acao === "cancelar" ? t.execucaoId : t.id }); }} rodadaId={rodadaId} onAbrir={(id) => { setCicloSalvoId(""); const url = new URL(window.location.href); if (id) url.searchParams.set("rodadaId", id); else url.searchParams.delete("rodadaId"); for (const chave of ["protocoloContexto", "protocoloBusca", "protocoloSituacao", "abaCiclo", "etapaId", "paginaEtapas", "paginaParticipantes", "paginaTarefas"]) url.searchParams.delete(chave); navegarPara(url.pathname + url.search); setRodadaId(id); }} onExecutar={setExecutandoEtapa} /> : <>
               <div className="san-tarefas-lista"><TabelaFinanceira iconeDe={t => t.parametros.tipo === "APLICACAO" ? ICONES_TABELA.aplicacao : ICONES_TABELA.exame} compacta filtrosColunas={filtrosColunas} rotulo="Tarefas de protocolos" itens={tarefas.filter(t => noPeriodo(t.previstaPara, t.situacao)).sort((a, b) => Number(b.situacao === "PENDENTE") - Number(a.situacao === "PENDENTE") || a.previstaPara.localeCompare(b.previstaPara) || a.id.localeCompare(b.id))} chaveDe={t => t.id} colunas={colunasTarefas} /></div>
               {!carregandoAba && !erroAba && !tarefas.filter(t => noPeriodo(t.previstaPara, t.situacao)).length && (
                 <Empty icone={ClipboardList}>
@@ -1233,7 +1260,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           </form>
         </PainelCadastro>
       )}
-      {novoFato === "protocolo" && !animalId ? <FormRodada animalInicial={animalId || undefined} onFechar={() => setNovoFato(null)} onSalvo={(id) => { setNovoFato(null); setVisaoAgenda("rodadas"); setRodadaId(id); setRevisao((v) => v + 1); }} /> : novoFato && <FormFatoSanitario tipo={novoFato} animalInicial={animalDaAcao?.animalId ?? animalId} fixo={!!tarefaExameId} cadastroInicial={cadastroId} tarefaId={tarefaExameId} onFechar={() => setNovoFato(null)} onSalvo={() => { setNovoFato(null); setRevisao((v) => v + 1); }} />}
+      {podeLancar && novoFato && <FormFatoSanitario tipo={novoFato} animalInicial={animalDaAcao?.animalId ?? animalId} fixo={!!tarefaExameId} cadastroInicial={cadastroId} tarefaId={tarefaExameId} onFechar={() => setNovoFato(null)} onSalvo={() => { setNovoFato(null); setRevisao((v) => v + 1); }} />}
     </div></PaginaFinanceira>
   );
 }

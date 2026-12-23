@@ -9,6 +9,7 @@ import { salvarFolhaTx } from "../leite/producao.js";
 import { corrigirLactacaoTx, encerrarLactacaoTx, adicionarEscorePartoTx, criarPartoTx, corrigirPartoTx, consultarVinculoPartoTx, criarAvaliacaoTx } from "./registros.js";
 import { cadastrarAnimalComEventosTx, cadastrarTx, editarPesagemTx } from "../rebanho/animais.js";
 import { cadastrarAnimalSchema } from "../rebanho/schemas.js";
+import { partoAmpliadoSchema } from "./partos.schemas.js";
 import { lerPartoTx } from "./partos.js";
 import { registrarColostroTx, corrigirColostroTx } from "./colostro.js";
 import { conferirFatosNaBaixa, conferirHistoricoDosFatos } from "../fatos.js";
@@ -46,6 +47,97 @@ async function reverterAntesDeAnular(tx: Prisma.TransactionClient, partoId: stri
 }
 
 suite("parto/pós-parto com fixtures inteiramente revertidas", () => {
+  it("confere a lactação aberta por identidade/versão e compõe a secagem real com o parto", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const outra = await fixtures(tx);
+      const base = { propriedadeId: sitio.id, animalId: matriz.id, semTentativa: true as const,
+        tipo: "NATIMORTO" as const, iniciarLactacao: false, crias: [] };
+      const anterior = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2025-12-01" }, null);
+      const partoOutra = await criarPartoTx(tx, { ...base, propriedadeId: outra.sitio.id, animalId: outra.matriz.id, chave: randomUUID(), data: "2025-12-01" }, null);
+      const lactacao = await tx.lactacaoAnimal.findUniqueOrThrow({ where: { partoId: anterior.id } });
+      const lactacaoOutra = await tx.lactacaoAnimal.findUniqueOrThrow({ where: { partoId: partoOutra.id } });
+      const contexto = await consultarVinculoPartoTx(tx, matriz.id, sitio.id, "2026-10-01");
+      expect(contexto.lactacaoAnterior).toEqual({ id: lactacao.id, versao: lactacao.versao, inicio: "2025-12-01", inicioHorario: null });
+      const seguinte = { ...base, chave: randomUUID(), data: "2026-10-01", ocorridoEm: "2026-10-01T08:00:00-03:00" };
+      const decisao = { id: lactacao.id, versaoEsperada: lactacao.versao, decisao: "SECAGEM_REAL" as const,
+        data: "2026-08-01", motivo: "Secagem feita e conferida" };
+      for (const lactacaoAnterior of [null, { ...decisao, id: lactacaoOutra.id }, { ...decisao, versaoEsperada: lactacao.versao + 1 }]) {
+        await expect(criarPartoTx(tx, { ...seguinte, lactacaoAnterior }, null)).rejects.toMatchObject({ code: "CONFLITO", campo: "lactacaoAnterior" });
+      }
+      await expect(criarPartoTx(tx, { ...seguinte, lactacaoAnterior: { ...decisao, data: seguinte.data, horario: "09:00" } }, null)).rejects.toMatchObject({ campo: "lactacaoAnterior.data" });
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({ encerradaEm: null, versao: lactacao.versao });
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacaoOutra.id } })).toMatchObject({ encerradaEm: null });
+      const destino = await tx.propriedade.create({ data: { nome: randomUUID() } });
+      const transferencia = new Date("2026-09-01");
+      await tx.localizacaoAnimal.updateMany({ where: { animalId: matriz.id }, data: { ate: transferencia } });
+      await tx.localizacaoAnimal.create({ data: { animalId: matriz.id, propriedadeId: destino.id, desde: transferencia } });
+      const partoNoDestino = { ...seguinte, propriedadeId: destino.id };
+      await expect(criarPartoTx(tx, { ...partoNoDestino, lactacaoAnterior: decisao }, null)).rejects.toThrow(/não estava neste sítio/);
+      const salvo = await criarPartoTx(tx, { ...partoNoDestino, lactacaoAnterior: { ...decisao, propriedadeId: sitio.id } }, null);
+      expect(salvo.lactacaoAberta).toMatchObject({ inicio: seguinte.data });
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({
+        encerradaEm: new Date(decisao.data), encerramentoPropriedadeId: sitio.id, encerramentoPorPartoId: null,
+        motivoEncerramento: decisao.motivo, versao: lactacao.versao + 1 });
+      expect(await tx.lactacaoAnimal.count({ where: { animalId: matriz.id, encerradaEm: null } })).toBe(1);
+    }, 30000);
+  }, 35000);
+
+  it("mantém decisão de ausência de período seco sem criar evento falso e exige virada efetiva", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const base = { propriedadeId: sitio.id, animalId: matriz.id, semTentativa: true as const,
+        tipo: "NATIMORTO" as const, iniciarLactacao: false, crias: [] };
+      const anterior = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2025-12-01" }, null);
+      const lactacao = await tx.lactacaoAnimal.findUniqueOrThrow({ where: { partoId: anterior.id } });
+      const decisao = { id: lactacao.id, versaoEsperada: lactacao.versao, decisao: "SEM_PERIODO_SECO" as const,
+        motivo: "Não houve interrupção da lactação" };
+      // A validação pode ocorrer depois da criação do parto na transação; reverter antes de testar os estados seguintes.
+      await tx.$executeRawUnsafe("SAVEPOINT aborto_sem_virada");
+      await expect(criarPartoTx(tx, { ...base, tipo: "ABORTO", observacao: "Aborto confirmado", chave: randomUUID(), data: "2026-10-01", lactacaoAnterior: decisao }, null)).rejects.toMatchObject({ campo: "lactacaoAnterior" });
+      await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT aborto_sem_virada");
+      const salvo = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2026-10-01", lactacaoAnterior: decisao }, null);
+      expect(salvo.lactacaoAberta).toMatchObject({ inicio: "2026-10-01" });
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({
+        encerradaEm: new Date("2026-10-01"), encerramentoPorPartoId: null, motivoEncerramento: decisao.motivo });
+      const auditorias = await tx.auditoriaPecuaria.findMany({ where: { entidadeId: lactacao.id } });
+      expect(auditorias.map(a => a.acao)).toContain("CONFIRMACAO_SEM_PERIODO_SECO");
+      expect(auditorias.map(a => a.acao)).not.toContain("ENCERRAMENTO");
+    }, 30000);
+  }, 35000);
+
+  it("valida a secagem contra medições e reverte todos os efeitos quando o parto falha depois dela", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const base = { propriedadeId: sitio.id, animalId: matriz.id, semTentativa: true as const,
+        tipo: "NATIMORTO" as const, iniciarLactacao: false, crias: [] };
+      const anterior = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2025-12-01" }, null);
+      const lactacao = await tx.lactacaoAnimal.findUniqueOrThrow({ where: { partoId: anterior.id } });
+      const posicaoId = randomUUID();
+      await tx.configuracaoOrdenha.create({ data: { propriedadeId: sitio.id, vigenteDesde: new Date("2025-01-01"),
+        ordenhas: { create: { posicaoId, nome: "Manhã", horario: "07:00", ordem: 1 } } } });
+      await salvarFolhaTx(tx, { chave: randomUUID(), propriedadeId: sitio.id, versaoEsperada: 0, dataOperacional: "2026-10-01",
+        animaisAdicionar: [], animaisExcluir: [], medicoes: [{ posicaoId, animalId: matriz.id, estado: "MEDIDO", litros: 11 }] }, null);
+      const decisao = { id: lactacao.id, versaoEsperada: lactacao.versao, decisao: "SECAGEM_REAL" as const,
+        data: "2026-10-01", motivo: "Secagem feita e conferida" };
+      const seguinte = { ...base, chave: randomUUID(), data: "2026-10-01", ocorridoEm: "2026-10-01T12:00:00-03:00" };
+      await expect(criarPartoTx(tx, { ...seguinte, lactacaoAnterior: { ...decisao, horario: "06:00" } }, null)).rejects.toMatchObject({ code: "CONFLITO" });
+      // A ocorrência incompatível é validada apenas depois da secagem, do parto e da abertura.
+      await tx.$executeRawUnsafe("SAVEPOINT falha_apos_secagem");
+      const lancamento = { ...seguinte, lactacaoAnterior: { ...decisao, horario: "09:00" }, ocorrenciaRetencao: { acao: "VINCULAR" as const, ocorrenciaId: randomUUID() } };
+      await expect(criarPartoTx(tx, lancamento, null)).rejects.toThrow(/retenção de placenta Sim/);
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({ encerradaEm: new Date(decisao.data) });
+      await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT falha_apos_secagem");
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({ encerradaEm: null, versao: lactacao.versao });
+      expect(await tx.lactacaoAnimal.count({ where: { animalId: matriz.id } })).toBe(1);
+      expect(await tx.partoAnimal.count({ where: { animalId: matriz.id } })).toBe(1);
+      expect(await tx.auditoriaPecuaria.count({ where: { entidadeId: lactacao.id, acao: "ENCERRAMENTO" } })).toBe(0);
+      const salvo = await criarPartoTx(tx, { ...seguinte, lactacaoAnterior: { ...decisao, horario: "09:00" } }, null);
+      expect(salvo.lactacaoAberta).toMatchObject({ inicio: seguinte.data });
+      expect(await tx.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({ encerramentoHorario: "09:00" });
+    }, 30000);
+  }, 35000);
+
   it("vira uma única lactação no parto e revisa a secagem tardia sem retirar litros medidos", async () => {
     await emRollback(async tx => {
       const { sitio, matriz } = await fixtures(tx);
@@ -60,7 +152,8 @@ suite("parto/pós-parto com fixtures inteiramente revertidas", () => {
         animaisAdicionar: [], animaisExcluir: [], medicoes: [{ posicaoId, animalId: matriz.id, estado: "MEDIDO", litros: 11 }] }, null);
       await expect(reverterAberturaTx(tx, primeira.id, { chave: randomUUID(), animalId: matriz.id, propriedadeId: sitio.id,
         motivo: "Não deve perder os vínculos" }, null)).rejects.toMatchObject({ code: "CONFLITO" });
-      const seguinte = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2026-12-04", ocorridoEm: "2026-12-05T02:50:00Z" }, null);
+      const seguinte = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2026-12-04", ocorridoEm: "2026-12-05T02:50:00Z",
+        lactacaoAnterior: { id: primeira.id, versaoEsperada: primeira.versao, decisao: "DATA_DESCONHECIDA" } }, null);
       const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: matriz.id }, orderBy: { inicio: "asc" } });
       expect(lactacoes).toHaveLength(2);
       expect(lactacoes[0]).toMatchObject({ id: primeira.id, encerradaEm: new Date("2026-12-04"),
@@ -296,6 +389,37 @@ suite("parto/pós-parto com fixtures inteiramente revertidas", () => {
 
     });
   });
+
+  it("permite outro parto após o aviso sem duplicar a lactação ou reutilizar a gestação", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const base = { animalId: matriz.id, propriedadeId: sitio.id };
+      const tentativa = await tx.tentativaReprodutiva.create({ data: { ...base,
+        tipo: "COBERTURA", data: new Date("2025-02-01"), ciclo: 1, ordem: 1, origemMaterial: "DOCUMENTADA", geneticaSnapshot: {} } });
+      const gestacao = await tx.gestacaoAnimal.create({ data: { ...base, tentativaId: tentativa.id, confirmadaEm: new Date("2025-04-01") } });
+      const data = "2025-10-12";
+      const primeiro = await criarPartoTx(tx, { ...base, chave: randomUUID(), data, tipo: "NATIMORTO",
+        gestacaoId: gestacao.id, tentativaConfirmadaId: tentativa.id, iniciarLactacao: false, crias: [] }, null);
+      const contexto = await consultarVinculoPartoTx(tx, matriz.id, sitio.id, data);
+      expect(contexto).toMatchObject({ gestacao: null, tentativas: [], lactacaoAnterior: null, ultimoPartoEm: data,
+        partosNaData: [{ id: primeiro.id, versao: 1, comLactacao: true }] });
+      const novo = partoAmpliadoSchema.parse({ ...base, chave: randomUUID(), data, desfecho: "NASCIMENTO",
+        crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }], semTentativa: true, lactacaoAnterior: null,
+        partosConferidosNaData: contexto.partosNaData });
+      const conflito = { code: "CONFLITO", campo: "partosConferidosNaData" };
+      await expect(criarPartoTx(tx, { ...novo, partosConferidosNaData: undefined }, null)).rejects.toMatchObject(conflito);
+      await expect(criarPartoTx(tx, { ...novo, partosConferidosNaData: [{ ...contexto.partosNaData[0], versao: 4 }] }, null)).rejects.toMatchObject(conflito);
+      const outro = await criarPartoTx(tx, novo, null);
+      expect(outro).toMatchObject({ lactacaoAberta: null, tentativaConfirmadaId: null, gestacaoId: null });
+      expect(outro.crias).toHaveLength(1);
+      await expect(criarPartoTx(tx, { ...novo, chave: randomUUID() }, null)).rejects.toMatchObject(conflito);
+      expect(await tx.partoAnimal.count({ where: base })).toBe(2);
+      expect(await tx.lactacaoAnimal.findMany({ where: base })).toMatchObject([{ partoId: primeiro.id, encerradaEm: null, versao: 1 }]);
+      expect(await consultarVinculoPartoTx(tx, matriz.id, sitio.id, "2025-10-13")).toMatchObject({
+        partosNaData: [], ultimoPartoEm: data, lactacaoAnterior: { id: primeiro.lactacaoAberta?.id },
+      });
+    }, 15000);
+  }, 20000);
 
   it("mantém o vínculo do parto anulado e permite registrar o parto válido da gestação reaberta", async () => {
     await emRollback(async tx => {
