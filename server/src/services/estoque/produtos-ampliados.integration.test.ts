@@ -2,11 +2,38 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { prisma } from "../../db.js";
 import { exigirBancoIntegracaoPecuaria } from "../../lib/banco-pecuaria-integration.fixture.js";
-import { criarProdutoTx } from "./produtos.js";
+import { atualizarProduto, criarProduto, criarProdutoTx } from "./produtos.js";
 import { produtoSchema } from "./produtos.schemas.js";
 import { normalizarNomeCatalogo } from "./catalogos.js";
 
 const comBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
+
+comBanco("Nome de produto repetido com PostgreSQL", () => {
+  it("recusa nome que só muda maiúsculas, acentos ou espaços, no cadastro, na edição e em cadastros simultâneos", async () => {
+    exigirBancoIntegracaoPecuaria();
+    const run = randomUUID();
+    const categoria = await prisma.categoria.findFirstOrThrow({ where: { ativo: true }, orderBy: { id: "asc" }, select: { id: true } });
+    const novo = (nome: string) => criarProduto(produtoSchema.parse({ nome, categoriaId: categoria.id, unidade: "UN" }), null);
+    try {
+      const nome = `Probiótico ${run}`;
+      const primeiro = await novo(nome);
+      for (const variante of [nome.toUpperCase(), `probiotico  ${run}`, nome])
+        await expect(novo(variante)).rejects.toMatchObject({ code: "CONFLITO", campo: "nome", message: `Já existe um produto com este nome: “${nome}”.` });
+
+      const segundo = await novo(`Outro ${run}`);
+      await expect(atualizarProduto(segundo.id, { nome: nome.toUpperCase() }, null)).rejects.toMatchObject({ code: "CONFLITO", campo: "nome" });
+      await expect(atualizarProduto(primeiro.id, { nome: nome.toUpperCase() }, null)).resolves.toMatchObject({ nome: nome.toUpperCase() });
+
+      const simultaneos = await Promise.allSettled([novo(`Biovit ${run}`), novo(`BIOVIT ${run}`)]);
+      expect(simultaneos.filter(r => r.status === "fulfilled")).toHaveLength(1);
+      expect(simultaneos.find(r => r.status === "rejected")).toMatchObject({ reason: { code: "CONFLITO", campo: "nome" } });
+    } finally {
+      const ids = (await prisma.produto.findMany({ where: { nome: { contains: run, mode: "insensitive" } }, select: { id: true } })).map(p => p.id);
+      await prisma.auditoriaFinanceira.deleteMany({ where: { entidade: "Produto", entidadeId: { in: ids } } });
+      await prisma.produto.deleteMany({ where: { id: { in: ids } } });
+    }
+  }, 40_000);
+});
 
 comBanco("Produtos ampliados: serviços com PostgreSQL e rollback integral", () => {
   it("grava atributos ampliados com fabricante e classificação do catálogo sem deixar fixtures no banco", async () => {
