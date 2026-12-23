@@ -32,7 +32,7 @@ export const ABAS: Aba[] = [
   { id: "cadastros", label: "Configurações financeiras", desc: "Contas, caixas, clientes e fornecedores" },
   // "plano" (Categorias) e "ia" (IA financeira) ocultos até terem backend real —
   // as telas ainda usam dados mock. Reversível: reinserir aqui religa a aba.
-  { id: "relatorio", label: "Relatórios", desc: "Central de relatórios de toda a fazenda" },
+  { id: "relatorio", label: "Relatórios financeiros", desc: "Consultar relatórios de Financeiro, Pessoas e Folha conforme as permissões de valores" },
 ];
 
 export const AREAS: Area[] = [

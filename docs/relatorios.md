@@ -1,0 +1,109 @@
+# Central de relatórios
+
+A central abre em `/relatorios`. **Modelos** reúne os relatórios do sistema por eixo. Clique em um modelo para consultar o resultado no sítio ativo. **Personalizar** abre o mesmo editor de **Criar do zero**. A edição recolhe o menu principal temporariamente. No celular, **Campos** abre o seletor em tela cheia.
+
+O [inventário de campos](relatorios-campos.md) organiza as 99 fontes por eixo nos dois modos financeiros. A central oferece até 1.385 campos em 98 fontes no modo Contas e até 1.364 em 97 fontes no modo Gastos. A unidade da contagem é o par de fonte e campo. O conjunto dos dois modos reúne 1.400 pares. Há 15 eixos disponíveis para criação, inclusive os que ainda não têm um modelo do sistema.
+
+## Como montar um relatório
+
+1. Comece por **Rebanho**, **Cadastro e situação atual**, **Brinco**. Cada linha representa um animal ativo no corte. O menu de informação de um campo indica a fonte, a unidade e as restrições conhecidas.
+2. Busque **Leite por dia medido**, escolha o volume em litros e abra o cabeçalho da coluna. Escolha **Média** para considerar apenas os dias com medição. Outros resumos disponíveis são último valor informado, quantidade de valores preenchidos, soma, mínimo e máximo, conforme o tipo. Sem data, a opção informa que usa o primeiro registro disponível.
+3. Adicione o valor de um componente de custo, quando autorizado. Confira a origem e o que está incluído no período. Para uma linha por evento, use **Ajustar linhas**. Um total por animal pode aparecer em mais de uma linha de evento. Nas colunas com **Soma**, o total abaixo da tabela conta cada animal uma vez em todas as páginas filtradas. O mesmo total acompanha o CSV e a impressão.
+4. Selecione **Saldo em estoque**. Como o saldo é por produto, o editor oferece uma segunda tabela. A mesma regra vale para uma despesa geral sem alocação individual. A seleção de seção permite continuar editando qualquer tabela.
+5. Arraste os cabeçalhos ou use as setas em **Selecionados** para reorganizar. Ajuste título, ordenação, filtros e período. Os filtros da mesma seção são cumulativos. Critérios de um histórico agregado se aplicam ao valor já resumido. O período relativo acompanha o dia da reabertura. Datas digitadas são fixas.
+6. **Salvar modelo** guarda a definição por usuário e sítio. A opção inicial é **Somente eu**. Compartilhar inclui o nome, a finalidade e os filtros. Apenas o autor altera o original e pode retirar o compartilhamento. Outro leitor pode salvar uma cópia própria.
+7. **Gerar relatório** grava o resultado completo em **Emissões** para o autor. A impressão do navegador e o CSV usam a emissão. Reabrir um modelo consulta os dados atuais. Reabrir uma emissão recupera os números da execução original.
+
+A visão de todos os sítios separa as operações por origem e exibe em uma única tabela os cadastros globais e a posição de estoque único. Escolha um sítio para salvar, compartilhar ou emitir. Os favoritos e modelos do antigo editor de Pecuária dependem do navegador e da combinação de pessoa e sítio. Para migrar um modelo local, abra-o e salve a sua versão na central. O aplicativo instalado mantém o recorte de Financeiro e Estoque e a consulta financeira anterior. A central completa é acessível pelo navegador, inclusive no celular. Os links anteriores de edição apontam para o novo editor. Quando algum filtro especializado não tem tradução, a consulta aguarda revisão explícita. As consultas especializadas e os PDFs anteriores continuam disponíveis.
+
+## Catálogo, regras e permissões
+
+- [Rotas da central](../server/src/routes/relatorios.ts) e [serviço de escopo](../server/src/services/relatorios/central.ts) exigem sessão pessoal ativa. O servidor resolve o sítio pelo mecanismo da aplicação e recalcula o catálogo a cada chamada. O navegador envia definições validadas por schema estrito. Alterar a URL ou a definição não habilita uma fonte.
+- [Pecuária](../server/src/services/relatorios/pecuaria.ts) incorpora as 34 fontes do catálogo anterior e campos da busca de animais. A cópia estática de metadados tem teste de sincronismo. Para regenerar, em `server/`, execute `pnpm exec tsx --tsconfig ../client/tsconfig.json src/services/relatorios/pecuaria-gerar.mjs`. As demais fontes são declaradas nos provedores do servidor.
+- [Outros módulos](../server/src/services/relatorios/modulos.ts) aplicam as áreas, abas e ações. Estoque físico pode ser consultado com Pecuária ou Financeiro. Valores de estoque dependem de Financeiro e `verValores`. Os vínculos com animais dependem de Pecuária. Administração depende de `gerenciarAcessos`.
+- Os relatórios financeiros respeitam a aba `relatorio`, `verValores` e as permissões específicas de cada origem. Contas e extratos dependem de `caixinha` e do modo Contas. Os dados cadastrais bancários exigem também `cadastros`. Em Gastos, o banco de referência é o texto do lançamento no Balanço. No consolidado misto ficam indisponíveis as fontes específicas de cada modo. Fichas de pessoas e folha seguem a visibilidade individual. O uso de dados salariais em outras análises financeiras exige a permissão adicional de análise salarial.
+- O [motor de consulta](../server/src/services/relatorios/consulta.ts) confere as fontes, colunas, funções, índices de ordenação e filtros antes da leitura. Modelos inacessíveis são omitidos por inteiro. As emissões exigem `exportar`, o mesmo autor, sítio e modo financeiro, os acessos originais e a disponibilidade atual dos campos. Uma revogação pode bloquear a emissão mesmo que a coluna ainda exista. Cada download e impressão volta ao servidor.
+- Só entram variáveis de negócio declaradas com uma fonte e um significado. Credenciais, tokens, conteúdo de anexos, rascunhos internos, objetos JSON brutos e identificadores protegidos não viram colunas genéricas. Alguns identificadores de negócio são selecionáveis. Para incluir novas variáveis, publique os metadados e a projeção na fonte correspondente e teste tanto o acesso permitido como o revogado.
+- A [migration da central](../server/prisma/migrations/20261223190000_central_relatorios/migration.sql) cria tabelas distintas para modelos versionados e emissões. A atualização verifica a versão, o autor e o sítio. O reenvio da mesma solicitação retorna a emissão já gravada. Reutilizar a mesma chave com outra definição retorna conflito.
+
+## Alcance dos modelos
+
+Dos 59 relatórios do sistema de origem, 35 têm modelo e 7 têm variação selecionável no resultado. Outros 17 permanecem pendentes. O modelo 1007 ficou disponível porque o cadastro atual distingue contas correntes, agência, instituição e número sob permissão. As análises históricas 1000 e 1029 continuam pendentes de validação das unidades. Os dados operacionais de qualidade já podem ser consultados no editor.
+
+Os recortes adaptados preservam apenas a pergunta indicada pelo novo título. As [regras dos modelos documentais e calculados](pecuaria/relatorios-documentais.md) descrevem condições e limitações, incluindo a desmama documentada, o protocolo e touro, a persistência de lactação e o cálculo de arrobas. Conferir os parâmetros e os resultados com amostras da fazenda antes do aceite operacional. Uma fonte vazia significa que a consulta não encontrou registros elegíveis. Uma célula sem valor não equivale a zero.
+
+## Desempenho e verificação
+
+A interface cancela prévias obsoletas e aguarda uma pausa nas alterações. O servidor lê cada fonte uma vez por sítio e consulta, resume históricos por identificador de animal, filtra e ordena antes de projetar as colunas da página. As posições da fazenda são deduplicadas no consolidado. A conta de eventos considera valores preenchidos. Uma chave individual ausente fica sem vínculo.
+
+Cada seção aceita até 200 colunas e 50 filtros. Uma definição comporta até 40 seções. A prévia aceita até 100 linhas por página. Os limites defensivos são 100 mil registros por fonte, 2 milhões de células de entrada por execução de sítio, 1 milhão de células de saída na emissão e 8 MB para o resultado serializado. O servidor rejeita recortes incompletos ou acima dos limites. Algumas origens ainda carregam páginas em memória. A emissão é síncrona e usa o banco para preservar o resultado. A geração assíncrona de arquivos maiores, uma leitura transacional única entre todas as origens e a medição de carga em ambiente equivalente ao publicado continuam pendentes.
+
+Na validação local, as consultas da API exercitaram todas as fontes de um sítio de cada modo, incluindo todas as colunas disponíveis para o perfil amplo. Em dois sítios no modo Contas foram verificados 42 usos por sítio e em um sítio no modo Gastos foram verificados 41. As chamadas verificaram a resposta e a estrutura das tabelas, inclusive em fontes vazias. A equivalência histórica das fórmulas exige conferência independente. O ensaio sintético de dez consultas em memória usou 5 mil animais e 100 mil medições compartilhadas, soma por animal, filtro, ordenação e página de 50 linhas. Na execução local com total deduplicado, o lote terminou em 1,064 s. O teste de filtro também encontrou os 5 mil últimos eventos e verificou a página final contra a emissão completa. Esse tempo exclui banco, rede e interface.
+
+Os testes estão em [serviços](../server/src/services/relatorios/), [rotas](../server/src/routes/relatorios.test.ts) e [interface](../client/src/relatorios/CentralRelatorios.test.tsx). Confira também a navegação, a busca global e as consultas anteriores ao alterar a central.
+
+## Destino dos 59 relatórios do sistema de origem
+
+A identificação preserva a correspondência com o catálogo do IDEAGRI. A central só mostra modelos e variações disponíveis para o perfil e o sítio. Os demais seguem aqui para orientar a validação. Não foram importados modelos pessoais do IDEAGRI.
+
+| ID | Eixo de origem | Relatório original | Uso no Terrano ou condição para liberar |
+|---:|---|---|---|
+| 1001 | Rebanho | Lista p/ coleta de pesagens e medidas dos animais | **Modelo** · Ficha de coleta de peso |
+| 1014 | Rebanho | Lista de medidas lançadas para os animais | **Modelo** · Medidas dos animais |
+| 1017 | Rebanho | Lista de pesagens lançadas para os animais | **Modelo** · Histórico de pesagens |
+| 64 | Rebanho | Acompanhamento do rebanho | **Modelo** · Acompanhamento do rebanho |
+| 1051 | Rebanho | Acompanhamento da sobrevivência | **Modelo** · Sobrevivência por idade |
+| 1004 | Rebanho | Lista completa de animais vivos | **Modelo** · Animais ativos |
+| 1002 | Rebanho | Lista completa de animais baixados | **Modelo** · Animais baixados |
+| 1003 | Rebanho | Lista completa de animais vendidos | **Variação** · Baixas por venda em Animais baixados |
+| 1011 | Rebanho | Lista de grupos cadastrados | **Modelo** · Lotes por sítio |
+| 63 | Rebanho | Análises avançadas de desmama | **Modelo** · Desmamas documentadas |
+| 1033 | Rebanho | Acompanhamento de peso e crescimento | **Variação** · Peso observado por idade em Histórico de pesagens |
+| 1040 | Rebanho | Consolidado do rebanho quantitativo | **Pendente** · Exigir saldos e movimentos por grupo sem identificação individual e conferir o saldo final após entradas, saídas e transferências. |
+| 60 | Reprodução | Avaliação da situação reprodutiva | **Modelo** · Situação reprodutiva |
+| 1046 | Reprodução | Agenda de atividades: programação IATF/TETF | **Modelo** · Agenda de IATF e TETF |
+| 1153 | Reprodução | Ficha de protocolo IATF | **Modelo** · Ficha de protocolo IATF |
+| 1028 | Reprodução | Perda de prenhez | **Modelo** · Perda de prenhez |
+| 1031 | Reprodução | Acompanhamento individual de matrizes leiteiras | **Modelo** · Histórico da matriz leiteira |
+| 1041 | Reprodução | Distribuição de concepção por dias pós parto | **Modelo** · Concepção após o parto |
+| 1057 | Reprodução | Período de serviço | **Modelo** · Período de serviço |
+| 1042 | Reprodução | Taxa de concepção concatenada | **Modelo** · Concepção por protocolo e touro |
+| 1043 | Reprodução | Análise consolidada programação IATF/TETF | **Modelo** · Execução de IATF e TETF |
+| 1038 | Reprodução | Avaliação FIV/TE | **Modelo** · Resultados das transferências |
+| 1064 | Reprodução | Eficiência na produção de embriões | **Variação** · Desfechos das transferências em Resultados das transferências |
+| 1052 | Reprodução | Lista de doadoras por pool | **Pendente** · Exigir identificação do grupo de coleta e listar todas as doadoras vinculadas ao grupo, sem deduzi-las de transferências isoladas. |
+| 1008 | Sanidade | Lista de doenças lançadas para os animais | **Modelo** · Ocorrências sanitárias |
+| 1010 | Sanidade | Lista de exames lançados para os animais | **Modelo** · Exames realizados |
+| 65 | Sanidade | Análise de resultados de exames | **Modelo** · Análise de resultados |
+| 61 | Sanidade | Prevalência de mastite clínica | **Variação** · Ocorrências de mastite em Ocorrências sanitárias |
+| 1009 | Sanidade | Lista de exames cadastrados | **Modelo** · Catálogo de exames |
+| 1013 | Sanidade | Lista de medicamentos aplicados nos animais | **Modelo** · Aplicações por animal |
+| 1055 | Sanidade | Atestado de teste de Brucelose e Tuberculose | **Variação** · Conferência de testes em Exames realizados |
+| 1012 | Produção de leite | Lista de lactações | **Modelo** · Lactações |
+| 1034 | Produção de leite | Projeção de matrizes em lactação | **Modelo** · Projeção de vacas em leite |
+| 1053 | Produção de leite | Persistência de lactação | **Modelo** · Persistência de lactação |
+| 1039 | Produção de leite | Produção total de leite | **Pendente** · Liberar totais diários e mensais após registrar volumes da fazenda, distinguindo destinações e evitando substituir totais por controles individuais. |
+| 1000 | Qualidade do leite | Lista de análises de leite | **Pendente** · Validar animal, data, parâmetros e unidades de cada análise arquivada, identificando a fonte documental e preservando valores ausentes em branco. |
+| 1029 | Qualidade do leite | Historico individual - qualidade do leite | **Pendente** · Ordenar por vaca e data as análises históricas validadas e ocorrências documentadas, identificando cada fonte e separando unidades incompatíveis. |
+| 1044 | Qualidade do leite | Impacto da CCS individual na CCS total | **Pendente** · Exigir CCS e volume documentados da mesma vaca na mesma data para calcular o impacto ponderado, informando as exclusões. |
+| 1050 | Produção de carne | Estoque de rebanho por categoria de @ | **Modelo** · Rebanho por faixa de peso |
+| 62 | Produção de carne | Produção de arrobas(@), taxa de desfrute e arrobas produzidas por hectare (ha) no período | **Modelo** · Produção de arrobas e desfrute |
+| 1049 | Produção de carne | Fechamento de produção de @ | **Variação** · Baixas por abate em Animais baixados |
+| 1027 | Financeiro | Curva ABC | **Modelo** · Curva ABC de despesas |
+| 1006 | Financeiro | Lista de centros de custos cadastrados | **Modelo** · Centros de custo |
+| 1026 | Financeiro | Movimentação financeira por conta gerencial | **Modelo** · Gastos por categoria |
+| 1007 | Financeiro | Lista de contas correntes cadastradas | **Modelo** · Contas correntes cadastradas. Disponível no modo Contas com acesso a cadastros bancários. |
+| 1045 | Financeiro | Posição consolidada por conta corrente | **Pendente** · Conferir a posição por conta na data escolhida com saldo inicial e movimentos registrados, distinguindo pagamento de compensação. |
+| 1059 | Financeiro | Extrato bancário consolidado por documento | **Pendente** · Exigir vínculo entre movimento e documento principal e conferir o valor consolidado sem duplicações por anexos ou parcelas. |
+| 1061 | Financeiro | Extrato bancário (múltiplas contas) | **Pendente** · Conferir saldos inicial, acumulado e final por conta selecionada, distinguindo pagamento de compensação e respeitando permissões de folha. |
+| 1016 | Financeiro | Lista de patrimônios cadastrados | **Pendente** · Listar cada bem pelo número patrimonial após cadastro individual, distinguindo bens baixados e itens de estoque. |
+| 1025 | Financeiro | Acompanhamento do planejamento financeiro | **Pendente** · Comparar orçamento de caixa e valores realizados no mesmo período após registrar o planejamento e as liquidações correspondentes. |
+| 1036 | Financeiro | Acompanhamento do planejamento econômico | **Pendente** · Comparar metas econômicas e custos por atividade no período de competência, preservando a distinção entre competência e pagamento. |
+| 1155 | Financeiro | Conferência do Livro Caixa (LCDPR) | **Pendente** · Conferir os vínculos entre imóvel, participante, documento e lançamento contra um exemplar validado do Livro Caixa antes de liberar a consulta. |
+| 1030 | Custos | Apuração de custos | **Modelo** · Custos diretos identificados |
+| 1063 | Custos | Análise econômica de apropriações de itens de custo | **Variação** · Consumos por item em Custos diretos identificados |
+| 66 | Custos | Custo por animal | **Pendente** · Liberar custo por animal após vincular valores às atividades do período, identificando os lançamentos sem valor atribuído. |
+| 1037 | Custos | Levantamento de custos | **Pendente** · Confirmar a finalidade em exemplar original e, se patrimonial, exigir vínculo entre bem, custo e conta gerencial antes da liberação. |
+| 1032 | Estoque | Mapa de saídas diretas | **Pendente** · Exigir compras documentadas para uso direto sem entrada em estoque, separando materiais de serviços e excluindo consumos de saldo existente. |
+| 1015 | Administração | Lista de níveis cadastrados | **Modelo** · Papéis e permissões padrão |
+| 1047 | Clima | Acompanhamento de dados de clima | **Pendente** · Exigir medições por propriedade e data para conferir chuva acumulada, extremos e médias mensais, distinguindo ausência de medição de zero. |

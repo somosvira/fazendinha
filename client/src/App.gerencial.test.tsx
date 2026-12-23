@@ -8,12 +8,13 @@ import { getPropriedadeAtiva, setPropriedadeAtiva } from "./propriedadeScope";
 import { setSessao, type UsuarioSessao } from "./lib/auth";
 
 vi.mock("./components/AppSidebar", () => ({
-  AppSidebar: (props: { propAtiva: number | null; onTrocarProp: (id:number|null) => void; onNav: (tab: "gerencial" | "config") => void }) => <aside>
+  AppSidebar: (props: { propAtiva: number | null; onTrocarProp: (id:number|null) => void; onNav: (tab: "gerencial" | "config") => void; colapsada: boolean; onToggleColapsar: () => void }) => <aside>
     <span>Sítio ativo: {props.propAtiva ?? "consolidado"}</span>
     <button onClick={() => props.onTrocarProp(2)}>Selecionar sítio 2</button>
     <button onClick={() => props.onTrocarProp(null)}>Selecionar consolidado</button>
     <button onClick={() => props.onNav("gerencial")}>Abrir painel</button>
     <button onClick={() => props.onNav("config")}>Abrir configurações</button>
+    <button onClick={props.onToggleColapsar}>{props.colapsada ? "Expandir menu" : "Recolher menu"}</button>
   </aside>,
 }));
 vi.mock("./pecuaria/rebanho/nutricao/Nutricao", () => ({ Nutricao: () => <div>
@@ -23,6 +24,13 @@ vi.mock("./pecuaria/rebanho/nutricao/Nutricao", () => ({ Nutricao: () => <div>
 vi.mock("./pecuaria/rebanho/bezerreiro/BezerreiroModulo", () => ({ BezerreiroModulo: () => <p>Bezerreiro sítio: {getPropriedadeAtiva() ?? 'consolidado'}</p> }));
 vi.mock("./gerencial/PainelGerencial", () => ({
   PainelGerencial: ({ propriedadeId }: { propriedadeId: number | null }) => <p>Painel sítio: {propriedadeId ?? "consolidado"}</p>,
+}));
+vi.mock("./relatorios/CentralRelatorios", () => ({
+  default: ({ propriedadeId, usuario, onEdicao }: { propriedadeId: number | null; usuario: UsuarioSessao; onEdicao: (ativo: boolean) => void }) => <>
+    <p>Relatórios de {usuario.nome} no sítio {propriedadeId ?? "consolidado"}</p>
+    <button onClick={() => onEdicao(true)}>Começar edição</button>
+    <button onClick={() => onEdicao(false)}>Encerrar edição</button>
+  </>,
 }));
 vi.mock("./components/ConfiguracoesHub", () => ({ ConfiguracoesHub: () => <p>Configurações abertas</p> }));
 vi.mock("./financeiro/FinanceiroContent", () => ({ FinanceiroContent: ({ tab }: { tab: string }) => <p>Financeiro aberto: {tab}</p> }));
@@ -52,6 +60,55 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/configuracoes");
 });
 afterEach(() => { cleanup(); localStorage.clear(); setPropriedadeAtiva(null); });
+
+describe("App — sítio e histórico da central de relatórios", () => {
+  it.each(["0", "1"])("recolhe o menu durante a edição e restaura a preferência %s", async preferencia => {
+    localStorage.setItem("side-collapsed", preferencia);
+    window.history.replaceState(null, "", "/relatorios/modelos/1004");
+    render(<App />);
+    await screen.findByText("Relatórios de Gestor no sítio 2");
+    const menuInicial = preferencia === "1" ? "Expandir menu" : "Recolher menu";
+    expect(screen.getByText(menuInicial)).toBeTruthy();
+    fireEvent.click(screen.getByText("Começar edição"));
+    fireEvent.click(screen.getByText("Expandir menu"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    expect(localStorage.getItem("side-collapsed")).toBe(preferencia);
+    fireEvent.click(screen.getByText("Encerrar edição"));
+    expect(screen.getByText(menuInicial)).toBeTruthy();
+    expect(localStorage.getItem("side-collapsed")).toBe(preferencia);
+  });
+
+  it("converte o link anterior uma única vez e conserva o modelo do sistema na troca de sítio", async () => {
+    setSessao("token-teste", { ...usuario, dono: false, areas: ["pecuaria"], abas: [] });
+    window.history.replaceState(null, "", "/pecuaria/relatorios?tipo=builder&fonte=custos&sitio=1&animalId=a");
+    const entradas = window.history.length;
+    render(<App />);
+    await screen.findByText("Relatórios de Gestor no sítio 1");
+    expect(window.history.length).toBe(entradas);
+    expect(location.pathname + location.search).toBe("/relatorios/novo?fonte=custos&animalId=a&propriedadeId=1");
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar sítio 2" }));
+    await screen.findByText("Relatórios de Gestor no sítio 2");
+    expect(location.pathname + location.search).toBe("/relatorios/novo?fonte=custos&propriedadeId=2");
+    act(() => navegarPara("/relatorios/modelos/1004?propriedadeId=1#resultado"));
+    await screen.findByText("Relatórios de Gestor no sítio 1");
+    expect(location.pathname + location.hash).toBe("/relatorios/modelos/1004#resultado");
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar consolidado" }));
+    await screen.findByText("Relatórios de Gestor no sítio consolidado");
+    expect(location.pathname + location.search + location.hash).toBe("/relatorios/modelos/1004#resultado");
+    await act(async () => { window.history.back(); });
+    await screen.findByText("Relatórios de Gestor no sítio 2");
+    expect(location.pathname + location.search).toBe("/relatorios/novo?fonte=custos&propriedadeId=2");
+  });
+
+  it("não reutiliza o índice de um modelo privado em outro sítio", async () => {
+    window.history.replaceState(null, "", "/relatorios/modelos/antigo-0?propriedadeId=1");
+    render(<App />);
+    await screen.findByText("Relatórios de Gestor no sítio 1");
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar sítio 2" }));
+    await screen.findByText("Relatórios de Gestor no sítio 2");
+    expect(location.pathname + location.search).toBe("/relatorios?propriedadeId=2");
+  });
+});
 
 describe("App — contexto do painel administrativo", () => {
   it("mantém o sítio selecionado ao entrar pelo menu e ao voltar pelo histórico", async () => {

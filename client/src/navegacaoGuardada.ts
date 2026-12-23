@@ -45,9 +45,14 @@ function atualizarRegistro() {
   };
 }
 
+/** Um popstate publicado pelo destino também faz parte da navegação já confirmada. */
+export function navegacaoJaAutorizada(): boolean {
+  return execucaoAutorizadaSincrona > 0;
+}
+
 /** Executa a ação imediatamente quando não há guarda; com guarda, só após confirmação. */
 export function executarComGuardaNavegacao(acao: () => void, intencao: IntencaoNavegacao = "navegacao"): void | Promise<boolean> {
-  if (execucaoAutorizadaSincrona > 0) { acao(); return; }
+  if (navegacaoJaAutorizada()) { acao(); return; }
   const atual = registro;
   if (!atual) { acao(); return; }
   const sequencia = registrarIntencao(intencao);

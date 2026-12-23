@@ -2,6 +2,14 @@
 
 A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. Quando os registros encontrados são de mais de uma família, uma segunda linha de mini abas (Todos, Animais, Reprodução, Sanidade, Leite, Nutrição, Financeiro, Estoque, Cadastros, Administração) mostra a contagem de cada família e restringe a lista a ela, sem páginas nem ações. Os registros aparecem agrupados nessa ordem, então o animal vem antes dos fatos e documentos ligados a ele. A família vem do `tipo` em `client/src/lib/searchIndex.ts`; programações seguem a aba de destino. Mudar o termo ou o filtro volta para Todos. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
 
+## Relatórios
+
+**Relatórios** abre **Modelos** em `/relatorios`. O atalho **Criar relatório do zero** abre `/relatorios/novo`. A busca e a barra lateral oferecem a central no navegador para contas pessoais ativas com acesso a Pecuária, Financeiro ou administração de acessos. O perfil sem valores pode consultar as fontes permitidas, inclusive Estoque. O servidor confere cada fonte, campo e modelo. O app instalado mantém o recorte de consulta financeira.
+
+O nome de um modelo ou de um campo é pesquisado em **Buscar modelo ou campo** dentro da central. Os modelos do sistema, os compartilhados e os particulares ficam fora do índice global porque sua disponibilidade depende do catálogo autorizado para a conta e o sítio. Um endereço como `/relatorios/modelos/1004` só abre o modelo se ele estiver nesse catálogo. As emissões da central são privadas e exigem nova verificação de acesso. Títulos, filtros e resultados dessas emissões também ficam fora da busca global.
+
+Os atalhos **Relatórios financeiros em PDF** e **Relatórios da Pecuária** abrem os históricos especializados em `/financeiro/relatorios` e `/pecuaria/relatorios?tipo=partos`. Os PDFs exigem a área Financeiro, a aba `relatorio` e a permissão de ver valores. Criar ou baixar um PDF exige também a permissão de exportar. As consultas pecuárias exigem a área Pecuária. A busca de registros preserva os destinos exatos dos PDFs financeiros e das emissões de leite. Os links do editor pecuário anterior com `tipo=builder` levam ao editor comum.
+
 ## Gastos e pagamentos por sítio
 
 O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.
