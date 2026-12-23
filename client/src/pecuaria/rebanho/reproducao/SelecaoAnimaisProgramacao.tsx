@@ -1,4 +1,4 @@
-import { Bookmark, ChevronDown, Plus, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
+import { Bookmark, ChevronDown, Plus, Search, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
 import { dataHoraISO } from "./CampoDataIatf";
 import { MensagemAvisoAptidao } from "./MensagemAvisoAptidao";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,6 +17,8 @@ import { Paginacao } from "../ui";
 import "./visitas-fluxo.css";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 import { CampoBuscaAnimais, DialogoBuscaAnimais } from "../components/DialogoBuscaAnimais";
+import { revalidarSelecao, SeletorAnimais } from "../components/SeletorAnimais";
+import type { AnimalResumo } from "../types";
 
 const animaisPorPagina = 10;
 const limiteSelecaoManual = 100;
@@ -61,15 +63,70 @@ type PropsSelecao = {
 export function SelecaoAnimaisProgramacao(props: PropsSelecao) {
   const { data, propriedadeId } = props;
   const [aberto, setAberto] = useState(false);
+  const [inicialRebanho, setInicialRebanho] = useState<AnimalResumo[] | null>(null);
+  const [carregandoRebanho, setCarregandoRebanho] = useState(false);
+  const [erroRebanho, setErroRebanho] = useState<string | null>(null);
+  const geracaoRebanho = useRef(0);
   const campo = useRef<HTMLInputElement>(null);
   const { data: sitios } = usePropriedades();
   const sitio = sitios.find(item => item.id === propriedadeId)?.nome ?? "Sítio selecionado";
   const fechar = () => setAberto(false);
+  const chaveSelecao = props.selecionados.join(",");
+  useEffect(() => {
+    geracaoRebanho.current++;
+    setInicialRebanho(null);
+    setCarregandoRebanho(false);
+    setErroRebanho(null);
+    return () => { geracaoRebanho.current++; };
+  }, [propriedadeId, data, props.inicio, chaveSelecao]);
+
+  async function abrirRebanho() {
+    const geracao = ++geracaoRebanho.current;
+    setErroRebanho(null);
+    setCarregandoRebanho(true);
+    try {
+      const animais = props.selecionados.length
+        ? await revalidarSelecao(props.selecionados, { propriedadeId, sexo: "F", data, somenteAtivos: true })
+        : [];
+      if (geracao === geracaoRebanho.current) setInicialRebanho(animais);
+    } catch (erro) {
+      if (geracao === geracaoRebanho.current) setErroRebanho(erro instanceof Error ? erro.message : String(erro));
+    } finally {
+      if (geracao === geracaoRebanho.current) setCarregandoRebanho(false);
+    }
+  }
+
+  async function confirmarRebanho(animais: AnimalResumo[]) {
+    const geracao = geracaoRebanho.current;
+    const ids = animais.map(a => a.id);
+    if (ids.length) {
+      const previa = await previaGrupo(propriedadeId, data, {
+        origem: "LIVRE", nome: "Participantes do protocolo", criterios: criteriosVazios(),
+        tipo: "INICIAR_IATF", incluidosManualmente: ids,
+      }, 1, limiteSelecaoManual, dataHoraISO(props.inicio || data), true);
+      if (geracao !== geracaoRebanho.current) return;
+      const encontrados = new Map(previa.animais.map(animal => [animal.animalId, animal]));
+      if (ids.some(id => !encontrados.has(id))) throw new Error("A seleção mudou. Confira os animais disponíveis nesta data.");
+      props.onIdentificados(ids.map(id => encontrados.get(id)!));
+    }
+    if (ids.length !== props.selecionados.length || ids.some(id => !props.selecionados.includes(id))) props.onSelecionados(ids);
+    setInicialRebanho(null);
+  }
 
   return <>
-    <Button type="button" secondary disabled={!data} onClick={() => setAberto(true)}>
-      <Plus size={16} aria-hidden />Selecionar animais
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" secondary disabled={!data || carregandoRebanho} onClick={() => setAberto(true)}>
+        <Plus size={16} aria-hidden />Selecionar animais
+      </Button>
+      <Button type="button" secondary disabled={!data || carregandoRebanho || aberto} onClick={() => void abrirRebanho()}>
+        <Search size={16} aria-hidden />Buscar no rebanho
+      </Button>
+      {carregandoRebanho && <p role="status">Consultando seleção…</p>}
+      <ErrorBox erro={erroRebanho} />
+    </div>
+    {inicialRebanho && <SeletorAnimais titulo="Buscar no rebanho" propriedadeId={propriedadeId} sexo="F"
+      data={data} limite={limiteSelecaoManual} inicial={inicialRebanho} rotuloConfirmar="Aplicar seleção"
+      onConfirmar={confirmarRebanho} onCancelar={() => { geracaoRebanho.current++; setInicialRebanho(null); }} />}
     <DialogoBuscaAnimais aberto={aberto} titulo="Selecionar animais" contexto={`${sitio} · ${data.split("-").reverse().join("/")}`} campo={campo} onFechar={fechar}>
       {aberto && <BuscaParticipantes {...props} sitio={sitio} campo={campo} onFechar={fechar} />}
     </DialogoBuscaAnimais>

@@ -4,7 +4,8 @@
 // lista curta de resultados, sem paginação.
 
 import { useEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { SeletorAnimais } from "./SeletorAnimais";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { listarAnimais } from "../api";
 import type { AnimalResumo, Sexo } from "../types";
 import { classeInput } from "../../../financeiro/PainelCadastro";
@@ -19,11 +20,13 @@ export function BuscaAnimal({ sexo, excluirId, valor, onSelecionar, ariaLabel }:
   onSelecionar: (animal: AnimalSelecionado | null) => void;
   ariaLabel: string;
 }) {
+  const [avancada, setAvancada] = useState(false);
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<AnimalResumo[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [aberto, setAberto] = useState(false);
   const caixaRef = useRef<HTMLDivElement>(null);
+  const trocarRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (texto.trim().length < 1) { setResultados([]); return; }
@@ -55,7 +58,7 @@ export function BuscaAnimal({ sexo, excluirId, valor, onSelecionar, ariaLabel }:
   if (valor) {
     return <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm">
       <span className="break-words"><strong>{valor.brinco}</strong>{valor.nome ? ` — ${valor.nome}` : ""}</span>
-      <button type="button" aria-label="Trocar animal selecionado" onClick={() => onSelecionar(null)} className="shrink-0 rounded p-1 text-ink-2 hover:bg-card hover:text-destructive"><X size={15} /></button>
+      <button ref={trocarRef} type="button" aria-label="Trocar animal selecionado" onClick={() => onSelecionar(null)} className="shrink-0 rounded p-1 text-ink-2 hover:bg-card hover:text-destructive"><X size={15} /></button>
     </div>;
   }
 
@@ -68,9 +71,24 @@ export function BuscaAnimal({ sexo, excluirId, valor, onSelecionar, ariaLabel }:
         onFocus={() => setAberto(true)}
         onChange={(e) => { setTexto(e.target.value); setAberto(true); }}
         placeholder="Buscar por brinco ou nome"
-        className={`${classeInput} pl-9`}
+        className={`${classeInput} pl-9 pr-12`}
       />
+      <button type="button" className="absolute inset-y-0 right-0 grid w-11 place-items-center text-ink-2 hover:text-mast"
+        title="Busca avançada" aria-label={`Busca avançada · ${ariaLabel}`} onClick={() => { setAberto(false); setAvancada(true); }}>
+        <SlidersHorizontal size={17} aria-hidden />
+      </button>
     </div>
+    {avancada && <SeletorAnimais unica incluirBaixados titulo={ariaLabel} sexo={sexo} excluirAnimalId={excluirId}
+      onCancelar={() => setAvancada(false)} onConfirmar={([a]) => { selecionar(a); setAvancada(false); }}
+      onCloseAutoFocus={evento => {
+        // Só a confirmação substitui o acionador. No cancelamento o diálogo restaura o foco normalmente.
+        const botao = trocarRef.current;
+        if (!botao?.isConnected || botao.disabled || botao.closest('[inert], [aria-hidden="true"]')) return;
+        const dialogoAtivo = document.activeElement?.closest('[role="dialog"]');
+        if (dialogoAtivo && !dialogoAtivo.contains(botao)) return;
+        evento.preventDefault();
+        botao.focus({ preventScroll: true });
+      }} />}
     {aberto && texto.trim().length > 0 && <div className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-card shadow-lg">
       {buscando ? <p className="p-3 text-sm text-ink-3">Buscando…</p>
         : resultados.length ? resultados.map((a) => (

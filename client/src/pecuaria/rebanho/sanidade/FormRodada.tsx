@@ -86,7 +86,13 @@ export function FormRodada({ rodada, animalInicial, animaisIniciais, onFechar, o
     } catch (e: unknown) { if (atual === revisao.current) { setErro(e instanceof Error ? e.message : String(e)); setCampoErro(e instanceof SanidadeApiError ? e.campo ?? "" : ""); } }
     finally { trava.current = false; setOcupado(false); }
   }
-  if (selecionando) return <SeletorAnimais animaisIniciais={animais} onCancelar={() => setSelecionando(false)} onConfirmar={(v) => { editar(); setAnimais(v); setItens(Object.fromEntries(v.map((a) => [a.id, itens[a.id] ?? { animalId: a.id }]))); setSelecionando(false); }} />;
+  // Um novo participante pode ter ingressado no sítio depois do início do ciclo; a prévia confere sua data individual.
+  if (selecionando) return <SeletorAnimais propriedadeId={sitioId ?? undefined} data={!rodada ? inicio : undefined}
+    limite={100} animaisIniciais={animais} onCancelar={() => setSelecionando(false)} onConfirmar={(v) => {
+      editar(); setAnimais(v);
+      setItens(Object.fromEntries(v.map((a) => [a.id, itens[a.id] ?? { animalId: a.id }])));
+      setSelecionando(false);
+    }} />;
   return <PainelCadastro icon={CalendarDays} aberto bloqueado={ocupado} alteracoesExternas={revisao.current > 0} titulo={rodada ? "Adicionar participantes" : "Iniciar ciclo de protocolo"} onFechar={() => { if (!ocupado) onFechar(); }} rodape={<><Button type="submit" form="form-rodada" disabled={ocupado || !animais.length}>{ocupado ? "Aguarde…" : previa ? "Confirmar ciclo" : "Conferir calendário"}</Button></>}>
     <form data-pec-formulario ref={formulario} id="form-rodada" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void enviar(!!previa); }}>
       {!["nome", "protocoloId", "inicioReferencia", "propriedadeId"].includes(campoErro) && <ErrorBox erro={erro} />}
@@ -110,7 +116,7 @@ export function FormRodada({ rodada, animalInicial, animaisIniciais, onFechar, o
             <h3 id="rodada-participantes" className="font-semibold">Participantes</h3>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium tabular-nums">{animais.length} selecionados</span>
-              <Button secondary onClick={() => setSelecionando(true)}>Selecionar animais</Button>
+              <Button secondary disabled={!sitioId || !inicio} onClick={() => setSelecionando(true)}>Selecionar animais</Button>
             </div>
           </div>
           {animais.length > 0 && <ListaRascunho itens={animais} rotulo="animais selecionados" texto={nomeAnimalSanitario} renderizar={(a, indice) => <section key={a.id} className="grid gap-3 rounded-lg border border-border p-3"><strong>{nomeAnimalSanitario(a)}</strong>{campoErro.startsWith(`itens.${indice}.`) && <p role="alert" className="text-sm text-destructive">{erro}</p>}<label>Início de {a.brinco}<DatePicker aria-invalid={campoErro === `itens.${indice}.inicio` || undefined} value={itens[a.id]?.inicio ?? inicio} onChange={(v) => alterarItem(a.id, { inicio: v, confirmarSobreposicao: false, justificativaSobreposicao: "" })} /></label>{itens[a.id]?.inicio && itens[a.id].inicio !== inicio && <label>Motivo da data diferente<textarea required minLength={5} maxLength={500} className={classeInput} value={itens[a.id]?.justificativaInicio ?? ""} onChange={(e) => alterarItem(a.id, { justificativaInicio: e.target.value })} /></label>}<ConfirmacaoCiencia id={`sobreposicao-${a.id}`} checked={itens[a.id]?.confirmarSobreposicao ?? false} onChange={(v) => alterarItem(a.id, { confirmarSobreposicao: v })}>Confirmo sobreposição de {a.brinco}</ConfirmacaoCiencia>{itens[a.id]?.confirmarSobreposicao && <label>Motivo da sobreposição<textarea required minLength={5} maxLength={500} className={classeInput} value={itens[a.id]?.justificativaSobreposicao ?? ""} onChange={(e) => alterarItem(a.id, { justificativaSobreposicao: e.target.value })} /></label>}</section>} />}
