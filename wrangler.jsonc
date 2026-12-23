@@ -43,6 +43,10 @@
   "env": {
     "staging": {
       "name": "fazendinha-stg",
+      // STG e produção dividem a cota do Neon. Aqui o cron só dispara às 6h, 6h15, 7h e
+      // 7h15 de Brasília (horário UTC abaixo): metas, folha e Radar. As rotinas por minuto
+      // (notificações, automação da reprodução) e as de 15 minutos só rodam nesses horários.
+      "triggers": { "crons": ["0,15 9,10 * * *"] },
       "vars": {
         "NUTRICAO_MENSAL_ENABLED": "true",
         "NUTRICAO_AUTOMACAO_ENABLED": "false"
@@ -56,6 +60,7 @@
       }
     }
   },
+  // Herdado por `producao`; o STG define o próprio acima.
   "triggers": { "crons": ["* * * * *"] },
 
   "observability": {

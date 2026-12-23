@@ -10,6 +10,7 @@ vi.mock("./services/pecuaria/nutricao/mensal.js",()=>({processarPendentes:mock.n
 vi.mock("./services/assistente/radar/servico.js",()=>({processarRadarDiario:mock.radar}));
 vi.mock("./services/pecuaria/protocolos/automacao.js",()=>({processarAutomacoes:mock.automacoes}));
 vi.mock("./services/financeiro/folha-recorrencia.js",()=>({processarRecorrenciaFolha:folha}));
+vi.mock("./services/assistente/metas/servico.js",()=>({apurarMetasAutomaticas:vi.fn()}));
 import worker from "./worker.js";
 describe("Worker fetch e scheduled",()=>{
  beforeEach(()=>{vi.clearAllMocks();mock.env.ASSISTENTE_CONSULTA_ENABLED=false;mock.env.REPRODUCAO_AUTOMACAO_ENABLED=false;mock.env.ALERTAS_CRON_ENABLED=false;mock.env.NUTRICAO_MENSAL_ENABLED=false;mock.env.NUTRICAO_AUTOMACAO_ENABLED=false;mock.isolar.mockImplementation(f=>f());mock.criar.mockReturnValue({$disconnect:mock.disconnect});folha.mockResolvedValue({competencias:0,itens:0,pendencias:0,falhas:0});});
@@ -29,12 +30,25 @@ describe("Worker fetch e scheduled",()=>{
    expect(mock.automacoes).toHaveBeenCalledWith(new Date(60_000));expect(mock.avaliar).not.toHaveBeenCalled();expect(mock.avaliarReproducao).not.toHaveBeenCalled();
    expect(folha).not.toHaveBeenCalled();
    await worker.scheduled({scheduledTime:900_000,cron:"* * * * *"});expect(mock.avaliar).toHaveBeenCalledOnce();
-   expect(folha).toHaveBeenCalledWith(new Date(900_000));
    expect(mock.avaliarReproducao).toHaveBeenCalledWith(mock.criar.mock.results[0].value,new Date(900_000));expect(mock.disconnect).toHaveBeenCalledOnce();
  });
  it("falha da fila de reprodução não impede alertas e nutrição",async()=>{
    mock.env.REPRODUCAO_AUTOMACAO_ENABLED=true;mock.env.ALERTAS_CRON_ENABLED=true;mock.env.NUTRICAO_MENSAL_ENABLED=true;mock.env.NUTRICAO_AUTOMACAO_ENABLED=true;
    mock.automacoes.mockRejectedValueOnce(new Error("banco indisponível"));const log=vi.spyOn(console,"error").mockImplementation(()=>{});
    await worker.scheduled({scheduledTime:900_000,cron:"* * * * *"});expect(mock.avaliar).toHaveBeenCalledOnce();expect(mock.nutricao).toHaveBeenCalledOnce();expect(mock.avaliarReproducao).toHaveBeenCalledWith(mock.criar.mock.results[0].value,new Date(900_000));expect(mock.disconnect).toHaveBeenCalledOnce();log.mockRestore();
+ });
+ it("folha e radar rodam só às 7h e 7h15 de Brasília, sem abrir contexto de banco no resto do dia",async()=>{
+   mock.env.ASSISTENTE_CONSULTA_ENABLED=true;
+   const inicio=Date.parse("2026-12-22T03:00:00Z"); // meia-noite em Brasília
+   const rodadas:string[]=[];
+   for(let minuto=0;minuto<24*60;minuto++){
+     const instante=inicio+minuto*60_000;mock.isolar.mockClear();
+     await worker.scheduled({scheduledTime:instante,cron:"* * * * *"});
+     if(mock.isolar.mock.calls.length) rodadas.push(new Date(instante).toISOString().slice(11,16));
+   }
+   // 9h UTC é a apuração de metas das 6h; 10h e 10h15 são folha e radar.
+   expect(rodadas).toEqual(["09:00","10:00","10:15"]);
+   const manha=[new Date("2026-12-22T10:00:00Z"),new Date("2026-12-22T10:15:00Z")];
+   expect(folha.mock.calls.map(c=>c[0])).toEqual(manha);expect(mock.radar.mock.calls.map(c=>c[0])).toEqual(manha);
  });
 });
