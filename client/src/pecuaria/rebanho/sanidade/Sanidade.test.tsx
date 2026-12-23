@@ -11,7 +11,7 @@ vi.mock("../api", () => ({
   consultarBusca: vi.fn().mockResolvedValue({ itens: [], total: 0, opcoes: {}, painel: {
     totalAtivos: 0, porCategoria: [], porSitio: [], femeasAtivas: 0, receptorasAtivas: 0,
   } }),
-  obterCatalogos: vi.fn().mockResolvedValue({ propriedades: [], lotes: [], racas: [] }), listarCategorias: vi.fn().mockResolvedValue({ itens: [] }), listarAnimais: vi.fn().mockResolvedValue({ itens: [] }), listarLotes: vi.fn().mockResolvedValue([]), buscarFichaAnimal: vi.fn() }));
+  obterCatalogos: vi.fn().mockResolvedValue({ propriedades: [{ id: 1, nome: "Sede" }], lotes: [], racas: [] }), listarCategorias: vi.fn().mockResolvedValue({ itens: [] }), listarAnimais: vi.fn().mockResolvedValue({ itens: [] }), listarLotes: vi.fn().mockResolvedValue([]), buscarFichaAnimal: vi.fn() }));
 vi.mock("./SanidadeAnimal", () => ({ SanidadeAnimal: ({ onMudou, filtrosUI, somenteCarencias }: { onMudou?: (id?: string) => void; filtrosUI?: import("react").ReactNode | ((acao: import("react").ReactNode) => import("react").ReactNode); somenteCarencias?: boolean }) => <div data-testid="consulta-sanitaria" data-somente-carencias={String(somenteCarencias)}>{typeof filtrosUI === "function" ? filtrosUI(null) : filtrosUI}<button onClick={() => onMudou?.("salva")}>Salvar aplicação de teste</button></div> }));
 vi.mock("./RateioServico", () => ({ RateioServico: () => <p>Gerenciador aberto</p> }));
 vi.mock("./DetalheSanitario", () => ({ DetalheSanitario: ({ tipo }: { tipo: string }) => <p>Detalhe {tipo}</p> }));
@@ -329,12 +329,14 @@ it("inicia o ciclo na página e mantém a seleção por lote e lista de brincos"
   fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByLabelText("Nome do ciclo")).toBeTruthy();
+  await screen.findByRole("option", { hidden: true, name: "Sede" });
+  await alterarControle(screen.getByLabelText("Sítio na data de início"), { target: { value: "1" } });
   fireEvent.click(screen.getByRole("button", { name: "Selecionar animais" }));
   const seletor = within(await screen.findByRole("dialog", { name: /Selecionar animais/ }));
   expect(seletor.getByRole("combobox", { name: "Lote" })).toBeTruthy();
   fireEvent.click(seletor.getByRole("button", { name: "Filtros avançados" }));
   fireEvent.change(screen.getByLabelText("Procurar filtro"), { target: { value: "Brinco" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Brinco · Condição" }), { target: { value: "list" } });
+  await alterarControle(screen.getByRole("combobox", { name: "Brinco · Condição" }), { target: { value: "list" } });
   expect(screen.getByPlaceholderText("Separe os brincos por vírgula, espaço ou linha")).toBeTruthy();
 });
 
