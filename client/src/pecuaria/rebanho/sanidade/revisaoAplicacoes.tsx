@@ -1,18 +1,14 @@
 import { getUsuario } from "@/lib/auth";
-import { nomeResponsavel, podeEscolherResponsavel, type Responsavel } from "../components/CampoResponsavel";
+import { nomeResponsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { DadosRevisaoManejo, type ItemRevisaoManejo } from "../manejo/RevisaoManejo";
-import type { PartidaNutricional } from "../nutricao/api";
-import type { AplicacaoInput, CompraDireta, EstadoPrazo, ServicoSanitario } from "./api";
+import { loteDaLinha, responsavelLinha, type CadastrosAplicacao, type ValoresAplicacao } from "./aplicacaoColetiva";
+import type { AplicacaoInput, EstadoPrazo } from "./api";
 import { dataSanitaria, estadoSanitario, nomeAnimalSanitario, origemSanitaria, unidadeSanitaria } from "./rotulos";
 
 type Identificacao = {
   animais: Array<{ id: string; brinco: string; nome?: string | null }>;
-  tipo?: string;
-  hora: string;
-  responsavel: Responsavel;
-  lote?: PartidaNutricional;
-  servico?: ServicoSanitario;
-  compra?: CompraDireta;
+  valores: ValoresAplicacao[];
+  cad: CadastrosAplicacao;
   categoria?: string;
 };
 
@@ -20,17 +16,22 @@ const carencia = (estado: EstadoPrazo, horas: number | null) =>
   estado === "INFORMADO" && horas !== null ? horas + " h" : estadoSanitario(estado);
 
 export function revisarAplicacoes(entradas: AplicacaoInput[], dados: Identificacao): ItemRevisaoManejo[] {
-  const { hora, tipo, responsavel, lote, servico, compra, categoria } = dados;
+  const { valores, cad, categoria } = dados;
   const nomes = new Map(dados.animais.map(a => [a.id, nomeAnimalSanitario({ ...a, nome: a.nome ?? null })]));
-  const pessoa = nomeResponsavel(responsavel) || (!podeEscolherResponsavel() && getUsuario()?.nome) || "Não informado";
-  return entradas.map(item => {
+  return entradas.map((item, i) => {
+    const v = valores[i];
+    const tipo = cad.tipos.find(t => t.id === item.tipoAplicacaoId)?.nome;
+    const pessoa = nomeResponsavel(responsavelLinha(v, cad)) || (!podeEscolherResponsavel() && getUsuario()?.nome) || "Não informado";
+    const lote = loteDaLinha(v, cad);
+    const servico = cad.servicos.find(s => s.id === item.operacaoServicoId);
+    const compra = item.itemCompraDiretaId && cad.compras.get(item.itemCompraDiretaId);
     const quantidade = item.dose.replace(".", ",") + " " + unidadeSanitaria(item.unidadeDose);
     const campos: [string, string][] = [
       ["Tipo de aplicação", tipo || "Não informado"],
       ["Medicamento", item.nomeProdutoAplicado],
       ["Quantidade", quantidade],
       ["Via de aplicação", item.via || "Não informada"],
-      ["Hora", hora],
+      ["Hora", v.hora],
       ["Responsável", pessoa],
       ["Origem", origemSanitaria(item.origemInsumo)],
     ];

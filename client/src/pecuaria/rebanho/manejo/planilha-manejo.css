@@ -92,7 +92,7 @@
 :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-escolha { position: relative; }
 .pm-escolha svg { position: absolute; right: 8px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
 /* O contorno é da célula ativa, inclusive nos campos de data do Terrano. */
-:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td :is(input,select,textarea).pm-campo,
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td :is(input,select,textarea,button).pm-campo,
 :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td input[type="text"]:not(.pm-campo) {
   display: block;
   width: 100%;
@@ -114,7 +114,8 @@
 }
 :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td input[type="text"]:not(.pm-campo) { padding-right: 36px; }
 :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo { appearance: none; cursor: pointer; padding-right: 26px; }
-:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo[data-vazio] { color: var(--muted-foreground); }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td button.pm-campo { display: flex; text-align: left; }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td :is(select,button).pm-campo[data-vazio] { color: var(--muted-foreground); }
 :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo[data-vazio="sim"] { color: transparent; }
 :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td textarea.pm-campo {
   min-height: var(--pm-linha);
@@ -159,8 +160,8 @@
   background: color-mix(in srgb, var(--destructive) 6%, var(--card));
   box-shadow: inset 0 -2px var(--destructive);
 }
-:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has(:is(select,input,textarea):enabled):hover { background-color: var(--pm-suave); }
-:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has(:is(input,select,textarea):focus) { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--pm-suave); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has(:is(select,input,textarea,button.pm-campo):enabled):hover { background-color: var(--pm-suave); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has(:is(input,select,textarea,button.pm-campo):focus) { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--pm-suave); }
 :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has([aria-invalid="true"]:focus) { outline-color: var(--destructive); }
 .pm-acoes button { display: inline-grid; width: 34px; height: 36px; place-items: center; color: var(--primary); border-radius: 4px; cursor: pointer; }
 .pm-acoes button:is(:hover,:focus-visible) { background: var(--pm-ativa); }

@@ -39,7 +39,7 @@ export const responsavelIncompleto = (valor: Responsavel) => valor.tipo === "ext
 
 let cache: Promise<{ id: number; nome: string }[]> | null = null;
 /** A lista muda pouco: uma consulta por carregamento da página. */
-function carregarPessoas() {
+export function carregarPessoasResponsaveis() {
   cache ??= Promise.resolve().then(() => listarResponsaveis()).then((r) => r?.itens ?? []).catch((e) => { cache = null; throw e; });
   return cache;
 }
@@ -69,7 +69,7 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
   useEffect(() => {
     if (!livre) return;
     let vivo = true;
-    carregarPessoas().then((lista) => { if (vivo) setPessoas(lista); }).catch(() => { if (vivo) setErro(true); });
+    carregarPessoasResponsaveis().then((lista) => { if (vivo) setPessoas(lista); }).catch(() => { if (vivo) setErro(true); });
     return () => { vivo = false; };
   }, [livre]);
   if (!livre) {

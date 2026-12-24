@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
+import "@/lib/controles.fixture";
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
@@ -200,4 +201,129 @@ it("considera o valor à esquerda antes de aceitar o motivo na mesma colagem", (
   fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
   expect(campo("A-01", "Motivo")).toHaveProperty("disabled", true);
   expect(campo("A-01", "Motivo")).toHaveProperty("value", "");
+});
+
+const produtos: ColunaManejo = {
+  campo: "produto", titulo: "Medicamento", tipo: "lista", pesquisavel: true,
+  opcoes: [{ valor: "a", rotulo: "Produto A" }, { valor: "b", rotulo: "Solução B" }],
+};
+const unidades: ColunaManejo = {
+  campo: "unidade", titulo: "Unidade", tipo: "lista",
+  opcoes: l => l.valores.produto === "a" ? [{ valor: "G", rotulo: "g" }] : [{ valor: "ML", rotulo: "mL" }],
+};
+
+function Aplicacoes() {
+  const [linhas, setLinhas] = useState<LinhaManejo[]>(animais.slice(0, 2).map(l =>
+    ({ ...l, valores: { produto: "a", unidade: "G", lote: "L-" + l.id } })));
+  const extras = linhas.some(l => l.valores.produto === "a") ? [{ campo: "lote", titulo: "Lote" }] : [];
+  return <form><PlanilhaManejo titulo="Aplicações" linhas={linhas} colunas={[produtos, unidades, ...extras]}
+    onEditar={edicoes => {
+      setLinhas(linhas.map(l => {
+        const ajustes = Object.fromEntries(edicoes.filter(e => e.id === l.id).map(e => [e.campo, e.valor]));
+        return { ...l, valores: { ...(ajustes.produto ? {} : l.valores), ...ajustes } };
+      }));
+      return () => setLinhas(linhas);
+    }}/></form>;
+}
+
+it("busca por teclado sem alterar o produto e restaura os campos dependentes com Ctrl+Z", async () => {
+  render(<Aplicacoes/>);
+  const a = campo("A-01", "Medicamento");
+  const b = campo("B-02", "Medicamento");
+  act(() => a.focus());
+  fireEvent.keyDown(a, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(b);
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.keyDown(b, { key: "Enter" });
+  const busca = await screen.findByRole("searchbox", { name: "Buscar opções" });
+  fireEvent.change(busca, { target: { value: "solucao" } });
+  expect(b).toHaveProperty("value", "a");
+  fireEvent.keyDown(busca, { key: "ArrowDown" });
+  const segunda = screen.getByRole("option", { name: "Solução B" });
+  expect(document.activeElement).toBe(segunda);
+  fireEvent.keyDown(segunda, { key: "Enter" });
+  await waitFor(() => expect(document.activeElement).toBe(b));
+  expect(b).toHaveProperty("value", "b");
+  expect(campo("B-02", "Lote")).toHaveProperty("value", "");
+  fireEvent.keyDown(b, { key: "Enter" });
+  const filtro = await screen.findByRole("searchbox");
+  fireEvent.keyDown(filtro, { key: "z", ctrlKey: true });
+  fireEvent.keyDown(filtro, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(b));
+  expect(b).toHaveProperty("value", "b");
+  fireEvent.keyDown(b, { key: "z", ctrlKey: true });
+  expect(b).toHaveProperty("value", "a");
+  expect(campo("B-02", "Lote")).toHaveProperty("value", "L-b");
+});
+
+it("cola o rótulo da lista pesquisável e valida as novas opções à direita antes de alterar o grupo", () => {
+  render(<Aplicacoes/>);
+  const a = campo("A-01", "Medicamento");
+  const colar = (texto: string) => fireEvent.paste(a, { clipboardData: { getData: () => texto } });
+  colar("Solução B\tmL\nSolução B\tg");
+  expect(screen.getByRole("alert").textContent).toContain("B-02 · Unidade");
+  expect(a).toHaveProperty("value", "a");
+  colar("solucao b\tml\nSolução B\tmL");
+  expect(a).toHaveProperty("value", "b");
+  expect(campo("A-01", "Unidade")).toHaveProperty("value", "ML");
+  expect(screen.queryByLabelText("Lote")).toBeNull();
+  const copiar = vi.fn();
+  fireEvent.copy(a, { clipboardData: { setData: copiar } });
+  expect(copiar).toHaveBeenCalledWith("text/plain", "Solução B");
+  fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+  expect(campo("A-01", "Lote")).toHaveProperty("value", "L-a");
+  expect(campo("B-02", "Lote")).toHaveProperty("value", "L-b");
+});
+
+it("marca o intervalo com Shift sem abrir a lista e repete o produto nas linhas selecionadas", () => {
+  render(<Aplicacoes/>);
+  const a = campo("A-01", "Medicamento");
+  const b = campo("B-02", "Medicamento");
+  act(() => a.focus());
+  fireEvent(b, new MouseEvent("pointerdown", { shiftKey: true, bubbles: true, cancelable: true }));
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(screen.getByText("2 células selecionadas")).toBeTruthy();
+  fireEvent.paste(a, { clipboardData: { getData: () => "Solução B" } });
+  expect(a).toHaveProperty("value", "b");
+  expect(b).toHaveProperty("value", "b");
+});
+
+it("permite saltar para grupos pelo teclado mesmo com filtro, preservando as colunas fixas", () => {
+  const linhas = Array.from({ length: 13 }, (_, n) => ({ id: String(n), animal: "M-" + n, valores: { data: "2026-12-24" } }));
+  const { container } = render(<PlanilhaManejo titulo="Aplicações" linhas={linhas} colunas={colunas}
+    grupos={[{ campo: "valor", titulo: "Aplicação" }, { campo: "data", titulo: "Origem" }, { campo: "extra", titulo: "Oculto" }]}
+    onEditar={vi.fn()}/>);
+  const painel = container.querySelector(".pm-rolagem")!;
+  const larguras = Array.from(painel.querySelectorAll("col"), c => c.style.width);
+  expect(larguras.slice(2, 6)).toEqual(["165px", "165px", "165px", "125px"]);
+  Object.defineProperty(painel, "scrollWidth", { value: 1000 });
+  Object.defineProperty(screen.getByRole("columnheader", { name: "Volume" }), "offsetLeft", { value: 200 });
+  Object.defineProperty(screen.getByRole("columnheader", { name: "Data" }), "offsetLeft", { value: 580 });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar no grupo" }), { target: { value: "M-7" } });
+  expect(screen.getByText("1 de 13")).toBeTruthy();
+  const nav = within(screen.getByRole("navigation", { name: "Ir para as colunas" }));
+  expect(nav.queryByRole("button", { name: "Oculto" })).toBeNull();
+  const origem = nav.getByRole("button", { name: "Origem" });
+  fireEvent.click(origem, { detail: 0 });
+  expect(document.activeElement).toBe(campo("M-7", "Data"));
+  expect(painel.scrollLeft).toBe(380);
+  expect(origem.getAttribute("aria-current")).toBe("true");
+  fireEvent.scroll(painel, { target: { scrollLeft: 0 } });
+  expect(nav.getByRole("button", { name: "Aplicação" }).getAttribute("aria-current")).toBe("true");
+});
+
+it("uma mudança de padrão encerra o desfazer sem apagar a busca", () => {
+  const linhas = Array.from({ length: 13 }, (_, n) => ({ id: String(n), animal: "M-" + n, valores: {} }));
+  const restaurar = vi.fn();
+  const grade = (padrao: string) => <PlanilhaManejo titulo="Teste" linhas={linhas} colunas={[colunas[0]]}
+    contextoEdicao={padrao} onEditar={() => restaurar}/>;
+  const { rerender } = render(grade("primeiro"));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "M-7" } });
+  fireEvent.change(campo("M-7", "Volume"), { target: { value: "20" } });
+  expect(screen.getByRole("button", { name: "Desfazer" })).toBeTruthy();
+  rerender(grade("segundo"));
+  expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull();
+  expect(screen.getByRole("searchbox")).toHaveProperty("value", "M-7");
+  fireEvent.keyDown(campo("M-7", "Volume"), { metaKey: true, key: "z" });
+  expect(restaurar).not.toHaveBeenCalled();
 });

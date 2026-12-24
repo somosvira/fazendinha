@@ -93,7 +93,14 @@
 .pm-manejo[data-acoes] .pm-rolagem { --pm-acoes: 82px; }
 .pm-manejo .pm-rolagem:not([data-horizontal])::after { display: none; }
 .pm-manejo .pm-rolagem { max-height: max(265px, 58dvh); }
+/* O select auxiliar do Radix não deve somar a altura de um controle sob a última linha. */
+.pm-manejo td[data-lista="manejo"] > select[aria-hidden="true"] { display: none; }
 .pm-manejo .pm-atalhos { min-height: 50px; padding: 6px 12px; }
+.pm-manejo .pm-atalhos:has(nav), .pm-manejo .pm-atalhos nav { flex-wrap: wrap; }
+.pm-manejo .pm-atalhos nav button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@container (max-width: 1040px) {
+  .pm-manejo .pm-atalhos:has(nav):has(.pm-busca-grupo) > span { display: none; }
+}
 .pm-manejo .pm-atalhos > strong { font-size: 14px; font-weight: 600; color: var(--foreground); }
 .pm-manejo .pm-busca-grupo, .pm-manejo .pm-sem-resultado {
   display: flex;

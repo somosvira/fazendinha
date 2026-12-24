@@ -1,11 +1,12 @@
 import type { KeyboardEvent } from "react";
 
-const editavel = 'textarea:enabled,input:enabled:not([readonly]):not([type="hidden"]), select:enabled';
+const editavel = 'textarea:enabled,input:enabled:not([readonly]):not([type="hidden"]), select:enabled:not([aria-hidden]), button.pm-campo:enabled';
 
 // As setas movem a seleção. Durante a edição de um texto, preservam o cursor.
 export function navegarGrade(e: KeyboardEvent<HTMLTableElement>) {
   const alvo = e.target;
-  if (e.defaultPrevented || !(alvo instanceof HTMLInputElement || alvo instanceof HTMLSelectElement || alvo instanceof HTMLTextAreaElement) ||
+  const pesquisavel = alvo instanceof HTMLButtonElement && alvo.matches("button.pm-campo");
+  if (e.defaultPrevented || !(alvo instanceof HTMLInputElement || alvo instanceof HTMLSelectElement || alvo instanceof HTMLTextAreaElement || pesquisavel) ||
       e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
   const td = alvo.closest("td");
   const linha = td?.closest("tr");
@@ -13,9 +14,9 @@ export function navegarGrade(e: KeyboardEvent<HTMLTableElement>) {
   const tecla = e.key;
   // Os segmentos de hora e minuto dependem das setas nativas do navegador.
   if (alvo instanceof HTMLInputElement && alvo.type === "time" && tecla.startsWith("Arrow")) return;
-  const lista = alvo instanceof HTMLSelectElement;
+  if (pesquisavel && !tecla.startsWith("Arrow")) return;
   if (alvo instanceof HTMLTextAreaElement && e.shiftKey && tecla === "Enter") return;
-  if (lista) {
+  if (alvo instanceof HTMLSelectElement) {
     // A lista aberta recebe Enter para confirmar a opção e as setas para navegar.
     const detectaAbertura = globalThis.CSS?.supports?.("selector(select:open)");
     if (detectaAbertura && alvo.matches(":open")) return;
@@ -32,7 +33,7 @@ export function navegarGrade(e: KeyboardEvent<HTMLTableElement>) {
     if (!detectaAbertura) return;
   }
   const horizontal = tecla === "ArrowRight" || tecla === "ArrowLeft";
-  if (horizontal && !lista && alvo.value && alvo.selectionStart === alvo.selectionEnd) {
+  if (horizontal && (alvo instanceof HTMLInputElement || alvo instanceof HTMLTextAreaElement) && alvo.value && alvo.selectionStart === alvo.selectionEnd) {
     const limite = tecla === "ArrowLeft" ? 0 : alvo.value.length;
     if (alvo.selectionStart !== limite) return;
   }

@@ -1,4 +1,7 @@
 import { recusaConfirmada, AVISO_ENVIO_PENDENTE, reciboCompleto } from "./recibo-coletivo";
+import { CarenciasAplicacao } from "./CarenciasAplicacao";
+import { editarAplicacoes, invalidarCiencias, padroesMedicamento, quantidadeValida, trocarProdutoComum, unidadeDaCompra, type AjustesAplicacao, type ValoresAplicacao } from "./aplicacaoColetiva";
+import { useAplicacaoColetiva } from "./useAplicacaoColetiva";
 import { PlanilhaManejo } from "../manejo/PlanilhaManejo";
 import type { ItemRevisaoManejo } from "../manejo/RevisaoManejo";
 import { revisarAplicacoes } from "./revisaoAplicacoes";
@@ -31,8 +34,6 @@ import { EsqueletoLinhas } from "../../../components/Esqueleto";
 
 export type TarefaAplicacao = { id: string; produtoId: string; tipoAplicacaoId: string; dose: string; unidade: string; previstaPara?: string; via?: string; protocoloNome?: string; protocoloVersao?: number; animalId?: string };
 type RevisaoAplicacoes = { chave: string; entradas: AplicacaoInput[]; itens: ItemRevisaoManejo[] };
-const quantidadeValida = (valor: string) => /^\d+(\.\d{1,3})?$/.test(valor) && Number.isFinite(Number(valor)) && Number(valor) > 0;
-
 export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, identificacaoPreparo, preparoGuardado, animalId, propriedadeId, onSalvo, onFechar, tarefa, tarefas, animais, onRegistrar, dataInicial, momentoIatf, conteudoExtra, parametrosIniciais, onConferirConjunto, rotuloSubmeter, aoEditarExecucao, inline = false }: {
   animalId: string; propriedadeId: number; onSalvo: (id?: string, propriedadeIdFato?: number) => void; onFechar: () => void;
   /** Coordena registro atômico a partir de uma visita ou tarefa reprodutiva. */
@@ -69,7 +70,8 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   const [revisao, setRevisao] = useState<RevisaoAplicacoes>();
   const [conferindoEtapa, setConferindo] = useState(false);
   const conferindo = contextoColetivo ? !!revisao : conferindoEtapa;
-  const [viasIndividuais, setViasIndividuais] = useState<Record<string, string>>({});
+  const [ajustes, setAjustes] = useState<AjustesAplicacao>({});
+  const tipoManual = useRef(false);
   const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [ajustesEtapa, setAjustesEtapa] = useState<Record<string, Partial<AplicacaoInput> & { motivoDesvio?: string }>>({});
   const [servicos, setServicos] = useState<ServicoSanitario[]>([]);
@@ -104,6 +106,9 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     setData(valor.slice(0,10));setHora(valor.includes("T")?valor.slice(11,16):"");
   },[momentoIatf]);
   useEffect(() => { setCienciaVencida(false); setMotivoVencida(""); setCienciaValidadeDesconhecida(false); }, [data, hora]);
+  useEffect(() => { if (contextoColetivo) setAjustes(a => invalidarCiencias(a, "data")); }, [data]);
+  useEffect(() => { if (contextoColetivo) setAjustes(a => invalidarCiencias(a, "hora")); }, [hora]);
+  useEffect(() => { if (contextoColetivo) setAjustes(a => invalidarCiencias(a, "partidaId")); }, [partidaId]);
   const [nome, setNome] = useState(anterior?.produtoId ? "" : anterior?.nomeProdutoAplicado ?? "");
   const [dose, setDose] = useState(anterior?.dose ?? tarefa?.dose ?? parametrosIniciais?.dose ?? "");
   const [unidade, setUnidade] = useState(anterior?.unidadeDose ?? tarefa?.unidade ?? parametrosIniciais?.unidade ?? "ML");
@@ -121,27 +126,42 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   const [partida, setPartida] = useState(anterior?.partidaCodigo ?? "");
   const [validade, setValidade] = useState(anterior?.partidaValidade ?? "");
   const [erro, setErro] = useState<string | null>(null);
-  const [errosCampos, setErrosCampos] = useState<Record<string, string>>({});
+  const [errosApi, setErrosApi] = useState<Record<string, string>>({});
   const formulario = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    const campo = formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    if (!campo) return;
-    let ancestral = campo.parentElement;
-    while (ancestral) { if (ancestral instanceof HTMLDetailsElement) ancestral.open = true; ancestral = ancestral.parentElement; }
-    campo.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    campo.focus();
-  }, [errosCampos]);
   const [erroCadastros, setErroCadastros] = useState(false);
   const [consultaCadastros, setConsultaCadastros] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  useEffect(() => { setChave(crypto.randomUUID()); setPreviaExecucao(null); }, [tipoId, origem, servicoId, produtoId, catalogoSel?.produtoCatalogoId, categoriaAdocao, compraId, partidaId, data, hora, nome, dose, unidade, responsavel, via, ocorrenciaId, justificativa, estadoLeite, estadoCarne, leite, carne, motivoCarne, partida, validade, cienciaValidadeDesconhecida, cienciaVencida, motivoVencida, quantidades, viasIndividuais, motivoDesvio, desvio]);
+  useEffect(() => { setChave(crypto.randomUUID()); setPreviaExecucao(null); }, [tipoId, origem, servicoId, produtoId, catalogoSel?.produtoCatalogoId, categoriaAdocao, compraId, partidaId, data, hora, nome, dose, unidade, responsavel, via, ocorrenciaId, justificativa, estadoLeite, estadoCarne, leite, carne, motivoCarne, partida, validade, cienciaValidadeDesconhecida, cienciaVencida, motivoVencida, quantidades, ajustes, motivoDesvio, desvio]);
   const emCurso = useRef(false);
   const localDoFato = ficha?.historicoLocalizacoes?.find((l) => l.propriedade && l.desde.slice(0, 10) <= data && (l.ate == null || l.ate.slice(0, 10) > data || (ficha.baixa?.data.slice(0, 10) === data && l.ate.slice(0, 10) === data)));
   const sitioDoFato = animais?.length ? propriedadeId : localDoFato?.propriedade?.id ?? propriedadeId;
   const produto = produtos.find((p) => p.id === produtoId);
   const catalogo = origem === "INCLUSO_SERVICO" ? catalogoSel : null;
   const precisaCategoria = !!catalogo && !catalogo.categoriaSugeridaId;
+  const comum: ValoresAplicacao = {
+    data, hora, tipoId, origem, nome, dose, unidade, via, servicoId, justificativa,
+    medicamento: origem === "COMPRA_CONSUMO_DIRETO" ? compraId : catalogo?.produtoCatalogoId ?? produtoId,
+    responsavel: responsavel.tipo === "usuario" ? String(responsavel.id) : responsavel.tipo === "externo" ? "externo" : "",
+    externo: responsavel.tipo === "externo" ? responsavel.nome : "",
+    estadoLeite, estadoCarne, leite, carne, motivoCarne, partidaId, partida, validade,
+    ciencia: cienciaVencida ? "vencida" : cienciaValidadeDesconhecida ? "desconhecida" : "", motivoVencida,
+  };
+  const grade = useAplicacaoColetiva({
+    animais: contextoColetivo ? animais : undefined, propriedadeId, comum, ajustes,
+    produtos, tipos, compras, servicos, partidas, errosApi,
+    catalogo: catalogo ? { id: catalogo.produtoCatalogoId, nome: catalogo.nomeCompleto, unidade: catalogo.unidadeSugerida,
+      categoriaId: catalogo.categoriaSugeridaId ?? categoriaAdocao } : undefined,
+  });
+  const errosCampos = contextoColetivo ? { ...grade.errosTopo, ...errosApi } : errosApi;
+  useEffect(() => {
+    const campo = formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), .pm-alerta-erro');
+    if (!campo) return;
+    let ancestral = campo.parentElement;
+    while (ancestral) { if (ancestral instanceof HTMLDetailsElement) ancestral.open = true; ancestral = ancestral.parentElement; }
+    campo.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    campo.focus();
+  }, [errosApi]);
   // Tarefa, visita, IATF e execução de protocolo não aceitam item do catálogo (contratos estritos): só Meus produtos.
   const somenteMeus = !!tarefa || !!tarefas?.length || !!onRegistrar || !!onConferirConjunto || momentoIatf !== undefined;
   useEffect(() => {
@@ -198,13 +218,14 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     } }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); });
     return () => { vivo = false; };
   }, [produto?.id, produto?.rastrearPartidas, origem, sitioDoFato]);
-  function limparProduto() {
+  function limparProduto(trocaOrigem = false) {
     loteInicial.current = undefined;
-    // Uma troca de medicamento invalida as quantidades e vias do medicamento anterior.
-    if (contextoColetivo && (produtoId || catalogo || nome.trim())) {
-      setDose("");
-      setQuantidades({});
-      setViasIndividuais({});
+    if (contextoColetivo) {
+      if (!tipoManual.current) setTipoId("");
+      if (trocaOrigem || produtoId || catalogo || nome.trim()) {
+        setDose("");
+        setAjustes(atuais => trocarProdutoComum(atuais, trocaOrigem, servicoId));
+      }
     }
     setProdutoId(""); setCatalogoSel(null); setCategoriaAdocao(""); setConflitoCatalogo(null); setNome(""); setVia(""); setLeite(""); setCarne(""); setUnidade("ML");
     setEstadoLeite("NAO_INFORMADO"); setEstadoCarne("NAO_INFORMADO"); setMotivoCarne("");
@@ -222,7 +243,18 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   }
   function selecionarProduto(id: string, selecionado?: ProdutoDTO) {
     setAlterouProduto(true);
-    limparProduto(); setProdutoId(id); const p = produtos.find((v) => v.id === id) ?? selecionado; if (p) { setUnidade(p.unidade); setVia(p.perfilSanitario?.viaPadrao ?? ""); setLeite(p.perfilSanitario?.carenciaLeiteHoras?.toString() ?? ""); setCarne(p.perfilSanitario?.carenciaCarneHoras?.toString() ?? ""); setEstadoLeite(p.perfilSanitario?.carenciaLeiteHoras == null ? "NAO_INFORMADO" : "INFORMADO"); setEstadoCarne(p.perfilSanitario?.carenciaCarneHoras == null ? "NAO_INFORMADO" : "INFORMADO"); } }
+    if (contextoColetivo && id && id === produtoId && origem !== "COMPRA_CONSUMO_DIRETO") return;
+    limparProduto();
+    setProdutoId(id);
+    const p = produtos.find(v => v.id === id) ?? selecionado;
+    if (!p) return;
+    const padroes = padroesMedicamento(p);
+    setUnidade(padroes.unidade); setVia(padroes.via);
+    setLeite(padroes.leite); setCarne(padroes.carne);
+    setEstadoLeite(padroes.estadoLeite); setEstadoCarne(padroes.estadoCarne);
+    const tipo = p.perfilSanitario?.tipoAplicacaoId;
+    if (contextoColetivo && !tipoManual.current && tipo && tipos.some(t => t.id === tipo)) setTipoId(tipo);
+  }
   function erroDaApi(falha: unknown) {
     const mensagem = falha instanceof Error ? falha.message : String(falha);
     if (falha instanceof Error && "produtoExistente" in falha && falha.produtoExistente) setConflitoCatalogo(falha.produtoExistente as { id: string; nome: string });
@@ -230,11 +262,12 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     const partes = /^itens\.(\d+)\.(.+)$/.exec(campo);
     const atributo = partes?.[2] ?? campo;
     const animal = partes && animais?.[Number(partes[1])];
-    const ids: Record<string, string> = { tipoAplicacaoId: "san-tipo", origemInsumo: "san-origem", nomeProdutoAplicado: origem === "BAIXA_ESTOQUE" ? "san-produto" : origem === "COMPRA_CONSUMO_DIRETO" ? "san-compra" : produtoId || catalogo ? "san-produto" : "san-nome", produtoCatalogoId: "san-produto", categoriaId: precisaCategoria ? "san-categoria-adocao" : "san-produto", produtoId: origem === "COMPRA_CONSUMO_DIRETO" ? "san-compra" : "san-produto", operacaoServicoId: "san-servico", itemCompraDiretaId: "san-compra", partidaId: "san-lote", dose: animal ? `san-dose-${animal.id}` : "san-dose", via: contextoColetivo && animal ? `san-via-${animal.id}` : "san-via", unidadeDose: "san-unidade", data: "san-data", aplicadaEm: "san-hora", propriedadeId: "san-data", animalId: animal ? `san-dose-${animal.id}` : "san-data", justificativaSemOrigem: "san-justificativa", cienciaValidadeDesconhecida: "san-ciencia", documentacaoExcepcional: "san-vencida", motivoDocumentacaoExcepcional: "san-motivo-vencida", carenciaLeiteHoras: "san-prazo-0", carenciaCarneHoras: "san-prazo-1", justificativaCarenciaCarne: "san-motivo-carne", ocorrenciaId: "ap-ocorrencia" };
-    Object.assign(ids, { estadoCarenciaLeite: "san-estado-0", estadoCarenciaCarne: "san-estado-1", carenciaLeiteHoras: estadoLeite === "INFORMADO" ? "san-prazo-0" : "san-estado-0", carenciaCarneHoras: estadoCarne === "INFORMADO" ? "san-prazo-1" : "san-estado-1", partidaCodigo: "san-codigo", partidaValidade: "san-validade", responsavel: "san-responsavel", via: contextoColetivo && animal ? "san-dose-" + animal.id : "san-via", tarefaId: "san-tipo" });
+    const ids: Record<string, string> = { tipoAplicacaoId: "san-tipo", origemInsumo: "san-origem", nomeProdutoAplicado: origem === "BAIXA_ESTOQUE" ? "san-produto" : origem === "COMPRA_CONSUMO_DIRETO" ? "san-compra" : produtoId || catalogo ? "san-produto" : "san-nome", produtoCatalogoId: "san-produto", categoriaId: precisaCategoria ? "san-categoria-adocao" : "san-produto", produtoId: origem === "COMPRA_CONSUMO_DIRETO" ? "san-compra" : "san-produto", operacaoServicoId: "san-servico", itemCompraDiretaId: "san-compra", partidaId: "san-lote", dose: animal ? `san-dose-${animal.id}` : "san-dose", unidadeDose: "san-unidade", data: "san-data", aplicadaEm: "san-hora", propriedadeId: "san-data", animalId: animal ? `san-dose-${animal.id}` : "san-data", justificativaSemOrigem: "san-justificativa", cienciaValidadeDesconhecida: "san-ciencia", documentacaoExcepcional: "san-vencida", motivoDocumentacaoExcepcional: "san-motivo-vencida", carenciaLeiteHoras: "san-prazo-0", carenciaCarneHoras: "san-prazo-1", justificativaCarenciaCarne: "san-motivo-carne", ocorrenciaId: "ap-ocorrencia" };
+    Object.assign(ids, { estadoCarenciaLeite: "san-estado-0", estadoCarenciaCarne: "san-estado-1", carenciaLeiteHoras: estadoLeite === "INFORMADO" ? "san-prazo-0" : "san-estado-0", carenciaCarneHoras: estadoCarne === "INFORMADO" ? "san-prazo-1" : "san-estado-1", partidaCodigo: "san-codigo", partidaValidade: "san-validade", responsavel: "san-responsavel", via: "san-via", tarefaId: "san-tipo" });
     const mensagemLocalizada = animal ? `${animal.brinco}: ${mensagem}` : mensagem;
     setErro(mensagemLocalizada);
-    setErrosCampos(ids[atributo] ? { [ids[atributo]]: mensagemLocalizada } : {});
+    if (contextoColetivo && animal) setErrosApi({ ["san-linha-" + animal.id]: mensagemLocalizada });
+    else setErrosApi(ids[atributo] ? { [ids[atributo]]: mensagemLocalizada } : {});
   }
   async function conferirImpactosAplicacoes(entradas: AplicacaoInput[], reutilizar = false) {
     const confirmacoes = await impactos.conferir(
@@ -249,8 +282,16 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   function validarDados() {
     if (erroCadastros) return false;
     if (carregando) { setErro("Aguarde a consulta dos cadastros antes de confirmar."); return false; }
+    if (contextoColetivo) {
+      setErrosApi({});
+      if (!grade.validar()) {
+        setErro("Confira os campos indicados antes de confirmar a aplicação.");
+        return false;
+      }
+      return true;
+    }
     const erros: Record<string, string> = {};
-    if ((contextoColetivo || identificacaoPreparo) && responsavelIncompleto(responsavel)) { setErro("Informe o nome do responsável de fora da fazenda."); return false; }
+    if (identificacaoPreparo && responsavelIncompleto(responsavel)) { setErro("Informe o nome do responsável de fora da fazenda."); return false; }
     if (!tipoId) erros["san-tipo"] = "Selecione o tipo de aplicação.";
     if (origem === "BAIXA_ESTOQUE" && !produtoId) erros["san-produto"] = "Selecione o medicamento do estoque.";
     if (origem === "COMPRA_CONSUMO_DIRETO" && !compraId) erros["san-compra"] = "Selecione o item da compra.";
@@ -265,7 +306,7 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
       if (!cienciaVencida) erros["san-vencida"] = "Confirme que o fato já ocorreu.";
       if (motivoVencida.trim().length < 5) erros["san-motivo-vencida"] = "Explique o fato ocorrido com pelo menos 5 caracteres.";
     }
-    if ((!contextoColetivo || dose) && !quantidadeValida(dose)) erros["san-dose"] = "Informe uma quantidade maior que zero com até três casas decimais.";
+    if (!quantidadeValida(dose)) erros["san-dose"] = "Informe uma quantidade maior que zero com até três casas decimais.";
     if (!data || data > hoje()) erros["san-data"] = "Informe uma data até hoje.";
     if (tarefa && desvio && (motivoDesvio.trim().length < 5 || motivoDesvio.trim().length > 500)) erros["san-desvio"] = "Explique o desvio com 5 a 500 caracteres.";
     if (!hora && momentoIatf === undefined) erros["san-hora"] = "Informe a hora da aplicação.";
@@ -275,8 +316,8 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     if (estadoCarne === "NAO_APLICAVEL" && !motivoCarne.trim()) erros["san-motivo-carne"] = "Justifique por que não se aplica ao abate/carne.";
     const animaisDeOutroSitio = animais?.filter((a) => a.propriedadeId !== propriedadeId);
     if (!tarefa && animaisDeOutroSitio?.length) erros["san-data"] = `${animaisDeOutroSitio.map((a) => a.brinco).join(", ")}: confira o sítio dos animais antes de confirmar o conjunto.`;
-    if (conferindo || contextoColetivo) animais?.forEach((a) => { if (!quantidadeValida(quantidades[a.id] ?? (contextoColetivo ? dose : ""))) erros[`san-dose-${a.id}`] = `${a.brinco}: informe uma quantidade maior que zero com até três casas decimais.`; });
-    setErrosCampos(erros);
+    if (conferindo) animais?.forEach((a) => { if (!quantidadeValida(quantidades[a.id] ?? "")) erros[`san-dose-${a.id}`] = `${a.brinco}: informe uma quantidade maior que zero com até três casas decimais.`; });
+    setErrosApi(erros);
     if (Object.keys(erros).length) { setErro("Confira os campos indicados antes de confirmar a aplicação."); return false; }
     return true;
   }
@@ -290,6 +331,15 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     emCurso.current = true; setSalvando(true);
     let corpoColetivo = envioPendente;
     try {
+      if (contextoColetivo && animais && !revisao) {
+        const entradas = grade.entradas();
+        const itens = revisarAplicacoes(entradas, {
+          animais, cad: grade.cad, valores: grade.valores,
+          categoria: categorias.find(c => c.id === categoriaAdocao)?.nome,
+        });
+        setRevisao({ chave, entradas, itens });
+        return;
+      }
       const input: AplicacaoInput = revisao?.entradas[0] ?? { animalId, propriedadeId: sitioDoFato, tarefaId: tarefa?.id, data, aplicadaEm: hora ? dataHoraISO(`${data}T${hora}`) : undefined, tipoAplicacaoId: tipoId, origemInsumo: origem,
         nomeProdutoAplicado: nomeAplicado.trim(), dose, unidadeDose: unidade, ...responsavelParaPayload(responsavel), via: via.trim() || undefined, ocorrenciaId: ocorrenciaId || undefined,
         produtoId: origem === "SEM_ORIGEM_JUSTIFICADA" && !tarefa ? undefined : produtoId || undefined,
@@ -305,25 +355,11 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
         justificativaCarenciaCarne: estadoCarne === "NAO_APLICAVEL" ? motivoCarne.trim() : undefined };
       // Os impactos são anexados à cópia enviada. A revisão conserva os dados que a pessoa conferiu.
       const entradas = revisao ? revisao.entradas.map(item => ({ ...item })) : animais?.length ? animais.map((a) => {
-        if (contextoColetivo) return {
-          ...input, animalId: a.id, dose: quantidades[a.id] ?? dose, via: (viasIndividuais[a.id] ?? via).trim() || undefined,
-        };
         const t = tarefas?.find((t) => t.animalId === a.id);
         const { motivoDesvio: _motivo, ...ajuste } = ajustesEtapa[a.id] ?? {};
         const dataComum = momentoIatf !== undefined ? input.data : t?.previstaPara?.slice(0,10) ?? input.data;
         return { ...input, ...(t && !desvio ? { data: dataComum, aplicadaEm: hora ? dataHoraISO(`${dataComum}T${hora}`) : undefined, produtoId: t.produtoId, dose: t.dose, unidadeDose: t.unidade, via: t.via, tipoAplicacaoId: t.tipoAplicacaoId || input.tipoAplicacaoId } : desvio ? ajuste : {}), animalId: a.id, tarefaId: t?.id ?? tarefa?.id, dose: desvio || !t ? quantidades[a.id] : t.dose };
       }) : [input];
-      if (contextoColetivo && animais && !revisao) {
-        const itens = revisarAplicacoes(entradas, {
-          animais, hora, responsavel, tipo: tipos.find(t => t.id === tipoId)?.nome,
-          lote: partidas.find(p => p.id === partidaId),
-          servico: servicos.find(s => s.id === servicoId),
-          compra: compras.find(c => c.id === compraId),
-          categoria: categorias.find(c => c.id === categoriaAdocao)?.nome,
-        });
-        setRevisao({ chave, entradas, itens });
-        return;
-      }
       if (onRegistrar) {
         if (!await conferirImpactosAplicacoes([input])) return;
         input.chave = chave;
@@ -376,15 +412,17 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   }
   const alterouColetivo = !!(tipoId || origem !== "BAIXA_ESTOQUE" || produtoId || servicoId || data !== hoje() || hora ||
     dose || unidade !== "ML" || via || responsavel.tipo !== "nenhum" || estadoLeite !== "NAO_INFORMADO" ||
-    estadoCarne !== "NAO_INFORMADO" || Object.keys(quantidades).length || Object.keys(viasIndividuais).length);
+    estadoCarne !== "NAO_INFORMADO" || Object.keys(ajustes).length);
   function limparAjustes(id: string) {
     if (salvando || conferindo) return;
-    const doses = { ...quantidades }, vias = { ...viasIndividuais };
-    delete doses[id];
-    delete vias[id];
-    setQuantidades(doses);
-    setViasIndividuais(vias);
-    setErrosCampos({});
+    const novos = { ...ajustes };
+    delete novos[id];
+    setAjustes(novos);
+    limparErroColetivo();
+  }
+  function limparErroColetivo() {
+    if (!contextoColetivo || envioPendente) return;
+    if (Object.keys(errosApi).length) setErrosApi({});
     setErro(null);
   }
   const total = revisao?.entradas.length ?? animais?.length ?? 0;
@@ -410,6 +448,7 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
       if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
       setChave(crypto.randomUUID());
       setPreviaExecucao(null);
+      limparErroColetivo();
       aoEditarExecucao?.();
     }} className="grid gap-4">
       {erroCadastros && <div className="grid gap-2">
@@ -422,69 +461,48 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
       {tarefa && <section className="grid gap-3 rounded-lg border border-border p-3"><strong>{tarefa.protocoloNome ?? "Protocolo"} · v{tarefa.protocoloVersao ?? "—"} · Aplicação</strong><p>Animal: {animais?.map((a) => a.brinco).join(", ") ?? ficha?.brinco ?? "Carregando animal…"}. Versão e natureza são fixas. Planejado: {tarefa.previstaPara ? dataSanitaria(tarefa.previstaPara) : "Data não registrada"} · {produto?.nome ?? "Produto planejado"} · {tarefa.dose} {unidadeSanitaria(tarefa.unidade)} · {tarefa.via ?? "Via não informada"}</p><Button secondary disabled={salvando} onClick={() => { setDesvio((v) => !v); setPreviaExecucao(null); if (desvio) { setData(tarefa.previstaPara?.slice(0, 10) ?? hoje()); setTipoId(tarefa.tipoAplicacaoId); setProdutoId(tarefa.produtoId); setDose(tarefa.dose); setUnidade(tarefa.unidade); setVia(tarefa.via ?? ""); setMotivoDesvio(""); setAjustesEtapa({}); } }}>{desvio ? "Voltar ao planejamento" : "Registrar desvio"}</Button>{desvio && <CampoFormulario id="san-desvio" erro={errosCampos["san-desvio"]} rotulo="Motivo do desvio" obrigatorio>{(p) => <textarea {...p} minLength={5} maxLength={500} className={classeInput} value={motivoDesvio} onChange={(e) => setMotivoDesvio(e.target.value)} />}</CampoFormulario>}</section>}
       <fieldset disabled={salvando || !!contextoColetivo && conferindo} className={contextoColetivo ? "san-dados-comuns san-aplicacao-comum" : "grid gap-4"}>
       <div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="san-data" erro={errosCampos["san-data"]} rotulo="Data" obrigatorio>{(p) => <DatePicker {...p} disabled={momentoIatf !== undefined || !!tarefa && !desvio} required max={ficha?.baixa?.data.slice(0, 10) ?? hoje()} value={data} onChange={setData} />}</CampoFormulario><CampoFormulario id="san-hora" erro={errosCampos["san-hora"]} rotulo={momentoIatf !== undefined && !hora ? "Horário não informado na IATF" : "Hora"} obrigatorio={momentoIatf === undefined}>{(p) => <input {...p} type="time" required={momentoIatf === undefined} disabled={momentoIatf !== undefined} value={hora} onChange={(e) => setHora(e.target.value)} className={classeInput} />}</CampoFormulario></div>
-      <CampoFormulario id="san-tipo" erro={errosCampos["san-tipo"]} rotulo="Tipo de aplicação" obrigatorio>{(p) => <SelectCampo {...p} disabled={!!tarefa && !desvio && !!tarefa.tipoAplicacaoId} required value={tipoId} onValueChange={(valorSelecionado) => setTipoId(valorSelecionado)} className={classeInput}><option value="">Selecione</option>{tipos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</SelectCampo>}</CampoFormulario>
-      <CampoFormulario id="san-origem" erro={errosCampos["san-origem"]} rotulo="Origem do medicamento" obrigatorio>{(p) => <SelectCampo {...p} value={origem} onValueChange={(valorSelecionado) => { setOrigem(valorSelecionado as typeof origem); setServicoId(""); setCompraId(""); setJustificativa(""); limparProduto(); setErrosCampos({}); setErro(null); }} className={classeInput}><option value="BAIXA_ESTOQUE">Estoque da fazenda</option><option value="INCLUSO_SERVICO">Incluído em Serviço</option><option value="COMPRA_CONSUMO_DIRETO">Compra para consumo direto</option><option value="SEM_ORIGEM_JUSTIFICADA">Origem não localizada</option></SelectCampo>}</CampoFormulario>
-      {origem === "COMPRA_CONSUMO_DIRETO" && <CampoFormulario id="san-compra" erro={errosCampos["san-compra"]} rotulo="Item confirmado com quantidade disponível" obrigatorio>{(p) => <SelectCampo {...p} required value={compraId} onValueChange={(valorSelecionado) => { setCompraId(valorSelecionado); const c = compras.find((v) => v.id === valorSelecionado); selecionarProduto(c?.produtoId ?? ""); const unidadeCompra = c && UNIDADES_ORDENADAS.find((u) => u === c.unidade.toUpperCase() || UNIDADES[u].rotulo.toLowerCase() === c.unidade.toLowerCase()); if (unidadeCompra) setUnidade(unidadeCompra); }} className={classeInput}><option value="">Selecione</option>{compras.map((c) => <option key={c.id} value={c.id}>#{c.operacao.numero} · {c.produto.nome} · disponível {c.disponivel} {c.unidade}</option>)}</SelectCampo>}</CampoFormulario>}
+      <CampoFormulario id="san-tipo" erro={errosCampos["san-tipo"]} rotulo="Tipo de aplicação" obrigatorio>{(p) => <SelectCampo {...p} disabled={!!tarefa && !desvio && !!tarefa.tipoAplicacaoId} required value={tipoId} onValueChange={v => { tipoManual.current = !!v; setTipoId(v); }} className={classeInput}><option value="">Selecione</option>{tipos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</SelectCampo>}</CampoFormulario>
+      <CampoFormulario id="san-origem" erro={errosCampos["san-origem"]} rotulo="Origem do medicamento" obrigatorio>{(p) => <SelectCampo {...p} value={origem} onValueChange={(valorSelecionado) => { setOrigem(valorSelecionado as typeof origem); setServicoId(""); setCompraId(""); setJustificativa(""); limparProduto(true); setErrosApi({}); setErro(null); }} className={classeInput}><option value="BAIXA_ESTOQUE">Estoque da fazenda</option><option value="INCLUSO_SERVICO">Incluído em Serviço</option><option value="COMPRA_CONSUMO_DIRETO">Compra para consumo direto</option><option value="SEM_ORIGEM_JUSTIFICADA">Origem não localizada</option></SelectCampo>}</CampoFormulario>
+      {origem === "COMPRA_CONSUMO_DIRETO" && <CampoFormulario id="san-compra" erro={errosCampos["san-compra"]} rotulo="Item confirmado com quantidade disponível" obrigatorio>{(p) => <SelectCampo {...p} required value={compraId} onValueChange={(valorSelecionado) => { setCompraId(valorSelecionado); const c = compras.find((v) => v.id === valorSelecionado); selecionarProduto(c?.produtoId ?? ""); const unidadeCompra = unidadeDaCompra(c); if (unidadeCompra) setUnidade(unidadeCompra); }} className={classeInput}><option value="">Selecione</option>{compras.map((c) => <option key={c.id} value={c.id}>#{c.operacao.numero} · {c.produto.nome} · disponível {c.disponivel} {c.unidade}</option>)}</SelectCampo>}</CampoFormulario>}
       {origem === "INCLUSO_SERVICO" && <CampoFormulario id="san-produto" erro={errosCampos["san-produto"]} rotulo="Produto cadastrado (opcional)">{(p) => <><SeletorProdutoCatalogo id={p.id} rotulo={p["aria-label"]} uso="sanitario" contextoPreparo={identificacaoPreparo && "Incluído no serviço · " + identificacaoPreparo} somenteMeus={somenteMeus} propriedadeId={sitioDoFato} disabled={!!tarefa && !desvio} invalido={p["aria-invalid"]} descricaoId={p["aria-describedby"]} permitirCadastro
         value={catalogo ? catalogo : produtoId ? { tipo: "produto", produtoId, nome: produto?.nome ?? nome } : null} onChange={escolherNoSeletor} />
         {conflitoCatalogo && <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-normal"><span>O produto “{conflitoCatalogo.nome}” já existe na fazenda.</span><Button secondary onClick={() => usarProdutoExistente(conflitoCatalogo)}>Usar produto existente</Button></div>}</>}</CampoFormulario>}
       {origem === "INCLUSO_SERVICO" && precisaCategoria && <CampoFormulario id="san-categoria-adocao" erro={errosCampos["san-categoria-adocao"] ?? erroCategorias ?? undefined} rotulo="Categoria do produto novo" obrigatorio ajuda="Este item do catálogo não tem categoria sugerida. A categoria organiza o produto que será cadastrado na fazenda.">{(p) => <SelectCampo {...p} required value={categoriaAdocao} onValueChange={(valor) => setCategoriaAdocao(valor)} className={classeInput}><option value="">Selecione</option>{categoriasAdocao.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo>}</CampoFormulario>}
       {origem === "BAIXA_ESTOQUE" && <CampoFormulario id="san-produto" erro={errosCampos["san-produto"]} rotulo={origem === "BAIXA_ESTOQUE" ? "Medicamento do estoque" : "Produto cadastrado (opcional)"} obrigatorio={origem === "BAIXA_ESTOQUE"}>{(p) => <SeletorProdutoLocal contextoPreparo={identificacaoPreparo && "Estoque da fazenda · " + identificacaoPreparo} id={p.id} rotulo={p["aria-label"]} invalido={p["aria-invalid"]} descricaoId={p["aria-describedby"]} disabled={!!tarefa && !desvio} obrigatorio valor={produtoId} opcoes={produtos.filter(v => v.usoSanitario)} onChange={selecionarProduto} />}</CampoFormulario>}
       {(origem === "SEM_ORIGEM_JUSTIFICADA" || origem === "INCLUSO_SERVICO" && !produtoId && !catalogo) && <CampoFormulario id="san-nome" erro={errosCampos["san-nome"]} rotulo="Medicamento utilizado" obrigatorio>{(p) => <input {...p} required maxLength={160} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>}
-      {origem !== "SEM_ORIGEM_JUSTIFICADA" && <CampoFormulario id="san-servico" erro={errosCampos["san-servico"]} rotulo={origem === "INCLUSO_SERVICO" ? "Serviço que incluiu o medicamento" : "Serviço de atendimento (opcional)"} obrigatorio={origem === "INCLUSO_SERVICO"}>{(p) => <SelectCampo {...p} required={origem === "INCLUSO_SERVICO"} value={servicoId} onValueChange={(valorSelecionado) => setServicoId(valorSelecionado)} className={classeInput}><option value="">{origem === "INCLUSO_SERVICO" ? "Selecione" : "Sem Serviço — aplicação pela fazenda"}</option>{servicos.map((s) => <option key={s.id} value={s.id}>#{s.numero} · {s.descricao || s.parceiro?.nome || "Serviço"}</option>)}</SelectCampo>}</CampoFormulario>}
+      {origem !== "SEM_ORIGEM_JUSTIFICADA" && <CampoFormulario id="san-servico" erro={errosCampos["san-servico"]} rotulo={origem === "INCLUSO_SERVICO" ? "Serviço que incluiu o medicamento" : contextoColetivo ? "Serviço de atendimento" : "Serviço de atendimento (opcional)"} obrigatorio={origem === "INCLUSO_SERVICO"}>{(p) => <SelectCampo {...p} required={origem === "INCLUSO_SERVICO"} value={servicoId} onValueChange={(valorSelecionado) => setServicoId(valorSelecionado)} className={classeInput}><option value="">{origem === "INCLUSO_SERVICO" ? "Selecione" : contextoColetivo ? "Sem serviço" : "Sem Serviço — aplicação pela fazenda"}</option>{servicos.map((s) => <option key={s.id} value={s.id}>#{s.numero} · {s.descricao || s.parceiro?.nome || "Serviço"}</option>)}</SelectCampo>}</CampoFormulario>}
       {origem === "SEM_ORIGEM_JUSTIFICADA" && <CampoFormulario id="san-justificativa" erro={errosCampos["san-justificativa"]} rotulo="Justificativa da origem não localizada" obrigatorio>{(p) => <textarea {...p} required maxLength={500} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className={classeInput} />}</CampoFormulario>}
       {origem === "BAIXA_ESTOQUE" && produto?.rastrearPartidas && <><CampoFormulario id="san-lote" erro={errosCampos["san-lote"]} rotulo="Lote de estoque" obrigatorio>{(p) => <SelectCampo {...p} required value={partidaId} onValueChange={(valorSelecionado) => { setPartidaId(valorSelecionado); setCienciaValidadeDesconhecida(false); }} className={classeInput}><option value="">Selecione o lote de estoque</option>{partidas.map((v) => <option key={v.id} value={v.id}>{v.nome || (v.origemRastreio === "LEGADO_NAO_IDENTIFICADO" ? "Estoque sem validade informada" : v.codigo)} · saldo {Number(v.saldo).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidadeSanitaria(produto.unidade)} · validade {v.validade ? dataSanitaria(v.validade) : "não informada"}</option>)}</SelectCampo>}</CampoFormulario>{partidaSugerida && <p className="text-sm text-ink-3">Vencimento válido mais próximo na data do fato: {partidaSugerida.nome || partidaSugerida.codigo} · {dataSanitaria(partidaSugerida.validade)}.{partidaId !== partidaSugerida.id && <> <button type="button" className="font-medium text-primary underline underline-offset-4" onClick={() => { setPartidaId(partidaSugerida.id); setCienciaValidadeDesconhecida(false); }}>Usar este lote</button></>}</p>}</>}
       {origem === "BAIXA_ESTOQUE" && partidas.some((p) => p.id === partidaId && p.validade === null) && <ConfirmacaoCiencia id="san-ciencia" erro={errosCampos["san-ciencia"]} obrigatorio checked={cienciaValidadeDesconhecida} onChange={setCienciaValidadeDesconhecida}>Estou ciente de que a validade deste lote não foi informada.</ConfirmacaoCiencia>}
       {origem === "BAIXA_ESTOQUE" && partidas.some((p) => p.id === partidaId && p.validade != null && p.validade.slice(0, 10) < data) && <section className="grid gap-2 rounded-lg border border-destructive/30 p-3"><p className="text-sm">Lote vencido nesta data</p><ConfirmacaoCiencia id="san-vencida" erro={errosCampos["san-vencida"]} obrigatorio checked={cienciaVencida} onChange={setCienciaVencida}>Confirmo que o fato já ocorreu e estou ciente do vencimento.</ConfirmacaoCiencia><CampoFormulario id="san-motivo-vencida" erro={errosCampos["san-motivo-vencida"]} rotulo="Justificativa da documentação excepcional" obrigatorio>{(p) => <textarea {...p} minLength={5} maxLength={500} value={motivoVencida} onChange={(e) => setMotivoVencida(e.target.value)} className={classeInput} />}</CampoFormulario></section>}
       {origem === "INCLUSO_SERVICO" && <div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="san-codigo" erro={errosCampos["san-codigo"]} rotulo="Lote do fabricante (opcional)">{(p) => <input {...p} value={partida} onChange={(e) => setPartida(e.target.value)} className={classeInput} />}</CampoFormulario><CampoFormulario id="san-validade" erro={errosCampos["san-validade"]} rotulo="Validade (opcional)">{(p) => <DatePicker {...p} popoverClassName={camada ? "z-[1300]" : undefined} value={validade} onChange={setValidade} />}</CampoFormulario></div>}
-      <div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="san-dose" erro={errosCampos["san-dose"]} rotulo={contextoColetivo ? "Quantidade comum" : "Quantidade aplicada"} obrigatorio={!contextoColetivo}>{(p) => <input {...p} disabled={!!tarefa && !desvio} required={!contextoColetivo} type="number" min="0.001" step="0.001" value={dose} onChange={(e) => setDose(e.target.value)} className={classeInput} />}</CampoFormulario><CampoFormulario id="san-unidade" erro={errosCampos["san-unidade"]} rotulo="Unidade" obrigatorio>{(p) => <SelectCampo {...p} disabled={!!tarefa && !desvio} value={unidade} onValueChange={(valorSelecionado) => setUnidade(valorSelecionado)} className={classeInput}>{unidadesCompativeis.map((u) => <option key={u} value={u}>{UNIDADES[u as UnidadeMedida].rotulo}</option>)}</SelectCampo>}</CampoFormulario></div>
+      <div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="san-dose" erro={errosCampos["san-dose"]} rotulo={contextoColetivo ? "Quantidade comum" : "Quantidade aplicada"} ajuda={contextoColetivo ? produto?.perfilSanitario?.orientacaoUso?.trim() || "Quantidade por animal. Edite a linha para registrar uma quantidade diferente." : undefined} obrigatorio={!contextoColetivo}>{(p) => <input {...p} disabled={!!tarefa && !desvio} required={!contextoColetivo} type="number" min="0.001" step="0.001" value={dose} onChange={(e) => setDose(e.target.value)} className={classeInput} />}</CampoFormulario><CampoFormulario id="san-unidade" erro={errosCampos["san-unidade"]} rotulo="Unidade" obrigatorio>{(p) => <SelectCampo {...p} disabled={!!tarefa && !desvio} value={unidade} onValueChange={v => { if (contextoColetivo && v !== unidade) setDose(""); setUnidade(v); }} className={classeInput}>{unidadesCompativeis.map((u) => <option key={u} value={u}>{UNIDADES[u as UnidadeMedida].rotulo}</option>)}</SelectCampo>}</CampoFormulario></div>
       <div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="san-via" erro={errosCampos["san-via"]} rotulo="Via de aplicação (opcional)">{(p) => <input {...p} disabled={!!tarefa && !desvio} maxLength={80} value={via} onChange={(e) => setVia(e.target.value)} className={classeInput} />}</CampoFormulario></div>
       {ficha?.baixa && <p className="text-sm text-ink-3">Animal baixado em {ficha.baixa.data.slice(0, 10).split("-").reverse().join("/")}</p>}
       <div><CampoResponsavel id="san-responsavel" rotulo="Responsável pela aplicação" classeInput={classeInput} valor={responsavel} onChange={setResponsavel} />{errosCampos["san-responsavel"] && <p role="alert" className="mt-1 text-xs text-destructive">{errosCampos["san-responsavel"]}</p>}</div>
       {!animais?.length && <CampoFormulario id="ap-ocorrencia" erro={errosCampos["ap-ocorrencia"]} rotulo="Ocorrência associada (opcional)">{(p) => <SelectCampo {...p} className={classeInput} value={ocorrenciaId} onValueChange={(valorSelecionado) => setOcorrenciaId(valorSelecionado)}><option value="">Sem ocorrência</option>{ocorrencias.map((o) => <option key={o.id} value={o.id}>{o.doenca.nome} · {o.inicio.slice(0, 10)}</option>)}</SelectCampo>}</CampoFormulario>}
-      <fieldset className="grid gap-4 rounded-lg border border-border p-3"><legend className="px-1 font-semibold">Carência</legend><p className="-mt-2 text-xs text-ink-3">0 = sem carência</p>{([{ destino: "Leite", estado: estadoLeite, setEstado: setEstadoLeite, prazo: leite, setPrazo: setLeite }, { destino: "Abate/carne", estado: estadoCarne, setEstado: setEstadoCarne, prazo: carne, setPrazo: setCarne }]).map((c, i) => <section key={c.destino} className="grid gap-3"><CampoFormulario id={`san-estado-${i}`} erro={errosCampos[`san-estado-${i}`]} rotulo={c.destino}>{(p) => <SelectCampo {...p} value={c.estado} onValueChange={(valorSelecionado) => c.setEstado(valorSelecionado as EstadoPrazo)} className={classeInput}><option value="NAO_INFORMADO">Não informado</option><option value="INFORMADO">Prazo informado</option><option value="NAO_APLICAVEL">Não se aplica — confirmado por mim</option></SelectCampo>}</CampoFormulario>{c.estado === "INFORMADO" && <CampoFormulario id={`san-prazo-${i}`} erro={errosCampos[`san-prazo-${i}`]} rotulo="Prazo em horas" obrigatorio>{(p) => <input {...p} required type="number" min="0" step="1" value={c.prazo} onChange={(e) => c.setPrazo(e.target.value)} className={classeInput} />}</CampoFormulario>}</section>)}{estadoCarne === "NAO_APLICAVEL" && <CampoFormulario id="san-motivo-carne" erro={errosCampos["san-motivo-carne"]} rotulo="Justificativa de não aplicabilidade para abate/carne" obrigatorio>{(p) => <textarea {...p} required value={motivoCarne} onChange={(e) => setMotivoCarne(e.target.value)} className={classeInput} />}</CampoFormulario>}</fieldset>
+      <CarenciasAplicacao coletivo={!!contextoColetivo} erros={errosCampos}
+        leite={{ estado: estadoLeite, setEstado: setEstadoLeite, prazo: leite, setPrazo: setLeite }}
+        carne={{ estado: estadoCarne, setEstado: setEstadoCarne, prazo: carne, setPrazo: setCarne }}
+        motivoCarne={motivoCarne} setMotivoCarne={setMotivoCarne} />
       </fieldset>
       {previaExecucao && <ConferenciaExecucao previa={previaExecucao} animais={animais ?? [{ id: animalId, brinco: ficha?.brinco ?? animalId }]} />}
       {tarefa && desvio && conferindo && animais && <ListaRascunho itens={animais} rotulo="ajustes individuais" texto={a => a.brinco} renderizar={a => <AjusteIndividualAplicacao key={a.id} brinco={a.brinco} ajuste={ajustesEtapa[a.id] ?? {}} comum={{ propriedadeId, data, hora, produtoId, tipoAplicacaoId: tipoId, unidadeDose: unidade, via, responsavel, partidaId, origemInsumo: origem, estadoCarenciaLeite: estadoLeite, estadoCarenciaCarne: estadoCarne, carenciaLeiteHoras: leite === "" ? null : Number(leite), carenciaCarneHoras: carne === "" ? null : Number(carne), operacaoServicoId: servicoId, itemCompraDiretaId: compraId, justificativaSemOrigem: justificativa }} produtos={produtos} tipos={tipos} compras={compras} servicos={servicos} onChange={(patch: AjusteEtapaAplicacao) => { setPreviaExecucao(null); setChave(crypto.randomUUID()); setAjustesEtapa((v) => ({ ...v, [a.id]: { ...v[a.id], ...patch } })); }} />} />}
       {contextoColetivo && animais && <section className="san-aplicacoes-grade grid min-w-0 gap-2">
-        <p className="text-sm text-muted-foreground">A quantidade e a via de cada animal prevalecem sobre os dados comuns.</p>
-        <PlanilhaManejo key={JSON.stringify([origem, produtoId, catalogo?.produtoCatalogoId, unidade, dose, via])}
+        {grade.falhaLotes && <p role="alert" className="text-sm text-destructive">
+          Não foi possível consultar os lotes de um dos medicamentos.{" "}
+          <button type="button" className="underline" onClick={grade.repetirLotes}>Tentar novamente</button>
+        </p>}
+        <PlanilhaManejo contextoEdicao={JSON.stringify(comum)}
           titulo="Aplicações por animal" bloqueada={salvando || conferindo}
+          grupos={[{ titulo: "Aplicação", campo: "medicamento" }, { titulo: "Origem", campo: "origem" }, { titulo: "Carências", campo: "estadoLeite" }]}
           onLimpar={limparAjustes}
           onRetirar={onRetirar && (id => { limparAjustes(id); onRetirar(id); })}
-          colunas={[
-            { campo: "dose", tipo: "decimal", titulo: "Quantidade (" + unidadeSanitaria(unidade) + ")", obrigatoria: true, largura: 200 },
-            { campo: "via", titulo: "Via de aplicação", largura: 240, limite: 80 },
-          ]}
-          linhas={animais.map(a => {
-            const quantidade = quantidades[a.id] ?? dose;
-            const valida = quantidadeValida(quantidade);
-            const iniciada = quantidades[a.id] !== undefined || viasIndividuais[a.id] !== undefined;
-            return {
-              id: a.id, animal: a.brinco, detalhe: a.nome ?? undefined, iniciada,
-              estado: valida ? "Pronto" : "Em branco",
-              erro: errosCampos["san-dose-" + a.id] ?? errosCampos["san-via-" + a.id] ?? (!valida && (iniciada || quantidade)
-                ? "Informe uma quantidade maior que zero com até três casas decimais." : undefined),
-              valores: { dose: quantidade, via: viasIndividuais[a.id] ?? via },
-            };
-          })}
+          colunas={grade.colunas} linhas={grade.linhas}
           onEditar={edicoes => {
-            const doses = { ...quantidades };
-            const vias = { ...viasIndividuais };
-            for (const { id, campo, valor } of edicoes) {
-              if (campo === "dose") {
-                const normalizado = valor.replace(",", ".");
-                if (normalizado === dose) delete doses[id];
-                else doses[id] = normalizado;
-              } else if (campo === "via") {
-                if (valor === via) delete vias[id];
-                else vias[id] = valor;
-              }
-            }
-            setErro(null);
-            setErrosCampos({});
-            setQuantidades(doses);
-            setViasIndividuais(vias);
+            setAjustes(editarAplicacoes(ajustes, edicoes, comum, grade.cad));
+            limparErroColetivo();
+            return () => { setAjustes(ajustes); limparErroColetivo(); };
           }} />
       </section>}
       {!contextoColetivo && conferindo && animais && <section className="grid gap-3"><h3 className="font-semibold">Revisão por animal</h3><ListaRascunho itens={animais} rotulo="quantidades individuais" texto={a => a.brinco} renderizar={a => <CampoFormulario key={a.id} id={`san-dose-${a.id}`} erro={errosCampos[`san-dose-${a.id}`]} rotulo={`Quantidade aplicada em ${a.brinco}`} obrigatorio>{(p) => <input {...p} disabled={salvando || !!tarefa && !desvio} type="number" min="0.001" step="0.001" className={classeInput} value={quantidades[a.id] ?? ""} onChange={(e) => { setQuantidades((q) => ({ ...q, [a.id]: e.target.value })); }} />}</CampoFormulario>} /><Button secondary disabled={salvando} onClick={() => setConferindo(false)}>Voltar aos dados comuns</Button></section>}

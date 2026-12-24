@@ -25,7 +25,11 @@ A ação escolhida abre uma planilha na própria página. Confira o brinco de ca
 
 Para delimitar uma colagem, clique na primeira célula e, com **Shift**, na última. Se o bloco for maior que a seleção, a planilha preserva os dados anteriores. Em campos de horário, ajuste hora e minuto com as setas.
 
-Em **Aplicação**, informe produto, origem, data, hora e carências comuns. Ajuste a quantidade e a via por animal quando necessário. Clique em **Revisar aplicações** para conferir os valores por animal. Confira também os impactos que o sistema apresentar antes de confirmar.
+Em **Aplicação**, preencha no topo os dados que se repetem. A quantidade comum é a de cada animal. Ao selecionar um medicamento, a planilha usa a unidade, a via e os prazos de carência cadastrados e sugere o tipo de aplicação. Informe a quantidade aplicada. Um prazo de zero horas indica ausência de carência. Deixe como **Não informada** uma carência desconhecida.
+
+Na planilha, ajuste as exceções por animal. Use os atalhos **Aplicação**, **Origem** e **Carências** para chegar às colunas desejadas. Se um animal recebeu outro medicamento, escolha-o na própria linha e informe a quantidade desse produto. Confira a unidade, a via e os prazos do novo medicamento. Se ele tiver rastreio, selecione o lote. As outras linhas mantêm seus dados.
+
+Clique em **Revisar aplicações** e abra cada animal para conferir os dados que serão gravados. Confira também os impactos que o sistema apresentar antes de confirmar.
 
 Em **Coleta**, escolha o tipo de exame do grupo. Ajuste a data e os resultados em cada linha. Uma linha sem resultado registra somente a coleta. Ao preencher parte de um resultado composto, complete os campos obrigatórios daquele exame. Em **Revisar coletas**, confira quem já tem resultado e quem ainda aguarda.
 

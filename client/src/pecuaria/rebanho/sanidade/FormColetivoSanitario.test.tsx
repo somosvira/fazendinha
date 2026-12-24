@@ -194,12 +194,13 @@ describe("Sanidade coletiva em página", () => {
 
   it("confere dose, via e carências e mantém a aplicação após resposta incompleta e reenvios recusados por acesso", async () => {
     const { onSalvo } = abrir("aplicacao");
-    await screen.findByRole("option", { name: "Procedimento", hidden: true });
-    await selecionar("Tipo de aplicação", "tipo");
+    const comuns = within(document.querySelector<HTMLElement>(".san-aplicacao-comum")!);
+    await comuns.findByRole("option", { name: "Procedimento", hidden: true });
+    await alterarControle(comuns.getByLabelText("Tipo de aplicação"), { target: { value: "tipo" } });
     fireEvent.click(screen.getByRole("button", { name: /Medicamento do estoque/ }));
     fireEvent.click(await screen.findByRole("radio", { name: /Produto teste/ }));
     clicar("Confirmar seleção");
-    await selecionar("Hora", "10:00");
+    await alterarControle(comuns.getByLabelText("Hora"), { target: { value: "10:00" } });
     await selecionar("Quantidade comum", "2");
     colar(dupla("A").getByLabelText(/^Quantidade/), "1,5\tA\n3\tB");
     clicar("Revisar aplicações");

@@ -5,8 +5,8 @@ import { Input } from "@/components/ui/input";
 import { normalizarBusca } from "@/lib/normalizarBusca";
 import { StatusManejo } from "./StatusManejo";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { AtalhosPlanilha, Escolha, Texto } from "./CamposPlanilha";
-import type { Edicao } from "./celulasPlanilha";
+import { AtalhosPlanilha, Escolha, EscolhaPesquisavel, Texto } from "./CamposPlanilha";
+import { controle, editavel, normalizarOpcao, type Edicao } from "./celulasPlanilha";
 import { navegarGrade } from "./navegarGrade";
 import { useSelecaoPlanilha } from "./useSelecaoPlanilha";
 import { useSaidaPlanilha } from "./useSaidaPlanilha";
@@ -33,6 +33,7 @@ export type ColunaManejo = {
   limite?: number;
   tipo?: "texto" | "decimal" | "data" | "hora" | "lista";
   opcoes?: Opcoes | ((linha: LinhaManejo) => Opcoes);
+  pesquisavel?: boolean;
   obrigatoria?: boolean | ((linha: LinhaManejo) => boolean);
   bloqueada?: (linha: LinhaManejo) => boolean;
   placeholder?: string;
@@ -42,12 +43,16 @@ export type EdicaoManejo = Pick<Edicao, "id" | "campo" | "valor">;
 type Props = {
   titulo: string;
   tituloGrade?: string;
+  grupos?: { titulo: string; campo: string }[];
+  /** Invalida o desfazer quando o padrão do grupo muda, sem perder a busca e a rolagem. */
+  contextoEdicao?: string;
   linhas: LinhaManejo[];
   colunas: ColunaManejo[];
   bloqueada?: boolean;
   onRetirar?: (id: string) => void;
   onLimpar?: (id: string) => void;
-  onEditar: (edicoes: EdicaoManejo[], origem: "digitacao" | "bloco" | "desfazer") => void;
+  /** O consumidor pode devolver a restauração do rascunho, inclusive das exceções fora da grade. */
+  onEditar: (edicoes: EdicaoManejo[], origem: "digitacao" | "bloco" | "desfazer") => void | (() => void);
 };
 
 export function GuardaManejo({ alterado, ocupado, envioPendente }: { alterado: boolean; ocupado: boolean; envioPendente?: boolean }) {
@@ -64,9 +69,16 @@ export function GuardaManejo({ alterado, ocupado, envioPendente }: { alterado: b
 }
 
 // A colagem deve validar o bloco inteiro antes de mudar qualquer linha.
-function valorColado({ valor, referencia }: Edicao, coluna: ColunaManejo) {
+function valorColado({ valor, referencia }: Edicao, coluna: ColunaManejo, linha: LinhaManejo) {
   const texto = valor.trim();
   const erro = (motivo: string) => new Error(referencia + " · " + motivo);
+  if (coluna.tipo === "lista") {
+    const opcoes = typeof coluna.opcoes === "function" ? coluna.opcoes(linha) : coluna.opcoes;
+    const termo = normalizarOpcao(texto);
+    const encontradas = opcoes?.filter(o => o.valor && normalizarOpcao(o.rotulo) === termo);
+    if (encontradas?.length !== 1) throw erro("Escolha uma opção válida.");
+    return encontradas[0].valor;
+  }
   if (coluna.tipo === "data") {
     const data = interpretarDataDigitada(texto);
     if (!data) throw erro("Use uma data válida no formato dd/mm/aaaa.");
@@ -81,13 +93,16 @@ function valorColado({ valor, referencia }: Edicao, coluna: ColunaManejo) {
   return coluna.tipo === "texto" || !coluna.tipo ? valor : texto;
 }
 
-type Historico = { anteriores: EdicaoManejo[]; quantidade: number };
+type Historico = { quantidade: number } & ({ anteriores: EdicaoManejo[] } | { restaurar: () => void });
 const largura = (coluna: ColunaManejo) => coluna.largura ?? (coluna.tipo === "hora" ? 125 : 165);
 
-export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada, onEditar, onRetirar, onLimpar }: Props) {
+export function PlanilhaManejo({ titulo, tituloGrade, grupos, contextoEdicao, linhas, colunas, bloqueada, onEditar, onRetirar, onLimpar }: Props) {
   const [retirada, setRetirada] = useState<LinhaManejo>();
   const [busca, setBusca] = useState("");
   const grade = useRef<HTMLDivElement>(null);
+  const painel = useRef<HTMLDivElement>(null);
+  const [grupoAtual, setGrupoAtual] = useState(0);
+  const posicoes = useRef<number[]>([]);
   const foco = useRef<number>();
   const mostrarBusca = linhas.length > 12;
   const termo = mostrarBusca && normalizarBusca(busca);
@@ -113,13 +128,15 @@ export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada
     if (foco.current == null) return;
     const elemento = grade.current?.querySelectorAll("tbody")[foco.current];
     foco.current = undefined;
-    elemento?.querySelector<HTMLElement>('td[data-campo] :is(input:not([type="hidden"]),select,textarea):enabled, .pm-retirar:enabled')?.focus();
+    elemento?.querySelector<HTMLElement>('td[data-campo] :is(input:not([type="hidden"]),select:not([aria-hidden]),textarea,button.pm-campo):enabled, .pm-retirar:enabled')?.focus();
   }, [linhas]);
 
   const [ultima, setUltima] = useState<Historico>();
-  // Um envio, mudança de contexto ou de colunas encerra a edição anterior.
-  const contexto = JSON.stringify([titulo, colunas.map(c => c.campo), linhas.map(l => [l.id, l.bloqueada])]);
-  useLayoutEffect(() => { setUltima(undefined); }, [contexto, bloqueada]);
+  const contexto = JSON.stringify([titulo, linhas.map(l => [l.id, l.bloqueada])]);
+  const campos = JSON.stringify(colunas.map(c => c.campo));
+  useLayoutEffect(() => { setUltima(undefined); }, [contexto, contextoEdicao, bloqueada]);
+  // Produtos e origens podem mudar as colunas. Só a restauração do rascunho independe delas.
+  useLayoutEffect(() => { setUltima(u => u && "restaurar" in u ? u : undefined); }, [campos]);
 
   function aplicar(edicoes: Edicao[]) {
     if (bloqueada) return;
@@ -134,28 +151,71 @@ export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada
       if (!linha || !c || linha.bloqueada || c.bloqueada?.(linha)) {
         throw new Error(e.referencia + " · Célula protegida ou indisponível. Confira a seleção.");
       }
-      const valor = valorColado(e, c);
+      const valor = valorColado(e, c, linha);
       linha.valores[e.campo] = valor;
       return { id: e.id, campo: e.campo, valor };
     });
-    onEditar(alteracoes, "bloco");
-    setUltima({ anteriores, quantidade: alteracoes.length });
+    const restaurar = onEditar(alteracoes, "bloco");
+    const quantidade = alteracoes.length;
+    setUltima(restaurar ? { restaurar, quantidade } : { anteriores, quantidade });
   }
 
   function desfazer() {
     if (!ultima || bloqueada) return;
-    onEditar(ultima.anteriores, "desfazer");
+    if ("restaurar" in ultima) ultima.restaurar();
+    else onEditar(ultima.anteriores, "desfazer");
     setUltima(undefined);
   }
 
   const { coluna, eventos, aviso, alca, dica } = useSelecaoPlanilha({ aplicar, desfazer: ultima ? desfazer : undefined });
   const minimo = colunas.reduce((soma, c) => soma + largura(c), 0);
+  const larguraTabela = "calc(" + fixas + " + " + minimo + "px)";
+  const atalhos = grupos ? colunas.flatMap((c, indice) => {
+    const grupo = grupos.find(g => g.campo === c.campo);
+    return grupo ? [{ ...grupo, indice: indice + 2 }] : [];
+  }) : [];
+  function medirGrupos(area: HTMLDivElement) {
+    const cabecalho = area.querySelector<HTMLTableRowElement>("thead tr");
+    if (!cabecalho || !atalhos.length) return [];
+    const status = cabecalho.cells[1];
+    // Em telas estreitas apenas o animal permanece fixo.
+    const margem = cabecalho.cells[2].offsetLeft - (getComputedStyle(status).position === "sticky" ? 0 : status.offsetWidth);
+    return atalhos.map(a => Math.min(area.scrollWidth - area.clientWidth, cabecalho.cells[a.indice].offsetLeft - margem));
+  }
+  function acompanharGrupo(area: HTMLDivElement) {
+    const limites = posicoes.current;
+    if (!limites.length) return;
+    const inicio = area.scrollLeft;
+    setGrupoAtual(anterior => {
+      if (Math.abs(limites[anterior] - inicio) <= 2) return anterior;
+      if (inicio <= 2) return 0;
+      return Math.max(0, limites.filter(x => x <= inicio + 2).length - 1);
+    });
+  }
+  function irPara(i: number, peloTeclado: boolean) {
+    const area = painel.current;
+    if (!area) return;
+    if (peloTeclado) {
+      const linhas = area.querySelectorAll<HTMLTableRowElement>("tbody tr");
+      for (const linha of linhas) {
+        const td = linha.cells[atalhos[i].indice];
+        if (editavel(td)) { controle(td)?.focus({ preventScroll: true }); break; }
+      }
+    }
+    posicoes.current = medirGrupos(area);
+    area.scrollLeft = posicoes.current[i];
+    setGrupoAtual(i);
+  }
   useLayoutEffect(() => {
-    const area = grade.current?.querySelector<HTMLElement>(".pm-rolagem");
+    const area = painel.current;
     const tabela = area?.querySelector("table");
     if (!area || !tabela) return;
     function medir() {
-      if (area) area.toggleAttribute("data-horizontal", area.scrollWidth > area.clientWidth);
+      if (area) {
+        area.toggleAttribute("data-horizontal", area.scrollWidth > area.clientWidth);
+        posicoes.current = medirGrupos(area);
+        acompanharGrupo(area);
+      }
     }
     medir();
     if (typeof ResizeObserver === "undefined") return;
@@ -163,11 +223,15 @@ export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada
     observador.observe(area);
     observador.observe(tabela);
     return () => observador.disconnect();
-  }, []);
+  }, [campos, JSON.stringify(atalhos)]);
 
   return <div ref={grade} className="pm-pagina pm-registro pm-manejo" data-acoes={acoes || undefined}>
     <div className="pm-planilha">
       <div className="pm-atalhos">
+        {!!atalhos.length && <nav aria-label="Ir para as colunas">
+          {atalhos.map((a, i) => <button key={a.campo} type="button" disabled={!visiveis.length}
+            aria-current={grupoAtual === i ? "true" : undefined} onClick={e => irPara(i, e.detail === 0)}>{a.titulo}</button>)}
+        </nav>}
         {mostrarBusca ? <label className="pm-busca-grupo">
           <Search size={16} aria-hidden/>
           <Input type="search" aria-label="Buscar no grupo" placeholder="Nome ou brinco" value={busca}
@@ -176,7 +240,7 @@ export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada
               if (!invalida || invalida.reportValidity()) setBusca(e.target.value);
             }}/>
           <span>{visiveis.length} de {linhas.length}</span>
-        </label> : <strong>{tituloGrade ?? titulo}</strong>}
+        </label> : !atalhos.length && <strong>{tituloGrade ?? titulo}</strong>}
         {termo && visiveis.length !== linhas.length && <small className="pm-escopo-busca" role="status">
           A revisão também considera as linhas fora da busca.
         </small>}
@@ -189,13 +253,14 @@ export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada
             <button type="button" onClick={desfazer}><Undo2 aria-hidden size={16}/>Desfazer</button>
           </div> : <AtalhosPlanilha arrastavel={!!alca}/>}
       </div>
-      <div className="pm-rolagem" hidden={!visiveis.length}>
+      <div className="pm-rolagem" ref={painel} hidden={!visiveis.length}
+        onScroll={atalhos.length ? e => acompanharGrupo(e.currentTarget) : undefined}>
         <table aria-label={titulo} className="pm-tabela" onKeyDown={navegarGrade} {...eventos}
-          style={{ width: "100%", minWidth: "calc(" + fixas + " + " + minimo + "px)" }}>
+          style={atalhos.length ? { width: larguraTabela, minWidth: "100%" } : { width: "100%", minWidth: larguraTabela }}>
           <colgroup>
             <col style={{ width: "var(--pm-matriz)" }}/>
             <col style={{ width: "var(--pm-status)" }}/>
-            {colunas.map(c => <col key={c.campo} style={{ width: "calc((100% - (" + fixas + ")) * " + largura(c) / minimo + ")" }}/>)}
+            {colunas.map(c => <col key={c.campo} style={{ width: atalhos.length ? largura(c) : "calc((100% - (" + fixas + ")) * " + largura(c) / minimo + ")" }}/>)}
             {acoes && <col style={{ width: "var(--pm-acoes)" }}/>}
           </colgroup>
           <thead>
@@ -232,18 +297,20 @@ export function PlanilhaManejo({ titulo, tituloGrade, linhas, colunas, bloqueada
                 const obrigatorio = typeof c.obrigatoria === "function" ? c.obrigatoria(linha) : c.obrigatoria;
                 const mudar = (valor: string) => {
                   if (travada) return;
-                  setUltima(undefined);
-                  onEditar([{ id: linha.id, campo: c.campo, valor }], "digitacao");
+                  const restaurar = onEditar([{ id: linha.id, campo: c.campo, valor }], "digitacao");
+                  setUltima(restaurar ? { restaurar, quantidade: 1 } : undefined);
                 };
                 const opcoes = typeof c.opcoes === "function" ? c.opcoes(linha) : c.opcoes;
                 const invalido = !!linha.erro && obrigatorio && !valor.trim() && !travada;
                 const props = { rotulo: c.titulo, valor, mudar, vazio: c.placeholder, obrigatorio, invalido, desabilitado: travada };
                 return <td key={c.campo} data-campo={c.campo}
+                  data-lista={c.tipo === "lista" ? "manejo" : undefined}
                   data-dependente={!bloqueada && !linha.bloqueada && c.bloqueada ? c.campo : undefined}
                   className={travada ? "pm-inativa" : undefined}>
                   {typeof c.obrigatoria === "function" && obrigatorio && !travada && !valor &&
                     <b className="pm-obrigatoria" aria-hidden>*</b>}
-                  {c.tipo === "lista" ?
+                  {c.tipo === "lista" && c.pesquisavel ?
+                    <EscolhaPesquisavel {...props} opcoes={opcoes ?? []}/> : c.tipo === "lista" ?
                     <Escolha {...props} titulo={opcoes?.find(o => o.valor === valor)?.rotulo ?? c.titulo}>
                       {opcoes?.map(o => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
                     </Escolha> : c.tipo === "data" ?

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { bloco, coluna, controle, destinosArraste, editavel, montarGrade, repetir, textoCelula, type Celula } from "./celulasPlanilha";
 import type { Edicao } from "./celulasPlanilha";
 import { copiarPlanilha, lerPlanilha } from "./textoPlanilha";
+import { navegarGrade } from "./navegarGrade";
 
 export type OperacoesGrade = {
   aplicar: (edicoes: Edicao[]) => void;
@@ -148,6 +149,10 @@ export function useSelecaoPlanilha({ aplicar, desfazer }: OperacoesGrade) {
   return {
     alca, dica, aviso, coluna: ativa && tabela ? coluna(ativa) : undefined,
     eventos: {
+      // O gatilho do Select cancela o pointerdown e, portanto, o mousedown seguinte.
+      onPointerDownCapture: (e: PointerEvent<HTMLTableElement>) => {
+        if (e.shiftKey && e.target instanceof Element && e.target.closest("button.pm-campo")) selecionar(e);
+      },
       onMouseDownCapture: selecionar, onCopy: copiar, onPaste: colar,
       onClick: (e: MouseEvent<HTMLTableElement>) => {
         if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
@@ -159,6 +164,9 @@ export function useSelecaoPlanilha({ aplicar, desfazer }: OperacoesGrade) {
       onBlur: () => { if (!arraste.current) focar(); },
       onChange: () => { setAviso(""); setFim(undefined); },
       onKeyDownCapture: (e: React.KeyboardEvent<HTMLTableElement>) => {
+        // O campo de busca fica em um portal e conserva seus próprios atalhos de edição.
+        if (!e.currentTarget.contains(e.target as Node)) return;
+        if (e.target instanceof HTMLButtonElement && e.target.matches("button.pm-campo")) navegarGrade(e);
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && desfazer) {
           e.preventDefault();
           desfazer();

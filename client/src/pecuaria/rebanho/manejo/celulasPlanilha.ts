@@ -1,11 +1,11 @@
 export type Edicao = { id: string; cria: number; campo: string; valor: string; referencia: string; rotuloOpcao?: string };
 
 export type Celula = HTMLTableCellElement;
-type Controle = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+type Controle = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement;
 export type Endereco = { linha: number; coluna: number };
 
 export function controle(td?: Celula) {
-  return td?.querySelector<Controle>('input:not([type="hidden"]), textarea, select');
+  return td?.querySelector<Controle>('input:not([type="hidden"]), textarea, select:not([aria-hidden]), button.pm-campo');
 }
 
 export function editavel(td?: Celula) {
@@ -16,6 +16,7 @@ export function editavel(td?: Celula) {
 export function textoCelula(td?: Celula) {
   const el = controle(td);
   if (!el || !el.value) return "";
+  if (el instanceof HTMLButtonElement) return el.textContent ?? "";
   return el instanceof HTMLSelectElement ? el.selectedOptions[0]?.textContent ?? "" : el.value;
 }
 
@@ -53,7 +54,7 @@ export function montarGrade(tabela: HTMLTableElement) {
 
 export type Grade = ReturnType<typeof montarGrade>;
 
-function normalizar(texto: string) {
+export function normalizarOpcao(texto: string) {
   return texto.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
 }
 
@@ -69,15 +70,17 @@ function interpretar(td: Celula, texto: string): Edicao {
     throw new Error(referencia + " · Célula protegida ou indisponível. Confira a seleção.");
   }
   let valor = texto;
+  // A grade de manejo resolve o rótulo após simular as alterações à esquerda.
+  if (td.dataset.lista === "manejo") return { id: tr.dataset.matriz, cria, campo, valor, referencia };
   if (el instanceof HTMLSelectElement) {
-    const opcoes = Array.from(el.options).filter(o => !o.disabled && o.value && normalizar(o.text) === normalizar(texto));
+    const opcoes = Array.from(el.options).filter(o => !o.disabled && o.value && normalizarOpcao(o.text) === normalizarOpcao(texto));
     if (opcoes.length !== 1) throw new Error(referencia + " · Escolha uma opção válida.");
     return { id: tr.dataset.matriz, cria, campo, valor: opcoes[0].value, referencia, rotuloOpcao: opcoes[0].text };
   } else if (td.dataset.dependente === "horarioEstimado") {
-    const escolha = normalizar(texto);
+    const escolha = normalizarOpcao(texto);
     if (escolha !== "sim" && escolha !== "nao") throw new Error(referencia + " · Informe Sim ou Não.");
     valor = escolha === "sim" ? "SIM" : "NAO";
-  } else if (el) {
+  } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
     if (el.maxLength >= 0 && texto.length > el.maxLength) throw new Error(referencia + " · Limite de " + el.maxLength + " caracteres.");
     if (!(el instanceof HTMLTextAreaElement) && /[\n\r\t]/.test(texto)) throw new Error(referencia + " · Use uma única linha de texto.");
   }
