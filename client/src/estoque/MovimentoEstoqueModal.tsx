@@ -17,7 +17,7 @@ const TIPO = { ENTRADA: "Entrada", SAIDA: "Saída", AJUSTE: "Ajuste" } as const;
 const horarioRegistro = (data: string) => new Date(data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 function DadoMovimento({ rotulo, children, largo = false }: { rotulo: string; children: ReactNode; largo?: boolean }) {
-  return <div className={largo ? "sm:col-span-2" : undefined}>
+  return <div className={largo ? "col-span-full" : undefined}>
     <dt className="text-ink-3">{rotulo}</dt><dd className="mt-1 break-words font-medium">{children}</dd>
   </div>;
 }
@@ -72,12 +72,12 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
         {podeEstornar && <Button secondary onClick={() => setEstornando(true)}>{m?.retiradaCaixa ? "Estornar retirada" : "Estornar baixa"}</Button>}
         {m && <LinkInterno area="estoque" aparencia="botao-secundario" href={`/estoque/produtos/${m.produtoId}`}>Ver produto no estoque</LinkInterno>}
       </div>}>
-      <div className="grid gap-5">
+      <div className="estoque-movimento-detalhe grid gap-5">
         <ErrorBox erro={erro} />
         {erro && <Button secondary className="justify-self-start" onClick={() => setRevisao(atual => atual + 1)}>Tentar novamente</Button>}
         {!m && !erro && <EsqueletoFichaCorpo />}
         {m && <>
-          <dl className="grid gap-4 sm:grid-cols-3">
+          <dl className="estoque-movimento-totais grid gap-4 sm:grid-cols-3">
             <div><dt className="text-xs text-ink-3">Quantidade</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{quantidadeLancada(m, un)}</dd></div>
             {(!autoria || m.custoUnitario != null) && <div><dt className="text-xs text-ink-3">Custo unitário</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{custoLancado(m, un)}</dd></div>}
             {(!autoria || m.valorTotal != null) && <div><dt className="text-xs text-ink-3">Valor total</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.valorTotal)}</dd></div>}
@@ -86,7 +86,7 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
           <div><dt>Saldo antes da retirada</dt><dd className="font-semibold">{saldoRetirada(m.retiradaCaixa.saldoAnterior)}</dd></div>
           <div><dt>Saldo após a retirada</dt><dd className="font-semibold">{saldoRetirada(m.retiradaCaixa.saldo)}</dd></div>
         </dl>}
-          <dl className="grid gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
+          <dl className="estoque-movimento-campos grid gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
             <DadoMovimento rotulo="Situação"><Pill tone={m.status === "CONFIRMADO" && !m.estorno ? "green" : "neutral"}>{m.estorno ? "Estornado" : m.status === "CONFIRMADO" ? "Confirmado" : "Revertido"}</Pill></DadoMovimento>
             <DadoMovimento rotulo="Origem">{rotuloOrigemMovimento(m)}{m.operacaoNumero != null && ` · operação #${m.operacaoNumero}`}</DadoMovimento>
             {baixa && <>

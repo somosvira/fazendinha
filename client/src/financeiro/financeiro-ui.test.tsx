@@ -144,6 +144,57 @@ describe("linha compacta no celular", () => {
     expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ id: "1" }));
   });
 
+  it("agrupa nome e valor acima do vencimento e da ação", () => {
+    simularLargura(true);
+    const { container } = render(<TabelaFinanceira {...props(vi.fn(), vi.fn())} />);
+    const corpo = container.querySelector(".fin-linha-resumo")!;
+    expect(Array.from(corpo.children, el => el.textContent)).toEqual(["Compra de feno", "R$ 3.000,00", "Vencido em 04/11Pagar"]);
+    expect(corpo.querySelector(".fin-linha-contexto")?.children).toHaveLength(2);
+    expect(screen.getByText("R$ 3.000,00").getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("reúne detalhe e situação se não há atalho, mantendo o toque na linha", () => {
+    simularLargura(true);
+    const abrir = vi.fn();
+    const tabela = props(abrir, vi.fn());
+    const { container } = render(<TabelaFinanceira {...tabela} movel={{
+      ...tabela.movel, detalhe: () => "Banco do Brasil", estado: () => "Inativa", acao: () => null,
+    }} />);
+    const contexto = container.querySelector(".fin-linha-contexto")!;
+    expect(Array.from(contexto.children, el => el.textContent)).toEqual(["Banco do Brasil", "Inativa"]);
+    fireEvent.click(screen.getByText("Banco do Brasil"));
+    expect(abrir).toHaveBeenCalledOnce();
+  });
+
+  it("mantém o complemento à direita da situação e preserva o detalhe do título", () => {
+    simularLargura(true);
+    const tabela = props(vi.fn(), vi.fn());
+    const { container } = render(<TabelaFinanceira {...tabela} movel={{
+      ...tabela.movel, detalhe: () => "Sítio A", estado: () => "Parcial", complemento: () => "de R$ 4.000,00", acao: () => null,
+    }} />);
+    expect(screen.getByRole("button", { name: /Compra de feno Sítio A/ })).toBeTruthy();
+    const contexto = container.querySelector(".fin-linha-contexto")!;
+    expect(Array.from(contexto.children, el => el.textContent)).toEqual(["Parcial", "de R$ 4.000,00"]);
+  });
+
+  it("mantém a identificação, o aviso e o atalho independentes no resumo", () => {
+    simularLargura(true);
+    const abrir = vi.fn(); const pagar = vi.fn(); const aviso = vi.fn();
+    const tabela = props(abrir, pagar);
+    render(<TabelaFinanceira {...tabela} rotuloLinha={item => item.nome} movel={{
+      ...tabela.movel,
+      indicador: () => <button type="button" onClick={aviso}>Ver aviso</button>,
+    }} />);
+    const linha = screen.getByRole("listitem", { name: "Compra de feno" });
+    expect(linha.querySelector("button button")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver aviso" }));
+    expect(aviso).toHaveBeenCalledOnce();
+    expect(abrir).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("R$ 3.000,00"));
+    expect(abrir).toHaveBeenCalledOnce();
+    expect(pagar).not.toHaveBeenCalled();
+  });
+
   it("sem configuração, monta a linha das colunas: rótulos, ação fora da área que abre e totais", () => {
     simularLargura(true);
     const abrir = vi.fn(); const ver = vi.fn();

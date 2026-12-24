@@ -1,7 +1,9 @@
 import { formatarDocumento } from "../financeiro/lib/validacao";
 import { FORMAS_PAGAMENTO } from "../financeiro/lib/parceiros";
 import { useCallback, useState } from "react";
-import { ArrowLeft, FileUp, Plus } from "lucide-react";
+import { ArrowLeft, FileUp, Pencil, Plus } from "lucide-react";
+import { useTelaPequena } from "../financeiro/useTelaPequena";
+import "../financeiro/configuracoes-financeiras.css";
 import { Button as UiButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BarraConsulta } from "../financeiro/BarraConsulta";
@@ -24,6 +26,19 @@ const situacoes = [
 function estaAtivo(vinculo: Vinculo) {
   const data = hoje();
   return vinculo.admissao <= data && (!vinculo.saida || vinculo.saida >= data);
+}
+
+function funcoes(pessoa: Funcionario) {
+  return [...new Set(pessoa.vinculos.map(v => v.funcao).filter(Boolean))].join(", ");
+}
+
+function sitios(pessoa: Funcionario) {
+  return [...new Set(pessoa.vinculos.map(v => v.propriedadeNome))].join(", ");
+}
+
+function liquidosMensais(pessoa: Funcionario) {
+  return pessoa.vinculos.flatMap(v => estaAtivo(v) && v.recorrenciaFolhaAtual?.habilitada && v.recorrenciaFolhaAtual.valorLiquido
+    ? [brl(v.recorrenciaFolhaAtual.valorLiquido)] : []);
 }
 
 function SeloParticipacao({ vinculos }: { vinculos: Vinculo[] }) {
@@ -95,9 +110,11 @@ function FichaVinculo({ pessoa, vinculo, podeEditar, podeVerSalarios, podeVerFol
   return <Panel className="min-w-0">
     <CabecalhoTabela titulo={vinculo.propriedadeNome} acao={<div className="flex flex-wrap items-center gap-2">
       <Pill tone={estaAtivo(vinculo) ? "green" : "neutral"}>{estaAtivo(vinculo) ? "Ativo" : vinculo.admissao > hoje() ? "Admissão futura" : "Desligado"}</Pill>
-      {podeEditar && <Button secondary onClick={() => editar({ tipo: "editarVinculo", pessoa, vinculo })}>Editar vínculo</Button>}
+      {podeEditar && <Button secondary className="pessoa-editar-vinculo max-sm:size-11 max-sm:px-0" aria-label="Editar vínculo" onClick={() => editar({ tipo: "editarVinculo", pessoa, vinculo })}>
+        <Pencil aria-hidden className="sm:hidden" /><span className="max-sm:hidden">Editar vínculo</span>
+      </Button>}
     </div>} />
-    <dl className="grid grid-cols-2 gap-4 border-t border-border p-5 text-sm sm:grid-cols-4">
+    <dl className="fin-dados-pareados grid grid-cols-2 gap-4 border-t border-border p-5 text-sm sm:grid-cols-4 max-sm:gap-3 max-sm:p-3 max-sm:text-center max-sm:break-words">
       <div><dt className="text-muted-foreground">Função</dt><dd className="font-semibold">{vinculo.funcao || "—"}</dd></div>
       <div><dt className="text-muted-foreground">Admissão</dt><dd className="font-semibold">{dataBR(vinculo.admissao)}</dd></div>
       <div><dt className="text-muted-foreground">Saída</dt><dd className="font-semibold">{vinculo.saida ? dataBR(vinculo.saida) : "—"}</dd></div>
@@ -111,10 +128,10 @@ function FichaVinculo({ pessoa, vinculo, podeEditar, podeVerSalarios, podeVerFol
         {vinculo.recorrenciaFolha && <p className="text-sm text-muted-foreground">{vinculo.recorrenciaFolha.vigencia > agora ? "Próxima vigência em" : "Vigência desde"} {dataBR(vinculo.recorrenciaFolha.vigencia)}
           {vinculo.recorrenciaFolha.valorLiquido && ` · Líquido mensal de ${brl(vinculo.recorrenciaFolha.valorLiquido)}`}</p>}
       </div>
-      {podeEditar && (!vinculo.saida || vinculo.saida >= agora) && <Button secondary onClick={configurarRecorrencia}>Configurar participação na folha</Button>}
+      {podeEditar && (!vinculo.saida || vinculo.saida >= agora) && <Button secondary className="max-sm:h-auto max-sm:min-h-11 max-sm:w-full max-sm:whitespace-normal" onClick={configurarRecorrencia}>Configurar participação na folha</Button>}
     </section>}
     {podeVerSalarios && vinculo.remuneracoes && <>
-      <div className="flex flex-wrap gap-2 border-t border-border p-4">
+      <div className="flex flex-wrap gap-2 border-t border-border p-4 max-sm:grid max-sm:grid-cols-2 max-sm:p-3 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:h-auto max-sm:[&>button]:px-1 max-sm:[&>button:last-child:nth-child(odd)]:col-span-full">
         <Button secondary aria-expanded={remuneracoes} onClick={() => setRemuneracoes(v => !v)}>{remuneracoes ? "Ocultar vigências" : "Ver vigências"}</Button>
         {podeVerFolha && <Button secondary aria-expanded={historico} onClick={() => setHistorico(v => !v)}>{historico ? "Ocultar pagamentos" : "Ver pagamentos"}</Button>}
         {podeEditar && <Button secondary onClick={() => editar({ tipo: "remuneracao", pessoa, vinculo })}>Registrar remuneração</Button>}
@@ -158,13 +175,21 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
   const detalhe = useConsultaFolha(consultarDetalhe, !!pessoaId);
   const pessoa = detalhe.dados;
   const dados = lista.dados;
+  const mostrarFolha = podeVerSalarios && dados?.podeVerSalarios && podeVerFolha;
   const podeEditar = podeLancar && propriedadeId != null && (pessoaId ? !!pessoa : dados?.podeLancar === true);
+
+  const celular = useTelaPequena(639);
+  const voltar = <UiButton asChild variant="ghost" className={celular ? "fin-voltar-cadastro" : "mb-2 self-start"}>
+    <a href={base} aria-label="Voltar para Pessoas" onClick={e => abrirLink(e, onVoltarPessoas)}><ArrowLeft aria-hidden />{!celular && "Voltar para Pessoas"}</a>
+  </UiButton>;
 
   return <PaginaFinanceira>
     {pessoaId ? <>
-      <UiButton asChild variant="ghost" className="mb-2 self-start"><a href={base} onClick={e => abrirLink(e, onVoltarPessoas)}><ArrowLeft aria-hidden />Voltar para Pessoas</a></UiButton>
+      {!celular && voltar}
       <PageHeader titulo={pessoa?.nome ?? "Ficha da pessoa"} acao={pessoa && podeEditar && !pessoa.vinculos.some(v => v.propriedadeId === propriedadeId && !v.saida) &&
-        <Button onClick={() => setEditor({ tipo: "vinculo", pessoa })}><Plus size={16} aria-hidden />Novo vínculo</Button>} />
+        <Button onClick={() => setEditor({ tipo: "vinculo", pessoa })}><Plus size={16} aria-hidden />Novo vínculo</Button>}>
+        {celular && voltar}
+      </PageHeader>
       <EstadoLeitura {...detalhe} />
       {pessoa?.cadastro && <DadosPessoais dados={pessoa.cadastro} />}
       {pessoa && (pessoa.vinculos.length ? pessoa.vinculos.map(v => <FichaVinculo key={v.id} pessoa={pessoa} vinculo={v} podeEditar={podeEditar && v.propriedadeId === propriedadeId}
@@ -172,7 +197,7 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
         : <Panel className="p-5 text-sm text-muted-foreground">Nenhum vínculo neste sítio.</Panel>)}
     </> : <>
       <PageHeader titulo="Pessoas" acao={podeEditar && <div className="flex flex-wrap gap-2">
-        {podeVerSalarios && dados?.podeVerSalarios && <Button secondary onClick={() => setImportando(true)}><FileUp size={16} aria-hidden />Importar Excel</Button>}
+        {podeVerSalarios && dados?.podeVerSalarios && <Button secondary className="fin-importar" onClick={() => setImportando(true)}><FileUp size={16} aria-hidden /><span className="max-sm:sr-only">Importar Excel</span></Button>}
         <Button onClick={() => setEditor({ tipo: "cadastro" })}><Plus size={16} aria-hidden />Novo colaborador</Button>
       </div>} />
       {!!sucesso && <p role="status" className="text-sm text-foreground">{sucesso}</p>}
@@ -189,15 +214,26 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
         {dados && <>
           <TabelaFinanceira compacta rotulo="Pessoas" itens={dados.itens} chaveDe={p => p.id} vazio="Nenhuma pessoa encontrada."
             destinoDe={p => `${base}/${encodeURIComponent(p.id)}`} onAbrir={p => onAbrirPessoa(p.id)}
+            movel={{
+              titulo: p => p.nome,
+              detalhe: p => [funcoes(p), propriedadeId == null && sitios(p)].filter(Boolean).join(" · "),
+              valor: p => {
+                if (!p.vinculos.some(estaAtivo)) return <Pill>Inativo</Pill>;
+                if (!mostrarFolha) return null;
+                const valores = liquidosMensais(p);
+                if (!valores.length) return <SeloParticipacao vinculos={p.vinculos} />;
+                return valores.map((valor, indice) => (
+                  <span key={indice} className="block"><span className="sr-only">Líquido mensal </span>{valor}</span>
+                ));
+              },
+              estado: p => mostrarFolha && liquidosMensais(p).length > 0 && <Pill tone="green">Na folha</Pill>,
+            }}
             colunas={[
               { chave: "nome", titulo: "Nome", principal: true, larguraFlexivel: true, larguraMinima: 175, celula: p => <strong>{p.nome}</strong> },
-              { chave: "funcao", titulo: "Função", larguraMinima: 155, celula: p => [...new Set(p.vinculos.map(v => v.funcao).filter(Boolean))].join(", ") || "—" },
-              ...(propriedadeId == null ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 150, celula: (p: Funcionario) => [...new Set(p.vinculos.map(v => v.propriedadeNome))].join(", ") || "—" }] : []),
-              ...(podeVerSalarios && dados.podeVerSalarios && podeVerFolha ? [
-                { chave: "liquido", titulo: "Líquido mensal", alinhamento: "direita" as const, larguraMinima: 130, celula: (p: Funcionario) => {
-                  const valores = p.vinculos.flatMap(v => estaAtivo(v) && v.recorrenciaFolhaAtual?.habilitada && v.recorrenciaFolhaAtual.valorLiquido ? [brl(v.recorrenciaFolhaAtual.valorLiquido)] : []);
-                  return valores.join(" · ") || "—";
-                } },
+              { chave: "funcao", titulo: "Função", larguraMinima: 155, celula: p => funcoes(p) || "—" },
+              ...(propriedadeId == null ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 150, celula: (p: Funcionario) => sitios(p) || "—" }] : []),
+              ...(mostrarFolha ? [
+                { chave: "liquido", titulo: "Líquido mensal", alinhamento: "direita" as const, larguraMinima: 130, celula: (p: Funcionario) => liquidosMensais(p).join(" · ") || "—" },
                 { chave: "participacao", titulo: "Participação", larguraMinima: 125, celula: (p: Funcionario) => <SeloParticipacao vinculos={p.vinculos} /> },
               ] : []),
               { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 110, celula: p => p.vinculos.some(estaAtivo) ? <Pill tone="green">Ativo</Pill> : <Pill>Inativo</Pill> },

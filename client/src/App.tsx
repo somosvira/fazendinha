@@ -59,7 +59,7 @@ import { getToken, getUsuario, setSessao, clearSessao, type UsuarioSessao } from
 import { fetchMe, logout } from "./api/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, returnToInterna, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
-import { podeLancarPecuaria, temAcessoArea, TODAS_AREAS } from "./lib/areas";
+import { areaDaTab, podeLancarPecuaria, temAcessoArea, TODAS_AREAS } from "./lib/areas";
 import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
@@ -836,7 +836,9 @@ export function App() {
           global={tab === "sitios" || tab === "acessos" || tab === "plano" || (tab === "config" && !window.location.pathname.startsWith("/configuracoes/pecuaria") && !naCentralFinanceira())} />}
       />
       </>}
-      <main id="main-content" className="app-main" {...(mobileOpen ? { inert: "" } : {})}>
+      <main id="main-content" className="app-main"
+        data-eixo-financeiro={areaDaTab(tab) === "financeiro" || tab === "estoque" || naCentralFinanceira() ? "" : undefined}
+        {...(mobileOpen ? { inert: "" } : {})}>
         <div key={areaMontada.revisao} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
           <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}><ProtecaoHistoricoManejo>{conteudo}</ProtecaoHistoricoManejo></Suspense></LimiteCarregamentoArea>
         </div>

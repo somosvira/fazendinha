@@ -1,3 +1,4 @@
+import { useTelaPequena } from "./useTelaPequena";
 import { useBuscaUrl } from "../lib/useBuscaUrl";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { useFiltrosTabelaLocal, type DefinicaoFiltroLocal } from "./useFiltrosTabelaLocal";
@@ -17,6 +18,10 @@ export function ListaCadastroFinanceiro<T extends { id: string; nome: string; at
   itens: T[]; colunas: ColunaTabela<T>[]; rotulo: string; icone?: IconeTabela; rotuloBusca?: string;
   termosDe?: (item: T) => string; onAbrir?: (item: T) => void; filtros?: ReactNode; acao?: ReactNode; filtrosAdicionais?: ReactNode; criteriosAdicionais?: import("./BarraConsulta").CriterioConsulta[]; onLimparAdicionais?: () => void; mostrarSituacao?: boolean;
 }) {
+  const telaPequena = useTelaPequena(639);
+  const sugestaoBusca = rotulo === "Clientes e fornecedores"
+    ? telaPequena ? "Parceiro" : "Nome, documento ou contato…"
+    : telaPequena ? "Nome" : `Nome de ${rotulo.toLocaleLowerCase("pt-BR")}…`;
   const [busca, setBusca] = useBuscaUrl(parametroBusca);
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState(15);
@@ -34,7 +39,7 @@ export function ListaCadastroFinanceiro<T extends { id: string; nome: string; at
   const atual = Math.min(pagina, totalPaginas);
   return <Panel className="fin-lista-cadastro mt-4 overflow-hidden" tom="info">
     <BarraConsulta ordenacao={ordem.controle} edicaoFiltros={edicao} campos={consultaColunas.campos} erroFiltros={consultaColunas.erro} acao={acao} adicionais={filtrosAdicionais} criterios={[...consultaColunas.criterios, ...criteriosAdicionais]} onLimpar={() => {setBusca("");consultaColunas.limpar();setPagina(1);onLimparAdicionais?.();}}>
-      <label className="fin-filtro-busca min-w-0 flex-[1_1_220px] text-sm font-medium"><span className="sr-only">Buscar</span><span className="relative mt-1 block"><Search size={18} strokeWidth={1.8} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" /><Input aria-label={rotuloBusca ?? `Buscar ${rotulo.toLocaleLowerCase("pt-BR")}`} placeholder={rotulo === "Clientes e fornecedores" ? "Nome, documento ou contato…" : `Nome de ${rotulo.toLocaleLowerCase("pt-BR")}…`} value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} className="bg-card pl-10" /></span></label>
+      <label className="fin-filtro-busca min-w-0 flex-[1_1_220px] text-sm font-medium"><span className="sr-only">Buscar</span><span className="relative mt-1 block"><Search size={18} strokeWidth={1.8} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" /><Input aria-label={rotuloBusca ?? `Buscar ${rotulo.toLocaleLowerCase("pt-BR")}`} placeholder={sugestaoBusca} value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} className="bg-card pl-10" /></span></label>
       {filtros}
     </BarraConsulta>
     {filtrados.length ? <TabelaFinanceira icone={icone} ordenacao={ordem.controle} filtrosColunas={consultaColunas.colunas} compacta rotulo={rotulo} itens={filtrados.slice((atual - 1) * porPagina, atual * porPagina)} colunas={colunas} chaveDe={item => item.id} onAbrir={onAbrir} /> : <Empty>Nenhum cadastro encontrado. Ajuste a busca ou os filtros.</Empty>}

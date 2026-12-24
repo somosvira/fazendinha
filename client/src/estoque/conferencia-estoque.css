@@ -77,3 +77,51 @@
   .conferencia-rodape [data-slot="button"] { min-height: 44px; }
   .conferencia-revisao .col-saldo { display: none; }
 }
+
+@media screen and (max-width: 639px) {
+  .estoque-content .fin-cabecalho-pagina:has(.conferencia-voltar) {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+  .estoque-content .fin-cabecalho-pagina:has(.conferencia-voltar) .fin-cabecalho-identidade { grid-area: 1 / 2; }
+  .estoque-content .fin-cabecalho-pagina:has(.conferencia-voltar) .fin-cabecalho-comandos { grid-area: 1 / 1; }
+  .estoque-content .fin-cabecalho-acoes .conferencia-voltar { width: 44px; min-height: 44px; }
+  .conferencia-estoque { margin-top: 10px; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  .conferencia-ferramentas { gap: 8px; }
+  .conferencia-sitio { text-align: center; overflow-wrap: anywhere; }
+  .conferencia-modo [data-slot="toggle-group-item"] {
+    min-width: 0;
+    padding-inline: 6px;
+    height: auto;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .conferencia-cartoes { grid-template-columns: minmax(0, 1fr); }
+  .conferencia-linha { padding: 12px; overflow-wrap: anywhere; }
+  .conferencia-nome, .conferencia-linha > .conferencia-meta { text-align: center; }
+  .conferencia-controles {
+    display: grid;
+    grid-template-columns: minmax(144px, 1.25fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .conferencia-stepper { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .conferencia-stepper input { min-width: 0; padding-inline: 2px; }
+  .conferencia-previa, .conferencia-controles > .conferencia-sem-alteracao { text-align: center; align-items: center; }
+  .conferencia-rodape { min-width: 0; gap: 10px; padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+  .conferencia-rodape > div { overflow-wrap: anywhere; }
+  .conferencia-rodape > button { flex: 0 0 36%; }
+  .conferencia-revisao { table-layout: fixed; overflow-wrap: anywhere; }
+  :root [data-slot="dialog-content"].modal-terrano .modal-terrano-corpo table.conferencia-revisao :is(td, th) {
+    padding: 8px 4px;
+    line-height: 1.35;
+  }
+  .conferencia-revisao th:first-child { width: 45%; }
+  .conferencia-revisao th:nth-child(3):not(:last-child) { width: 22%; }
+  .conferencia-revisao .num { white-space: normal; }
+}
+@media screen and (max-height: 420px) {
+  .conferencia-rodape { position: static; }
+}
