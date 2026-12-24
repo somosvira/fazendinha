@@ -50,9 +50,11 @@ const incluirOrigem = {
 } as const satisfies Prisma.TransacaoFinanceiraInclude;
 
 type TransacaoCompleta = Prisma.TransacaoFinanceiraGetPayload<{ include: typeof incluirOrigem }>;
+// As consultas do balanço e do período carregam alocações de folha diferentes.
+// Para definir a direção do estorno basta o tipo da transação original.
 type TransacaoParaRealizado = Pick<TransacaoCompleta,
-  "id" | "seq" | "tipo" | "valorTotal" | "semMovimentoConta" | "propriedade" | "reversaoDe" | "movimentos"
->;
+  "id" | "seq" | "tipo" | "valorTotal" | "semMovimentoConta" | "propriedade" | "movimentos"
+> & { reversaoDe: Pick<TransacaoCompleta, "tipo"> | null };
 type Movimento = TransacaoParaRealizado["movimentos"][number];
 
 export function projetarLancamentos<T extends TransacaoParaRealizado>(transacao: T, autorizado = false) {

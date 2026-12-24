@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({
-  relatorio: { create: vi.fn(), update: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
+  transacao: vi.fn((pedidos: Promise<unknown>[]) => Promise.all(pedidos)),
+  relatorio: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
   rascunho: { findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn(), deleteMany: vi.fn() },
   categoria: { findMany: vi.fn() },
   centroCusto: { findMany: vi.fn() },
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../db.js", () => ({ prisma: {
-  relatorioFinanceiro: mocks.relatorio, rascunhoRelatorioFinanceiro: mocks.rascunho,
+  $transaction: mocks.transacao, relatorioFinanceiro: mocks.relatorio, rascunhoRelatorioFinanceiro: mocks.rascunho,
   categoria: mocks.categoria, centroCusto: mocks.centroCusto, operacao: mocks.operacao,
 } }));
 vi.mock("../../lib/storage.js", () => ({ getStorage: vi.fn(async () => ({ putObject: mocks.putObject, getObjectBuffer: mocks.getObjectBuffer })) }));
@@ -22,6 +23,7 @@ vi.mock("../relatorio-gerencial.js", () => ({ gerarRelatorioGerencial: mocks.ger
 
 import { baixarRelatorio, gerarRelatorio, listarRelatorios, obterRelatorio, salvarRascunho } from "./relatorios.js";
 import { configuracaoRelatorioFinanceiroSchema } from "./relatorios.schemas.js";
+import { operacaoSemFolha } from "./folha.regras.js";
 
 const config = configuracaoRelatorioFinanceiroSchema.parse({ nome: "Pecuária — setembro", dataInicio: "2026-09-01", dataFim: "2026-09-30", status: ["CONFIRMADA"], centroCustoIds: [uid(1)], categoriaIds: [uid(3)] });
 const gerencialVazio = {
@@ -78,10 +80,19 @@ describe("geração de relatório financeiro", () => {
     expect(mocks.relatorio.update).toHaveBeenCalledWith({ where: { id: uid(5) }, data: { status: 'PROCESSANDO', erro: null } });
   });
 
+  it("mantém o recorte sem salários ao retomar uma emissão sob permissão mais ampla", async () => {
+    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, autorId: 2, status: "FALHOU", contemDadosSalariais: false });
+    await gerarRelatorio(7, { id: 2, nome: "Rafael" }, config, undefined, uid(5), true);
+    expect(mocks.gerencial.mock.calls[0][3]).toBe(false);
+    expect(mocks.operacao.findMany.mock.calls[0][0].where.AND).toEqual([operacaoSemFolha]);
+  });
+
   it("não reemite nem sobrescreve emissão interna já concluída", async () => {
     mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, autorId: 2, propriedade: emGastos, snapshot: snapshotAntigo, storageKey });
     const resultado = await gerarRelatorio(7, { id: 2, nome: 'Rafael' }, config, undefined, uid(5));
     expect(mocks.relatorio.create).not.toHaveBeenCalled(); expect(mocks.putObject).not.toHaveBeenCalled();
+    expect(mocks.categoria.findMany).not.toHaveBeenCalled();
+    expect(mocks.centroCusto.findMany).not.toHaveBeenCalled();
     expect(resultado).not.toHaveProperty("snapshot");
     expect(resultado).not.toHaveProperty("storageKey");
   });
@@ -95,7 +106,9 @@ describe("geração de relatório financeiro", () => {
     const r = await gerarRelatorio(7, { id: 2, nome: "Rafael" }, config, 1);
 
     expect(mocks.relatorio.create).toHaveBeenCalledWith({ data: expect.objectContaining({ propriedadeId: 7, autorId: 2, autorNome: "Rafael", parametros: config }) });
-    expect(mocks.gerencial).toHaveBeenCalledWith({ inicio: "2026-09-01", fim: "2026-09-30", regime: "ambos" }, 7, { ...config, categoriasDosGrupos: [] }, true);
+    expect(mocks.categoria.findMany).toHaveBeenCalledTimes(1);
+    expect(mocks.centroCusto.findMany).toHaveBeenCalledTimes(1);
+    expect(mocks.gerencial).toHaveBeenCalledWith({ inicio: "2026-09-01", fim: "2026-09-30", regime: "ambos" }, 7, { ...config, categoriasDosGrupos: [] }, true, new Map([[uid(1), "Pecuária"]]));
     expect(mocks.operacao.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 7, status: { in: ["CONFIRMADA"] } }) }));
     expect(mocks.putObject).toHaveBeenCalledWith(expect.objectContaining({ key: `test/relatorios-financeiros/7/${uid(5)}.pdf`, contentType: "application/pdf" }));
     expect(mocks.putObject.mock.calls[0][0].body.subarray(0, 8).toString()).toBe("%PDF-1.4");
@@ -112,21 +125,33 @@ describe("geração de relatório financeiro", () => {
     expect(data.snapshot.filtros).toMatchObject({ categorias: ["Nutrição"], centrosCusto: ["Pecuária"], status: ["Confirmada"] });
     expect(data.snapshot.composicao.linhas.map((l: { item: string; valor: string }) => [l.item, l.valor])).toEqual([["Ração", "800.00"]]);
     expect(data.snapshot.composicao.despesas.porCategoria).toEqual([expect.objectContaining({ nome: "Nutrição", total: "800.00" })]);
+    expect(mocks.transacao).toHaveBeenCalledWith([mocks.relatorio.update.mock.results[0].value, mocks.rascunho.deleteMany.mock.results[0].value]);
     expect(mocks.rascunho.deleteMany).toHaveBeenCalledWith({ where: { propriedadeId: 7, criadoPorId: 2, versao: 1 } });
     expect(r).toMatchObject({ id: uid(5), autor: "Rafael", propriedade: "Fazenda Rio Novo" });
   });
 
   it("recusa cadastro inexistente antes de registrar o relatório", async () => {
-    mocks.categoria.findMany.mockResolvedValue([]);
+    mocks.categoria.findMany.mockResolvedValue([{ id: uid(99), nome: "Outra categoria" }]);
     await expect(gerarRelatorio(7, { id: 2, nome: "Rafael" }, config)).rejects.toMatchObject({ code: "VALIDACAO", campo: "categoriaIds" });
     expect(mocks.relatorio.create).not.toHaveBeenCalled();
+  });
+
+  it("uma falha na confirmação não rebaixa uma emissão já concluída", async () => {
+    mocks.transacao.mockRejectedValueOnce(new Error("Falha na confirmação"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(gerarRelatorio(7, { id: 2, nome: "Rafael" }, config, 1)).rejects.toThrow("Falha na confirmação");
+      expect(mocks.relatorio.updateMany).toHaveBeenCalledWith({
+        where: { id: uid(5), status: "PROCESSANDO" }, data: expect.objectContaining({ status: "FALHOU" }),
+      });
+    } finally { log.mockRestore(); }
   });
 
   it("marca FALHOU e preserva o rascunho quando o storage falha", async () => {
     mocks.putObject.mockRejectedValue(new Error("R2 indisponível"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(gerarRelatorio(7, { id: 2, nome: "Rafael" }, config)).rejects.toThrow("R2 indisponível");
-    expect(mocks.relatorio.update).toHaveBeenCalledWith({ where: { id: uid(5) }, data: expect.objectContaining({ status: "FALHOU" }) });
+    expect(mocks.relatorio.updateMany).toHaveBeenCalledWith({ where: { id: uid(5), status: "PROCESSANDO" }, data: expect.objectContaining({ status: "FALHOU" }) });
     expect(mocks.rascunho.deleteMany).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import type { RelatorioGerencialDTO } from "../components/relatorio-gerencial/ty
 import { estadoRascunhoAtivo, prepararPublicacaoRascunho } from "./rascunhoAtivo";
 import { getUsuario } from "../lib/auth";
 import { removerCachesRascunhoUsuario } from "./cacheCadastroAnimal";
-import { prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
+import { consultarRascunhoRelatorio, prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import type { UnidadeMedida } from "../lib/unidades";
 import type { ApresentacaoEmbalagem, EmbalagemSnapshot } from "../estoque/embalagem";
 import type { UnidadesProduto } from "../estoque/unidadesProduto";
@@ -362,10 +362,8 @@ export const confirmarRascunhoOperacao = (versao?: number, chave?: string, cienc
   return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }, propriedadeId).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
 };
 export const listarRelatoriosFinanceiros = () => req<RelatorioFinanceiro[]>("/financeiro/relatorios");
-export const obterRascunhoRelatorioFinanceiro = () => {
-  const publicar = prepararPublicacaoRascunhoRelatorio("leitura");
-  return req<RascunhoRelatorioFinanceiro | null>("/financeiro/relatorios/rascunho").then(publicar);
-};
+export const obterRascunhoRelatorioFinanceiro = () =>
+  consultarRascunhoRelatorio(() => req<RascunhoRelatorioFinanceiro | null>("/financeiro/relatorios/rascunho"));
 export const salvarRascunhoRelatorioFinanceiro = (configuracao: Partial<ConfiguracaoRelatorioFinanceiro>, versao?: number) => {
   const publicar = prepararPublicacaoRascunhoRelatorio("escrita");
   return req<RascunhoRelatorioFinanceiro>("/financeiro/relatorios/rascunho", { method: "PUT", body: JSON.stringify({ configuracao, versao }) }).then(publicar);
