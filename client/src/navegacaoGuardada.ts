@@ -2,6 +2,24 @@ type IntencaoNavegacao = "navegacao" | "troca-sitio";
 type GuardaNavegacao = (intencao: IntencaoNavegacao) => Promise<boolean>;
 type RegistroGuarda = { id: symbol; guarda: GuardaNavegacao };
 
+type GuardaHistorico = (evento: PopStateEvent) => void;
+let guardaHistorico: GuardaHistorico | null = null;
+
+// No Chrome, o próprio window é o alvo de popstate e a captura não garante
+// prioridade. Instale antes dos efeitos de rota, mesmo sem formulário aberto.
+export function instalarGuardaHistorico() {
+  const interceptar = (evento: PopStateEvent) => guardaHistorico?.(evento);
+  window.addEventListener("popstate", interceptar, true);
+  return () => window.removeEventListener("popstate", interceptar, true);
+}
+
+export function registrarGuardaHistorico(guarda: GuardaHistorico) {
+  guardaHistorico = guarda;
+  return () => {
+    if (guardaHistorico === guarda) guardaHistorico = null;
+  };
+}
+
 let registro: RegistroGuarda | null = null;
 let registros: RegistroGuarda[] = [];
 const execucoesPendentes = new Map<IntencaoNavegacao, { id: symbol; promessa: Promise<boolean> }>();
