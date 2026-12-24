@@ -1,7 +1,7 @@
 /* Rio Novo — diálogo de confirmação para ações destrutivas/irreversíveis.
  * Na ficha, ações destrutivas iniciam com foco na saída segura. */
 
-import { useContext, useRef } from "react";
+import { useContext, useId, useRef } from "react";
 import { CircleHelp, TriangleAlert } from "lucide-react";
 import { ContextoModaisFicha, ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,8 @@ export function ConfirmDialog({
 }) {
   const ficha = useContext(ContextoModaisFicha);
   const foco = focoInicial ?? (ficha && tone === "danger" ? "cancelar" : "confirmar");
+  const mensagemId = useId();
+  const descreverMensagem = !(contexto === undefined ? ficha : contexto) && typeof message === "string";
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -51,6 +53,7 @@ export function ConfirmDialog({
       aberto={open}
       titulo={title}
       contexto={contexto}
+      {...(descreverMensagem ? { "aria-describedby": mensagemId } : {})}
       icone={tone === "danger" ? TriangleAlert : CircleHelp}
       tom={tone === "danger" ? "perigo" : "primario"}
       largura="compacta"
@@ -84,7 +87,7 @@ export function ConfirmDialog({
           </Button>
       </>}
     >
-      <div className="text-muted-foreground">{message}</div>
+      <div id={mensagemId} className="text-muted-foreground">{message}</div>
     </ModalTerrano>
   );
 }

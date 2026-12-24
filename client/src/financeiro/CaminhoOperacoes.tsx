@@ -22,11 +22,12 @@ export function CaminhoOperacoes({ pagina, aoSair, origem }: {
 
   return <nav aria-label="Navegação estrutural" className="fin-breadcrumb fin-caminho-operacoes">
     <ol className="flex flex-wrap items-center gap-2 text-sm">
-      {passos.map(passo => <Fragment key={passo.href + passo.rotulo}>
-        <li><a href={passo.href} onClick={seguir}>{passo.rotulo}</a></li>
-        <li aria-hidden="true"><ChevronRight size={14} /></li>
+      {passos.map((passo, indice) => <Fragment key={passo.href + passo.rotulo}>
+        <li><a href={passo.href} onClick={seguir} className={aoSair ? "max-sm:inline-flex max-sm:min-h-11 max-sm:items-center" : undefined}>{passo.rotulo}</a></li>
+        <li aria-hidden="true" className={aoSair && indice === passos.length - 1 ? "max-sm:hidden" : undefined}><ChevronRight size={14} /></li>
       </Fragment>)}
-      {atual && <li aria-current="page">{atual}</li>}
+      {/* O título do formulário já identifica a página logo abaixo do caminho. */}
+      {atual && <li aria-current="page" className={aoSair ? "max-sm:sr-only" : undefined}>{atual}</li>}
     </ol>
   </nav>;
 }
