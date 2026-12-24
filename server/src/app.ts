@@ -1,3 +1,4 @@
+import { avisosRouter } from "./routes/avisos.js";
 import { programacoesSanitariasRouter } from "./routes/pecuaria/programacoes-sanitarias.js";
 import { atendimentoAlertasRouter } from "./routes/pecuaria/atendimento-alertas.js";
 import { alertasRouter } from "./routes/pecuaria/alertas.js";
@@ -104,6 +105,7 @@ app.route("/api", folhaRecorrenciaRouter);
 app.route("/api", folhaRoutes);
 app.route("/api", financeiroRouter);
 app.route("/api", gerencialRouter);
+app.route("/api", avisosRouter);
 app.route("/api/pecuaria/rebanho/sanidade/programacoes", programacoesSanitariasRouter);
 app.route("/api/pecuaria/rebanho", atendimentoAlertasRouter);
 app.route("/api/pecuaria/rebanho/alertas", alertasRouter);

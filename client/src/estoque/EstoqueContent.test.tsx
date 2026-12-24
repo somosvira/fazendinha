@@ -783,3 +783,15 @@ describe("EstoqueContent — reposição", () => {
     expect(screen.queryByRole("button", { name: "Baixar PDF" })).toBeNull();
   });
 });
+
+it("abre a consulta de Avisos do estoque somente quando autorizada", async () => {
+  window.history.replaceState({}, "", "/estoque");
+  const { rerender } = render(<EstoqueContent />);
+  expect(screen.queryByRole("tab", { name: "Avisos" })).toBeNull();
+  rerender(<EstoqueContent podeVerAvisos />);
+  const aba = screen.getByRole("tab", { name: "Avisos" });
+  fireEvent.focus(aba);
+  expect(window.location.pathname).toBe("/estoque");
+  fireEvent.keyDown(aba, { key: "Enter" });
+  await waitFor(() => expect(window.location.pathname).toBe("/estoque/avisos"));
+});
