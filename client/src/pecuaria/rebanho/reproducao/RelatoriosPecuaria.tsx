@@ -10,6 +10,7 @@ import { PartosPosParto } from "./PartosPosParto";
 import { IndicadoresReprodutivos } from "./IndicadoresReprodutivos";
 import { RelatoriosLeite } from "../leite/RelatoriosLeite";
 import { relatoriosDisponiveis, type FonteId } from "../../relatorios/catalogo";
+import type { ConsultaPersonalizavel } from "../../relatorios/fontes";
 import { CatalogoRelatorios } from "../../relatorios/CatalogoRelatorios";
 import { ehFonteCatalogo, type FonteCatalogoId } from "../../relatorios/catalogo-operacional";
 import { RelatoriosComplementares } from "../../relatorios/RelatoriosComplementares";
@@ -36,14 +37,21 @@ function alterarConsulta(chave: "tipo" | "relatorio", valor: string) {
   navegarPara(url.pathname + url.search + url.hash);
 }
 
-function personalizarConsulta(fonte: FonteId, propriedadeId: number | null) {
-  // O escopo efetivo da consulta prevalece sobre o sítio de um favorito antigo.
-  const url = new URL(window.location.href);
-  url.pathname = tabToPath("relatorios") + "/novo";
-  url.searchParams.set("fonte", fonte);
-  for (const chave of ["tipo", "relatorio", "sitio", "propriedadeId"]) url.searchParams.delete(chave);
-  if (propriedadeId != null) url.searchParams.set("propriedadeId", String(propriedadeId));
-  navegarPara(url.pathname + url.search);
+function personalizarConsulta(fonte: FonteId, propriedadeId: number | null, consulta: ConsultaPersonalizavel) {
+  // Use o recorte efetivamente aplicado, inclusive quando a URL não traz o período padrão.
+  const { inicio, fim, campos, filtros, animalId, loteId, busca } = consulta;
+  const params = new URLSearchParams({ fonte, inicio, fim });
+  if (propriedadeId != null) params.set("propriedadeId", String(propriedadeId));
+  if (animalId) params.set("animalId", animalId);
+  if (loteId) params.set("loteId", loteId);
+  for (const campo of campos) params.append("campo", campo);
+  if (Object.keys(filtros).length) {
+    params.set("filtroFonte", fonte);
+    params.set("filtrosRelatorio", JSON.stringify(filtros));
+  }
+  // A busca textual pode valer só para a página aberta. Não a converta em filtro global.
+  if (busca || !campos.length) params.set("revisar", "1");
+  navegarPara(tabToPath("relatorios") + "/novo?" + params);
 }
 
 type Props = { podeLancar: boolean; podeExportar?: boolean; podeFinanceiro?: boolean; podePersonalizar?: boolean };
@@ -61,16 +69,16 @@ export function RelatoriosPecuaria({ podeLancar, podeExportar = false, podeFinan
       case "acompanhamento":
         return <RelatoriosComplementares propriedadeId={propriedadeId} fonte={relatorio} podeExportar={podeExportar}
           selecionar={(id: FonteAcompanhamento) => alterarConsulta("relatorio", id)}
-          personalizar={podePersonalizar ? () => personalizarConsulta(relatorio, propriedadeId) : undefined} />;
+          personalizar={podePersonalizar ? dados => personalizarConsulta(relatorio, propriedadeId, dados) : undefined} />;
       case "catalogo":
         return <CatalogoRelatorios propriedadeId={propriedadeId} fonte={operacional} podeExportar={podeExportar}
           selecionar={(id: FonteCatalogoId) => alterarConsulta("relatorio", id)}
-          personalizar={podePersonalizar ? () => personalizarConsulta(operacional, propriedadeId) : undefined} />;
+          personalizar={podePersonalizar ? dados => personalizarConsulta(operacional, propriedadeId, dados) : undefined} />;
       case "partos":
         return propriedadeId == null ? <PartosPosParto propriedadeId={null} />
-          : <RelatorioPartos propriedadeId={propriedadeId} podeLancar={podeLancar} />;
+          : <RelatorioPartos propriedadeId={propriedadeId} podeLancar={podeLancar} podeExportar={podeExportar} />;
       case "indicadores":
-        return <IndicadoresReprodutivos propriedadeId={propriedadeId} podeLancar={podeLancar}
+        return <IndicadoresReprodutivos propriedadeId={propriedadeId} podeLancar={podeLancar} podeExportar={podeExportar}
           modo={propriedadeId == null ? "painel" : "relatorio"} />;
       case "leite":
         return <RelatoriosLeite propriedadeId={propriedadeId ?? undefined} podeExportar={podeExportar} podeFinanceiro={podeFinanceiro} />;

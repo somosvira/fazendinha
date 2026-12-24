@@ -301,16 +301,18 @@ export function legados(c: Catalogo, usuarioId: number) {
     if (Array.isArray(raw))
       for (const [indice, r] of raw.slice(0, 30).entries()) {
         const f = porFonte(c, r?.fonte);
-        if (!f || !Array.isArray(r.campos) || typeof r.nome !== "string") continue;
-        const s = secao(f, r.campos);
-        if (s.colunas.length && s.colunas.length === r.campos.length)
+        if (!f || !Array.isArray(r.campos) || typeof r.nome !== "string" || !r.nome.trim()) continue;
+        const campos = [...new Set<string>(r.campos)];
+        if (campos.length > 200) continue;
+        const s = secao(f, campos);
+        if (s.colunas.length && s.colunas.length === campos.length)
           itens.push({
             chave: "antigo-" + indice,
             eixo: f.eixo,
             antigo: true,
             def: {
               ...vazio(),
-              nome: r.nome.slice(0, 100),
+              nome: r.nome.trim().slice(0, 100),
               descricao: "Modelo salvo neste navegador",
               secoes: [s],
             },

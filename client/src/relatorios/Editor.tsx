@@ -653,8 +653,8 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             )}
             {revisao && (
               <div className="cr-aviso">
-                Alguns critérios da consulta anterior não têm equivalente automático. Confira os filtros antes de
-                continuar.{" "}
+                Algumas colunas ou critérios da consulta original não estão disponíveis. Confira os campos e
+                filtros antes de continuar.{" "}
                 <Button variant="outline" onClick={() => conferir(false)}>
                   Usar filtros atuais
                 </Button>

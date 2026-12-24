@@ -139,12 +139,14 @@ describe("Definições e arquivos da central", () => {
     localStorage.setItem(
       chave,
       JSON.stringify([
-        { nome: "Permitido", fonte: "leite", campos: ["animal"] },
+        { nome: " Permitido ", fonte: "leite", campos: ["animal", "animal"] },
+        { nome: "  ", fonte: "leite", campos: ["animal"] },
         { nome: "Inacessível", fonte: "leite", campos: ["animal", "preco"] },
       ]),
     );
     try {
       expect(itens(c, 11).map((i) => i.def.nome)).toEqual(["Permitido"]);
+      expect(itens(c, 11)[0].def.secoes[0].colunas).toEqual([{ fonte: "leite", campo: "animal" }]);
       expect(itens(c, 12)).toEqual([]);
     } finally {
       localStorage.removeItem(chave);

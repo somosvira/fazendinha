@@ -86,6 +86,7 @@ describe("destinos atuais da busca", () => {
       id: "relatorios", caminho: "/relatorios", exigeValores: false,
     });
     expect(ids("")).toContain("relatorios");
+    for (const termo of ["Excel", "xlsx", "PDF", "gráficos"]) expect(ids(termo)).toContain("relatorios");
     expect(ids("")).not.toContain("fin-relatorio");
     expect(buscar(COMANDOS, "criar relatório")[0]).toMatchObject({
       tab: "relatorios", acao: true, caminho: "/relatorios/novo", exigeValores: false,

@@ -2,12 +2,12 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {RelatoriosComplementares} from './RelatoriosComplementares';
-import {consultarFonte,type ResultadoBuilder} from './fontes';
+import {consultarFonte,type ResultadoConsulta} from './fontes';
 vi.mock('./fontes',()=>({consultarFonte:vi.fn()}));
-const resultado:ResultadoBuilder={linhas:[{id:'p',animal:'Camila',animalId:'a',partoAnterior:'10/09/2025',partoAtual:'25/10/2026',intervalo:410,abortos:0}],total:1,pagina:1,porPagina:12,paginado:false,consultadoEm:'',resumo:[{nome:'Intervalo médio',valor:410,unidade:'dias'}]};
+const resultado:ResultadoConsulta={linhas:[{id:'p',animal:'Camila',animalId:'a',partoAnterior:'10/09/2025',partoAtual:'25/10/2026',intervalo:410,abortos:0}],total:1,pagina:1,porPagina:12,paginado:false,consultadoEm:'',resumo:[{nome:'Intervalo médio',valor:410,unidade:'dias'}]};
 beforeEach(()=>vi.mocked(consultarFonte).mockResolvedValue(resultado));afterEach(()=>{cleanup();vi.clearAllMocks()});
 it('editar datas mantém a consulta até aplicar e a troca de fonte ignora resposta atrasada',async()=>{
- let resolver!:(r:ResultadoBuilder)=>void;
+ let resolver!:(r:ResultadoConsulta)=>void;
  vi.mocked(consultarFonte).mockImplementationOnce(()=>new Promise(r=>resolver=r)).mockResolvedValue({...resultado,linhas:[]});
  const props={propriedadeId:2,selecionar:vi.fn(),personalizar:vi.fn(),podeExportar:true};
  const {rerender}=render(<RelatoriosComplementares {...props} fonte="iep"/>);

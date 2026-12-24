@@ -42,7 +42,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "assistente", tab: "assistente", label: "IA Terrano", grupo: "IA Terrano", caminho: "/assistente", sinonimos: ["assistente", "chat", "conversa", "inteligência artificial"], descricao: "Conversar sobre os dados e o uso do Terrano" },
   { id: "assistente-radar", tab: "assistente", label: "Radar da fazenda", grupo: "IA Terrano", caminho: "/assistente?aba=radar", sinonimos: ["insights", "análise diária", "avisos"], descricao: "Análises e avisos das áreas autorizadas" },
   { id: "metas", tab: "metas", label: "Metas da fazenda", grupo: "Gestão", caminho: "/metas", sinonimos: ["objetivos", "progresso", "indicadores"], descricao: "Acompanhar e cadastrar metas" },
-  { id: "relatorios", tab: "relatorios", label: "Relatórios", grupo: "Gestão", sinonimos: ["central de relatórios", "modelos", "meus relatórios", "compartilhados", "favoritos", "emissões", "csv", "imprimir"], descricao: "Encontrar modelos e consultar relatórios no sítio selecionado" },
+  { id: "relatorios", tab: "relatorios", label: "Relatórios", grupo: "Gestão", sinonimos: ["central de relatórios", "modelos", "meus relatórios", "compartilhados", "favoritos", "emissões", "excel", "xlsx", "pdf", "csv", "gráficos", "imprimir"], descricao: "Encontrar modelos e consultar relatórios no sítio selecionado" },
   // — Financeiro (grupo "Visão & gestão" / abas do ABAS) —
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
   { id: "gestao-pessoas", tab: "pessoas", label: "Pessoas", grupo: "Financeiro", sinonimos: ["funcionários", "colaboradores", "trabalhadores", "admissão", "equipe"] },
@@ -79,7 +79,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
 
   // — Ações (atalhos para a aba certa) —
   { id: "acao-lancar-gasto", tab: "lancar", label: "Abrir operações", grupo: "Ações", acao: true, sinonimos: ["nova despesa", "registrar saída", "novo lançamento", "lançar despesa", "registrar gasto"], descricao: "Consultar operações e iniciar um novo registro" },
-  { id: "acao-relatorio", tab: "relatorios", caminho: "/relatorios/novo", label: "Criar relatório do zero", grupo: "Ações", acao: true, sinonimos: ["novo relatório", "montar relatório", "personalizar", "construtor", "selecionar campos", "exportar csv"], descricao: "Escolher campos e organizar as seções do relatório" },
+  { id: "acao-relatorio", tab: "relatorios", caminho: "/relatorios/novo", label: "Criar relatório do zero", grupo: "Ações", acao: true, sinonimos: ["novo relatório", "montar relatório", "personalizar", "construtor", "selecionar campos", "criar gráfico", "exportar csv"], descricao: "Escolher campos e organizar as seções do relatório" },
   { id: "acao-cadastros", tab: "cadastros", label: "Cadastros", grupo: "Ações", acao: true, sinonimos: ["produtos", "fornecedores", "registrar cadastro"], descricao: "Abrir os cadastros" },
   { id: "gerencial", tab: "gerencial", label: "Painel administrativo", grupo: "Administração", sinonimos: ["gestão", "gerencial", "indicadores", "visão da fazenda"] },
   { id: "pec-animais", tab: "pec-rebanho", label: "Animais", grupo: "Pecuária", caminho: "/pecuaria/rebanho/animais", sinonimos: ["brinco", "sisbov", "cadastro", "rebanho"] },

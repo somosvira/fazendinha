@@ -654,7 +654,48 @@ describe("Central de relatórios", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("personaliza com as colunas exibidas na ordem da consulta e com seu período fixo", async () => {
+    const { requisicao } = abrir(
+      "/relatorios/novo?fonte=animais&campo=nome&campo=animal&campo=nome&inicio=2025-01-02&fim=2025-01-31",
+    );
+    await screen.findByText("Amora");
+    const { definicao } = JSON.parse(
+      String(requisicao.mock.calls.find(([u]) => u.endsWith("/consulta"))![1].body),
+    );
+    expect(definicao).toMatchObject({ inicio: "2025-01-02", fim: "2025-01-31" });
+    expect(definicao.dias).toBeUndefined();
+    expect(definicao.secoes[0].colunas).toEqual([
+      { fonte: "animais", campo: "nome" },
+      { fonte: "animais", campo: "animal" },
+    ]);
+  });
+
+  it.each(["campo=campoRestrito", "revisar=1"])(
+    "aguarda revisão se algum critério ou coluna ficou de fora (%s)",
+    async (motivo) => {
+      const { requisicao } = abrir("/relatorios/novo?fonte=animais&campo=nome&" + motivo);
+      const revisar = await screen.findByRole("button", { name: "Usar filtros atuais" });
+      expect(requisicao.mock.calls.map(([url]) => url)).toEqual(["/api/relatorios/catalogo"]);
+      expect(screen.getByRole("button", { name: "Salvar modelo" }).hasAttribute("disabled")).toBe(true);
+      fireEvent.click(revisar);
+      await screen.findByText("Amora");
+      expect(screen.queryByText("B-125")).toBeNull();
+    },
+  );
+
   it.each([
+    [
+      "/relatorios/novo?fonte=animais&campo=salario",
+      "Nenhuma coluna do relatório original está disponível neste sítio.",
+    ],
+    [
+      "/relatorios/novo?fonte=animais&inicio=2026-02-30&fim=2026-03-01",
+      "O período do relatório original é inválido. Confira as datas na consulta de origem.",
+    ],
+    [
+      "/relatorios/novo?fonte=animais&inicio=0000-01-01&fim=2026-01-01",
+      "O período do relatório original é inválido. Confira as datas na consulta de origem.",
+    ],
     ["/relatorios/novo?fonte=fin-folha", "Esta fonte não está disponível para o seu acesso."],
     ["/relatorios/modelos/9999", "Este modelo não está disponível neste sítio."],
     [

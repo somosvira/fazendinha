@@ -41,6 +41,15 @@ export default function CentralRelatorios(props: Props) {
     />
   );
 }
+function dataValida(valor: string | null): valor is string {
+  return (
+    !!valor &&
+    !valor.startsWith("0000") &&
+    /^\d{4}-\d{2}-\d{2}$/.test(valor) &&
+    Number.isFinite(Date.parse(valor)) &&
+    new Date(valor).toISOString().slice(0, 10) === valor
+  );
+}
 function novo(c: Catalogo) {
   const d = vazio(),
     p = new URLSearchParams(window.location.search);
@@ -52,14 +61,23 @@ function novo(c: Catalogo) {
     return { d, erro: "Selecione na barra lateral o sítio do relatório original." };
   const inicio = p.get("inicio"),
     fim = p.get("fim");
-  if (inicio && fim && inicio <= fim) Object.assign(d, { inicio, fim, dias: undefined });
+  if (p.has("inicio") || p.has("fim")) {
+    if (!dataValida(inicio) || !dataValida(fim) || inicio > fim)
+      return { d, erro: "O período do relatório original é inválido. Confira as datas na consulta de origem." };
+    Object.assign(d, { inicio, fim, dias: undefined });
+  }
   d.nome = f.nome;
-  const s = secao(f);
+  // As consultas especializadas enviam as colunas visíveis, na ordem escolhida.
+  const campos = [...new Set(p.getAll("campo"))];
+  const s = secao(f, campos.length ? campos.slice(0, 200) : f.padrao);
+  if (!s.colunas.length) return { d, erro: "Nenhuma coluna do relatório original está disponível neste sítio." };
   d.secoes = [s];
   const config = lerConfigUrl(origem as FonteId);
   d.animalId = p.get("animalId") || undefined;
   d.loteId = p.get("loteId") || config.loteId || undefined;
   let revisar =
+    p.get("revisar") === "1" ||
+    (campos.length > 0 && s.colunas.length !== campos.length) ||
     (p.has("filtrosRelatorio") && !Object.keys(config).length) ||
     Object.keys(config).some((k) => !["loteId", "filtros"].includes(k));
   for (const regra of config.filtros ?? []) {
@@ -67,7 +85,13 @@ function novo(c: Catalogo) {
       revisar = true;
       continue;
     }
-    if (!s.colunas.some((k) => k.campo === regra.campo)) s.colunas.push({ fonte: origem, campo: regra.campo });
+    if (!s.colunas.some((k) => k.campo === regra.campo)) {
+      if (s.colunas.length >= 200) {
+        revisar = true;
+        continue;
+      }
+      s.colunas.push({ fonte: origem, campo: regra.campo });
+    }
     const indice = s.colunas.findIndex((k) => k.campo === regra.campo);
     const op = regra.operador === "naoInformado" ? "vazio" : regra.operador;
     s.filtros.push({ indice, op: op === "entre" ? "maiorIgual" : op, valor: String(regra.valor ?? "") });

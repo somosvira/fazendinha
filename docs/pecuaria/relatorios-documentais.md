@@ -25,3 +25,11 @@ As escolhas de janela, tolerância, faixas e agregação acima precisam de homol
 ## Catálogo e manutenção
 
 As 34 fontes anteriores conservam os identificadores de campo do [catálogo da interface](../../client/src/pecuaria/relatorios/catalogo.ts). Após uma alteração, execute em `server/` o comando `pnpm exec tsx --tsconfig ../client/tsconfig.json src/services/relatorios/pecuaria-gerar.mjs`. O teste de sincronização compara o arquivo gerado com o catálogo atual. Os campos da busca por animal complementam os já disponíveis no cadastro. Tipo, motivo e data de saída pertencem à fonte de baixas. Os campos monetários exigem acesso ao Financeiro e permissão para ver valores.
+
+## Consultas especializadas e personalização
+
+A central em `/relatorios` reúne os modelos e o editor. Links antigos com `tipo=builder` abrem o mesmo editor. Os modelos locais continuam disponíveis no navegador de origem para o mesmo usuário e sítio quando todas as colunas estão autorizadas.
+
+No catálogo e nas consultas de acompanhamento, **Personalizar** leva ao editor o período aplicado, o sítio, o animal ou lote e as colunas visíveis na ordem da consulta. Uma busca de texto pode abranger apenas a página atual. Nesse caso, a central solicita revisão dos filtros e mantém o texto da busca fora da URL. Critérios sem correspondência no editor também exigem revisão.
+
+Partos, indicadores e leite mantêm a consulta aos históricos de emissões. A permissão de exportar controla os comandos de impressão e download. Para preservar uma emissão de reprodução, o usuário precisa de permissão de lançamento. Para emitir o relatório de leite, precisa de permissão de exportação e de um sítio definido.
