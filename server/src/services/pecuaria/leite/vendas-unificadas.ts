@@ -31,7 +31,7 @@ function exigirLimite(quantidade: number) {
   if (quantidade > limite) throw new RebanhoError("VALIDACAO", "Refine a consulta de vendas: limite de cinco mil registros; nenhum total foi truncado");
 }
 /** Lista operacional: consulta de valores é independente do acesso aos metadados. */
-export async function consultarVendasUnificadasLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaVendasUnificadasLeite, verValores: boolean) {
+export async function consultarVendasUnificadasLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaVendasUnificadasLeite, verValores: boolean, modo: "pagina" | "relatorio" = "pagina") {
   const f = consultaVendasUnificadasLeiteSchema.parse(input);
   const escopo = await escopoSitiosTx(tx, propriedadeId);
   const numeroBuscado = f.busca && /^(?:Venda\s*#?|#)?(\d+)$/i.exec(f.busca)?.[1];
@@ -101,8 +101,8 @@ export async function consultarVendasUnificadasLeiteTx(tx: Prisma.TransactionCli
     valorTotal: verValores && vigentes.every(l => l.valorTotal !== null) ? vigentes.reduce((s, l) => s.plus(l.valorTotal!), D(0)).toFixed(2) : null,
     precoPendente: vigentes.filter(l => l.modalidade === "PERIODO" && l.operacaoId === null).length,
   };
-  return { propriedadeId, consolidado: escopo.consolidado, itens: linhas.slice((f.pagina - 1) * f.porPagina, f.pagina * f.porPagina), total: linhas.length, pagina: f.pagina, porPagina: f.porPagina, resumo };
+  return { propriedadeId, consolidado: escopo.consolidado, itens: modo === "relatorio" ? linhas : linhas.slice((f.pagina - 1) * f.porPagina, f.pagina * f.porPagina), total: linhas.length, pagina: f.pagina, porPagina: f.porPagina, resumo };
 }
-export function consultarVendasUnificadasLeite(propriedadeId: number | null, input: ConsultaVendasUnificadasLeite, verValores: boolean) {
-  return prisma.$transaction(tx => consultarVendasUnificadasLeiteTx(tx, propriedadeId, input, verValores), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+export function consultarVendasUnificadasLeite(propriedadeId: number | null, input: ConsultaVendasUnificadasLeite, verValores: boolean, modo: "pagina" | "relatorio" = "pagina") {
+  return prisma.$transaction(tx => consultarVendasUnificadasLeiteTx(tx, propriedadeId, input, verValores, modo), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

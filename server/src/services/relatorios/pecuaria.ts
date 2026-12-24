@@ -50,7 +50,9 @@ export const fontesPorLote = new Set([
   "perdas",
   "concepcoes",
 ]);
-const porPagina = new Set(["estoque", "ordenhas", "coletas", "vendas"]);
+// A validação do Leite limita a página a 100. Só coletas pagina no banco.
+// As outras três consultas já precisam ler todo o período para calcular o resumo.
+const limitePaginaLeite = new Set(["estoque", "ordenhas", "coletas", "vendas"]);
 async function consultar(id: string, q: Contexto, campos: string[], valores: boolean): Promise<Resultado> {
   switch (id) {
     case "animais": {
@@ -101,7 +103,7 @@ async function consultar(id: string, q: Contexto, campos: string[], valores: boo
     podeVerValores: valores,
     podeConsultarCustos: true,
     pagina: 1,
-    porPagina: porPagina.has(id) ? Math.min(100, q.limite + 1) : q.limite + 1,
+    porPagina: limitePaginaLeite.has(id) ? Math.min(100, q.limite + 1) : q.limite + 1,
   };
   for (const ler of [
     consultarRelatoriosRebanho,
@@ -114,12 +116,14 @@ async function consultar(id: string, q: Contexto, campos: string[], valores: boo
     const { linhas, total } = r,
       avisos = r.avisos ?? [];
     if (total > q.limite) return { linhas: [], total };
-    for (let pagina = 2; linhas.length < total; pagina++) {
+    for (let pagina = 2; id === "coletas" && linhas.length < total; pagina++) {
       const proxima = await ler({ ...consulta, pagina });
       if (!proxima?.linhas.length || proxima.total !== total)
         throw new ErroRelatorio("Os registros mudaram durante a leitura. Consulte novamente.", 409);
       linhas.push(...proxima.linhas);
     }
+    if (linhas.length !== total || (id === "coletas" && new Set(linhas.map((l) => l.id)).size !== total))
+      throw new ErroRelatorio("Os registros mudaram durante a leitura. Consulte novamente.", 409);
     if (id === "pesagens") calcularGanhos(linhas);
     if (id === "baixas" && campos.includes("peso")) await enriquecerBaixas(q, linhas);
     if (
@@ -176,13 +180,14 @@ export function provedorPecuaria(usuario: UsuarioContexto): Provedor {
       const colunas = new Set(campos);
       if (f.chaveAnimal) colunas.add(f.chaveAnimal);
       if (f.dataEvento) colunas.add(f.dataEvento);
+      const selecionadas = [...colunas];
       try {
         const r = await consultar(id, q, campos, valores);
         return {
           ...r,
           linhas: r.linhas.slice(0, q.limite + 1).map((l) =>
             Object.fromEntries(
-              [...colunas].map((k) => {
+              selecionadas.map((k) => {
                 const valor = l[k] ?? null;
                 return [
                   k,

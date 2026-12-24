@@ -32,6 +32,7 @@ export async function animais(q: Contexto, campos: string[]): Promise<Resultado>
     },
     q.propriedadeId,
   );
+  if (ativos.total > q.limite) return { total: ativos.total, linhas: [] };
   const ids = ativos.itens.map((a) => a.id);
   const corte = new Date(q.fim);
   const completo =

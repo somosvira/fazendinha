@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ErroRelatorio } from "./tipos.js";
+import { ErroRelatorio, textoPersistivel } from "./tipos.js";
 import { Prisma } from "@prisma/client";
 import { graficoSchema, prepararGrafico, validarGraficos, type SerieGrafico } from "./graficos.js";
 import type { Fonte, Campo, Linha, Provedor, Valor, Resultado, Contexto, Agregacao } from "./tipos.js";
@@ -15,13 +15,17 @@ export type Tabela = {
   total: number;
   avisos: string[];
 };
-const chave = z.string().min(1).max(140);
+const chave = z.string().min(1).max(140).refine(textoPersistivel);
+const dataPeriodo = z
+  .string()
+  .date()
+  .refine((s) => !s.startsWith("0000"));
 const indice = z.number().int().nonnegative();
 const coluna = z
   .object({
     fonte: chave,
     campo: chave,
-    titulo: z.string().trim().max(100).optional(),
+    titulo: z.string().trim().max(100).refine(textoPersistivel).optional(),
     agregacao: z.enum(["ultimo", "media", "soma", "minimo", "maximo", "contagem"]).optional(),
   })
   .strict();
@@ -39,7 +43,7 @@ const filtro = z
       "vazio",
       "informado",
     ]),
-    valor: z.string().trim().max(300),
+    valor: z.string().trim().max(300).refine(textoPersistivel),
   })
   .strict();
 const secao = z
@@ -57,10 +61,10 @@ const secao = z
 const definicaoSchema = z
   .object({
     versao: z.literal(1),
-    nome: z.string().trim().min(1).max(120),
-    descricao: z.string().trim().max(360),
-    inicio: z.string().date(),
-    fim: z.string().date(),
+    nome: z.string().trim().min(1).max(120).refine(textoPersistivel),
+    descricao: z.string().trim().max(360).refine(textoPersistivel),
+    inicio: dataPeriodo,
+    fim: dataPeriodo,
     dias: z.number().int().positive().max(36525).optional(),
     areaHa: z.number().finite().positive().optional(),
     classeA: z.number().min(1).max(98).optional(),
@@ -249,6 +253,11 @@ function indexar(registros: Linha[], chave: string) {
   }
   return indice;
 }
+function valorFinito(n: number) {
+  if (!Number.isFinite(n))
+    throw new ErroRelatorio("Um valor calculado no relatório está fora do intervalo numérico.");
+  return n;
+}
 function consolidar(registros: Linha[], f: Fonte, campo: string, modo: Agregacao) {
   let valor: Valor = null,
     ultimaData = "",
@@ -274,7 +283,7 @@ function consolidar(registros: Linha[], f: Fonte, campo: string, modo: Agregacao
     q++;
   }
   if (modo === "contagem") return q;
-  if (soma) return (modo === "media" ? soma.div(q) : soma).toNumber();
+  if (soma) return valorFinito((modo === "media" ? soma.div(q) : soma).toNumber());
   return valor;
 }
 function leitorHistorico(
@@ -362,6 +371,7 @@ export function criarOrcamento() {
     // Colchetes da linha, separadores das células e vírgula entre linhas.
     bytes(2 + Math.max(0, valores.length - 1) + (indice ? 1 : 0));
     for (const valor of valores) {
+      if (typeof valor === "number") valorFinito(valor);
       if (typeof valor === "string") {
         bytes(2); // aspas
         texto(valor);
@@ -534,7 +544,7 @@ async function executar(
       ...(somas.length
         ? {
             somas: somas.flatMap(({ indice, valor }) =>
-              valor == null ? [] : [{ indice, valor: valor.toNumber() }],
+              valor == null ? [] : [{ indice, valor: valorFinito(valor.toNumber()) }],
             ),
           }
         : {}),

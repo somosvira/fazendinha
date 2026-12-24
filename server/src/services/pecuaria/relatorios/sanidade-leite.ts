@@ -34,14 +34,14 @@ export async function consultarRelatoriosSanidadeLeite(q:ConsultaRelatorio):Prom
   return paginarRelatorio(linhas,q,['A referência seleciona doses até a data; acesso pelo sítio atual. Não representa liberação clínica.']);
  }
  if(q.fonte==='estoque'){
-  const r=await consultarResumoEstoqueLeite(q.propriedadeId,{pagina:q.pagina,porPagina:q.porPagina},q.podeVerValores&&q.podeConsultarCustos);
+  const r=await consultarResumoEstoqueLeite(q.propriedadeId,{pagina:q.pagina,porPagina:q.porPagina},q.podeVerValores&&q.podeConsultarCustos,q.paraConstrutor?"relatorio":"pagina");
   return {...pagina(q,r.itens.map(i=>({produto:i.nome,produtoId:i.produtoId,litros:i.quantidadeLitros,confiavel:i.confiavel,motivo:i.motivoNaoAferivel,comercial:i.comercial.quantidadeLitros,naoComercial:i.descarteLitros,colostro:i.colostroLitros,classificacaoPendente:i.classificacaoPendenteLitros,custoPendente:i.custoPendenteLitros,estadoValor:i.estadoValor,valor:i.valorTotal})),r.total),avisos:['Posição atual por produto com lastro nas origens; o intervalo não reconstrói saldo histórico. Não comercial não representa descarte físico.']};
  }
  if(q.fonte==='coletas'){
   const r=await consultarColetasOperacoesLeite(q.propriedadeId,f);return pagina(q,r.itens.map(i=>({id:i.id,data:i.data,produto:i.produtoNome,litros:i.quantidadeLitros,comprador:i.parceiroNome,situacao:i.situacao,referencia:i.referencia,pontoColeta:i.pontoColeta,horario:i.horarioColeta,inicio:i.inicio,fim:i.fim})),r.total);
  }
  if(q.fonte==='vendas'){
-  const r=await consultarVendasUnificadasLeite(q.propriedadeId,f,q.podeVerValores);return {...pagina(q,r.itens.map(i=>({id:i.id,data:i.data,inicio:i.inicio,fim:i.fim,modalidade:i.modalidade,comprador:i.parceiroNome,referencia:i.referencia,litros:i.quantidadeLitros,valor:i.valorTotal,situacao:i.situacao,versao:i.versaoComercial})),r.total),avisos:['Venda por período usa sobreposição comercial; litros e valor não representam recebimento financeiro.']};
+  const r=await consultarVendasUnificadasLeite(q.propriedadeId,f,q.podeVerValores,q.paraConstrutor?"relatorio":"pagina");return {...pagina(q,r.itens.map(i=>({id:i.id,data:i.data,inicio:i.inicio,fim:i.fim,modalidade:i.modalidade,comprador:i.parceiroNome,referencia:i.referencia,litros:i.quantidadeLitros,valor:i.valorTotal,situacao:i.situacao,versao:i.versaoComercial})),r.total),avisos:['Venda por período usa sobreposição comercial; litros e valor não representam recebimento financeiro.']};
  }
  if(q.fonte==='ocorrencias'){
   const itens=await prisma.ocorrenciaSanitaria.findMany({where:{propriedadeId:q.propriedadeId,inicio:periodo,...(q.animalId?{animalId:q.animalId}:{})},include:{animal:{select:{brinco:true}},doenca:{select:{nome:true}}},orderBy:[{inicio:'desc'},{id:'asc'}],take:10001});conferirLimite(itens);

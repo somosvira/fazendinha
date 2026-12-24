@@ -1,11 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { ErroRelatorio, type Campo, type Linha, type Valor } from "./tipos.js";
+import { ErroRelatorio, textoPersistivel, type Campo, type Linha, type Valor } from "./tipos.js";
 
 const indice = z.number().int().nonnegative();
 export const graficoSchema = z
   .object({
-    titulo: z.string().trim().min(1).max(100).optional(),
+    titulo: z.string().trim().min(1).max(100).refine(textoPersistivel).optional(),
     tipo: z.enum(["linha", "coluna", "area"]),
     eixo: indice,
     valores: z

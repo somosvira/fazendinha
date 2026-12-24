@@ -26,13 +26,13 @@ describe('recorte e permissões',()=>{
  it('delega mascaramento monetário das vendas ao serviço no servidor',async()=>{
   mocks.vendas.mockResolvedValue({total:1,itens:[{id:'v',data:'2026-10-02',inicio:'2026-10-01',fim:'2026-10-27',modalidade:'PERIODO',parceiroNome:'Comprador',referencia:'Outubro',quantidadeLitros:'0',valorTotal:null,situacao:'ABERTA',versaoComercial:null}]});
   const r=await consultarRelatoriosSanidadeLeite({...q,fonte:'vendas'});
-  expect(mocks.vendas).toHaveBeenCalledWith(7,{de:q.inicio,ate:q.fim,pagina:1,porPagina:20},false);
+  expect(mocks.vendas).toHaveBeenCalledWith(7,{de:q.inicio,ate:q.fim,pagina:1,porPagina:20},false,'pagina');
   expect(r?.linhas[0]).toMatchObject({litros:'0',valor:null});
  });
  it('custo do estoque exige conjuntamente consulta de custos e valores',async()=>{
   mocks.estoque.mockResolvedValue({total:0,itens:[]});
   await consultarRelatoriosSanidadeLeite({...q,fonte:'estoque',podeVerValores:true,podeConsultarCustos:false});
-  expect(mocks.estoque).toHaveBeenLastCalledWith(7,{pagina:1,porPagina:20},false);
+  expect(mocks.estoque).toHaveBeenLastCalledWith(7,{pagina:1,porPagina:20},false,'pagina');
  });
  it('não executa consulta de carência sem animal',async()=>{
   await expect(consultarRelatoriosSanidadeLeite({...q,fonte:'carencias'})).rejects.toThrow('Selecione o animal');

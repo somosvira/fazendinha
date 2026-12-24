@@ -88,6 +88,20 @@ beforeEach(() => {
 });
 
 describe("Central de relatórios — autorização e escopo", () => {
+  it("rejeita nomes, datas e versões inválidos antes de chegar ao banco", async () => {
+    const chamar = api();
+    const modelo = "modelos/" + uid(3);
+    const versao = 2147483648;
+    expect((await chamar(modelo, { definicao, versao }, "PUT")).status).toBe(422);
+    expect((await chamar(modelo + "?versao=" + versao, undefined, "DELETE")).status).toBe(422);
+    expect((await chamar("modelos", { definicao: { ...definicao, nome: "Leite\0" } })).status).toBe(422);
+    expect((await chamar("consulta", { definicao: { ...definicao, inicio: "0000-01-01" } })).status).toBe(422);
+    expect(modelos.create).not.toHaveBeenCalled();
+    expect(modelos.updateMany).not.toHaveBeenCalled();
+    expect(modelos.deleteMany).not.toHaveBeenCalled();
+    expect(banco.operacao.findMany).not.toHaveBeenCalled();
+  });
+
   it("recusa sessão ausente, ponte compartilhada, conta inativa e conta sem área nem gestão", async () => {
     for (const u of [
       null,

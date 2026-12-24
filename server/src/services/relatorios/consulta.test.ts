@@ -81,6 +81,28 @@ function base() {
   return { catalogo, def, consultar, dados, s: def.secoes[0] };
 }
 describe("Consulta do builder", () => {
+  it("não converte uma soma fora da faixa numérica em célula vazia no JSON", async () => {
+    const { catalogo, def, dados } = base();
+    dados.leite = [
+      { animalId: "a", valor: Number.MAX_VALUE },
+      { animalId: "a", valor: Number.MAX_VALUE },
+    ];
+    await expect(executar(def, catalogo, ctx)).rejects.toMatchObject({ status: 422 });
+    dados.leite[1].animalId = "b";
+    await expect(executar(def, catalogo, ctx, [1], 1)).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("aceita pares Unicode e recusa texto incompatível com o armazenamento do modelo", () => {
+    const { def, s } = base();
+    def.nome = "Produção 🐄";
+    expect(definicaoSchema.safeParse(def).success).toBe(true);
+    s.filtros = [{ indice: 0, op: "igual", valor: "nome\0" }];
+    expect(definicaoSchema.safeParse(def).success).toBe(false);
+    s.filtros = [];
+    s.graficos = [{ titulo: "título\ud801", tipo: "linha", eixo: 0, valores: [1], calculo: "soma" }];
+    expect(definicaoSchema.safeParse(def).success).toBe(false);
+  });
+
   it("resume duas tentativas e três medições por animal sem multiplicação ou vínculo por valor vazio", async () => {
     const { catalogo, def, consultar, s } = base();
     for (const agregacao of ["media", "minimo", "maximo", "ultimo"] as const)

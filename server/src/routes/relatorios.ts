@@ -17,7 +17,7 @@ import {
 import { definicaoSchema } from "../services/relatorios/consulta.js";
 import { ErroRelatorio } from "../services/relatorios/tipos.js";
 
-const versao = z.number().int().positive();
+const versao = z.number().int().positive().max(2147483647);
 const gravacao = z.object({ definicao: definicaoSchema, compartilhado: z.boolean().default(false) });
 const previa = z
   .object({
@@ -93,7 +93,7 @@ export const relatoriosRouter = new Hono()
     return c.json(await salvar(await escopo(c), q.definicao, q.compartilhado, id(c), q.versao));
   })
   .delete("/modelos/:id", async (c) =>
-    c.json(await excluir(await escopo(c), id(c), z.coerce.number().int().positive().parse(c.req.query("versao")))),
+    c.json(await excluir(await escopo(c), id(c), z.coerce.number().pipe(versao).parse(c.req.query("versao")))),
   )
   .post("/emissoes", async (c) => {
     const q = emissao.parse(await corpo(c));

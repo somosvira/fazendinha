@@ -1,4 +1,10 @@
 import type { UsuarioContexto } from "../auth/sessao.js";
+
+// JSON aceita NUL e substitutos UTF-16 isolados, mas o JSONB do PostgreSQL os rejeita.
+export function textoPersistivel(texto: string) {
+  return !texto.includes("\0") && !/[\ud800-\udfff]/u.test(texto);
+}
+
 export type Valor = string | number | boolean | null;
 export type Linha = Record<string, Valor>;
 export type Campo = {

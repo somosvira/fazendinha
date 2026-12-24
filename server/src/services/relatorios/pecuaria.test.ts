@@ -155,6 +155,13 @@ describe("Catálogo de Pecuária", () => {
     expect(p.fontes.find((f) => f.id === "animais")?.aceitaLote).toBe(true);
     expect(p.fontes.find((f) => f.id === "exames")?.aceitaLote).toBe(false);
   });
+  it("evita carregar o histórico de peso quando a busca já ultrapassa o limite", async () => {
+    db.busca.mockResolvedValueOnce({ total: 2, itens: [{ id: "a" }, { id: "b" }] });
+    const consultas = db.animal.findMany.mock.calls.length;
+    const r = await provedorPecuaria(usuario).consultar("peso", { ...q, limite: 1 }, ["gmd30"]);
+    expect(r).toMatchObject({ total: 2, linhas: [] });
+    expect(db.animal.findMany).toHaveBeenCalledTimes(consultas);
+  });
   it.each(["animais", "peso"])(
     "acompanha o histórico do animal transferido em %s, respeitando o corte e a janela de 30 dias",
     async (fonte) => {
