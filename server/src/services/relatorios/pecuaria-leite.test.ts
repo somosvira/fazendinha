@@ -73,6 +73,34 @@ describe("Leite na Central de Relatórios", () => {
     expect(db.diaProducaoLeite.findMany).toHaveBeenCalledTimes(1);
   });
 
+  it("explica a falta de medição geral sem substituir o volume pelo controle individual ou por zero", async () => {
+    db.diaProducaoLeite.findMany.mockResolvedValueOnce([{ ...dias[0], configuracao: { fonteProducao: "GERAL" } }]);
+    const [t] = await executar(
+      {
+        versao: 1,
+        nome: "Produção geral",
+        descricao: "",
+        ...periodo,
+        secoes: [
+          {
+            fonte: "ordenhas",
+            colunas: [
+              { fonte: "ordenhas", campo: "data" },
+              { fonte: "ordenhas", campo: "total" },
+            ],
+            filtros: [],
+            graficos: [{ tipo: "linha", eixo: 0, valores: [1], intervalo: "dia", calculo: "soma" }],
+          },
+        ],
+      },
+      criarCatalogo([provedor]),
+      q,
+    );
+    expect(t.linhas).toEqual([["2026-04-11", null]]);
+    expect(t.graficos?.[0].pontos[0].valores).toEqual([null]);
+    expect(t.avisos).toContainEqual(expect.stringContaining("Leite por dia medido"));
+  });
+
   it("preserva o limite da consulta operacional de ordenhas e mantém o modo interno fora da entrada", async () => {
     db.diaProducaoLeite.findMany.mockResolvedValue(dias);
     const filtro = { ...periodo, pagina: 2, porPagina: 100 };

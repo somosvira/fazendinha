@@ -21,6 +21,8 @@ A busca também aceita o nome ou número de uma variação. Por exemplo, **Baixa
 
 Em **Leite · ordenhas**, inclua **Data operacional** e **Volume total (L)**. Para acompanhar o volume diário, selecione **Linha**, use a data no eixo, agrupe por **Dia** e escolha **Soma** do volume total. Cada ponto soma as ordenhas com volume registrado naquele dia. Para comparar o volume com o leite comercial, selecione também **Leite comercial (L)**. Use **Mês** para ver a evolução mensal. A média é calculada sobre os valores preenchidos da tabela, por exemplo, litros por ordenha.
 
+Quando a fonte da ordenha é geral, o total usa a medição geral. Se ela estiver ausente, o volume fica em branco mesmo que existam controles individuais. Para acompanhar esses controles, escolha **Leite por dia medido**, **Data do controle** e **Leite (L/dia)**. Essa série considera os animais com medição elegível e lactação comprovada. Ela pode cobrir apenas parte da produção do dia.
+
 Cada tabela aceita até quatro gráficos de linha, colunas ou área. O gráfico reúne todas as páginas com os filtros aplicados. Cada eixo usa uma coluna da própria tabela e cada série pode vir de qualquer fonte vinculada nessa tabela. Dados de tabelas independentes têm gráficos separados. O servidor valida os campos pelo catálogo autorizado. Uma mudança de posição mantém o vínculo entre a coluna e o gráfico. Edite ou remova os gráficos que usam uma coluna antes de excluí-la ou mudar como ela resume um histórico.
 
 - Datas aceitam dia, mês ou ano em ordem cronológica. Uma linha sem valor no eixo fica fora dos grupos e aparece na contagem de ausências.

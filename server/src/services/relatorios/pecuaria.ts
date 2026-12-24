@@ -124,6 +124,11 @@ async function consultar(id: string, q: Contexto, campos: string[], valores: boo
     }
     if (linhas.length !== total || (id === "coletas" && new Set(linhas.map((l) => l.id)).size !== total))
       throw new ErroRelatorio("Os registros mudaram durante a leitura. Consulte novamente.", 409);
+    if (id === "ordenhas" && linhas.some((l) => l.fonte === "GERAL")) {
+      avisos.push(
+        "Nas ordenhas com fonte geral, o volume vem da medição geral. Sem essa medição, o volume fica em branco. Para consultar as medições individuais, use Leite por dia medido.",
+      );
+    }
     if (id === "pesagens") calcularGanhos(linhas);
     if (id === "baixas" && campos.includes("peso")) await enriquecerBaixas(q, linhas);
     if (
