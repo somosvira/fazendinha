@@ -1,0 +1,39 @@
+@media screen and (max-width: 639px) {
+  .reposicao-estoque .fin-tabela-cabecalho {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .reposicao-estoque .fin-tabela-acoes { flex: none; }
+  .reposicao-estoque .fin-tabela-acoes > button { min-height: 44px; padding-inline: 12px; }
+
+  .reposicao-filtros {
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .reposicao-filtros [data-slot="toggle-group"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .reposicao-filtros [data-slot="toggle-group-item"] {
+    flex-direction: column;
+    min-height: 44px;
+    height: auto;
+    gap: 2px;
+    padding: 4px 2px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .reposicao-filtros [data-state="on"] { border-color: var(--primary); color: var(--primary); }
+  .reposicao-filtros .tabular-nums { color: inherit; font-weight: 650; }
+}

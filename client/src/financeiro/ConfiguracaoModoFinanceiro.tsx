@@ -169,7 +169,7 @@ function FormModoFinanceiro({ alvos, podeEditar, onSalvo, somenteGastos = false 
       </ul>}
     </div>}
     <div className="flex flex-wrap items-center justify-end gap-3">
-      {podeEditar && <Button type="submit" disabled={!podeSalvar}>{salvando && conflito !== "carregar" ? "Salvando…" : conflito === "comparado" ? "Salvar minha edição" : "Salvar configuração"}</Button>}
+      {podeEditar && <Button type="submit" className="max-sm:w-full max-sm:h-auto max-sm:min-h-11 max-sm:whitespace-normal" disabled={!podeSalvar}>{salvando && conflito !== "carregar" ? "Salvando…" : conflito === "comparado" ? "Salvar minha edição" : "Salvar configuração"}</Button>}
     </div>
   </form>;
 }

@@ -91,7 +91,7 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
       </div></>}
       {atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
         <div className="pec-config-busca">
-          <BuscaLista rotulo="Buscar configuração" placeholder="Buscar conta, pessoa, categoria…" valor={busca} onChange={setBusca} />
+          <BuscaLista rotulo="Buscar configuração" placeholder="Buscar configuração" valor={busca} onChange={setBusca} />
         </div>
         <div className="pec-config-grid">
           {grupos.map(({ titulo, Icone, itens }) => <section key={titulo} className="pec-config-grupo">

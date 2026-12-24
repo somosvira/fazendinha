@@ -349,7 +349,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       {!produtoIds && <label className="conferencia-busca"><Search size={16} aria-hidden="true" /><Input aria-label="Buscar produto" placeholder="Buscar produto" value={busca} onChange={e => setBusca(e.target.value)} autoFocus={autoFoco && !celular} /></label>}
       <ToggleGroup type="single" variant="outline" aria-label="Como informar" value={modo} onValueChange={trocarModo} className="conferencia-modo">
         <ToggleGroupItem value="DIFERENCA">Somar ou retirar</ToggleGroupItem>
-        <ToggleGroupItem value="CONTAGEM">Quantidade contada</ToggleGroupItem>
+        <ToggleGroupItem value="CONTAGEM" aria-label="Quantidade contada">{celular ? "Contagem" : "Quantidade contada"}</ToggleGroupItem>
       </ToggleGroup>
       {sitioNome && <span className="conferencia-sitio">{sitioNome}</span>}
     </div>
@@ -364,7 +364,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
         <span className="conferencia-contagem">{alteradas.length === 0 ? "Nenhum produto alterado" : `${alteradas.length} ${alteradas.length === 1 ? "produto alterado" : "produtos alterados"}`}{semValor > 0 && ` · ${semValor} com pendência`}</span>
         {verValores && prontas.length > 0 && <strong className={totalValor >= 0 ? "conferencia-total conferencia-mais" : "conferencia-total conferencia-menos"}>{valorComSinal(totalValor)}</strong>}
       </div>
-      <Button disabled={!prontas.length} onClick={() => setRevisando(true)}>Revisar e confirmar</Button>
+      <Button disabled={!prontas.length} aria-label="Revisar e confirmar" onClick={() => setRevisando(true)}>{celular ? "Revisar" : "Revisar e confirmar"}</Button>
     </div>
 
     <ModalTerrano aberto={revisando} titulo={`Revisar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`} contexto={sitioNome ? `${sitioNome} · data de hoje` : "Data de hoje"} icone={ClipboardCheck} largura="padrao"

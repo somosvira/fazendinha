@@ -1,5 +1,8 @@
 import { useCallback, useId, useState, type ReactNode, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
+import { Button as UiButton } from "@/components/ui/button";
+import { useTelaPequena } from "../useTelaPequena";
+import "../configuracoes-financeiras.css";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../financeiro-ui";
 import { SelectCampo } from "../SelectCampo";
@@ -47,15 +50,18 @@ function PreferenciasFolha({ sitio, configuracao, podeLancar }: { sitio: number;
     </div>
     {salva.habilitada && salva.competenciaInicio && <p className="text-sm">Recorrência ativa a partir de <strong>{nomeMes(salva.competenciaInicio.slice(0, 7))}</strong>.</p>}
     {sucesso && !mudou && <p role="status" className="text-sm font-medium">Configurações salvas.</p>}
-    {podeLancar && <div><Button type="submit" carregando={gravacao.ocupado} disabled={!mudou}>Salvar configurações</Button></div>}
+    {podeLancar && <div><Button type="submit" className="max-sm:w-full max-sm:h-auto max-sm:min-h-11 max-sm:whitespace-normal" carregando={gravacao.ocupado} disabled={!mudou}>Salvar configurações</Button></div>}
   </form>;
 }
 
 export function ConfiguracaoFolha({ propriedadeId, podeLancar, voltar, children }: { children?: ReactNode; propriedadeId: number | null; podeLancar: boolean; voltar: () => void }) {
+  const celular = useTelaPequena(639);
   const consultar = useCallback((signal: AbortSignal) => consultarRecorrenciaFolha(propriedadeId!, signal), [propriedadeId]);
   const leitura = useConsultaFolha(consultar, propriedadeId != null);
   return <PaginaFinanceira>
-    <PageHeader titulo="Configurar folha" acao={<Button secondary onClick={voltar}><ArrowLeft size={16} aria-hidden />Voltar para Configurações</Button>} />
+    <PageHeader titulo="Configurar folha" acao={!celular && <Button secondary onClick={voltar}><ArrowLeft size={16} aria-hidden />Voltar para Configurações</Button>}>
+      {celular && <UiButton variant="ghost" className="fin-voltar-cadastro" aria-label="Voltar para Configurações" onClick={voltar}><ArrowLeft aria-hidden /></UiButton>}
+    </PageHeader>
     <Panel>
       <EstadoLeitura {...leitura} />
       {propriedadeId == null && <Empty>Selecione um sítio para configurar a folha.</Empty>}

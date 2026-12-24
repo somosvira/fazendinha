@@ -57,7 +57,8 @@ beforeEach(() => window.history.replaceState(null, "", "/financeiro/gastos-recor
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Folha de pagamento", () => {
-  it("exibe equipe e situação sem solicitar detalhes financeiros no perfil sem valores", async () => {
+  it.each([360, 1024])("exibe equipe e situação sem solicitar detalhes financeiros no perfil sem valores a %i px", async largura => {
+    vi.stubGlobal("innerWidth", largura);
     const requisitar = vi.fn(() => Promise.resolve(json({ folha: null, candidatos: [], situacoes: {
       itens: [{ id: "a", nome: "Ana", funcao: "Ordenha", situacao: "LIQUIDADO", vencimento: "2026-11-30" }],
       pagina: 1, porPagina: 20, total: 1,
@@ -69,6 +70,47 @@ describe("Folha de pagamento", () => {
     expect(screen.getByText("30/11/2026")).toBeTruthy();
     expect(screen.queryByText(/R\$|Pagar todos|Preparar folha|Configurar folha/)).toBeNull();
     expect(requisitar).toHaveBeenCalledOnce();
+  });
+
+  it("abre as ações pelo estado do resumo móvel, com devido e saldo parcial", async () => {
+    vi.stubGlobal("innerWidth", 320);
+    const { pagar } = abrir();
+    const equipe = within(await screen.findByRole("list", { name: "Funcionários da folha" }));
+    expect(equipe.getByText("Carlos Lima")).toBeTruthy();
+    expect(equipe.getByText("R$ 2.400,00")).toBeTruthy();
+    expect(equipe.getByText("Falta R$ 1.600,00")).toBeTruthy();
+    expect(equipe.queryByText(/Cargo|800,00|Em aberto/)).toBeNull();
+    const acoes = equipe.getByRole("button", { name: /Ações para Carlos Lima/ });
+    expect(within(acoes).getByText("Parcial")).toBeTruthy();
+    fireEvent.keyDown(acoes, { key: "Enter" });
+    expect(await screen.findByRole("menuitem", { name: "Registrar pagamento" })).toBeTruthy();
+    expect(pagar).not.toHaveBeenCalled();
+  });
+
+  it("mantém o estado sem menu quando o funcionário não tem ações no celular", async () => {
+    vi.stubGlobal("innerWidth", 360);
+    abrir("GASTOS", false);
+    const equipe = within(await screen.findByRole("list", { name: "Funcionários da folha" }));
+    expect(equipe.getByText("Parcial")).toBeTruthy();
+    expect(equipe.queryByRole("button")).toBeNull();
+  });
+
+  it.each([false, true])("controla o acesso pelo resumo móvel de pagamentos da folha (abrir operação %s)", async podeAbrir => {
+    vi.stubGlobal("innerWidth", 360);
+    const pagamento = { id: "pagamento", numero: 103, data: "2026-11-29", valor: "800.00", contaNome: "Conta A", status: "CONFIRMADA" };
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaBase, candidatos: [] }));
+      if (url.includes("/operacoes?")) return Promise.resolve(json({ itens: [pagamento], pagina: 1, porPagina: 25, total: 1 }));
+      return Promise.resolve(json({ ...parcelaBase, itens: [{ ...folhaBase.itens[0], operacoes: [pagamento] }] }));
+    }));
+    render(<GastosRecorrentesPage propriedadeId={7} podeAbrirOperacao={podeAbrir} onNav={vi.fn()} />);
+    const equipe = within(await screen.findByRole("list", { name: "Funcionários da folha" }));
+    expect(equipe.queryByRole("button", { name: /Ações para Carlos Lima/ }) !== null).toBe(podeAbrir);
+    fireEvent.click(screen.getByRole("tab", { name: "Pagamentos" }));
+    const lista = within(await screen.findByRole("list", { name: "Operações da folha" }));
+    expect(lista.getByText("OP-0103")).toBeTruthy();
+    expect(lista.getByText("R$ 800,00")).toBeTruthy();
+    expect(lista.queryByRole("button", { name: /OP-0103/ }) !== null).toBe(podeAbrir);
   });
 
   it("permite consultar valores sem oferecer ações de lançamento ao perfil somente leitura", async () => {

@@ -52,6 +52,19 @@ const config: ConfiguracoesFinanceiras = {
   produtos: [{ id: uid(1), nome: "Ração", unidade: "KG" }],
 };
 
+it("mostra a quantidade de pendências no botão e a lista completa ao expandir", () => {
+  montar();
+  const resumo = within(screen.getByTestId("resumo-operacao"));
+  const botao = resumo.getByRole("button", { name: /^\d+ pendências?$/ });
+  expect(botao.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(botao);
+  expect(botao.getAttribute("aria-expanded")).toBe("true");
+  const lista = resumo.getByRole("list", { name: "Campos pendentes" });
+  expect(Number.parseInt(botao.textContent!, 10)).toBe(within(lista).getAllByRole("listitem").length);
+  fireEvent.click(botao);
+  expect(botao.getAttribute("aria-expanded")).toBe("false");
+});
+
 function montar() {
   render(<FormOperacao config={config} onSalvo={vi.fn()} />);
 }
