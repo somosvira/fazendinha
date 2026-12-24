@@ -95,7 +95,9 @@ export function PrepararFolhaDialog({ sitio, competencia, candidatos, folhaId, o
 
   return <DialogFinanceiro titulo={folhaId ? "Incluir funcionários na folha" : "Preparar folha"} eyebrow={competenciaPorExtenso(competencia)} className="max-w-3xl" onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!quantidade || quantidade > limiteItensFolha || pendenteConferencia}>{folhaId ? "Confirmar inclusão" : "Confirmar preparação"}</Button>
+    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!quantidade || quantidade > limiteItensFolha || pendenteConferencia}>
+      <span>Confirmar <span className="max-sm:sr-only">{folhaId ? "inclusão" : "preparação"}</span></span>
+    </Button>
   </div>}>
     <form id={idForm} onSubmit={salvar} className="space-y-4 p-5">
       <ErrorBox erro={gravacao.erro} />

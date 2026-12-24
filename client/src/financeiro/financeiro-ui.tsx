@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption, TableFooter } from "@/components/ui/table";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
 import "./cores-financeiro.css";
-import { Fragment, forwardRef, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, forwardRef, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon, LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
@@ -229,45 +229,79 @@ export type ColunaTabela<T> = {
   valor?: boolean;
 };
 
-/** Linha compacta da tabela no celular (até 639px). A tabela que declara
- *  `movel` vira uma lista: título e valor na primeira linha, detalhe e
- *  complemento na segunda, estado e ação embaixo. Tocar a linha faz o mesmo que
- *  clicar na linha da tabela (`onAbrir`); a ação fica fora dessa área. Tabelas
- *  sem `movel` montam a linha das próprias colunas (ListaMovelColunas). */
+/** Um resumo por item. Nome e valor encabeçam a linha. Dois dados secundários
+ * formam um segundo par. Controles independentes vão em indicador ou acao,
+ * fora do botão que abre a ficha. Para tabelas sem resumo, ListaMovelColunas
+ * preserva os campos e controles das colunas originais. */
 export type LinhaMovel<T> = {
   titulo: (item: T) => React.ReactNode;
-  valor?: (item: T) => React.ReactNode;
   detalhe?: (item: T) => React.ReactNode;
-  /** Ao lado do detalhe, alinhado ao valor (ex.: valor original de um saldo parcial). */
-  complemento?: (item: T) => React.ReactNode;
   estado?: (item: T) => React.ReactNode;
   acao?: (item: T) => React.ReactNode;
+  indicador?: (item: T) => React.ReactNode;
+  valor?: (item: T) => React.ReactNode;
+  /** Informação associada ao valor, como o total original de uma parcela. */
+  complemento?: (item: T) => React.ReactNode;
 };
 
 const temConteudo = (no: React.ReactNode) => no != null && no !== false && no !== "";
 
-function ListaMovel<T>({ itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotulo, movel }: {
+export function ListaMovel<T>({ itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotuloLinha, rotulo, movel }: {
   itens: T[]; chaveDe: (item: T) => React.Key; onAbrir?: (item: T) => void; podeAbrir?: (item: T) => boolean;
-  classeLinha?: (item: T) => string; ancoraDe?: (item: T) => string; rotulo: string; movel: LinhaMovel<T>;
+  classeLinha?: (item: T) => string; ancoraDe?: (item: T) => string; rotuloLinha?: (item: T) => string; rotulo: string; movel: LinhaMovel<T>;
 }) {
-  return <ul className="fin-lista-movel" aria-label={rotulo}>{itens.map((item) => {
+  const idLista = useId();
+  return <ul className="fin-lista-movel" aria-label={rotulo}>{itens.map((item, indice) => {
     const valor = movel.valor?.(item);
     const detalhe = movel.detalhe?.(item);
     const complemento = movel.complemento?.(item);
     const estado = movel.estado?.(item);
     const acao = movel.acao?.(item);
-    const comAcao = temConteudo(acao);
-    const corpo = <>
+    const indicador = movel.indicador?.(item);
+    const id = `${idLista}-${indice}`;
+    const temValor = temConteudo(valor) || temConteudo(complemento);
+    // A situação e a ação têm prioridade na segunda linha. Com uma vaga,
+    // o complemento fica sob o valor ou o detalhe sob o título.
+    const par = temConteudo(valor)
+      ? Object.entries({ estado, acao, complemento, detalhe })
+          .filter(([, conteudo]) => temConteudo(conteudo)).slice(0, 2).map(([campo]) => campo)
+      : [];
+    const separarDetalhe = par.length === 2 && par.includes("detalhe");
+    const separarComplemento = par.length === 2 && par.includes("complemento");
+    const descricao = [
+      separarDetalhe && id + "-detalhe", temConteudo(estado) && id + "-estado",
+      temValor && id + "-valor", separarComplemento && id + "-complemento",
+    ].filter(Boolean).join(" ");
+    const abrir = onAbrir && (podeAbrir?.(item) ?? true) ? () => onAbrir(item) : undefined;
+    const apoio = temConteudo(detalhe) && <span id={id + "-detalhe"} className="fin-lista-movel-detalhe">{detalhe}</span>;
+    const adicional = temConteudo(complemento) && <span id={id + "-complemento"} className="fin-lista-movel-complemento">{complemento}</span>;
+    const identificacao = <>
       <span className="fin-lista-movel-titulo">{movel.titulo(item)}</span>
-      {temConteudo(valor) && <span className="fin-lista-movel-valor">{valor}</span>}
-      {temConteudo(detalhe) && <span className="fin-lista-movel-detalhe">{detalhe}</span>}
-      {temConteudo(complemento) && <span className="fin-lista-movel-complemento">{complemento}</span>}
-      {(temConteudo(estado) || comAcao) && <span className="fin-lista-movel-estado">{estado}</span>}
+      {!separarDetalhe && apoio && <> {apoio}</>}
     </>;
-    const abre = !!onAbrir && (podeAbrir?.(item) ?? true);
-    return <li key={chaveDe(item)} data-ancora={ancoraDe?.(item)} data-com-acao={comAcao || undefined} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
-      {abre ? <button type="button" className="fin-lista-movel-corpo" onClick={() => onAbrir(item)}>{corpo}</button> : <div className="fin-lista-movel-corpo">{corpo}</div>}
-      {comAcao && <div className="fin-lista-movel-acao">{acao}</div>}
+    return <li key={chaveDe(item)} aria-label={rotuloLinha?.(item)} data-ancora={ancoraDe?.(item)} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
+      <div className="fin-lista-movel-corpo fin-linha-resumo" data-abre={abrir ? true : undefined}
+        onClick={abrir && (e => { if (!cliqueDeControle(e)) abrir(); })}>
+        <div className="fin-linha-identificacao">
+          {temConteudo(indicador) && <div className="fin-linha-indicador">{indicador}</div>}
+          {abrir
+            ? <button type="button" className="fin-linha-abrir h-auto" aria-describedby={descricao || undefined} onClick={abrir}>{identificacao}</button>
+            : <div className="min-w-0">{identificacao}</div>}
+        </div>
+        {/* Evita que o navegador direcione o toque no valor ao atalho vizinho.
+            O botão do título continua sendo a única parada de teclado para a ficha. */}
+        {temValor && <div id={id + "-valor"} className="fin-lista-movel-valor"
+          tabIndex={abrir && temConteudo(acao) ? -1 : undefined}>
+          {valor}
+          {!separarComplemento && adicional}
+        </div>}
+        {(par.length === 2 || temConteudo(estado) || temConteudo(acao)) && <div className="fin-linha-contexto">
+          {separarDetalhe && apoio}
+          {temConteudo(estado) && <div id={id + "-estado"} className="fin-lista-movel-estado">{estado}</div>}
+          {temConteudo(acao) && <div className="fin-lista-movel-acao">{acao}</div>}
+          {separarComplemento && adicional}
+        </div>}
+      </div>
     </li>;
   })}</ul>;
 }
@@ -521,7 +555,7 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
   };
   const tabelaRolavel = temRolagem;
   const telaPequena = useTelaPequena(639);
-  if (telaPequena && !documento && movel && !grupos && !detalhe && !editavel) return itens.length === 0 && vazio != null ? <div className="fin-lista-movel-consulta fin-lista-movel-vazia"><MensagemVazia vazio={vazio} /></div> : <ListaMovel itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotulo={rotulo} movel={movel} />;
+  if (telaPequena && !documento && movel && !grupos && !detalhe && !editavel && !rodape) return itens.length === 0 && vazio != null ? <div className="fin-lista-movel-consulta fin-lista-movel-vazia"><MensagemVazia vazio={vazio} /></div> : <ListaMovel itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotuloLinha={rotuloLinha} rotulo={rotulo} movel={movel} />;
   if (telaPequena && !documento && movel !== false) return <ListaMovelColunas colunas={colunas} principal={principal} itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotuloLinha={rotuloLinha} rotulo={rotulo} rodape={rodape} icone={icone} iconeDe={iconeDe} grupos={grupos} detalhe={detalhe} editavel={editavel} vazio={vazio} />;
   const abreLinha = (item: T) => !documento && !!onAbrir && (podeAbrir?.(item) ?? true);
   const densa = compacta || documento;

@@ -14,3 +14,31 @@
 .produto-segmentos[aria-invalid="true"] > button {
   border-color: var(--destructive);
 }
+
+@media screen and (max-width: 639px) {
+  #form-produto-financeiro .cadastro-grid { gap: 16px; }
+  #form-produto-financeiro section { gap: 10px; }
+  #form-produto-financeiro :is(h3, h4) {
+    text-align: center;
+    justify-content: center;
+    text-wrap: balance;
+  }
+  #form-produto-financeiro .produto-segmentos > button { min-height: 44px; min-width: 0; }
+  #form-produto-financeiro [role="combobox"] { min-height: 44px; min-width: 0; }
+}
+
+/* Os nomes e observações continuam em largura total. Campos curtos dividem a linha. */
+@media screen and (min-width: 360px) and (max-width: 639px) {
+  #form-produto-financeiro :is([aria-labelledby="produto-identificacao"], [aria-labelledby="produto-reposicao"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #form-produto-financeiro [aria-labelledby="produto-identificacao"] > .sm\:col-span-2,
+  #form-produto-financeiro [aria-labelledby="produto-reposicao"] > :not(:has(#produto-minimo, #produto-aviso-reposicao)) {
+    grid-column: 1 / -1;
+  }
+  #form-produto-financeiro [aria-labelledby="produto-identificacao"] > div { min-width: 0; }
+  #form-produto-financeiro :is([for="produto-minimo"], [for="produto-aviso-reposicao"]) { text-wrap: balance; }
+  #form-produto-financeiro [aria-labelledby="produto-reposicao"] > div:has(#produto-minimo, #produto-aviso-reposicao) .campo-formulario-rotulo {
+    min-height: 40px;
+  }
+}

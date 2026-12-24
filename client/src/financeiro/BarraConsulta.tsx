@@ -51,7 +51,7 @@ export function BarraConsulta({ children, acao, resumo, adicionais, criterios = 
   const conteudo = noPainel.length ? <>{noPainel}{base}</> : base;
   return <div className="consulta-barra" onChange={onChange}>
     <div className="consulta-linha">
-      <div className="consulta-controles">{controles}{conteudo && <Button ref={acionadorFiltros} className="consulta-mais-filtros" variant="outline" type="button" aria-haspopup="dialog" aria-expanded={aberto} onClick={() => { edicaoFiltros?.iniciar(); setAberto(true); }}><Settings2 size={16} aria-hidden />Filtros{criterios.length > 0 && <span>({criterios.length})</span>}</Button>}{ordenacao && <OrdenarConsulta controle={ordenacao} />}</div>
+      <div className="consulta-controles">{controles}{conteudo && <Button ref={acionadorFiltros} className="consulta-mais-filtros" variant="outline" type="button" aria-haspopup="dialog" aria-expanded={aberto} onClick={() => { edicaoFiltros?.iniciar(); setAberto(true); }}><Settings2 size={16} aria-hidden /><span className="consulta-rotulo">Filtros</span>{criterios.length > 0 && <span>({criterios.length})</span>}</Button>}{ordenacao && <OrdenarConsulta controle={ordenacao} />}</div>
       {(acao || resumo) && <div className="consulta-acoes">{resumo}{acao}</div>}
     </div>
     {(criterios.length > 0 || resumos.length > 0) && <div className="consulta-criterios" aria-label="Filtros ativos">{resumos.map(r => <span key={r} className="consulta-criterio-info">{r}</span>)}{criterios.map(c => <Button key={c.id} variant="outline" type="button" aria-label={`Remover filtro: ${c.rotulo}`} onClick={c.limpar}>{c.rotulo}<X size={14} aria-hidden /></Button>)}{onLimpar && <Button variant="ghost" type="button" onClick={onLimpar}>Limpar filtros</Button>}</div>}

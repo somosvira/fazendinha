@@ -6,13 +6,14 @@ import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
 import { PagamentoFolhaDetalhe } from "./folha/PagamentoFolhaDetalhe";
 import { LinkFolhaCompromisso } from "./LinkFolhaCompromisso";
+import { ParceiroOperacao } from "./ContextoOperacao";
 import { getUsuario } from "../lib/auth";
 import { podeAcessarTab } from "../navegacaoAuth";
 import { bloquearAlteracaoAnimal, podeVerValoresFinanceiros } from "./permissoes";
 import { modoAppAtivo } from "../lib/modoApp";
 import { useFocoDaUrl } from "../lib/focoDaUrl";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpDown, ChevronRight, CalendarDays, Tag, Building2, Layers, CircleAlert, Download, FilePenLine, FileText, LoaderCircle, Package, Paperclip, Stethoscope, Ban, Undo2 } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type LucideIcon, ArrowRight, ArrowUpDown, ChevronRight, CalendarDays, Tag, Building2, Layers, CircleAlert, Download, FilePenLine, FileText, LoaderCircle, Package, Paperclip, Stethoscope, Ban, Undo2 } from "lucide-react";
 import { anexarDocumentoOperacao, estornarOperacao, estornarTransacao, obterOperacao, type ConfiguracoesFinanceiras, type CoberturaModosFinanceiros, type DocumentoFinanceiro, type ItemOperacao, type Compromisso, type Operacao, type TransacaoOperacao, type TransferenciaOperacao, type PontaTransferencia } from "./novo-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,15 @@ function destinoItem(item: ItemOperacao) {
   if (item.produtoId) return `/estoque/produtos/${item.produtoId}`;
   if (item.animalId && podeAcessarArea("pecuaria")) return linkFichaAnimal(item.animalId);
   return null;
+}
+
+function DadoOperacao({ titulo, icone: Icone, children }: {
+  titulo: string; icone: LucideIcon; children: ReactNode;
+}) {
+  return <div>
+    <dt><Icone className="sm:hidden" size={16} aria-hidden />{titulo}</dt>
+    <dd><Icone className="hidden sm:block" size={18} aria-hidden />{children}</dd>
+  </div>;
 }
 
 function StatusDetalhe({ status, rotulo }: { status: string; rotulo?: string }) {
@@ -100,7 +110,7 @@ function DocumentosDaOperacao({ operacao, podeLancar }: { operacao: Operacao; po
   };
 
   return <section data-fin-tom="info" className="fin-operacao-secao min-w-0">
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="fin-ficha-documentos flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><FileText aria-hidden /></span>Documentos</h2>
       {podeAnexar && <>
         <input ref={campo} type="file" hidden aria-label="Arquivo da nota fiscal" accept=".pdf,.xml,.jpg,.jpeg,.png,.webp" onChange={evento => {
@@ -108,7 +118,7 @@ function DocumentosDaOperacao({ operacao, podeLancar }: { operacao: Operacao; po
           evento.currentTarget.value = "";
           if (arquivo) void enviar(arquivo);
         }} />
-        <Button type="button" variant="outline" disabled={enviando} aria-busy={enviando || undefined} onClick={() => campo.current?.click()}><Paperclip aria-hidden size={16} />{enviando ? "Anexando nota fiscal…" : "Anexar nota fiscal"}</Button>
+        <Button type="button" variant="outline" disabled={enviando} aria-busy={enviando || undefined} onClick={() => campo.current?.click()}><Paperclip aria-hidden size={16} /><span className={enviando ? undefined : "max-sm:sr-only"}>{enviando ? "Anexando nota fiscal…" : "Anexar nota fiscal"}</span></Button>
       </>}
       <strong className="text-sm">{documentos.length}</strong>
     </div>
@@ -320,11 +330,17 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
       </PageHeader>
       <div className="fin-ficha-resumo" data-ancora="operacao">
         <dl className="fin-ficha-metadados">
-          <div><dt>Tipo de operação</dt><dd><Package size={18} aria-hidden />{TIPO_OPERACAO[operacao.tipo]}</dd></div>
-          <div><dt>Parceiro</dt><dd><Building2 size={18} aria-hidden />{operacao.parceiro ? modoAppAtivo() ? operacao.parceiro.nome : <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a> : "Sem parceiro"}</dd></div>
-          {precoCombinado && <div><dt>Preço combinado</dt><dd><Tag size={18} aria-hidden />{precoCombinado}</dd></div>}
-          {operacao.centroCusto?.nome && <div><dt>{algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"}</dt><dd><Layers size={18} aria-hidden />{operacao.centroCusto.nome}</dd></div>}
-          <div><dt>Categoria</dt><dd><Tag size={18} aria-hidden />{operacao.categoriaNome ?? (() => { const doItens = [...new Set(operacao.itens.map(i => i.categoriaNome).filter(Boolean))]; return doItens.length === 1 ? doItens[0] : doItens.length > 1 ? `${doItens.length} categorias nos itens` : "Sem categoria"; })()}</dd></div>
+          <DadoOperacao titulo="Tipo de operação" icone={Package}>{TIPO_OPERACAO[operacao.tipo]}</DadoOperacao>
+          <DadoOperacao titulo="Parceiro" icone={Building2}>
+            {!operacao.parceiro ? "Sem parceiro" : modoAppAtivo()
+              ? <ParceiroOperacao parceiro={operacao.parceiro} />
+              : <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a>}
+          </DadoOperacao>
+          {precoCombinado && <DadoOperacao titulo="Preço combinado" icone={Tag}>{precoCombinado}</DadoOperacao>}
+          {operacao.centroCusto?.nome && <DadoOperacao titulo={algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"} icone={Layers}>{operacao.centroCusto.nome}</DadoOperacao>}
+          <DadoOperacao titulo="Categoria" icone={Tag}>
+            {operacao.categoriaNome ?? (() => { const doItens = [...new Set(operacao.itens.map(i => i.categoriaNome).filter(Boolean))]; return doItens.length === 1 ? doItens[0] : doItens.length > 1 ? `${doItens.length} categorias nos itens` : "Sem categoria"; })()}
+          </DadoOperacao>
         </dl>
         <div className="fin-ficha-total">
           <h2>{preparacaoFolha ? "Total devido na folha" : transferencia ? "Valor do estoque transferido" : perdas.length ? "Custo da perda" : "Valor da operação"}</h2>
@@ -379,7 +395,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
               {parcial && <span className="text-muted-foreground">{receber ? "Recebido" : "Pago"} <strong className="block tabular-nums text-foreground">{brl(compromisso.valorLiquidado)}</strong></span>}
               <span className="text-muted-foreground">{receber ? "Restante a receber" : "Restante a pagar"} <strong className="block tabular-nums text-foreground">{brl(restante)}</strong></span>
             </span>}
-            <span className="fin-ficha-parcela-campo"><span>{compromisso.parcelaImediata ? "Data da operação" : "Vencimento"}</span><strong><CalendarDays size={16} aria-hidden />{dataBR(compromisso.dataVencimento)}</strong></span>
+            <span className="fin-ficha-parcela-campo fin-ficha-vencimento"><span>{compromisso.parcelaImediata ? "Data da operação" : "Vencimento"}</span><strong><CalendarDays size={16} aria-hidden />{dataBR(compromisso.dataVencimento)}</strong></span>
             <span className="fin-ficha-parcela-campo"><span>Descrição do compromisso</span><strong>{tituloCompromisso(gastouSemConta && !compromisso.parcelaImediata ? { ...compromisso, totalParcelas: null } : compromisso)}</strong></span>
             <span className="fin-ficha-parcela-acao">Ver compromisso<ArrowRight size={16} aria-hidden /></span>
           </button>;
@@ -392,7 +408,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
           const unidadeEstoque = item?.embalagemSnapshot?.unidadeEstoque ?? m.produto?.unidade;
           const unidade = unidadeEstoque ? rotuloUnidade(unidadeEstoque) : item?.unidade === UNIDADE_EMBALAGEM ? undefined : item?.unidade;
           const produto = item?.descricao ?? m.produto?.nome;
-          return <button type="button" key={m.id} onClick={() => setMovimentoAberto({ id: m.id, unidade })} className="fin-ficha-movimento text-left"><Package size={22} aria-hidden /><span className="fin-ficha-movimento-produto"><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} #{m.seq}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")}{unidade && ` ${unidade}`}{produto && ` · ${produto}`}</span></span><Badge variant="secondary" data-fin-tom={m.status === "CONFIRMADO" ? "entrada" : "neutro"} className="fin-selo">{m.status === "CONFIRMADO" ? "Confirmado" : m.status === "REVERTIDO" ? "Revertido" : m.status}</Badge><span className="fin-ficha-movimento-acao">Ver movimento<ArrowRight size={16} aria-hidden /></span></button>;
+          return <button type="button" key={m.id} onClick={() => setMovimentoAberto({ id: m.id, unidade })} className="fin-ficha-movimento text-left"><Package size={22} aria-hidden /><span className="fin-ficha-movimento-produto"><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} #{m.seq}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")}{unidade && ` ${unidade}`}{produto && ` · ${produto}`}</span></span><Badge variant="secondary" data-fin-tom={m.status === "CONFIRMADO" ? "entrada" : "neutro"} className="fin-selo">{m.status === "CONFIRMADO" ? "Confirmado" : m.status === "REVERTIDO" ? "Revertido" : m.status}</Badge><span className="fin-ficha-movimento-acao"><span className="max-sm:sr-only">Ver movimento</span><ArrowRight size={16} aria-hidden /></span></button>;
         })}</div>
       </section>}
 
@@ -434,7 +450,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
     {devolvendo && <DevolucaoAnimais operacao={operacao} onFechar={() => setDevolvendo(false)} onCriada={(devolucao) => { setDevolvendo(false); onAbrir(devolucao.id); }} />}
     {compromissoAberto && <DialogFinanceiro tom="pendente" titulo="Detalhe da parcela" icon={CalendarDays} onClose={() => setCompromissoAberto(null)}><div><HistoricoLiquidacoes compromisso={parcelaAbertaAtual ? { ...compromissoAberto, liquidacoes: parcelaAbertaAtual.liquidacoes } : compromissoAberto} mostraDadosBancarios={mostraDadosBancarios} mostraBancoReferencia={dadosBancariosVigentes} podeVerValores={podeVerValores} podeLancar={podeLancar} onEstornado={async () => { if (contexto !== contextoOperacao.current) return; await carregar(); if (contexto === contextoOperacao.current) setCompromissoAberto(null); }} />
       {podeVerFolha && compromissoAberto.itemFolha && <div className="mt-4"><LinkFolhaCompromisso compromisso={compromissoAberto} /></div>}
-      {config && podeLancar && !origemDaFolha && !compromissoAberto.itemFolha && ["PENDENTE", "PARCIAL"].includes(compromissoAberto.status) && <Button className="mt-4" onClick={() => { setLiquidando(compromissoAberto); setCompromissoAberto(null); }}>{compromissoAberto.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</Button>}
+      {config && podeLancar && !origemDaFolha && !compromissoAberto.itemFolha && ["PENDENTE", "PARCIAL"].includes(compromissoAberto.status) && <Button className="mt-4 max-sm:w-full" onClick={() => { setLiquidando(compromissoAberto); setCompromissoAberto(null); }}>{compromissoAberto.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</Button>}
       </div></DialogFinanceiro>}
     {liquidando && podeLancar && config && <LiquidarCompromissoModal compromisso={liquidando} contas={config.contas} cobertura={config} onClose={() => setLiquidando(null)} onLiquidado={carregar} onErro={setErro} />}
     {estornando && podeLancar && <DialogFinanceiro icon={Undo2} tom="alerta" titulo="Estornar transação" onClose={() => { if (!emCurso.current) setEstornando(null); }} rodape={<><Button variant="destructive" disabled={salvando || motivoEstorno.trim().length < 5} onClick={() => { void confirmarEstorno(); }} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Estornando…" : "Confirmar estorno"}</Button></>}><ErrorBox erro={erro} /><p className="text-sm leading-6">O valor de {brl(estornando.valorTotal)} será estornado{estornando.semMovimentoConta || !mostraDadosBancarios || !operacao.transacoes.find(item => item.id === estornando.id)?.movimentos.length ? "." : " na conta."}</p><p className="mt-3 text-xs text-ink-3">O estorno será registrado na data de hoje, que precisa estar em um período aberto.</p><label className="mt-5 block text-sm font-medium">Motivo do estorno<Textarea disabled={salvando} maxLength={300} value={motivoEstorno} onChange={e => setMotivoEstorno(e.target.value)} className="mt-1.5 min-h-24 w-full rounded-lg border border-border p-3 font-normal" /></label></DialogFinanceiro>}

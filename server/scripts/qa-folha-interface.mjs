@@ -12,7 +12,7 @@ assert.equal(destino.pathname, "/fazendinha_folha_ui_ci");
 
 const base = "http://127.0.0.1:41875";
 const navegador = await chromium.launch({ channel: "chrome", headless: true });
-const pagina = await navegador.newPage({ locale: "pt-BR", timezoneId: "America/Sao_Paulo", viewport: { width: 1440, height: 960 } });
+const pagina = await navegador.newPage({ locale: "pt-BR", timezoneId: "America/Sao_Paulo", hasTouch: true, viewport: { width: 1440, height: 960 } });
 pagina.setDefaultTimeout(15000);
 pagina.on("pageerror", err => console.error("Interface:", err.message));
 pagina.on("response", async resposta => {
@@ -25,7 +25,7 @@ try {
   const sitio = await prisma.propriedade.create({ data: { nome: "Sítio de teste " + sufixo } });
   const usuario = await prisma.usuario.create({ data: {
     nome: "Gestão de teste", email: sufixo + "@example.test", status: "ATIVO", papel: "secretaria",
-    areas: ["financeiro"], abas: ["lancar", "caixinha"], flags: ["verValores", "lancar"],
+    areas: ["financeiro"], abas: ["lancar", "caixinha", "gastos"], flags: ["verValores", "lancar"],
   } });
   const conta = await prisma.contaFinanceira.create({ data: {
     nome: "Conta folha " + sufixo.slice(0, 8), tipo: "BANCO", propriedadeId: sitio.id,
@@ -69,6 +69,19 @@ try {
 
   const individual = await confirmarPagamento();
   assert.equal(Number(individual.valor), 1000);
+  // O Chrome pode redirecionar um toque próximo ao botão de pagamento.
+  // Tocar no saldo deve abrir a ficha, inclusive com a folha parcialmente paga.
+  const voltarParaFolha = pagina.url();
+  await pagina.setViewportSize({ width: 320, height: 740 });
+  await pagina.goto(base + "/financeiro/compromissos?propriedadeId=" + sitio.id);
+  const lista = pagina.getByRole("list", { name: "Compromissos financeiros" });
+  await lista.getByRole("button", { name: "Pagar todos" }).waitFor();
+  await lista.locator(".fin-lista-movel-valor").tap();
+  const ficha = pagina.getByRole("dialog", { name: "Detalhes do compromisso" });
+  await ficha.waitFor();
+  await ficha.getByRole("button", { name: "Fechar", exact: true }).tap();
+  await ficha.waitFor({ state: "hidden" });
+  await pagina.goto(voltarParaFolha);
   await pagina.setViewportSize({ width: 390, height: 844 });
   await pagina.getByRole("button", { name: "Pagar todos", exact: true }).click();
   const pagamento = pagina.getByRole("dialog");

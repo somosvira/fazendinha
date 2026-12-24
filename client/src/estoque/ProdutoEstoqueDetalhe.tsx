@@ -8,7 +8,7 @@ import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas"
 import { Button as BotaoMenu } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./estoque-theme.css";
-import { ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, Power, PowerOff, SlidersHorizontal, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, Power, PowerOff, SlidersHorizontal, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { Tooltip } from "radix-ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
@@ -20,6 +20,7 @@ import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { getUsuario } from "../lib/auth";
 import { Button, dataBR, hoje, ErrorBox, PageHeader, PaginaFinanceira, Panel, Paginacao, Pill, Empty, type ColunaTabela } from "../financeiro/financeiro-ui";
+import { useTelaPequena } from "../financeiro/useTelaPequena";
 import { classeInput } from "../financeiro/PainelCadastro";
 import { FormProduto, type CampoHerdavel } from "../financeiro/FormProduto";
 import { ValorizacaoProduto } from "./ValorizacaoProduto";
@@ -70,6 +71,7 @@ function AcaoFicha({ icone: Icone, rotulo, curto, ...acao }: AcaoFichaProps) {
 export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produtoId: string; onSelecionarSitio?: (id: number) => void }) {
   // O sítio vem da barra lateral: trocar lá remonta a ficha. Saldo e histórico seguem esse recorte.
   const [sitioId] = useState<number | undefined>(() => getPropriedadeAtiva() ?? lerSitioFichaReposicao(location.search));
+  const celular = useTelaPequena(639);
   const origemReposicao = lerOrigemReposicaoEstoque(location.search);
   const { dados: configuracaoEstoque } = useConfiguracaoEstoque();
   const estoqueUnico = configuracaoEstoque?.modo === "UNICO";
@@ -186,7 +188,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const mostrarSitio = !sitioId && sitios.length > 1;
   const tituloSaldo = `Saldo ${estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}`;
   const hojeISO = hoje();
-  const podeAjustar = !!produto && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
+  const podeAjustar = !!produto && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
   const sitiosAtivos = sitios.filter(sitio => sitio.ativo);
   const sitioDaRetirada = sitioId ?? produto?.propriedadeId ?? (sitiosAtivos.length === 1 ? sitiosAtivos[0].id : undefined);
   const podeOperarCaixas = produto?.controlePorCaixa && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem;
@@ -225,8 +227,20 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const configuracaoValidade = produto && !produto.servico && !produto.sucessorEmbalagem && podeEditar && sitioId
     ? <PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} revisaoExterna={revisao} somenteIdentificar unidade={unidade} onMudou={() => setRevisao(r => r + 1)} /> : null;
 
+  const destino = origemReposicao ?? "/estoque";
+  const rotuloDestino = origemReposicao ? "Reposição" : "Estoque";
+  const caminho = <nav className={celular ? "produto-ficha-voltar" : "fin-breadcrumb"} aria-label="Navegação estrutural">
+    <a href={destino} aria-label={celular ? `Voltar para ${rotuloDestino}` : undefined} onClick={e => {
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      navegarPara(destino);
+    }}>
+      {celular ? <ArrowLeft size={20} aria-hidden /> : rotuloDestino}
+    </a>
+    {!celular && <><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></>}
+  </nav>;
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
-    <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href={origemReposicao ?? "/estoque"} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(origemReposicao ?? "/estoque"); } }}>{origemReposicao ? "Reposição" : "Estoque"}</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
+    {!celular && caminho}
     <PageHeader eyebrow="" titulo={<span ref={retornoRetirada} tabIndex={-1}>{produto?.nome ?? "Ficha do produto"}{produto?.ativo === false && <> <Pill tone="neutral">Inativo</Pill></>}</span>} acao={produto ? <Tooltip.Provider delayDuration={200}><div className="produto-ficha-acoes">
       {podeOperarCaixas && produto.temMovimentacao === true && produto.fatorCaixa && (temRetirada
         ? temEscopoCaixas && podeEditar && <AcaoFicha icone={PackageMinus} rotulo="Registrar retirada" curto="Retirada" disabled={carregando} onClick={() => setRetiradaAberta(true)} />
@@ -245,7 +259,9 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
       {podeEditar && !produto.sucessorEmbalagem && (produto.ativo === false
         ? <AcaoFicha icone={Power} rotulo="Reativar produto" curto="Reativar" disabled={salvando || carregando} onClick={() => { void alternarAtivo(true); }} />
         : !temEstoque(produto) && <AcaoFicha icone={PowerOff} rotulo="Desativar produto" curto="Desativar" disabled={salvando || carregando} onClick={() => setDesativando(true)} />)}
-    </div></Tooltip.Provider> : undefined} />
+    </div></Tooltip.Provider> : undefined}>
+      {celular && caminho}
+    </PageHeader>
     {produto?.sucessorEmbalagem && <p className="text-sm text-ink-2">Estoque reclassificado para <LinkInterno area="estoque" href={`/estoque/produtos/${produto.sucessorEmbalagem.id}`}>{produto.sucessorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.produtoAnteriorEmbalagem && <p className="text-sm text-ink-2">Cadastro anterior <LinkInterno area="estoque" href={`/estoque/produtos/${produto.produtoAnteriorEmbalagem.id}`}>{produto.produtoAnteriorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.usoGenetico && !produto.materialGeneticoId && podeAcessarArea("pecuaria") && <p className="text-sm text-ink-2">Material genético pendente. {podeEditar && <Button secondary onClick={() => { void abrirEdicao(); }}>Vincular material do catálogo</Button>}</p>}

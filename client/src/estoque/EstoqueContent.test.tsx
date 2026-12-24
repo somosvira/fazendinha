@@ -532,6 +532,34 @@ describe("EstoqueContent — atalho Ajustar quantidade", () => {
     expect(params.get("returnTo")).toBe("/estoque?busca=vacina");
   });
 
+  it("no celular abre a ficha pelo item sem repetir o menu de ações da tabela", async () => {
+    vi.stubGlobal("innerWidth", 360);
+    vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
+    window.history.replaceState(null, "", "/estoque");
+    render(<EstoqueContent />);
+    const lista = within(await screen.findByRole("list", { name: "Saldos de estoque" }));
+    expect(lista.queryByRole("button", { name: /^Ações de / })).toBeNull();
+    expect(lista.getByText("15 kg")).toBeTruthy();
+    expect(lista.queryByText(/Sem centro|Custo médio|Unidade|Categoria|R\$/)).toBeNull();
+    fireEvent.click(lista.getByText("Alimentação"));
+    expect(window.location.pathname).toBe(`/estoque/produtos/${produtoId}`);
+  });
+
+  it("diferencia apresentações no celular e mantém o aviso separado do saldo disponível", async () => {
+    vi.stubGlobal("innerWidth", 320);
+    vi.stubGlobal("fetch", mockFetch({ saldos: [
+      saldo({ apresentacao: "Saco de 10 kg", saldoDisponivel: 12, saldoVencido: 3, minimoEstoque: 20, abaixoMinimo: true }),
+      saldo({ produtoId: uid(2), apresentacao: "Saco de 25 kg" }),
+    ] }));
+    render(<EstoqueContent />);
+    const lista = within(await screen.findByRole("list", { name: "Saldos de estoque" }));
+    expect(lista.getByText("Saco de 10 kg")).toBeTruthy();
+    expect(lista.getByText("Saco de 25 kg")).toBeTruthy();
+    expect(lista.getByText("12 kg")).toBeTruthy();
+    expect(lista.getByRole("button", { name: "Detalhes do saldo de Ração" })).toBeTruthy();
+    expect(lista.queryByText("Alimentação")).toBeNull();
+  });
+
   it("menu da linha oferece Ajustar quantidade e abre o ajuste do produto no Estoque", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     window.history.replaceState(null, "", "/estoque");

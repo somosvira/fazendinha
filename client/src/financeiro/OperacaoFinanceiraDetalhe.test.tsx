@@ -7,6 +7,7 @@ import type { Operacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import * as escopo from "../propriedadeScope";
 import { clearSessao, setSessao } from "../lib/auth";
+import { definirModoAppParaTeste } from "../lib/modoApp";
 
 const { anexarDocumentoOperacao, obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso } = vi.hoisted(() => ({ anexarDocumentoOperacao: vi.fn(), obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn(), obterConfiguracaoGastos: vi.fn(), liquidarCompromisso: vi.fn() }));
 vi.mock("./novo-api", () => ({ anexarDocumentoOperacao, obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso }));
@@ -19,7 +20,7 @@ const operacao = {
   compromissos: [], movimentosEstoque: [{ id: uid(1), seq: 1, tipo: "ENTRADA", status: "CONFIRMADO", quantidade: "30", valorTotal: "360", produtoId: uid(1) }], documentos: [],
 };
 
-afterEach(() => { cleanup(); clearSessao(); vi.clearAllMocks(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clearSessao(); definirModoAppParaTeste(null); vi.unstubAllGlobals(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 beforeEach(() => { window.history.replaceState(null, "", `/financeiro/operacoes/${uid(6)}`); });
 
 const contaBanco = { id: uid(1), nome: "Banco principal" };
@@ -150,6 +151,17 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(anexarDocumentoOperacao.mock.calls).toEqual(Array.from({ length: 2 }, () => [operacao.id, { arquivo, tipo: "NOTA_FISCAL" }, 8]));
     expect(onCorrigir).not.toHaveBeenCalled();
   });
+  it("permite consultar o parceiro pela ficha no app sem oferecer edição", async () => {
+    vi.stubGlobal("innerWidth", 360);
+    definirModoAppParaTeste(true);
+    obterOperacao.mockResolvedValue(operacaoComResumo);
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Informações de Cooperativa" }));
+    const dialogo = within(await screen.findByRole("dialog", { name: "Cooperativa" }));
+    expect(dialogo.getByText("Telefone")).toBeTruthy();
+    expect(dialogo.queryByRole("link", { name: "Ver cadastro do parceiro" })).toBeNull();
+  });
+
   it("preserva seções e links sem duplicar contagens e exibe categoria e data no topo", async () => {
     obterOperacao.mockResolvedValue(operacaoComResumo);
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);

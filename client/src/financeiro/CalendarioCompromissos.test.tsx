@@ -78,3 +78,15 @@ it("resume o mês por dia e mantém todos os compromissos e a liquidação nos d
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Registrar pagamento" }));
   expect(liquidar).toHaveBeenCalledWith(itens[0]);
 });
+
+it("abrevia o mês no celular, preserva a leitura completa e a navegação na virada do ano", () => {
+  vi.stubGlobal("innerWidth", 320);
+  try {
+    render(<Calendario mesInicial="2026-12" />);
+    expect(screen.getByRole("heading", { name: "Dezembro de 2026" }).textContent).toBe("Dez 2026");
+    fireEvent.click(screen.getByRole("button", { name: "Próximo mês" }));
+    expect(screen.getByRole("heading", { name: "Janeiro de 2027" }).textContent).toBe("Jan 2027");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

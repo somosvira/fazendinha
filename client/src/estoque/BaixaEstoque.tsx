@@ -1,3 +1,4 @@
+import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, UserRound, PackageMinus } from "lucide-react";
 import { listarPropriedades, type PropriedadeDTO } from "@/api/propriedades";
@@ -40,6 +41,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   onFechar: () => void;
   onSalvo: (baixa: BaixaSalva) => void;
 }) {
+  const celular = useTelaPequena(639);
   const porSitio = modo === "POR_SITIO";
   const [tipo, setTipo] = useState(tipoInicial);
   const [escolha, setEscolha] = useState<ProdutoEscolhido | null>(null);
@@ -385,17 +387,17 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         <div className={porSitio ? "estoque-baixa-campos" : "grid gap-3"}>
           {porSitio && <CampoFormulario id="baixa-origem" rotulo="Sítio de origem" obrigatorio erro={erros.origemId}>{props =>
             <SelectCampo {...props} required className={classeInput} value={origem} onValueChange={valor => { setOrigem(valor); limparLotes(); limparErro("origemId"); }}>
-              <option value="">Selecione o sítio</option>{sitios.map(sitio => <option key={sitio.id} value={sitio.id}>{sitio.nome}</option>)}
+              <option value="">{celular ? "Selecione" : "Selecione o sítio"}</option>{sitios.map(sitio => <option key={sitio.id} value={sitio.id}>{sitio.nome}</option>)}
             </SelectCampo>
           }</CampoFormulario>}
           {perda ? <CampoFormulario id="baixa-motivo" rotulo="Motivo da perda" obrigatorio erro={erros.motivoPerda}>{props =>
             <SelectCampo {...props} required className={classeInput} value={motivo} pesquisavel={false}
               onValueChange={valor => { setMotivo(valor as MotivoPerdaEstoque | ""); limparErro("motivoPerda"); }}>
-              <option value="">Selecione o motivo</option>{Object.entries(ROTULO_MOTIVO_PERDA).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}
+              <option value="">{celular ? "Selecione" : "Selecione o motivo"}</option>{Object.entries(ROTULO_MOTIVO_PERDA).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}
             </SelectCampo>
           }</CampoFormulario> : <CampoFormulario id="baixa-centro" rotulo="Centro de custo" obrigatorio erro={erros.centroCustoId}>{props =>
             <SelectCampo {...props} required className={classeInput} value={centro} onValueChange={valor => { setCentroEscolhido(valor); limparErro("centroCustoId"); }}>
-              <option value="">Selecione o centro de custo</option>{centros.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              <option value="">{celular ? "Selecione" : "Selecione o centro de custo"}</option>{centros.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </SelectCampo>
           }</CampoFormulario>}
         </div>

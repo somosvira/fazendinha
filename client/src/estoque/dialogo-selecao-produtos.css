@@ -1,0 +1,92 @@
+/* No celular, o conteúdo define a altura do seletor. Só a lista cede espaço
+   para manter a busca, a seleção e as ações visíveis. */
+@media screen and (max-width: 639px), screen and (max-width: 932px) and (max-height: 520px) {
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos[data-slot="dialog-content"] {
+    height: auto;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .modal-terrano-corpo[data-livre] {
+    gap: 10px;
+    padding-block: 12px;
+    overflow-y: auto;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos [role="tablist"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    height: auto;
+    padding: 0;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos [role="tab"] {
+    min-height: 44px;
+    padding-inline: 4px;
+    white-space: normal;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .modal-terrano-corpo[data-livre] > .selecao-produtos-paginacao:empty {
+    display: none;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .modal-terrano-corpo[data-livre] > :not(.selecao-produtos-lista) {
+    flex: none;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .selecao-produtos-lista {
+    overscroll-behavior-y: auto;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .selecao-produtos-lista:has(label:nth-of-type(2)) {
+    min-height: min(25dvh, 132px);
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .selecao-produtos-lista[aria-busy="false"]:not(:has(label:nth-of-type(2))) {
+    flex: none;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .selecao-produtos-resumo {
+    height: auto;
+    overflow-wrap: anywhere;
+  }
+
+  body:has([data-eixo-financeiro]) .selecao-produtos-resumo > [role="region"] {
+    overflow: visible;
+  }
+
+  body:has([data-eixo-financeiro]) .selecao-produtos-resumo dl {
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 13px;
+  }
+
+  body:has([data-eixo-financeiro]) .selecao-produtos-resumo dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+  }
+
+  body:has([data-eixo-financeiro]) .selecao-produtos-sem-detalhes { display: block; }
+  body:has([data-eixo-financeiro]) .selecao-produtos-sem-detalhes + dl { display: none; }
+
+  body:has([data-eixo-financeiro]) .selecao-produtos-resumo dd {
+    text-align: end;
+  }
+}
+
+@media screen and (max-width: 359px) {
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .modal-terrano-icone { display: none; }
+}
+
+/* Com pouca altura, o cabeçalho e a confirmação rolam junto com o conteúdo. */
+@media screen and (max-width: 932px) and (max-height: 520px) {
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .modal-terrano-corpo[data-livre] {
+    flex: none;
+    overflow: visible;
+  }
+
+  body:has([data-eixo-financeiro]) .dialogo-selecao-produtos .selecao-produtos-lista {
+    max-height: 60dvh;
+  }
+}

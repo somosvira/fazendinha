@@ -131,6 +131,7 @@ function useFiltrosBalanco({ bancos, busca, banco, tipo, aoEditar, ordenacao }: 
   aoEditar: (filtros: Record<string, string | null>) => void;
   ordenacao: ControleOrdenacao;
 }) {
+  const buscaCompacta = useTelaPequena(639);
   const porChave = new Map<string, string>();
   for (const valor of bancos) if (valor && !porChave.has(chaveNomeBanco(valor))) porChave.set(chaveNomeBanco(valor), valor);
   const bancosDisponiveis = [...porChave.values()]
@@ -157,7 +158,7 @@ function useFiltrosBalanco({ bancos, busca, banco, tipo, aoEditar, ordenacao }: 
     secao: <section aria-label="Consulta do balanço" className="balanco-consulta">
       <BarraConsulta ordenacao={ordenacao} campos={campos} edicaoFiltros={edicao} criterios={criterios}
         onLimpar={() => aoEditar({ banco: null, tipo: null, busca: null })}>
-        <BuscaLista rotulo="Buscar no balanço" placeholder="Buscar lançamento, banco ou data" valor={busca}
+        <BuscaLista rotulo="Buscar no balanço" placeholder={buscaCompacta ? "Buscar" : "Buscar lançamento, banco ou data"} valor={busca}
           maxLength={LIMITE_BUSCA} onChange={valor => aoEditar({ busca: valor })} />
       </BarraConsulta>
     </section>,

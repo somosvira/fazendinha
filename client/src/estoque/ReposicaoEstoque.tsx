@@ -4,16 +4,20 @@ import { LinkInterno } from "../components/LinkInterno";
 import { EsqueletoTabela } from "../components/Esqueleto";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { Button, CabecalhoTabela, Empty, Paginacao, Panel, Pill, TabelaFinanceira, type ColunaTabela } from "../financeiro/financeiro-ui";
+import { useTelaPequena } from "../financeiro/useTelaPequena";
 import { getHojeISO } from "../lib/hoje";
 import { iconeDoProduto } from "./iconeProduto";
 import { FILTROS_REPOSICAO, filtrarReposicao, type LinhaReposicao } from "./reposicao";
 import type { FiltroReposicaoEstoque } from "./navegacao";
+import "./reposicao-estoque.css";
 
 const ITENS_POR_PAGINA = 15;
 const estiloDetalhe = "mt-1 block break-words text-sm text-muted-foreground";
 const nomeProduto = (linha: LinhaReposicao) => linha.produto.apresentacao
   ? <><strong className="block break-words">{linha.produto.nome}</strong><span className={estiloDetalhe}>{linha.produto.apresentacao}</span></>
   : <strong className="block break-words">{linha.produto.nome}</strong>;
+
+const seloReposicao = (linha: LinhaReposicao) => <Pill tone={linha.situacao === "proximo" ? "blue" : linha.situacao === "minimo" ? "amber" : "red"}>{linha.rotulo}</Pill>;
 
 const colunas: ColunaTabela<LinhaReposicao>[] = [
   {
@@ -39,7 +43,7 @@ const colunas: ColunaTabela<LinhaReposicao>[] = [
     chave: "motivo",
     titulo: "Motivo da reposição",
     larguraMinima: 220,
-    celula: linha => <><Pill tone={linha.situacao === "proximo" ? "blue" : linha.situacao === "minimo" ? "amber" : "red"}>{linha.rotulo}</Pill>{linha.situacao !== "zerado" && <span className={estiloDetalhe}>{linha.motivo}</span>}</>,
+    celula: linha => <>{seloReposicao(linha)}{linha.situacao !== "zerado" && <span className={estiloDetalhe}>{linha.motivo}</span>}</>,
   },
 ];
 
@@ -63,7 +67,9 @@ export function ReposicaoEstoque({
   linhas, filtro, onFiltro, pagina, onPagina, destinoDaLinha, escopo, produto, hrefTodosProdutos,
   carregando, erro, recarregar, podeExportar,
 }: Props) {
+  const celular = useTelaPequena(639);
   const [exportando, setExportando] = useState(false);
+  const rotuloPdf = exportando ? "Gerando PDF…" : "Baixar PDF";
   const [erroExportacao, setErroExportacao] = useState(false);
   const filtradas = filtrarReposicao(linhas, filtro);
   const totalPaginas = Math.max(1, Math.ceil(filtradas.length / ITENS_POR_PAGINA));
@@ -85,11 +91,12 @@ export function ReposicaoEstoque({
     }
   }
 
-  return <Panel className="fin-painel overflow-hidden">
-    <CabecalhoTabela titulo="Produtos para reposição" descricao={textoEscopo} acao={podeExportar && <Button carregando={exportando} disabled={carregando || !!erro || filtradas.length === 0} onClick={baixarPdf}>
-      {!exportando && <Download size={16} aria-hidden="true" />}{exportando ? "Gerando PDF…" : "Baixar PDF"}
-    </Button>} />
-    <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+  return <Panel className="reposicao-estoque fin-painel overflow-hidden">
+    <CabecalhoTabela titulo={celular ? "Reposição" : "Produtos para reposição"} descricao={textoEscopo}
+      acao={podeExportar && <Button aria-label={rotuloPdf} carregando={exportando} disabled={carregando || !!erro || filtradas.length === 0} onClick={baixarPdf}>
+        {!exportando && <Download size={16} aria-hidden="true" />}{celular ? "PDF" : rotuloPdf}
+      </Button>} />
+    <div className="reposicao-filtros flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
       <ToggleGroup type="single" variant="outline" spacing={1} aria-label="Filtrar por prioridade" className="flex-wrap gap-2" value={filtro} onValueChange={valor => {
         const opcao = FILTROS_REPOSICAO.find(item => item.id === valor);
         if (opcao) {
@@ -100,7 +107,8 @@ export function ReposicaoEstoque({
         {FILTROS_REPOSICAO.map(opcao => {
           const quantidade = carregando || erro ? null : filtrarReposicao(linhas, opcao.id).length;
           return <ToggleGroupItem value={opcao.id} key={opcao.id} aria-label={quantidade == null ? opcao.rotulo : `${opcao.rotulo} ${quantidade} ${quantidade === 1 ? "item" : "itens"}`}>
-            {opcao.rotulo}{quantidade != null && <span aria-hidden="true" className="tabular-nums text-muted-foreground">{quantidade}</span>}
+            {celular && opcao.id === "proximos" ? "Próximos" : opcao.rotulo}
+            {quantidade != null && <span aria-hidden="true" className="tabular-nums text-muted-foreground">{quantidade}</span>}
           </ToggleGroupItem>;
         })}
       </ToggleGroup>
@@ -112,6 +120,13 @@ export function ReposicaoEstoque({
       : filtradas.length === 0 ? <Empty>Nenhum produto nesta faixa de reposição.</Empty>
       : <>
         <TabelaFinanceira compacta rotulo="Produtos para reposição" colunas={colunas}
+          movel={{
+            titulo: linha => linha.produto.nome,
+            detalhe: linha => [linha.produto.apresentacao, linha.sitio].filter(Boolean).join(" · "),
+            estado: seloReposicao,
+            valor: linha => linha.disponivel,
+            complemento: linha => linha.produto.minimoEstoque != null ? `Mín. ${linha.minimo}` : null,
+          }}
           itens={filtradas.slice((paginaAtual - 1) * ITENS_POR_PAGINA, paginaAtual * ITENS_POR_PAGINA)}
           chaveDe={linha => `${linha.produto.produtoId}-${linha.propriedadeId ?? "unico"}`}
           iconeDe={linha => iconeDoProduto(linha.produto)}
