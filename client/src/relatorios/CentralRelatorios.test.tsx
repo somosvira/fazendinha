@@ -7,6 +7,7 @@ import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
 import { setPropriedadeAtiva } from "@/propriedadeScope";
 import { navegarPara } from "@/router";
 import CentralRelatorios from "./CentralRelatorios";
+import { Impressao } from "./Tabelas";
 import type { Catalogo, Definicao, Salvo, Valor } from "./dados";
 
 const usuario: UsuarioSessao = {
@@ -22,6 +23,7 @@ const usuario: UsuarioSessao = {
 };
 
 const catalogo: Catalogo = {
+  usuarioId: 5,
   propriedadeId: 7,
   sitios: [{ id: 7, nome: "Sítio Teste" }],
   podeExportar: false,
@@ -34,6 +36,9 @@ const catalogo: Catalogo = {
       descricao: "Animais na data final",
       fonte: "animais",
       campos: ["animal", "nome"],
+      variacoes: [
+        { id: 1049, nome: "Animais chamados Amora", filtro: { campo: "nome", op: "igual", valor: "Amora" } },
+      ],
     },
   ],
   fontes: [
@@ -101,10 +106,10 @@ function Rota() {
   return <CentralRelatorios propriedadeId={7} usuario={usuario} locationRevision={revisao} />;
 }
 
-function abrir(caminho: string, anterior?: string) {
+function abrir(caminho: string, anterior?: string, extras: Partial<Catalogo> = {}) {
   const salvos: Salvo[] = [];
   const requisicao = vi.fn(async (url: string, init: RequestInit) => {
-    if (url === "/api/relatorios/catalogo") return Response.json({ ...catalogo, salvos });
+    if (url === "/api/relatorios/catalogo") return Response.json({ ...catalogo, salvos, ...extras });
     const { definicao, compartilhado } = JSON.parse(String(init.body)) as {
       definicao: Definicao;
       compartilhado: boolean;
@@ -172,11 +177,140 @@ describe("Central de relatórios", () => {
       "/api/relatorios/consulta",
       expect.objectContaining({
         method: "POST",
-        headers: expect.objectContaining({ "X-Propriedade-Id": "7" }),
+        headers: expect.objectContaining({
+          "X-Propriedade-Id": "7",
+          "X-Relatorio-Sitios": "7",
+          "X-Relatorio-Usuario": "5",
+        }),
       }),
     );
   });
 
+  it("reaplicar o mesmo período preserva dados, emissão e saída sem confirmação indevida", async () => {
+    const { requisicao } = abrir(modelo, undefined, { podeExportar: true });
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Personalizar" }));
+    fireEvent.click(screen.getByRole("button", { name: "30 dias" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+    expect(screen.getByRole("cell", { name: "Amora" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Gerar relatório" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao resultado" }));
+    expect(await screen.findByRole("button", { name: "Personalizar" })).toBeTruthy();
+    expect(requisicao.mock.calls.filter(([url]) => url.endsWith("consulta"))).toHaveLength(1);
+  });
+  it("renomear mantém a prévia e ao sair preserva a ordenação que precedia a edição", async () => {
+    const { requisicao } = abrir(modelo);
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Brinco" }));
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Personalizar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Renomear relatório" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome do relatório" }), {
+      target: { value: "Rebanho de teste" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(screen.getByRole("cell", { name: "Amora" })).toBeTruthy();
+    expect(requisicao.mock.calls.filter(([url]) => url.endsWith("consulta"))).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao resultado" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Descartar e sair|Sair sem salvar|Descartar alterações/ }),
+    );
+    expect(await screen.findByRole("heading", { name: "Animais ativos" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: /Brinco/ }).getAttribute("aria-sort")).toBe("ascending");
+  });
+  it("a busca de uma variação entra no resultado filtrado e o link identifica essa variação", async () => {
+    const { requisicao } = abrir("/relatorios");
+    const busca = await screen.findByRole("textbox", { name: "Buscar modelo ou campo" });
+    fireEvent.change(busca, { target: { value: "1049" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Animais chamados Amora/ }));
+    expect(location.search).toBe("?variacao=1049");
+    await screen.findByRole("cell", { name: "Amora" });
+    const [, init] = requisicao.mock.calls.find(([url]) => url.endsWith("consulta"))!;
+    expect(JSON.parse(String(init.body)).definicao).toMatchObject({
+      modelo: 1049,
+      secoes: [{ filtros: [{ indice: 1, op: "igual", valor: "Amora" }] }],
+    });
+  });
+  it("favorita a variação sem marcar o modelo geral e conserva o link exibido", async () => {
+    localStorage.removeItem("terrano:central:favoritos:5:7");
+    try {
+      abrir(modelo);
+      fireEvent.change(await screen.findByRole("combobox", { name: "Variação" }), { target: { value: "1049" } });
+      fireEvent.click(screen.getByRole("button", { name: /Favoritar · Animais chamados/ }));
+      expect(location.search).toBe("?variacao=1049");
+      fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Favoritos" }));
+      expect(screen.getByRole("button", { name: /^Animais chamados Amora/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Animais ativos/ })).toBeNull();
+    } finally {
+      localStorage.removeItem("terrano:central:favoritos:5:7");
+    }
+  });
+  it("carrega páginas do histórico e oculta o catálogo se perder acesso ao voltar", async () => {
+    const { requisicao } = abrir("/relatorios", undefined, { proxima: "anterior", podeExportar: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Emissões" }));
+    const definicao = {
+      nome: "Arquivado",
+      descricao: "",
+      inicio: "2026-01-01",
+      fim: "2026-02-01",
+      versao: 1,
+      secoes: [{ fonte: "animais", colunas: [{ fonte: "animais", campo: "nome" }], filtros: [] }],
+    };
+    requisicao.mockResolvedValueOnce(
+      Response.json({ emissoes: [{ id: "teste", definicao, criadoEm: "2026-02-02" }], proxima: null }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Carregar emissões anteriores" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Arquivado/ }));
+    await screen.findByRole("heading", { name: "Arquivado" });
+    await screen.findByRole("alert");
+    requisicao.mockResolvedValueOnce(Response.json({ error: "Acesso encerrado" }, { status: 403 }));
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    expect(await screen.findByText("Acesso encerrado")).toBeTruthy();
+    expect(screen.queryByText("Arquivado")).toBeNull();
+  });
+  it("favoritos sem nenhuma estrela não pedem páginas de modelos que não podem estar marcados", async () => {
+    abrir("/relatorios", undefined, { proximosModelos: "outra" });
+    fireEvent.click(await screen.findByRole("button", { name: "Favoritos" }));
+    expect(screen.getByText("Nenhum favorito")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Carregar mais modelos" })).toBeNull();
+  });
+  it("cadastros sem recorte temporal não oferecem um filtro de período inócuo", async () => {
+    abrir("/relatorios/novo?fonte=est-saldos", undefined, {
+      fontes: catalogo.fontes.map((f) => (f.id === "est-saldos" ? { ...f, periodo: false } : f)),
+    });
+    expect(await screen.findByRole("cell", { name: "Farelo" })).toBeTruthy();
+    expect(screen.getByText(/Posição atual · sem filtro de período/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "30 dias" })).toBeNull();
+  });
+  it("imprime um relatório largo em blocos com identificação e filtros, sem perder a última coluna", () => {
+    const colunas = Array.from({ length: 18 }, (_, i) => ({
+      fonte: "animais",
+      campo: "nome",
+      titulo: "Coluna " + (i + 1),
+    }));
+    const d: Definicao = {
+      versao: 1,
+      inicio: "2026-10-01",
+      fim: "2026-10-31",
+      nome: "Largo",
+      descricao: "",
+      secoes: [{ fonte: "animais", colunas, filtros: [{ indice: 0, op: "igual", valor: "Matriz" }] }],
+    };
+    render(
+      <Impressao
+        c={catalogo}
+        d={d}
+        tabelas={[{ total: 1, linhas: [colunas.map((_, i) => "Valor " + (i + 1))], avisos: ["Nota de origem"] }]}
+        criadoEm="2026-10-31"
+      />,
+    );
+    expect(screen.getAllByRole("table")).toHaveLength(3);
+    expect(screen.getAllByRole("cell", { name: "Valor 1" })).toHaveLength(3);
+    expect(screen.getByRole("cell", { name: "Valor 18" })).toBeTruthy();
+    expect(screen.getByText("Coluna 1 · é igual a Matriz")).toBeTruthy();
+    expect(screen.getByText("Nota de origem")).toBeTruthy();
+  });
   it("localiza o modelo pelo campo e abre a rota do catálogo sem oferecer a área financeira", async () => {
     abrir("/relatorios");
     const busca = await screen.findByRole("textbox", { name: "Buscar modelo ou campo" });

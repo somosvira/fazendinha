@@ -10,7 +10,13 @@ const banco = vi.hoisted(() => ({
   propriedade: { findMany: vi.fn() },
   centroCusto: { findMany: vi.fn() },
   operacao: { findMany: vi.fn() },
-  modeloRelatorioCentral: { findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+  modeloRelatorioCentral: {
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    create: vi.fn(),
+    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   emissaoRelatorioCentral: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
 }));
 vi.mock("../db.js", () => ({ prisma: banco }));
@@ -50,7 +56,11 @@ const operacao = (valorTotal: number) => ({
   valorTotal,
   _count: { itens: 1, compromissos: 1, documentos: 0 },
 });
-function api(usuario: UsuarioContexto | null = autor, sitio: number | null = 7) {
+function api(
+  usuario: UsuarioContexto | null = autor,
+  sitio: number | null = 7,
+  extras: Record<string, string> = {},
+) {
   const app = new Hono<{ Variables: { usuario: UsuarioContexto } }>()
     .use("*", async (c, next) => {
       if (usuario) c.set("usuario", usuario);
@@ -62,6 +72,7 @@ function api(usuario: UsuarioContexto | null = autor, sitio: number | null = 7) 
       method: metodo,
       headers: {
         "Content-Type": "application/json",
+        ...extras,
         ...(sitio === null ? {} : { "X-Propriedade-Id": String(sitio) }),
       },
       body: JSON.stringify(corpo),
@@ -273,5 +284,111 @@ describe("Central de relatórios — emissões", () => {
     emissoes.findUnique.mockResolvedValue(null);
     expect((await api()("emissoes", pedido)).status).toBe(422);
     expect(emissoes.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("Central de relatórios — alterações concorrentes e histórico", () => {
+  const acesso = { modo: "CONTAS", dono: false, areas: autor.areas, abas: autor.abas, flags: autor.flags };
+  const registro = {
+    id: uid(100),
+    criadoEm: new Date("2026-11-17"),
+    definicao,
+    acesso,
+    resultado: [{ total: 1, linhas: [[42.75]], avisos: [] }],
+  };
+
+  it("impede que uma prévia ponha as tabelas numa ordem de sítios desatualizada ou em outra conta", async () => {
+    for (const extras of [
+      { "X-Relatorio-Sitios": "8,7", "X-Relatorio-Usuario": "5" },
+      { "X-Relatorio-Sitios": "7,8", "X-Relatorio-Usuario": "9" },
+    ]) {
+      expect((await api(autor, null, extras)("consulta", { definicao })).status).toBe(409);
+      expect((await api(autor, 7, extras)("modelos", { definicao })).status).toBe(409);
+    }
+    expect(modelos.create).not.toHaveBeenCalled();
+    expect(banco.operacao.findMany).not.toHaveBeenCalled();
+    expect(
+      (await api(autor, 7, { "X-Relatorio-Sitios": "7", "X-Relatorio-Usuario": "5" })("consulta", { definicao }))
+        .status,
+    ).toBe(200);
+  });
+
+  it("remover uma restrição de escrita não tira a leitura de uma emissão anterior", async () => {
+    emissoes.findFirst.mockResolvedValue({
+      ...registro,
+      acesso: { ...acesso, flags: [...autor.flags, "pecuariaSomenteLeitura", "restringirGestao"] },
+    });
+    expect((await api()("emissoes/" + registro.id)).status).toBe(200);
+    expect((await api(semValores)("emissoes/" + registro.id)).status).toBe(404);
+  });
+
+  it("pagina os dois acervos sem resultados, respeita escopo e mantém acesso direto a IDs antigos", async () => {
+    const arquivos = Array.from({ length: 13 }, (_, i) => ({ ...registro, id: uid(200 + i) }));
+    const salvos = arquivos.map((x, i) => ({
+      id: uid(i + 30),
+      autorId: autor.id,
+      versao: 1,
+      compartilhado: false,
+      definicao: x.definicao,
+    }));
+    emissoes.findMany.mockResolvedValueOnce(arquivos).mockResolvedValueOnce(arquivos.slice(12));
+    modelos.findMany.mockResolvedValueOnce(salvos).mockResolvedValueOnce(salvos.slice(12));
+    emissoes.findFirst.mockResolvedValueOnce(registro);
+    modelos.findFirst.mockResolvedValue(null);
+    const c = (await (await api()("catalogo?incluir=" + registro.id)).json()) as any;
+    expect(c.emissoes).toHaveLength(13);
+    expect(c.emissoes[12].id).toBe(registro.id);
+    expect(c.emissoes[0]).not.toHaveProperty("resultado");
+    expect(c.salvos).toHaveLength(12);
+    expect(c.proxima).toBe(arquivos[11].id);
+    expect(c.proximosModelos).toBe(salvos[11].id);
+    expect(await (await api()("emissoes?cursor=" + c.proxima)).json()).toMatchObject({
+      emissoes: [{ id: arquivos[12].id }],
+      proxima: null,
+    });
+    expect(await (await api()("modelos?cursor=" + c.proximosModelos)).json()).toMatchObject({
+      salvos: [{ id: salvos[12].id }],
+      proximosModelos: null,
+    });
+    expect(emissoes.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { autorId: autor.id, propriedadeId: 7 },
+        skip: 1,
+        take: 13,
+        cursor: { id: c.proxima },
+      }),
+    );
+    expect((await api()("modelos?cursor=ruim")).status).toBe(422);
+    expect((await api()("emissoes?cursor=ruim")).status).toBe(422);
+  });
+
+  it("uma repetição de criação após falha de rede recupera só o próprio modelo intacto", async () => {
+    let salvo: any;
+    modelos.create
+      .mockImplementationOnce(({ data }) => {
+        salvo = { ...data, versao: 1 };
+        return { id: data.id, versao: 1 };
+      })
+      .mockRejectedValue({ code: "P2002" });
+    const r = (await (await api()("modelos", pedido)).json()) as { id: string };
+    expect(r.id).not.toBe(pedido.solicitacao);
+    modelos.findFirst.mockResolvedValue(salvo);
+    expect(await (await api()("modelos", pedido)).json()).toEqual({ id: r.id, versao: 1 });
+    expect(modelos.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: r.id, autorId: autor.id, propriedadeId: 7 } }),
+    );
+    expect((await api()("modelos", { ...pedido, compartilhado: true })).status).toBe(409);
+    modelos.findFirst.mockResolvedValue({ ...salvo, versao: 2 });
+    expect((await api()("modelos", pedido)).status).toBe(409);
+    expect(modelos.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("recupera a emissão vencedora se houver duas inserções concorrentes", async () => {
+    emissoes.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: registro.id });
+    emissoes.upsert.mockRejectedValueOnce({ code: "P2002" });
+    emissoes.findFirst.mockResolvedValueOnce(registro);
+    const res = await api()("emissoes", pedido);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ id: registro.id, tabelas: registro.resultado });
   });
 });

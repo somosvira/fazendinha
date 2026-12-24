@@ -111,13 +111,18 @@ export async function controlesHistoricos(q: Contexto): Promise<Resultado> {
   };
 }
 
-export async function controles(q: Contexto) {
+export async function controles(q: Contexto, vigentes?: ReadonlyMap<string, string>) {
   const periodo = { gte: new Date(q.inicio), lte: new Date(q.fim) };
+  const animalId = vigentes ? { in: [...vigentes.keys()] } : q.animalId;
+  const aberta = { OR: [{ encerradaEm: null }, { encerradaEm: { gt: periodo.lte } }] };
+  const corresponde = (l: { inicio: Date; encerradaEm: Date | null; animalId: string }) =>
+    !vigentes || (vigentes.get(l.animalId) === dia(l.inicio) && (!l.encerradaEm || l.encerradaEm > periodo.lte));
   const [fichas, medicoes] = await Promise.all([
     prisma.controleHistoricoLeite.findMany({
       where: {
         propriedadeId: q.propriedadeId,
-        animalId: q.animalId,
+        animalId,
+        ...(vigentes ? { lactacao: aberta } : {}),
         contextoHistorico: "INTERNO",
         tipo: "CONTROLE_PERIODICO",
         inicio: periodo,
@@ -137,8 +142,11 @@ export async function controles(q: Contexto) {
       where: {
         estado: "MEDIDO",
         litros: { not: null },
+        ...(vigentes
+          ? { OR: [{ lactacao: aberta }, { lactacaoId: null, participante: { lactacao: aberta } }] }
+          : {}),
         participante: {
-          animalId: q.animalId,
+          animalId,
           excluidoEm: null,
           dia: { propriedadeId: q.propriedadeId, dataOperacional: periodo },
         },
@@ -186,6 +194,7 @@ export async function controles(q: Contexto) {
       !f.total ||
       f.inicio.valueOf() !== f.fim.valueOf() ||
       f.lactacao?.animalId !== f.animalId ||
+      !corresponde(f.lactacao) ||
       !lactacaoVigenteLeite(f.lactacao, f.inicio)
     )
       continue;
@@ -206,6 +215,7 @@ export async function controles(q: Contexto) {
     if (
       !m.litros ||
       l?.animalId !== p.animalId ||
+      !corresponde(l) ||
       !lactacaoVigenteLeite(l, d, m.sessao.horario) ||
       evidenciaFinalidadeLeite(p, dia(d)).estado !== "COMPROVADA" ||
       m.origensEstoque.some((v) => v.entrada.classificacoes[0]?.natureza === "COLOSTRO")
@@ -248,6 +258,23 @@ export async function controles(q: Contexto) {
       ...(conflitos ? [`${conflitos} dias excluídos por controles sobrepostos.`] : []),
     ],
   };
+}
+
+// O DEL e o volume precisam pertencer à mesma lactação. Um histórico por
+// animal, sem este recorte, preencheria um ciclo novo com a ordenha anterior.
+export async function ultimoControle(q: Contexto, linhas: Linha[]) {
+  const vigentes = new Map<string, string>();
+  for (const a of linhas)
+    if (typeof a.inicioLactacao === "string") vigentes.set(String(a.animalId), a.inicioLactacao);
+  if (!vigentes.size) return [];
+  const serie = await controles(q, vigentes);
+  const porAnimal = agrupados(serie.linhas, (l) => l.animalId);
+  for (const a of linhas) {
+    const ultimo = porAnimal.get(String(a.animalId))?.[0];
+    a.dataControleAtual = ultimo?.data ?? null;
+    a.litrosControleAtual = ultimo?.litros ?? null;
+  }
+  return serie.avisos;
 }
 
 // https://centralderecursos.ideagri.com.br/posts/relatorio-persistencia-de-lactacao
@@ -313,8 +340,9 @@ export async function projecaoLeite(q: Contexto): Promise<Resultado> {
   if ((r.total ?? 0) > q.limite) throw new ErroRelatorio("População muito grande para a projeção.", 413);
   const emLeite = new Set<string>();
   const eventos: { animal: string; data: string; entrada: boolean }[] = [];
+  let semSecagem = 0;
   for (const l of r.linhas) {
-    if (l.sexo !== "F") continue;
+    if (l.sexo !== "F" || l.finalidade !== "LEITE") continue;
     const animal = String(l.animalId);
     const parto = typeof l.previsaoParto === "string" && l.previsaoParto > q.fim ? l.previsaoParto : null;
     if (l.situacaoProdutiva === "Lactante") {
@@ -325,7 +353,9 @@ export async function projecaoLeite(q: Contexto): Promise<Resultado> {
           : !parto && l.inicioLactacao
             ? dia(new Date(Date.parse(String(l.inicioLactacao)) + 305 * 86400000))
             : null;
-      if (secagem && secagem > q.fim) eventos.push({ animal, data: secagem, entrada: false });
+      if (secagem && secagem > q.fim && (!parto || secagem <= parto))
+        eventos.push({ animal, data: secagem, entrada: false });
+      else semSecagem++;
     }
     if (parto) {
       eventos.push(
@@ -358,7 +388,12 @@ export async function projecaoLeite(q: Contexto): Promise<Resultado> {
   return {
     linhas,
     avisos: [
-      "Do dia seguinte ao corte por 12 meses civis. Inclui partos e secagens previstos das fêmeas ativas. Para novas lactações e lactantes sem previsão de parto, simula 305 dias em leite. Sem baixas ou transferências futuras.",
+      "Do dia seguinte ao corte por 12 meses civis. Inclui partos e secagens previstos das fêmeas ativas com finalidade leiteira no corte. Para novas lactações e lactantes sem previsão de parto, simula 305 dias em leite. Sem baixas ou transferências futuras.",
+      ...(semSecagem
+        ? [
+            `${semSecagem} lactantes sem data futura de secagem aplicável permanecem em leite. Um novo parto reinicia os 305 dias sem duplicar a vaca.`,
+          ]
+        : []),
     ],
   };
 }

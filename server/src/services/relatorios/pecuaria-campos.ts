@@ -113,6 +113,16 @@ export const camposDaBusca = camposBusca.flatMap((c) => {
 const extras: Record<string, Campo[]> = {
   animais: [
     ...camposDaBusca.map((c) => c.campo),
+    {
+      ...data("dataControleAtual", "Último controle da lactação atual"),
+      grupo: "Lactação e secagem",
+      ajuda: "Último dia medido no período, vinculado à lactação vigente no corte.",
+    },
+    {
+      ...numero("litrosControleAtual", "Leite no último controle", "L/dia"),
+      grupo: "Lactação e secagem",
+      ajuda: "Volume no último dia medido no período para a lactação vigente no corte.",
+    },
     data("ultimaIa", "Última IA no ciclo"),
     data("servicoFertil", "Serviço fértil confirmado"),
     numero(

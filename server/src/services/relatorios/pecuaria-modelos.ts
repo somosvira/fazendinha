@@ -19,15 +19,13 @@ export function modelosPecuaria(valores: boolean): Modelo[] {
       64,
       "Acompanhamento do rebanho",
       "animais",
-      "animal lote sexo situacaoReprodutiva situacaoProdutiva ultimaIa del controles.data controles.litros" +
+      "animal lote sexo situacaoReprodutiva situacaoProdutiva ultimaIa del dataControleAtual litrosControleAtual" +
         (valores ? " custos.valor" : ""),
-      "Fêmeas ativas, situação reprodutiva e produtiva no corte e último dia medido no intervalo." +
+      "Fêmeas ativas, situação reprodutiva e produtiva no corte e último controle da lactação atual no período." +
         (valores ? " Inclui custos diretos conhecidos." : ""),
       {
         filtros: matrizes.filtros,
-        agregacoes: valores
-          ? { "custos.valor": "soma", "controles.litros": "ultimo" }
-          : { "controles.litros": "ultimo" },
+        agregacoes: valores ? { "custos.valor": "soma" } : undefined,
       },
     ),
     modelo(
@@ -148,8 +146,8 @@ export function modelosPecuaria(valores: boolean): Modelo[] {
       1031,
       "Histórico da matriz leiteira",
       "animais",
-      "animal nome sexo finalidade ultimoParto situacaoReprodutiva servicoFertil diasServico del controles.data controles.litros",
-      "Serviço fértil e último dia de controle com lactação comprovada no período.",
+      "animal nome sexo finalidade ultimoParto situacaoReprodutiva servicoFertil diasServico del dataControleAtual litrosControleAtual",
+      "Serviço fértil e último controle da lactação vigente no fim do período.",
       { ...matrizes, filtros: [...matrizes.filtros, igual("finalidade", "LEITE")] },
     ),
     modelo(

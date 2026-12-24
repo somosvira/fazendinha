@@ -16,6 +16,12 @@ describe('fontes de nutrição e custos',()=>{
   const r=await consultarRelatoriosNutricaoCustos(base);expect(r?.total).toBe(2);expect(r?.linhas[0]).toMatchObject({unidade:'L',quantidade:4,materiaSeca:null,versao:2});expect(r?.linhas[1]).toMatchObject({unidade:'KG',quantidade:0.5});
   const pagina=await consultarRelatoriosNutricaoCustos({...base,pagina:2,porPagina:1});expect(pagina?.total).toBe(2);expect(pagina?.linhas).toHaveLength(1);expect(pagina?.linhas[0].ingrediente).toBe('Ração');
  });
+ it('preserva o instante da publicação para o filtro usar a data civil da fazenda',async()=>{
+  const publicadaEm=new Date('2026-10-02T01:00:00Z');
+  m.dietas.mockResolvedValue([{publicadaEm,itens:[{produto:{nome:'Ração'},quantidadeCabecaDia:new Prisma.Decimal(1)}]}]);
+  const r=await consultarRelatoriosNutricaoCustos(base);
+  expect(r?.linhas[0].publicadaEm).toBe(publicadaEm.toISOString());
+ });
  it('filtra vigências pelo sítio e sobreposição semiaberta antes da paginação',async()=>{
   m.vigencias.mockResolvedValue([]);m.contar.mockResolvedValue(31);const r=await consultarRelatoriosNutricaoCustos({...base,fonte:'vigencias',pagina:2,loteId:'l'});
   expect(m.vigencias).toHaveBeenCalledWith(expect.objectContaining({where:{lote:{propriedadeId:7},loteId:'l',desde:{lte:new Date('2026-10-31T00:00:00Z')},OR:[{ate:null},{ate:{gt:new Date('2026-10-01T00:00:00Z')}}]},skip:25,take:25}));expect(r?.total).toBe(31);

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { acessivel, criarCatalogo, definicaoSchema, executar, validar, type Definicao } from "./consulta.js";
+import {
+  acessivel,
+  criarCatalogo,
+  criarOrcamento,
+  definicaoSchema,
+  executar,
+  validar,
+  type Definicao,
+} from "./consulta.js";
 import type { Contexto, Fonte, Linha, Provedor } from "./tipos.js";
 
 const ctx: Contexto = {
@@ -140,6 +148,187 @@ describe("Consulta do builder", () => {
     ];
     expect((await executar(def, catalogo, ctx))[0].linhas[0][0]).toBe("Ágata 2");
   });
+  it("distingue brincos com zeros à esquerda e mantém a busca sem acentos", async () => {
+    const { dados, s, def, catalogo } = base();
+    dados.animais = [{ nome: "Ágata 001" }, { nome: "Ágata 1" }, { nome: "  " }];
+    s.colunas = [s.colunas[0]];
+    s.filtros = [{ indice: 0, op: "igual", valor: "agata 1" }];
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([["Ágata 1"]]);
+    s.filtros[0].op = "diferente";
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([["Ágata 001"]]);
+    s.filtros = [{ indice: 0, op: "vazio", valor: "" }];
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([["  "]]);
+  });
+  it("filtra pelo dia exibido em São Paulo e ordena pelo instante real, com vazios no fim", async () => {
+    const { dados, s, def, catalogo } = base();
+    dados.animais = [
+      { nome: "sem hora", data: "2026-01-10" },
+      { nome: "vazio", data: "  " },
+      { nome: "22h", data: "2026-01-11T01:00:00Z" },
+      { nome: "23h", data: "2026-01-10T23:00:00-03:00" },
+      { nome: "posterior", data: "2026-01-11T03:00:00Z" },
+    ];
+    s.colunas = [s.colunas[0], { fonte: "animais", campo: "data" }];
+    s.ordem = { indice: 1, direcao: "desc" };
+    const nomes = async () => (await executar(def, catalogo, ctx))[0].linhas.map(([n]) => n);
+    expect(await nomes()).toEqual(["posterior", "23h", "22h", "sem hora", "vazio"]);
+    for (const valor of ["10/01/2026", "2026-01-10"]) {
+      s.filtros = [{ indice: 1, op: "igual", valor }];
+      expect(await nomes()).toEqual(["23h", "22h", "sem hora"]);
+      s.filtros[0].op = "maior";
+      expect(await nomes()).toEqual(["posterior"]);
+      s.filtros[0].op = "contem";
+      expect(await nomes()).toEqual(["23h", "22h", "sem hora"]);
+    }
+  });
+  it("ordena números como números mesmo em texto e aceita vírgula decimal em contém", async () => {
+    const { dados, s, def, catalogo } = base();
+    dados.animais = [{ valor: "10" }, { valor: -3 }, { valor: 2.9 }, { valor: "2,12" }, { valor: null }];
+    s.colunas = [{ fonte: "animais", campo: "valor" }];
+    s.ordem = { indice: 0, direcao: "asc" };
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([[-3], ["2,12"], [2.9], ["10"], [null]]);
+    s.filtros = [{ indice: 0, op: "contem", valor: "2,9" }];
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([[2.9]]);
+  });
+  it("usa o último valor informado por campo sem vincular históricos por chaves em branco", async () => {
+    const { dados, s, def, catalogo } = base();
+    dados.animais.push({ animalId: "  ", nome: "Sem vínculo" });
+    dados.leite = [
+      { animalId: "a", data: "2026-01-11T01:00:00Z", valor: 3, ativo: true },
+      { animalId: "a", data: "2026-01-10T23:00:00-03:00", valor: 0, ativo: false },
+      { animalId: "a", data: "2026-01-11", valor: null, ativo: "  " },
+      { animalId: "  ", data: "2026-01-12", valor: 18, ativo: true },
+    ];
+    s.colunas = [
+      { fonte: "leite", campo: "valor" },
+      { fonte: "leite", campo: "ativo" },
+      { fonte: "leite", campo: "ativo", agregacao: "contagem" },
+    ];
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([
+      [0, false, 2],
+      [null, null, 0],
+      [null, null, null],
+      [null, null, null],
+    ]);
+    s.filtros = [{ indice: 2, op: "maior", valor: "1" }];
+    expect((await executar(def, catalogo, ctx))[0].linhas).toEqual([[0, false, 2]]);
+  });
+  it.each([
+    ["ativo", "talvez", "Sim ou Não"],
+    ["data", "31/02/2026", "data válida"],
+    ["valor", "3.2,10", "número válido"],
+    ["valor", "0x10", "número válido"],
+  ])("recusa filtro %s = %s antes de buscar dados", async (campo, valor, erro) => {
+    const { s, def, catalogo, consultar } = base();
+    s.colunas = [{ fonte: "animais", campo }];
+    s.filtros = [{ indice: 0, op: "igual", valor }];
+    await expect(executar(def, catalogo, ctx)).rejects.toThrow(erro);
+    expect(consultar).not.toHaveBeenCalled();
+  });
+  it("na prévia só calcula históricos sem filtro, ordem ou total para animais da página", async () => {
+    const { dados, s, def, catalogo } = base();
+    const ler = vi.fn(() => 14);
+    dados.leite.push({
+      animalId: "b",
+      get valor() {
+        return ler();
+      },
+    });
+    s.colunas = [{ fonte: "leite", campo: "valor", agregacao: "media" }];
+    expect((await executar(def, catalogo, ctx, [1], 1))[0]).toMatchObject({ linhas: [[10]], total: 3 });
+    expect(ler).not.toHaveBeenCalled();
+    expect((await executar(def, catalogo, ctx, [2], 1))[0].linhas).toEqual([[14]]);
+    expect(ler).toHaveBeenCalledTimes(1);
+  });
+  it("reutiliza resumos entre seções, preservando os filtros, totais e a separação dos sítios", async () => {
+    const { dados, s, def, catalogo, consultar } = base();
+    const ler = vi.fn(() => 0.1);
+    dados.leite = [
+      {
+        animalId: "a",
+        get valor() {
+          return ler();
+        },
+      },
+      { animalId: "a", valor: 0.2 },
+      { animalId: "b", valor: 2 },
+    ];
+    s.colunas = [s.colunas[0], s.colunas[2]];
+    def.secoes.push(
+      { ...s, filtros: [{ indice: 0, op: "igual", valor: "Ágata 2" }] },
+      { ...s, fonte: "tentativas" },
+    );
+    const orcamento = criarOrcamento();
+    const [todos, filtrado, tentativas] = await executar(def, catalogo, ctx, [1, 1, 2], 1, orcamento);
+    expect(todos).toMatchObject({ linhas: [["Ágata 10", 0.3]], somas: [{ indice: 1, valor: 2.3 }] });
+    expect(filtrado).toMatchObject({ linhas: [["Ágata 2", 2]], somas: [{ indice: 1, valor: 2 }] });
+    expect(tentativas).toMatchObject({ linhas: [["Ágata 10", 0.3]], somas: [{ indice: 1, valor: 0.3 }] });
+    expect(consultar).toHaveBeenCalledTimes(3);
+    expect(ler).toHaveBeenCalledTimes(1);
+    dados.leite = [{ animalId: "a", valor: 31 }];
+    const [outro] = await executar(def, catalogo, { ...ctx, propriedadeId: 5 }, [1], 1, orcamento);
+    expect(outro).toMatchObject({ linhas: [["Ágata 10", 31]], somas: [{ indice: 1, valor: 31 }] });
+  });
+  it("limita filtros de várias seções sobre uma única leitura antes de processar a prévia", async () => {
+    const { dados, s, def, catalogo, consultar } = base();
+    const ler = vi.fn(() => "Ágata");
+    dados.animais = new Array(100_000).fill({
+      get nome() {
+        return ler();
+      },
+    });
+    s.filtros = Array.from({ length: 50 }, (_, i) => ({ indice: 0, op: "diferente", valor: String(i) }));
+    def.secoes.push({ ...s });
+    await expect(executar(def, catalogo, { ...ctx, limite: 100_000 }, [1, 1], 1)).rejects.toThrow(/cálculos/);
+    expect(ler).not.toHaveBeenCalled();
+    expect(consultar).toHaveBeenCalledTimes(1);
+  });
+  it("inclui no orçamento os totais de soma, inclusive com apenas uma linha visível", async () => {
+    const { s, def, catalogo } = base();
+    s.colunas = [s.colunas[2]];
+    const orcamento = criarOrcamento();
+    // Três visitas à base, três somas e quatro registros do histórico de A.
+    orcamento.trabalho(10_000_000 - 10);
+    expect((await executar(def, catalogo, ctx, [1], 1, orcamento))[0].linhas).toEqual([[30]]);
+    expect(() => orcamento.trabalho(1)).toThrow(/cálculos/);
+  });
+  it("debita os históricos uma vez por resumo calculado e compartilha o limite entre sítios", async () => {
+    const { s, def, catalogo } = base();
+    s.colunas = [{ fonte: "leite", campo: "valor", agregacao: "media" }];
+    def.secoes.push({ ...s });
+    const orcamento = criarOrcamento();
+    // Duas seções de três linhas, mais quatro registros de A. Sem o cache seriam 14.
+    orcamento.trabalho(10_000_000 - 10);
+    const tabelas = await executar(def, catalogo, ctx, [1, 1], 1, orcamento);
+    expect(tabelas.map((t) => t.linhas)).toEqual([[[10]], [[10]]]);
+    await expect(
+      executar(def, catalogo, { ...ctx, propriedadeId: 5 }, [1, 1], 1, orcamento),
+    ).rejects.toMatchObject({ status: 413 });
+  });
+  it("cobra a ordenação proporcionalmente às linhas que passaram nos filtros", async () => {
+    const { s, def, catalogo } = base();
+    s.colunas = [s.colunas[0]];
+    s.ordem = { indice: 0, direcao: "asc" };
+    s.filtros = [{ indice: 0, op: "contem", valor: "Ágata" }];
+    const orcamento = criarOrcamento();
+    // Três visitas, três filtros e duas comparações estimadas para as duas linhas filtradas.
+    orcamento.trabalho(10_000_000 - 8);
+    expect((await executar(def, catalogo, ctx, undefined, 25, orcamento))[0].linhas).toEqual([
+      ["Ágata 2"],
+      ["Ágata 10"],
+    ]);
+    expect(() => orcamento.trabalho(1)).toThrow(/cálculos/);
+  });
+  it("passa ao provedor o limite de linhas compatível com a largura projetada", async () => {
+    const { s, def, catalogo, consultar } = base();
+    const campos = Array.from({ length: 38 }, (_, i) => ({ id: "campo" + i, nome: "Campo " + i }));
+    catalogo.get("animais")!.fonte.campos.push(...campos);
+    s.colunas = campos.map(({ id: campo }) => ({ fonte: "animais", campo }));
+    consultar.mockResolvedValueOnce({ linhas: [], total: 50001 });
+    await expect(executar(def, catalogo, { ...ctx, limite: 100000 }, [1])).rejects.toMatchObject({ status: 413 });
+    // 38 colunas visíveis, a identidade e a data do evento.
+    expect(consultar.mock.calls[0][1].limite).toBe(50000);
+  });
   it("impede fonte, coluna e filtro sem autorização antes de qualquer leitura", async () => {
     const { catalogo, def, s, consultar } = base();
     s.colunas.push({ fonte: "folha", campo: "salario" });
@@ -170,10 +359,47 @@ describe("Consulta do builder", () => {
     expect(definicaoSchema.safeParse({ ...def, fim: "2025-12-01" }).success).toBe(false);
     expect(definicaoSchema.safeParse({ ...def, propriedadeId: 7 }).success).toBe(false);
   });
+  it.each(["prévia", "emissão"])("interrompe a %s assim que o consolidado excede 8 MB em UTF-8", async (modo) => {
+    const { s, def, catalogo, dados } = base();
+    s.colunas = [s.colunas[0]];
+    const texto = "á".repeat(100_000);
+    const ler = vi.fn(() => texto);
+    dados.animais = Array.from({ length: 25 }, () => ({
+      get nome() {
+        return ler();
+      },
+    }));
+    const orcamento = criarOrcamento();
+    const paginas = modo === "prévia" ? [1] : undefined;
+    expect((await executar(def, catalogo, ctx, paginas, 25, orcamento))[0].linhas).toHaveLength(25);
+    await expect(
+      executar(def, catalogo, { ...ctx, propriedadeId: 5 }, paginas, 25, orcamento),
+    ).rejects.toMatchObject({ status: 413 });
+    expect(ler).toHaveBeenCalledTimes(40);
+  });
+  it("mede metadados, separadores, multibyte e escapes como no JSON final", () => {
+    const orcamento = criarOrcamento();
+    const tabelas = [
+      { linhas: [["ç\\\n", null, 0, true], ["x"]], total: 2, avisos: ["Atenção"] },
+      { linhas: [], total: 0, avisos: [], fazenda: true },
+    ];
+    for (const t of tabelas) {
+      t.linhas.forEach(orcamento.linha);
+      orcamento.tabela(t);
+    }
+    orcamento.bytes(8_000_000 - Buffer.byteLength(JSON.stringify(tabelas)));
+    expect(() => orcamento.bytes(1)).toThrow(/8 MB/);
+  });
+  it("interrompe a saída com mais de um milhão de células antes da serialização", () => {
+    const orcamento = criarOrcamento();
+    expect(() => orcamento.linha(new Array(1_000_001), 0)).toThrow(/milhão/);
+  });
   it("recusa relatórios incompletos, inclusive na prévia paginada", async () => {
     const { catalogo, def, consultar } = base();
     await expect(executar(def, catalogo, { ...ctx, limite: 2 }, [1], 1)).rejects.toMatchObject({ status: 413 });
     consultar.mockResolvedValueOnce({ linhas: [{}], total: 2 });
     await expect(executar(def, catalogo, ctx)).rejects.toMatchObject({ status: 413 });
+    consultar.mockResolvedValueOnce({ linhas: [{}, {}], total: 1 });
+    await expect(executar(def, catalogo, ctx)).rejects.toMatchObject({ status: 409 });
   });
 });

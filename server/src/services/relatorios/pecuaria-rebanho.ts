@@ -47,11 +47,13 @@ const DIA = 86400000;
 const tolerancia = 30;
 const kgPorArroba = 30;
 type Local = { desde: Date; ate: Date | null };
-export function cobre(locais: Local[], inicio: Date, fim: Date) {
+// A localização termina antes de "ate". Só a baixa registrada no sítio
+// comprova o último dia quando a vigência acaba exatamente na data do fato.
+export function cobre(locais: Local[], inicio: Date, fim: Date, baixaNoFim = false) {
   let cursor = inicio.valueOf();
   for (const l of locais) {
     if (l.desde.valueOf() > cursor) return false;
-    if (!l.ate || l.ate >= fim) return true;
+    if (!l.ate || l.ate > fim || (baixaNoFim && l.ate.valueOf() === fim.valueOf())) return true;
     cursor = Math.max(cursor, l.ate.valueOf());
   }
   return false;
@@ -95,7 +97,7 @@ async function sobrevivencia(q: Contexto): Promise<Resultado> {
       const idade = diasEntre(a.dataNascimento, b?.data ?? fim);
       if (idade < de) continue;
       const limite = new Date(a.dataNascimento.valueOf() + Math.min(idade, ate) * DIA);
-      if (a.nascimentoEstimado || !cobre(a.localizacoes, a.dataNascimento, limite)) {
+      if (a.nascimentoEstimado || !cobre(a.localizacoes, a.dataNascimento, limite, !!b && idade <= ate)) {
         grupo.incompletos++;
         continue;
       }
@@ -265,8 +267,7 @@ async function arrobas(q: Contexto): Promise<Resultado> {
       de > ate ||
       primeiro == null ||
       ultimo == null ||
-      !cobre(a.localizacoes, de, ate) ||
-      (!baixa && !a.localizacoes.some((l) => l.desde <= ate && (!l.ate || l.ate > ate))) ||
+      !cobre(a.localizacoes, de, ate, !!baixa) ||
       (baixa && !venda && baixa.tipo !== "MORTE")
     ) {
       grupo.excluidos++;

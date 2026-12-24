@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/button";
 import { podeAcessarTab } from "@/navegacaoAuth";
 import type { UsuarioSessao } from "@/lib/auth";
 import { navegarPara } from "@/router";
-import { norm, titulo, type Item } from "./dados";
+import { norm, titulo, definicaoModelo, type Item } from "./dados";
 import type { Catalogo } from "./dados";
 const icones: Record<number, LucideIcon> = {
   1004: Tags,
@@ -107,7 +107,11 @@ export function Biblioteca({
   aba,
   trocar,
   oculta,
+  carregandoMais,
+  mais,
 }: {
+  carregandoMais: boolean;
+  mais: () => void;
   c: Catalogo;
   lista: Item[];
   usuario: UsuarioSessao;
@@ -123,7 +127,16 @@ export function Biblioteca({
     [listaSimples, L] = useState(false),
     [recolhidos, R] = useState<string[]>([]);
   if (oculta) return null;
-  const itens = lista.filter(
+  function variacoesDe(i: Item): Item[] {
+    const modelo = i.modelo;
+    return (modelo?.variacoes ?? []).map((v) => ({
+      ...i,
+      chave: "modelo-" + v.id,
+      def: definicaoModelo(modelo!, v),
+    }));
+  }
+  const candidatos = aba === 2 ? lista.flatMap((i) => [i, ...variacoesDe(i)]) : lista;
+  const itens = candidatos.filter(
     (i) =>
       [
         !!i.modelo,
@@ -133,25 +146,34 @@ export function Biblioteca({
         !!i.emissao,
       ][aba],
   );
+  const faltaFavorito = aba === 2 && favoritos.some((chave) => !candidatos.some((item) => item.chave === chave));
+  const temMais = aba === 4 ? c.proxima : (aba === 1 || aba === 3 || faltaFavorito) && c.proximosModelos;
   const eixos = [...new Set(itens.map((x) => x.eixo))];
-  const filtrados = itens.filter(
-    (i) =>
-      !busca ||
-      norm(busca)
-        .split(" ")
-        .every((p) =>
-          norm(
-            [
-              i.modelo?.id,
-              i.eixo,
-              i.def.nome,
-              i.def.descricao,
-              ...(i.modelo?.variacoes ?? []).map((x) => x.nome),
-              ...i.def.secoes.flatMap((s) => s.colunas.map((x) => titulo(c, x))),
-            ].join(" "),
-          ).includes(p),
-        ),
-  );
+  const termos = norm(busca).split(/\s+/).filter(Boolean);
+  function corresponde(i: Item) {
+    const indice = norm(
+      [
+        i.def.modelo,
+        i.eixo,
+        i.def.nome,
+        i.def.descricao,
+        ...i.def.secoes.flatMap((s) => s.colunas.map((x) => titulo(c, x))),
+      ].join(" "),
+    );
+    return termos.every((p) => indice.includes(p));
+  }
+  // Uma busca específica deve abrir a variação com seu filtro, sem passar pelo modelo geral.
+  const filtrados = termos.length
+    ? itens.flatMap((i) => {
+        if (aba !== 0 || !i.modelo?.variacoes?.length) return corresponde(i) ? [i] : [];
+        const variacoes = variacoesDe(i).filter(corresponde);
+        if (!corresponde(i)) return variacoes;
+        return [
+          i,
+          ...variacoes.filter((v) => norm(v.def.nome) === norm(busca) || String(v.def.modelo) === norm(busca)),
+        ];
+      })
+    : itens;
   const grupos = eixos.filter(
     (a) => (!eixo || !eixos.includes(eixo) || eixo === a) && filtrados.some((i) => i.eixo === a),
   );
@@ -201,7 +223,14 @@ export function Biblioteca({
           </button>
         </div>
       </div>
-      {!grupos.length && (
+      {temMais && (
+        <p className="cr-nota" role="status">
+          {grupos.length
+            ? "A busca considera os itens já carregados."
+            : "Nenhum resultado entre os itens carregados. Carregue a próxima página para continuar a busca."}
+        </p>
+      )}
+      {!temMais && !grupos.length && (
         <div className="cr-vazio">
           <FolderOpen />
           <h2>
@@ -253,7 +282,7 @@ export function Biblioteca({
                 {modelos.map((m) => {
                   const Icone = icones[m.modelo?.id ?? 0] || icone(a);
                   return (
-                    <article key={m.chave}>
+                    <article key={m.chave + ":" + m.def.modelo}>
                       <button className="cr-cartao" onClick={() => abrir(m)}>
                         <span className="cr-icone">
                           <Icone />
@@ -290,6 +319,13 @@ export function Biblioteca({
           </section>
         );
       })}
+      {temMais && (
+        <div className="cr-legado">
+          <Button variant="outline" disabled={carregandoMais} onClick={mais}>
+            {carregandoMais ? "Carregando…" : aba === 4 ? "Carregar emissões anteriores" : "Carregar mais modelos"}
+          </Button>
+        </div>
+      )}
       <div className="cr-legado">
         {podeAcessarTab(usuario, "relatorio") && (
           <Button variant="outline" onClick={() => navegarPara("/financeiro/relatorios")}>

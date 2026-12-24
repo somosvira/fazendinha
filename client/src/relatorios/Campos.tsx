@@ -1,3 +1,4 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import { useMemo, useState, type DragEvent } from "react";
 import {
   ArrowDown,
@@ -123,7 +124,7 @@ export function Campos({
       ),
   );
   if (!visivel) return null;
-  return (
+  const painel = (
     <aside
       className={"cr-campos cr-painel" + (movel ? " aberto" : "")}
       hidden={!visivel}
@@ -249,8 +250,34 @@ export function Campos({
         )}
       </div>
       <div className="cr-movel">
-        <Button onClick={fechar}>Ver prévia · {total} colunas</Button>
+        <Button onClick={fechar}>
+          Ver prévia · {total} {total === 1 ? "coluna" : "colunas"}
+        </Button>
       </div>
     </aside>
+  );
+  if (!movel) return painel;
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(aberto) => {
+        if (!aberto) fechar();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-background" />
+        <Dialog.Content
+          className="cr-app cr-dialogo-campos"
+          aria-describedby={undefined}
+          onCloseAutoFocus={(evento) => {
+            evento.preventDefault();
+            document.querySelector<HTMLButtonElement>(".cr-abrir-campos")?.focus();
+          }}
+        >
+          <Dialog.Title className="sr-only">Campos do relatório</Dialog.Title>
+          {painel}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

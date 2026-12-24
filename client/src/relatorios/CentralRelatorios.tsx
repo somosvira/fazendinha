@@ -4,7 +4,18 @@ import { navegarPara } from "@/router";
 import { Button } from "@/components/ui/button";
 import { lerConfigUrl } from "@/pecuaria/relatorios/filtros-templates";
 import type { FonteId } from "@/pecuaria/relatorios/catalogo";
-import { api, itens, periodo, porFonte, secao, vazio, type Catalogo, type Definicao, type Item } from "./dados";
+import {
+  api,
+  definicaoModelo,
+  itens,
+  periodo,
+  porFonte,
+  secao,
+  vazio,
+  type Catalogo,
+  type Definicao,
+  type Item,
+} from "./dados";
 import { Biblioteca } from "./Biblioteca";
 import { Editor } from "./Editor";
 import "./central.css";
@@ -72,6 +83,9 @@ function favoritosIniciais(chave: string): string[] {
     return [];
   }
 }
+function unir<T extends { id: string }>(atuais: T[], mais: T[]) {
+  return [...new Map([...atuais, ...mais].map((x) => [x.id, x])).values()];
+}
 function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) {
   const chave = "terrano:central:favoritos:" + usuario.id + ":" + (propriedadeId ?? "todos");
   const [favoritos, F] = useState(() => favoritosIniciais(chave));
@@ -80,34 +94,82 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
     [erro, E] = useState(""),
     [tentativa, T] = useState(0);
   const [aviso, V] = useState("");
+  const lista = useMemo(() => (c ? itens(c, usuario.id) : []), [c, usuario.id]);
+  const caminho = window.location.pathname.replace(/\/$/, ""),
+    criando = caminho.endsWith("/novo");
+  const id = caminho.match(/\/relatorios\/modelos\/([^/]+)/)?.[1];
+  const endereco = useMemo(() => caminho + window.location.search, [caminho, locationRevision]);
+  const item = lista.find((i) => i.chave === id || (i.modelo && String(i.modelo.id) === id));
+  const [pagina, solicitar] = useState<{ cursor: string; tipo: "emissoes" | "modelos" }>();
+  useEffect(() => {
+    if (!pagina || !c) return;
+    const ctl = new AbortController();
+    const { tipo, cursor } = pagina;
+    const url = tipo + "?cursor=" + encodeURIComponent(cursor);
+    async function carregar(catalogo: Catalogo) {
+      if (tipo === "emissoes") {
+        const { emissoes, proxima } = await api<Pick<Catalogo, "emissoes" | "proxima">>(
+          catalogo,
+          url,
+          undefined,
+          ctl.signal,
+        );
+        if (!ctl.signal.aborted) C({ ...catalogo, proxima, emissoes: unir(catalogo.emissoes, emissoes) });
+      } else {
+        const { salvos, proximosModelos } = await api<Pick<Catalogo, "salvos" | "proximosModelos">>(
+          catalogo,
+          url,
+          undefined,
+          ctl.signal,
+        );
+        if (!ctl.signal.aborted) C({ ...catalogo, proximosModelos, salvos: unir(catalogo.salvos, salvos) });
+      }
+    }
+    carregar(c)
+      .catch((e) => {
+        if (!ctl.signal.aborted) V(e.message);
+      })
+      .finally(() => {
+        if (!ctl.signal.aborted) solicitar(undefined);
+      });
+    return () => ctl.abort();
+  }, [pagina]);
   useEffect(() => {
     const ctl = new AbortController();
     E("");
-    api<Catalogo>("catalogo", undefined, ctl.signal)
+    // Voltar pelo navegador também precisa atualizar o histórico. Na direção
+    // oposta reutilize o catálogo, exceto para um ID antigo fora da página atual.
+    if (c && (criando || item)) return;
+    const incluir = id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? "?incluir=" + id : "";
+    solicitar(undefined);
+
+    api<Catalogo>(usuario.id, "catalogo" + incluir, undefined, ctl.signal)
       .then((x) => {
         if (!ctl.signal.aborted) C(x);
       })
       .catch((e) => {
-        if (!ctl.signal.aborted) E(e.message);
+        if (!ctl.signal.aborted) {
+          C(undefined);
+          E(e.message);
+        }
       });
     return () => ctl.abort();
-  }, [tentativa]);
+  }, [tentativa, locationRevision]);
   useEffect(() => {
     if (aviso) {
       const id = setTimeout(() => V(""), 3600);
       return () => clearTimeout(id);
     }
   }, [aviso]);
-  const lista = useMemo(() => (c ? itens(c, usuario.id) : []), [c, usuario.id]);
-  const caminho = window.location.pathname.replace(/\/$/, ""),
-    criando = caminho.endsWith("/novo");
-  const id = caminho.match(/\/relatorios\/modelos\/([^/]+)/)?.[1];
-  const item = lista.find((i) => i.chave === id || (i.modelo && String(i.modelo.id) === id));
   const inicial = useMemo(() => {
     if (!c) return;
     if (criando) return novo(c);
     if (!item) return;
-    const d = item.def;
+    const variacao = new URLSearchParams(window.location.search).get("variacao");
+    const selecionada = item.modelo?.variacoes?.find((v) => String(v.id) === variacao);
+    if (variacao && !selecionada)
+      return { d: item.def, erro: "Esta variação não está disponível para o seu acesso." };
+    const d = item.modelo && selecionada ? definicaoModelo(item.modelo, selecionada) : item.def;
     return { d: d.dias && !item.emissao ? { ...d, ...periodo(d.dias) } : d, erro: undefined, revisar: false };
   }, [c, item, criando, locationRevision]);
   const favoritar = (k: string) => {
@@ -120,7 +182,8 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
     }
   };
   function abrir(i?: Item) {
-    navegarPara(i ? "/relatorios/modelos/" + (i.modelo?.id ?? i.chave) : "/relatorios/novo");
+    const variacao = i?.modelo && i.def.modelo !== i.modelo.id ? "?variacao=" + i.def.modelo : "";
+    navegarPara(i ? "/relatorios/modelos/" + (i.modelo?.id ?? i.chave) + variacao : "/relatorios/novo");
   }
   function atualizar(id: string | undefined, tab: number, msg: string) {
     A(tab);
@@ -129,10 +192,7 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
     T((t) => t + 1);
     navegarPara(id ? "/relatorios/modelos/" + id : "/relatorios");
   }
-  const voltar = () => {
-    T((x) => x + 1);
-    navegarPara("/relatorios");
-  };
+  const voltar = () => navegarPara("/relatorios");
   if (!c)
     return (
       <div className="cr-app">
@@ -160,6 +220,11 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
       <Biblioteca
         {...{ c, lista, usuario, abrir, favoritos, favoritar, aba, trocar: A }}
         oculta={!!id || criando}
+        carregandoMais={!!pagina}
+        mais={() => {
+          const cursor = aba === 4 ? c.proxima : c.proximosModelos;
+          if (cursor) solicitar({ cursor, tipo: aba === 4 ? "emissoes" : "modelos" });
+        }}
       />
       {(id || criando) &&
         (!inicial || inicial.erro ? (
@@ -170,15 +235,15 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
         ) : (
           <Editor
             onEdicao={onEdicao}
-            key={caminho + window.location.search}
+            key={endereco}
             c={c}
             inicial={inicial.d as Definicao}
             revisar={!!inicial.revisar}
             item={item}
             voltar={voltar}
             atualizar={atualizar}
-            favorito={!!item && favoritos.includes(item.chave)}
-            favoritar={() => item && favoritar(item.chave)}
+            favoritos={favoritos}
+            favoritar={favoritar}
           />
         ))}
       {aviso && (

@@ -5,6 +5,7 @@ import { diasEntre } from "../pecuaria/rebanho/peso.calc.js";
 import { diaIatf } from "../pecuaria/reproducao/horarios.calc.js";
 import { desfechoGestacao } from "../pecuaria/reproducao/desfecho-gestacao.calc.js";
 import { tarefaNoEscopoOperacao } from "../pecuaria/protocolos/operacao.escopo.js";
+import { faseEtapaReprodutiva, resumirPreparo } from "../pecuaria/protocolos/resultados.calc.js";
 import { situacaoOperacionalTarefa } from "../pecuaria/protocolos/situacao.js";
 import { agrupados, booleano, data, dia, fonte, numero, texto } from "./pecuaria-campos.js";
 import { animais } from "./pecuaria-animais.js";
@@ -314,7 +315,21 @@ export async function programacoes(q: Contexto, agenda: boolean): Promise<Result
           rodada: true,
           tentativasExternas: {
             where: { revogadoEm: null, propriedadeId: q.propriedadeId },
-            select: { tentativa: { select: { animalId: true, status: true, propriedadeId: true } } },
+            select: {
+              participacaoId: true,
+              propriedadeId: true,
+              snapshot: true,
+              tentativa: {
+                select: {
+                  animalId: true,
+                  status: true,
+                  propriedadeId: true,
+                  tipo: true,
+                  data: true,
+                  tarefaId: true,
+                },
+              },
+            },
           },
         },
       },
@@ -354,11 +369,18 @@ export async function programacoes(q: Contexto, agenda: boolean): Promise<Result
             minute: "2-digit",
           })
         : null;
-    const vinculada = [
-      ...t.tentativas,
-      ...t.vinculos.map((v) => v.tentativa),
-      ...e.tentativasExternas.map((v) => v.tentativa),
-    ].some((x) => x?.status === "VALIDO" && x.animalId === e.animalId && x.propriedadeId === q.propriedadeId);
+    const vinculada =
+      [...t.tentativas, ...t.vinculos.map((v) => v.tentativa)].some(
+        (x) => x?.status === "VALIDO" && x.animalId === e.animalId && x.propriedadeId === q.propriedadeId,
+      ) ||
+      e.tentativasExternas.some(
+        ({ tentativa, ...vinculo }) =>
+          tentativa.animalId === e.animalId &&
+          participacaoExternaValida({ ...tentativa, participacoesExplicitas: [vinculo] }) === e.id,
+      );
+    const configuracao = t.etapa.configuracao;
+    const tipoConfigurado =
+      configuracao && typeof configuracao === "object" && !Array.isArray(configuracao) ? configuracao.tipo : null;
     return [
       {
         grupo: r.id,
@@ -372,7 +394,8 @@ export async function programacoes(q: Contexto, agenda: boolean): Promise<Result
         hora,
         atividade: t.nomeSnapshot ?? t.etapa.nome,
         procedimento: t.etapa.tipo,
-        ordem: t.etapa.ordem,
+        fase: faseEtapaReprodutiva(configuracao),
+        tipo: String(tipoConfigurado ?? t.etapa.tipo),
         situacao: situacaoOperacionalTarefa(t),
         vinculada,
       },
@@ -401,11 +424,13 @@ export async function programacoes(q: Contexto, agenda: boolean): Promise<Result
       const { inicio, programa, protocolo } = lista[0];
       const grupos = [...agrupados(lista, (t) => t.participacao).values()];
       const vinculados = grupos.filter((g) => g.some((t) => t.vinculada)).length;
-      const preparo = grupos.filter((g) => {
-        const tentativa = g.find((t) => t.procedimento === "TENTATIVA");
-        const anteriores = tentativa ? g.filter((t) => t.ordem < tentativa.ordem) : [];
-        return anteriores.length > 0 && anteriores.every((t) => t.situacao === "ATENDIDO");
-      }).length;
+      const preparo = grupos.filter(
+        (g) =>
+          resumirPreparo(
+            g.filter((t) => t.fase === "EXECUCAO"),
+            false,
+          ).situacao === "CONCLUIDO",
+      ).length;
       return {
         inicio,
         programa,
@@ -417,7 +442,7 @@ export async function programacoes(q: Contexto, agenda: boolean): Promise<Result
       };
     }),
     avisos: [
-      "Programações pelo início de referência. Participações não canceladas com tarefas. O preparo exige atendimento de todas as etapas anteriores à tentativa.",
+      "Programações pelo início de referência, com situação e vínculos atuais. Participações não canceladas com tarefas. O preparo exige todas as etapas de execução atendidas, exceto a tentativa. Diagnósticos posteriores ficam fora do preparo.",
     ],
   };
 }

@@ -6,6 +6,7 @@ import { temPermissao } from "../auth/papeis.js";
 import {
   definicaoSchema,
   criarCatalogo,
+  criarOrcamento,
   validar,
   executar,
   acessivel,
@@ -86,41 +87,72 @@ export function acessoMantido(antes: unknown, agora: Escopo["assinatura"]) {
   return (
     agora.dono ||
     (!r.data.dono &&
-      (["flags", "abas", "areas"] as const).every((k) => r.data[k].every((a) => agora[k].includes(a))))
+      (["flags", "abas", "areas"] as const).every((k) =>
+        r.data[k].every(
+          (a) =>
+            agora[k].includes(a) ||
+            (k === "flags" && (a === "pecuariaSomenteLeitura" || a === "restringirGestao")),
+        ),
+      ))
   );
 }
 const infoModelo = { id: true, autorId: true, versao: true, definicao: true, compartilhado: true } as const;
 const infoEmissao = { id: true, definicao: true, acesso: true, criadoEm: true } as const;
-export async function biblioteca(e: Escopo) {
+// O histórico não leva linhas para a biblioteca. Paginar também as definições,
+// que podem conter centenas de colunas e ter permissões diferentes das atuais.
+const tamanhoPagina = 12;
+export async function historico(e: Escopo, cursor?: string, incluir?: string) {
+  if (!e.podeExportar || e.propriedadeId == null) return { emissoes: [], proxima: null };
+  const where = { propriedadeId: e.propriedadeId, autorId: e.usuario.id };
+  const pagina = await prisma.emissaoRelatorioCentral.findMany({
+    where,
+    select: infoEmissao,
+    orderBy: [{ criadoEm: "desc" }, { id: "desc" }],
+    take: tamanhoPagina + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+  });
+  const registros = pagina.slice(0, tamanhoPagina);
+  const proxima = pagina.length > tamanhoPagina ? registros[tamanhoPagina - 1].id : null;
+  if (incluir && !registros.some((r) => r.id === incluir)) {
+    const solicitada = await prisma.emissaoRelatorioCentral.findFirst({
+      where: { ...where, id: incluir },
+      select: infoEmissao,
+    });
+    if (solicitada) registros.push(solicitada);
+  }
+  return {
+    emissoes: registros.flatMap((r) =>
+      acessoMantido(r.acesso, e.assinatura) && acessivel(r.definicao, e.catalogo)
+        ? [{ id: r.id, criadoEm: r.criadoEm, definicao: r.definicao }]
+        : [],
+    ),
+    proxima,
+  };
+}
+export async function modelosSalvos(e: Escopo, cursor?: string, incluir?: string) {
   const autorId = e.usuario.id,
     propriedadeId = e.propriedadeId;
-  const salvos =
-    propriedadeId == null
-      ? []
-      : await prisma.modeloRelatorioCentral.findMany({
-          where: { propriedadeId, OR: [{ autorId }, { compartilhado: true }] },
-          select: infoModelo,
-          orderBy: { atualizadoEm: "desc" },
-        });
-  const historico =
-    propriedadeId == null || !e.podeExportar
-      ? []
-      : await prisma.emissaoRelatorioCentral.findMany({
-          where: { propriedadeId, autorId },
-          select: infoEmissao,
-          orderBy: { criadoEm: "desc" },
-        });
+  if (propriedadeId == null) return { salvos: [], proximosModelos: null };
+  const where = { propriedadeId, OR: [{ autorId }, { compartilhado: true }] };
+  const pagina = await prisma.modeloRelatorioCentral.findMany({
+    where,
+    select: infoModelo,
+    orderBy: [{ atualizadoEm: "desc" }, { id: "desc" }],
+    take: tamanhoPagina + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+  });
+  const registros = pagina.slice(0, tamanhoPagina);
+  const proximosModelos = pagina.length > tamanhoPagina ? registros[tamanhoPagina - 1].id : null;
+  if (incluir && !registros.some((r) => r.id === incluir)) {
+    const solicitado = await prisma.modeloRelatorioCentral.findFirst({
+      where: { ...where, id: incluir },
+      select: infoModelo,
+    });
+    if (solicitado) registros.push(solicitado);
+  }
   return {
-    sitios: e.selecionados.map(({ nome, id }) => ({ nome, id })),
-    propriedadeId,
-    podeExportar: e.podeExportar,
-    fontes: [...e.catalogo.values()].map(({ fonte: { chaveAnimal, dataEvento, ...resto } }) => ({
-      ...resto,
-      porAnimal: !!chaveAnimal,
-      temData: !!dataEvento,
-    })),
-    modelos: modelosDisponiveis(e),
-    salvos: salvos.flatMap((r) =>
+    proximosModelos,
+    salvos: registros.flatMap((r) =>
       acessivel(r.definicao, e.catalogo)
         ? [
             {
@@ -133,11 +165,23 @@ export async function biblioteca(e: Escopo) {
           ]
         : [],
     ),
-    emissoes: historico.flatMap((r) =>
-      acessoMantido(r.acesso, e.assinatura) && acessivel(r.definicao, e.catalogo)
-        ? [{ id: r.id, criadoEm: r.criadoEm, definicao: r.definicao }]
-        : [],
-    ),
+  };
+}
+export async function biblioteca(e: Escopo, incluir?: string) {
+  const propriedadeId = e.propriedadeId;
+  return {
+    usuarioId: e.usuario.id,
+    ...(await modelosSalvos(e, undefined, incluir)),
+    ...(await historico(e, undefined, incluir)),
+    sitios: e.selecionados.map(({ nome, id }) => ({ nome, id })),
+    propriedadeId,
+    podeExportar: e.podeExportar,
+    fontes: [...e.catalogo.values()].map(({ fonte: { chaveAnimal, dataEvento, ...resto } }) => ({
+      ...resto,
+      porAnimal: !!chaveAnimal,
+      temData: !!dataEvento,
+    })),
+    modelos: modelosDisponiveis(e),
   };
 }
 // Fontes sem atribuição individual ou por sítio. No consolidado entram uma vez,
@@ -147,6 +191,11 @@ const cadastrosFazenda = new Set([
   "fin-categorias",
   "fin-grupos",
   "fin-parceiros",
+  "genitores",
+  "materiais",
+  "dietas",
+  "etapas",
+  "tiposExame",
   "adm-papeis",
   "adm-acessos",
   "est-produtos",
@@ -157,6 +206,7 @@ export async function consultar(e: Escopo, d: Definicao, paginas?: number[], por
   validar(d, e.catalogo);
   // Não unir por animal entre sítios diferentes. A posição de cada sítio é independente.
   const tabelas: Tabela[] = [];
+  const orcamento = criarOrcamento();
   const unico = d.secoes.some((secao) => posicoesEstoque.has(secao.fonte)) && (await modoEstoque()) === "UNICO";
   const globais = d.secoes.map(
     (secao) => cadastrosFazenda.has(secao.fonte) || (unico && posicoesEstoque.has(secao.fonte)),
@@ -178,17 +228,41 @@ export async function consultar(e: Escopo, d: Definicao, paginas?: number[], por
     const incluir = (_: unknown, i: number) => primeira || !globais[i];
     const secoes = d.secoes.filter(incluir);
     const pg = paginas && d.secoes.map((_, i) => paginas[tabelas.length + i] ?? 1).filter(incluir);
-    const executadas = secoes.length ? await executar({ ...d, secoes }, e.catalogo, ctx, pg, porPagina) : [];
+    const executadas = secoes.length
+      ? await executar({ ...d, secoes }, e.catalogo, ctx, pg, porPagina, orcamento)
+      : [];
     let j = 0;
     for (const global of globais) {
-      if (global && !primeira) tabelas.push({ linhas: [], avisos: [], total: 0, fazenda: true });
-      else {
+      if (global && !primeira) {
+        const vazia = { linhas: [], avisos: [], total: 0, fazenda: true };
+        orcamento.tabela(vazia);
+        tabelas.push(vazia);
+      } else {
         const t = executadas[j++];
+        if (global) orcamento.bytes(15);
         tabelas.push(global ? { ...t, fazenda: true } : t);
       }
     }
   }
   return tabelas;
+}
+function conflitoUnico(e: unknown) {
+  return e != null && typeof e === "object" && "code" in e && e.code === "P2002";
+}
+function mesmaDefinicao(a: unknown, b: Definicao) {
+  // JSONB não preserva a ordem das chaves.
+  const lida = definicaoSchema.safeParse(a);
+  return lida.success && JSON.stringify(lida.data) === JSON.stringify(definicaoSchema.parse(b));
+}
+// A chave de repetição do cliente não pode decidir o ID de um modelo de outro autor.
+async function idCriacao(autor: number, sitio: number, pedido: string) {
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`modelo:${autor}:${sitio}:${pedido}`)),
+  );
+  const hex = Array.from(bytes.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), "4" + hex.slice(13, 16), "a" + hex.slice(17, 20), hex.slice(20)].join(
+    "-",
+  );
 }
 export async function salvar(
   e: Escopo,
@@ -196,15 +270,34 @@ export async function salvar(
   compartilhado: boolean,
   id?: string,
   versao?: number,
+  solicitacao?: string,
 ) {
   validar(definicao, e.catalogo);
   const propriedadeId = sitio(e),
     autorId = e.usuario.id;
-  if (!id)
-    return prisma.modeloRelatorioCentral.create({
-      data: { autorId, propriedadeId, definicao, compartilhado },
-      select: { id: true, versao: true },
-    });
+  if (!id) {
+    const chave = solicitacao && (await idCriacao(autorId, propriedadeId, solicitacao));
+    try {
+      return await prisma.modeloRelatorioCentral.create({
+        data: { ...(chave ? { id: chave } : {}), autorId, propriedadeId, definicao, compartilhado },
+        select: { id: true, versao: true },
+      });
+    } catch (erro) {
+      if (!chave || !conflitoUnico(erro)) throw erro;
+      const anterior = await prisma.modeloRelatorioCentral.findFirst({
+        where: { autorId, propriedadeId, id: chave },
+        select: infoModelo,
+      });
+      if (
+        !anterior ||
+        anterior.versao !== 1 ||
+        anterior.compartilhado !== compartilhado ||
+        !mesmaDefinicao(anterior.definicao, definicao)
+      )
+        throw new ErroRelatorio("Esta solicitação de criação já foi usada. Confira Meus relatórios.", 409);
+      return { id: anterior.id, versao: anterior.versao };
+    }
+  }
   if (!versao) throw new ErroRelatorio("Versão do modelo ausente.");
   const res = await prisma.modeloRelatorioCentral.updateMany({
     where: { id, autorId, propriedadeId, versao },
@@ -238,24 +331,28 @@ export async function emitir(e: Escopo, d: Definicao, solicitacao: string) {
   const anterior = await prisma.emissaoRelatorioCentral.findUnique({ where, select: { id: true } });
   const confirmar = async (id: string) => {
     const emissao = await lerEmissao(e, id);
-    // A ordem de chaves do jsonb pode diferir da ordem do pedido. O schema as normaliza.
-    if (JSON.stringify(definicaoSchema.parse(emissao.definicao)) !== JSON.stringify(definicaoSchema.parse(d)))
+    if (!mesmaDefinicao(emissao.definicao, d))
       throw new ErroRelatorio("Esta solicitação já foi usada para outro relatório.", 409);
     return emissao;
   };
   if (anterior) return confirmar(anterior.id);
   const resultado = await consultar(e, d);
   if (!resultado.some((t) => t.total)) throw new ErroRelatorio("Não há registros para emitir.");
-  if (new TextEncoder().encode(JSON.stringify(resultado)).length > 8_000_000)
-    throw new ErroRelatorio(
-      "Esta emissão excede o tamanho suportado. Divida o período em intervalos menores.",
-      413,
-    );
-  const r = await prisma.emissaoRelatorioCentral.upsert({
-    where,
-    update: {},
-    create: { ...chave, acesso: e.assinatura, definicao: d, resultado },
-    select: { id: true },
-  });
-  return confirmar(r.id);
+  let id: string;
+  try {
+    const r = await prisma.emissaoRelatorioCentral.upsert({
+      where,
+      update: {},
+      create: { ...chave, acesso: e.assinatura, definicao: d, resultado },
+      select: { id: true },
+    });
+    id = r.id;
+  } catch (erro) {
+    // Dois envios simultâneos podem disputar o insert quando update é vazio.
+    if (!conflitoUnico(erro)) throw erro;
+    const existente = await prisma.emissaoRelatorioCentral.findUnique({ where, select: { id: true } });
+    if (!existente) throw erro;
+    id = existente.id;
+  }
+  return confirmar(id);
 }

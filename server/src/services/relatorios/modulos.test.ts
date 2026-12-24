@@ -13,6 +13,7 @@ const banco = vi.hoisted(() => ({
   centroCusto: { findMany: vi.fn() },
   movimentoEstoque: { findMany: vi.fn(), groupBy: vi.fn() },
   itemFolhaSalarial: { findMany: vi.fn() },
+  remuneracaoFuncionario: { findMany: vi.fn() },
   contaFinanceira: { findMany: vi.fn() },
   operacao: { findMany: vi.fn() },
   alocacaoPartidaEstoque: { findMany: vi.fn() },
@@ -127,6 +128,51 @@ describe("catálogo de relatórios por área e ação", () => {
     const usuarios = await p.consultar("adm-acessos", contexto(), ["nome", "personalizado"]);
     expect(usuarios.linhas).toEqual([{ nome: "Teste", personalizado: true }]);
     expect(banco.usuario.findMany.mock.calls[0][0].select).not.toHaveProperty("senhaHash");
+  });
+  it("mostra as ações autorizadas mesmo que as flags da conta dona estejam incompletas", async () => {
+    banco.usuario.findMany.mockResolvedValueOnce([
+      pessoa({ dono: true, areas: [], abas: [], flags: ["pecuariaSomenteLeitura", "restringirGestao"] }),
+      pessoa({
+        areas: ["financeiro"],
+        abas: ["relatorio"],
+        flags: ["verSalarios", "verValores", "enviarAplicacoesTablet"],
+      }),
+    ]);
+    const { linhas } = await provedorModulos(pessoa()).consultar("adm-acessos", contexto(), [
+      "financeiro",
+      "pecuaria",
+      "gerenciarAcessos",
+      "verValores",
+      "verSalarios",
+      "pecuariaSomenteLeitura",
+      "restringirGestao",
+      "enviarAplicacoesTablet",
+      "abas",
+    ]);
+    expect(linhas).toEqual([
+      {
+        financeiro: true,
+        pecuaria: true,
+        gerenciarAcessos: true,
+        verValores: true,
+        verSalarios: true,
+        pecuariaSomenteLeitura: false,
+        restringirGestao: false,
+        enviarAplicacoesTablet: true,
+        abas: null,
+      },
+      {
+        financeiro: true,
+        pecuaria: false,
+        gerenciarAcessos: false,
+        verValores: true,
+        verSalarios: false,
+        pecuariaSomenteLeitura: false,
+        restringirGestao: false,
+        enviarAplicacoesTablet: false,
+        abas: "Relatórios",
+      },
+    ]);
   });
 });
 
@@ -308,6 +354,70 @@ describe("valores e reconciliação nas consultas de caixa", () => {
     await expect(provedorModulos(u).consultar("fin-folha", contexto(u), ["devido"])).rejects.toMatchObject({
       status: 403,
     });
+  });
+  it("encerra a remuneração na saída e preserva versões com fim anterior ou vínculo ainda aberto", async () => {
+    const versao = (fim: string | null, saida: string | null) => ({
+      vinculo: { funcionario: { nome: "Pessoa" }, saida: saida && new Date(saida) },
+      fim: fim && new Date(fim),
+    });
+    banco.remuneracaoFuncionario.findMany.mockResolvedValueOnce([
+      versao(null, "2026-12-20"),
+      versao("2026-12-12", "2026-12-20"),
+      versao(null, null),
+    ]);
+    const { linhas } = await provedorModulos(pessoa()).consultar("fin-remuneracoes", contexto(), ["fim"]);
+    expect(linhas).toEqual([{ fim: "2026-12-20" }, { fim: "2026-12-12" }, { fim: null }]);
+    expect(banco.remuneracaoFuncionario.findMany.mock.calls[0][0].where.vinculo).toMatchObject({
+      propriedadeId: 2,
+      admissao: { lte: new Date("2026-12-31") },
+      OR: [{ saida: null }, { saida: { gte: new Date("2026-12-01") } }],
+    });
+  });
+  it("limita as pendências às adesões atuais sem item na mesma competência, antes de paginar", async () => {
+    banco.$queryRaw.mockResolvedValueOnce([
+      {
+        nome: "Pessoa",
+        funcao: null,
+        motivo: "VIGENCIA_PARCIAL",
+        competencia: new Date("2026-12-01"),
+        vencimento: new Date("2027-01-05"),
+      },
+    ]);
+    const { linhas } = await provedorModulos(pessoa()).consultar(
+      "fin-pendencias-folha",
+      {
+        ...contexto(),
+        inicio: "2026-12-14",
+      },
+      ["nome", "competencia", "vencimento", "motivo"],
+    );
+    expect(linhas).toEqual([
+      {
+        nome: "Pessoa",
+        motivo: "Vigência parcial",
+        competencia: "2026-12-01",
+        vencimento: "2027-01-05",
+      },
+    ]);
+    const [q] = banco.$queryRaw.mock.calls[0];
+    expect(q.sql).toContain("cfg.habilitada");
+    expect(q.sql).toContain("ORDER BY r.vigencia DESC LIMIT 1");
+    expect(q.sql).toContain("NOT EXISTS");
+    expect(q.sql).toContain(
+      'i."vinculoId" = v.id AND f."propriedadeId" = p.id AND f.competencia = pend.competencia',
+    );
+    expect(q.values).toMatchObject([
+      2,
+      "2026-12-01",
+      "2026-12-31",
+      expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+      101,
+    ]);
+    const u = pessoa({ flags: [] });
+    await expect(
+      provedorModulos(u).consultar("fin-pendencias-folha", contexto(u), ["motivo"]),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(banco.$queryRaw).toHaveBeenCalledTimes(1);
   });
 });
 

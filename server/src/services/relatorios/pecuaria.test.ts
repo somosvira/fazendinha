@@ -17,6 +17,9 @@ const db = vi.hoisted(() => ({
   busca: vi.fn(),
   auditoriaPecuaria: { findMany: vi.fn() },
   animal: { findMany: vi.fn() },
+  controleHistoricoLeite: { findMany: vi.fn() },
+  medicaoLeite: { findMany: vi.fn() },
+  tarefaProtocolo: { findMany: vi.fn() },
   ocorrenciaSanitaria: { findMany: vi.fn() },
   tentativaReprodutiva: { findMany: vi.fn() },
 }));
@@ -234,6 +237,176 @@ describe("Catálogo de Pecuária", () => {
 });
 
 describe("Regras dos relatórios", () => {
+  it("preserva o dia civil do fim da carência, inclusive em doses lançadas sem hora", async () => {
+    db.animal.findMany.mockResolvedValueOnce([
+      {
+        id: "a",
+        sexo: "F",
+        brinco: "7",
+        destinos: [{ aptidao: "LEITE" }],
+        aplicacaoProdutos: [
+          {
+            data: new Date(q.inicio),
+            aplicadaEm: null,
+            precisaoTemporal: "DIA",
+            estadoCarenciaLeite: "INFORMADO",
+            estadoCarenciaCarne: "INFORMADO",
+            carenciaLeiteHoras: 24,
+            carenciaCarneHoras: 0,
+          },
+        ],
+      },
+    ]);
+    const r = await provedorPecuaria(usuario).consultar("carencias", q, [
+      "destino",
+      "ate",
+      "aproximado",
+      "prazoZero",
+    ]);
+    expect(r.linhas).toMatchObject([
+      { destino: "Leite", ate: "2026-01-02", aproximado: true, prazoZero: false },
+      { destino: "Carne", ate: "2026-01-01", aproximado: true, prazoZero: true },
+    ]);
+  });
+  it("conta na execução só o vínculo externo que confere com a tentativa atual", async () => {
+    const tarefa = (id: string, data: string) => ({
+      etapa: { tipo: "APLICACAO", ordem: 1 },
+      previstaPara: new Date(q.fim),
+      precisaoTemporal: "DIA",
+      realizadaEm: new Date(q.inicio),
+      tentativas: [],
+      vinculos: [],
+      execucao: {
+        protocolo: { nome: "IATF" },
+        id,
+        animalId: id,
+        rodada: { id: "r", nome: "Rodada", inicioReferencia: new Date(q.inicio), precisaoTemporal: "DIA" },
+        tentativasExternas: [
+          {
+            participacaoId: id,
+            propriedadeId: 1,
+            tentativa: {
+              animalId: id,
+              propriedadeId: 1,
+              status: "VALIDO",
+              tipo: "IA",
+              data: new Date(q.fim),
+              tarefaId: null,
+            },
+            snapshot: { propriedadeId: 1, animalId: id, tipo: "IA", data },
+          },
+        ],
+      },
+    });
+    db.tarefaProtocolo.findMany.mockResolvedValueOnce([
+      tarefa("a", q.fim),
+      {
+        ...tarefa("a", q.fim),
+        realizadaEm: null,
+        etapa: { tipo: "EXAME", configuracao: { tipo: "AVALIACAO", planoAvaliacao: { tipo: "DIAGNOSTICO" } } },
+      },
+      { ...tarefa("b", q.inicio), realizadaEm: null },
+    ]);
+    const r = await provedorPecuaria(usuario).consultar("execucaoIatf", q, [
+      "incluidos",
+      "vinculados",
+      "semVinculo",
+      "preparo",
+    ]);
+    expect(r.linhas).toEqual([{ incluidos: 2, vinculados: 1, semVinculo: 1, preparo: 1 }]);
+  });
+  it("não atribui a uma nova lactação o volume de um ciclo anterior nos modelos 64 e 1031", async () => {
+    const p = provedorPecuaria(usuario);
+    for (const id of [64, 1031])
+      expect(p.modelos.find((m) => m.id === id)?.campos).toEqual(
+        expect.arrayContaining(["dataControleAtual", "litrosControleAtual"]),
+      );
+    const inicio = "2026-01-15";
+    db.busca.mockResolvedValueOnce({
+      total: 3,
+      itens: ["a", "b", "c"].map((id) => ({ id, sexo: "F", valores: { start: id === "c" ? null : inicio } })),
+    });
+    const ficha = (id: string, data: string, litros: number, atual: boolean) => ({
+      animalId: id,
+      animal: { brinco: id },
+      unidade: "L",
+      total: { toNumber: () => litros },
+      inicio: new Date(data),
+      fim: new Date(data),
+      lactacao: {
+        id: id + (atual ? "2" : "1"),
+        animalId: id,
+        inicio: new Date(atual ? inicio : q.inicio),
+        encerradaEm: atual ? null : new Date("2026-01-10"),
+      },
+    });
+    const fichas = [ficha("a", q.inicio, 40, false), ficha("b", inicio, 25, true), ficha("b", q.fim, 20, true)];
+    db.controleHistoricoLeite.findMany.mockResolvedValueOnce(fichas).mockResolvedValueOnce(fichas);
+    db.medicaoLeite.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const r = await p.consultar("animais", q, ["dataControleAtual", "litrosControleAtual"]);
+    expect(db.busca).toHaveBeenCalledWith(
+      expect.objectContaining({ colunas: expect.arrayContaining(["start"]) }),
+      1,
+    );
+    expect(r.linhas).toEqual([
+      { animalId: "a", dataControleAtual: null, litrosControleAtual: null },
+      { animalId: "b", dataControleAtual: q.fim, litrosControleAtual: 20 },
+      { animalId: "c", dataControleAtual: null, litrosControleAtual: null },
+    ]);
+    expect((await p.consultar("controles", q, ["litros"])).linhas).toContainEqual({
+      animalId: "a",
+      data: q.inicio,
+      litros: 40,
+    });
+  });
+  it("projeta apenas fêmeas leiteiras e mantém o balanço entre secagem e parto", async () => {
+    const due = "2026-03-05";
+    db.busca.mockResolvedValueOnce({
+      total: 4,
+      itens: [
+        { id: "a", sexo: "F", aptidao: "LEITE", valores: { prod: "Lactante", dryPlan: "2026-02-10", due } },
+        { id: "b", sexo: "F", aptidao: "CORTE", valores: { due } },
+        { id: "c", sexo: "F", aptidao: "LEITE", valores: { prod: "Seca", due } },
+        { id: "d", sexo: "F", aptidao: "LEITE", valores: { prod: "Lactante", dryPlan: q.inicio, due } },
+      ],
+    });
+    const r = await provedorPecuaria(usuario).consultar("projecaoLeite", q, [
+      "mes",
+      "inicio",
+      "entradas",
+      "secagens",
+      "fim",
+    ]);
+    expect(r.linhas.slice(0, 2)).toEqual([
+      { mes: "2026-02", inicio: 2, entradas: 0, secagens: 1, fim: 1 },
+      { mes: "2026-03", inicio: 1, entradas: 2, secagens: 0, fim: 3 },
+    ]);
+    expect(r.linhas.at(-1)).toEqual({ mes: "2027-01", inicio: 3, entradas: 0, secagens: 3, fim: 0 });
+    expect(r.avisos?.join(" ")).toContain("sem data futura de secagem");
+  });
+  it("distingue a transferência no último dia da faixa de uma morte registrada nesse dia", async () => {
+    const desde = new Date(q.inicio),
+      ate = new Date(q.fim);
+    const cria = { dataNascimento: desde, nascimentoEstimado: false, localizacoes: [{ desde, ate }], baixas: [] };
+    db.animal.findMany.mockResolvedValueOnce([
+      cria,
+      { ...cria, baixas: [{ data: ate, tipo: "MORTE" }] },
+      {
+        ...cria,
+        localizacoes: [
+          { desde, ate },
+          { desde: ate, ate: null },
+        ],
+      },
+    ]);
+    const r = await provedorPecuaria(usuario).consultar("sobrevivencia", q, [
+      "acompanhados",
+      "mortes",
+      "incompletos",
+      "sobrevivencia",
+    ]);
+    expect(r.linhas[0]).toEqual({ acompanhados: 2, mortes: 1, incompletos: 1, sobrevivencia: 50 });
+  });
   it("confere a chave do documento, o vínculo ao animal e a data antes de mostrar a desmama", () => {
     const registro = { CDANIMAL: "20", DTDESMAMA: "2026-01-20", OBSDESMAMA: "privado" };
     const doc = { tabela: "ANIMAL:DTDESMAMA", chave: "20", fonteSha256: "f".repeat(64), registro };

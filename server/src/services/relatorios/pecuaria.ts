@@ -14,7 +14,14 @@ import type { ConsultaRelatorio } from "../pecuaria/relatorios/tipos.js";
 import { animais, calcularGanhos, enriquecerBaixas } from "./pecuaria-animais.js";
 import { fontesDoCatalogo } from "./pecuaria-campos.js";
 import { fontesRebanho, rebanho } from "./pecuaria-rebanho.js";
-import { controles, controlesHistoricos, fontesLeite, lactacoes, projecaoLeite } from "./pecuaria-leite.js";
+import {
+  controles,
+  controlesHistoricos,
+  fontesLeite,
+  lactacoes,
+  projecaoLeite,
+  ultimoControle,
+} from "./pecuaria-leite.js";
 import { modelosPecuaria } from "./pecuaria-modelos.js";
 import {
   concepcaoPosParto,
@@ -46,7 +53,12 @@ export const fontesPorLote = new Set([
 const porPagina = new Set(["estoque", "ordenhas", "coletas", "vendas"]);
 async function consultar(id: string, q: Contexto, campos: string[], valores: boolean): Promise<Resultado> {
   switch (id) {
-    case "animais":
+    case "animais": {
+      if (!campos.some((c) => c === "dataControleAtual" || c === "litrosControleAtual")) return animais(q, campos);
+      const r = await animais(q, [...campos, "inicioLactacao"]);
+      if ((r.total ?? 0) <= q.limite) r.avisos = [...(r.avisos ?? []), ...(await ultimoControle(q, r.linhas))];
+      return r;
+    }
     case "peso":
       return animais(q, campos);
     case "desmamasDocumentais":

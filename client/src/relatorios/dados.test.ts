@@ -6,6 +6,8 @@ import {
   periodo,
   reorganizar,
   textoCSV,
+  valor,
+  titulo,
   type Catalogo,
   type Resultado,
   type Secao,
@@ -97,6 +99,40 @@ describe("Definições e arquivos da central", () => {
     expect(arquivo).toContain('"\'  +2+2";"-9,95"');
     expect(arquivo).toContain('"Mimosa";"14,5"');
     expect(arquivo).toContain('"Total sem repetir animais";"Leite (L)";"14,5"');
+  });
+  it("mantém nomes e identificadores literais e traduz apenas os códigos dos campos conhecidos", () => {
+    expect(valor("VENDA", { id: "animal", nome: "Brinco" }, { fonte: "animais", campo: "animal" })).toBe("VENDA");
+    expect(valor("2026-04-07", { id: "nome", nome: "Nome" }, { fonte: "leite", campo: "nome" })).toBe(
+      "2026-04-07",
+    );
+    expect(valor("VENDA", { id: "tipo", nome: "Saída" }, { fonte: "baixas", campo: "tipo" })).toBe("Venda");
+    expect(valor(false, { id: "ativo", nome: "Ativo" }, { fonte: "leite", campo: "ativo" })).toBe("Não");
+  });
+  it("a soma dos controles diários é expressa em litros", () => {
+    const fonte = { ...c.fontes[0], id: "controles", campos: [{ id: "litros", nome: "Leite", unidade: "L/dia" }] };
+    expect(titulo({ ...c, fontes: [fonte] }, { fonte: "controles", campo: "litros", agregacao: "soma" })).toBe(
+      "Soma · Leite (L)",
+    );
+  });
+  it("exporta a abrangência da fazenda, os critérios e ressalvas da consulta", () => {
+    const d = definicaoModelo({
+      id: 1,
+      nome: "Leite",
+      fonte: "leite",
+      descricao: "",
+      campos: ["animal"],
+      filtros: [{ campo: "animal", op: "igual", valor: "001" }],
+    });
+    const csv = textoCSV(c, {
+      id: "1",
+      criadoEm: "2026-05-12",
+      definicao: d,
+      tabelas: [{ total: 1, fazenda: true, linhas: [["001"]], avisos: ["Coleta parcial"] }],
+    });
+    expect(csv).toContain("Toda a fazenda");
+    expect(csv).not.toContain("Sítio de teste");
+    expect(csv).toContain("Animal · é igual a 001");
+    expect(csv).toContain("Coleta parcial");
   });
   it("recupera somente modelos legados do titular e do sítio com todas as colunas liberadas", () => {
     const chave = "terrano:relatorios:modelos:v1:11:9";

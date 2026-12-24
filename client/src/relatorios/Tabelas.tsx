@@ -5,7 +5,9 @@ import { arrastavel } from "./Campos";
 import {
   porLinha,
   campo,
-  operacoes,
+  resumoFiltro,
+  criterios,
+  contextoPeriodo,
   porFonte,
   titulo,
   valor,
@@ -102,7 +104,7 @@ export function Tabelas({
                       disabled={emitido}
                       onClick={() => alterar(i, { ...s, filtros: s.filtros.filter((_, k) => j !== k) })}
                     >
-                      {titulo(c, s.colunas[x.indice])} · {operacoes[x.op]} {x.valor}
+                      {resumoFiltro(c, s, x)}
                       {!emitido && <X />}
                     </button>
                   ))}
@@ -193,6 +195,16 @@ export function Tabelas({
     </>
   );
 }
+// Uma tabela de 100 colunas em A4 deixa poucos milímetros por valor.
+// Nos blocos seguintes repita a primeira coluna e o número da linha.
+function blocosDeImpressao(s: Secao) {
+  const indices = s.colunas.map((_, i) => i);
+  if (indices.length <= 9) return [indices];
+  const blocos: number[][] = [];
+  for (let inicio = 1; inicio < indices.length; inicio += 8)
+    blocos.push([0, ...indices.slice(inicio, inicio + 8)]);
+  return blocos;
+}
 export function Impressao({
   c,
   d,
@@ -208,33 +220,51 @@ export function Impressao({
     <article className="cr-papel">
       <h1>{d.nome}</h1>
       <p>
-        {c.sitios[0].nome} · {d.inicio.split("-").reverse().join("/")} a {d.fim.split("-").reverse().join("/")} ·{" "}
+        {tabelas.every((t) => t.fazenda) ? "Toda a fazenda" : c.sitios[0].nome} · {contextoPeriodo(c, d)} ·{" "}
         {new Date(criadoEm).toLocaleString("pt-BR")}
       </p>
       {d.secoes.map((s, i) => (
         <div key={i}>
-          <h2>{porFonte(c, s.fonte).linha}</h2>
-          {tabelas[i].avisos.map((a) => (
+          <h2>
+            {tabelas[i].fazenda ? "Toda a fazenda · " : ""}
+            {porFonte(c, s.fonte).linha}
+          </h2>
+          {criterios(c, d, s, tabelas[i]).map((a) => (
             <p key={a}>{a}</p>
           ))}
-          <table>
-            <thead>
-              <tr>
-                {s.colunas.map((x, j) => (
-                  <th key={j}>{titulo(c, x)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {tabelas[i].linhas.map((l, n) => (
-                <tr key={n}>
-                  {s.colunas.map((x, j) => (
-                    <td key={j}>{valor(l[j], campo(c, x), x)}</td>
+          {blocosDeImpressao(s).map((indices, bloco, blocos) => {
+            const colunas = indices.map((j) => ({ j, col: s.colunas[j], k: campo(c, s.colunas[j]) }));
+            const dividida = blocos.length > 1;
+            return (
+              <table key={bloco}>
+                {dividida && (
+                  <caption>
+                    Parte {bloco + 1} de {blocos.length} · {porFonte(c, s.fonte).nome}
+                  </caption>
+                )}
+                <thead>
+                  <tr>
+                    {dividida && <th scope="col">Linha</th>}
+                    {colunas.map(({ j, col }) => (
+                      <th scope="col" key={j}>
+                        {titulo(c, col)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tabelas[i].linhas.map((l, n) => (
+                    <tr key={n}>
+                      {dividida && <th scope="row">{n + 1}</th>}
+                      {colunas.map(({ j, k, col }) => (
+                        <td key={j}>{valor(l[j], k, col)}</td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            );
+          })}
           <Totais t={tabelas[i]} s={s} c={c} />
         </div>
       ))}

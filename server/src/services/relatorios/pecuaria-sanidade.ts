@@ -1,9 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { env } from "../../env.js";
 import { carregarFontesCustoTx } from "../pecuaria/custos/custos.js";
 import { componentesDaFonte, consolidarCustos } from "../pecuaria/custos/custos.calc.js";
 import { calcularPrazoCarencia } from "../pecuaria/sanidade/carencia.calc.js";
+import { diaCivil } from "../pecuaria/sanidade/alertas/datas.calc.js";
 import { lerEscoreCorporal, TIPO_EXAME_ESCORE_CORPORAL } from "../pecuaria/reproducao/escore-corporal.calc.js";
 import { observacoesRelatorio } from "../pecuaria/relatorios/sanidade-leite.js";
 import { agrupados, booleano, brinco, data, dia, fonte, numero, texto } from "./pecuaria-campos.js";
@@ -297,7 +297,7 @@ export async function carencias(q: Contexto): Promise<Resultado> {
           data: q.fim,
           destino: destino === "LEITE" ? "Leite" : "Carne",
           estado: p.estado,
-          ate: p.estado === "CONHECIDO" ? dia(p.ate) : null,
+          ate: p.estado === "CONHECIDO" ? diaCivil(p.ate) : null,
           prazoZero: p.estado === "CONHECIDO" ? (p.prazoZero ?? false) : null,
           aproximado: p.estado === "CONHECIDO" ? p.precisaoAproximada : null,
           revisaoLeite,
@@ -306,7 +306,7 @@ export async function carencias(q: Contexto): Promise<Resultado> {
       });
     }),
     avisos: [
-      "Posição atual do rebanho, considerando doses até a data final. A consulta não determina liberação clínica.",
+      "Rebanho atual, com doses até a data final. O término usa a data civil de São Paulo. A consulta não determina liberação clínica.",
     ],
   };
 }
@@ -322,24 +322,11 @@ export function custos(q: Contexto, valores: boolean): Promise<Resultado> {
       if (!animais.length) return { linhas: [] };
       const brincos = new Map(animais.map((a) => [a.id, a.brinco]));
       const animalIds = [...brincos.keys()];
-      const fontes = await carregarFontesCustoTx(tx, propriedadeId, { animalIds });
-      if (env.NUTRICAO_MENSAL_ENABLED) {
-        const diarias = await tx.participacaoConsumoDiario.findMany({
-          where: {
-            animalId: { in: animalIds },
-            dia: {
-              mes: { propriedadeId },
-              situacao: "EFETIVADO",
-              data: { gte: new Date(q.inicio), lte: new Date(q.fim) },
-            },
-          },
-          select: { id: true },
-        });
-        if (diarias.length)
-          fontes.push(
-            ...(await carregarFontesCustoTx(tx, propriedadeId, { ids: { NUTRICAO: diarias.map((d) => d.id) } })),
-          );
-      }
+      const fontes = await carregarFontesCustoTx(tx, propriedadeId, {
+        animalIds,
+        periodoFatos: { inicio: q.inicio, fim: q.fim },
+        incluirDiariasDoGrupo: true,
+      });
       const recorte = fontes.filter((f) => brincos.has(f.animalId) && f.data >= q.inicio && f.data <= q.fim);
       const r = consolidarCustos(recorte.flatMap(componentesDaFonte), valores);
       return {

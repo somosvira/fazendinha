@@ -1,6 +1,13 @@
 import { comPropriedade } from "@/propriedadeScope";
 import { getHojeISO } from "@/lib/hoje";
 import { formatarCelula } from "@/pecuaria/relatorios/catalogo";
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
+import {
+  ROTULO_PAPEL_REPRODUTIVO,
+  ROTULO_SITUACAO,
+  ROTULO_TIPO_BAIXA,
+  ROTULO_CLASSE_MOTIVO,
+} from "@/pecuaria/rebanho/lib/rotulos";
 export type Valor = string | number | boolean | null;
 export type Campo = { id: string; nome: string; grupo?: string; ajuda?: string; tipo?: string; unidade?: string };
 export type Fonte = {
@@ -17,7 +24,7 @@ export type Fonte = {
 };
 export type Agregacao = "ultimo" | "media" | "minimo" | "maximo" | "soma" | "contagem";
 export const agregacoes = {
-  ultimo: "Último registro",
+  ultimo: "Último valor informado",
   media: "Média",
   minimo: "Menor",
   maximo: "Maior",
@@ -90,12 +97,15 @@ export type Tabela = {
 };
 export type Resultado = Emissao & { tabelas: Tabela[] };
 export type Catalogo = {
+  usuarioId?: number;
   sitios: { id: number; nome: string }[];
   propriedadeId: number | null;
   modelos: Modelo[];
   fontes: Fonte[];
   salvos: Salvo[];
   emissoes: Emissao[];
+  proxima?: string | null;
+  proximosModelos?: string | null;
   podeExportar: boolean;
 };
 export type Item = {
@@ -141,15 +151,75 @@ export function sufixoUnidade({ nome, unidade }: Campo) {
 export const titulo = (c: Catalogo, col: Coluna) => {
   const f = campo(c, col),
     ag = col.agregacao;
-  const un = ag === "contagem" ? "" : sufixoUnidade(f);
-  return col.titulo?.trim() || (ag && ag !== "ultimo" ? agregacoes[ag] + " · " : "") + f.nome + un;
+  const un = ag === "contagem" ? "" : ag === "soma" && ref(col) === "controles.litros" ? " (L)" : sufixoUnidade(f);
+  if (col.titulo?.trim()) return col.titulo.trim();
+  const prefixo =
+    ag === "ultimo" && !porFonte(c, col.fonte).temData ? "Primeiro valor informado" : ag && agregacoes[ag];
+  return (prefixo ? prefixo + " · " : "") + f.nome + un;
 };
-export const valor = (v: Valor, k: Campo, col: Coluna) =>
-  /^anotacao[1-6]$/.test(k.id)
-    ? ""
-    : v == null || v === ""
-      ? "—"
-      : formatarCelula(v, col.agregacao !== "contagem" && k.unidade === "R$" ? "R$" : undefined);
+// Traduza códigos somente nos campos que de fato usam aquele domínio.
+// Um brinco, nome ou produto pode se chamar "VENDA" ou até parecer uma data.
+const rotulos: Record<string, Record<string, string>> = {
+  "animais.situacao": ROTULO_SITUACAO,
+  "animais.papel": { ...ROTULO_PAPEL_REPRODUTIVO, NENHUM: "Nenhum" },
+  "baixas.tipo": ROTULO_TIPO_BAIXA,
+  "baixas.classe": ROTULO_CLASSE_MOTIVO,
+  "carencias.estado": {
+    NENHUMA: "Nenhuma",
+    NAO_INFORMADO: "Não informado",
+    NAO_APLICAVEL: "Não aplicável",
+    CONHECIDO: "Conhecido",
+  },
+};
+export const opcoesFiltro = (col: Coluna) => (col.agregacao !== "contagem" ? rotulos[ref(col)] : undefined);
+export function valor(v: Valor, k: Campo, col: Coluna) {
+  if (/^anotacao[1-6]$/.test(k.id)) return "";
+  if (v == null || (typeof v === "string" && !v.trim())) return "—";
+  const moeda = col.agregacao !== "contagem" && k.unidade === "R$";
+  if (typeof v === "string" && k.tipo !== "data" && !moeda) {
+    const opcoes = opcoesFiltro(col);
+    return opcoes && Object.hasOwn(opcoes, v) ? opcoes[v] : textoIdeagri(v);
+  }
+  return formatarCelula(v, moeda ? "R$" : undefined);
+}
+export function resumoFiltro(c: Catalogo, s: Secao, x: Filtro) {
+  const col = s.colunas[x.indice];
+  const texto = x.op === "vazio" || x.op === "informado" ? "" : " " + valor(x.valor, campo(c, col), col);
+  return titulo(c, col) + " · " + operacoes[x.op] + texto;
+}
+export function usaPeriodo(c: Catalogo, d: Definicao) {
+  return (
+    !d.secoes.length ||
+    d.secoes.some(
+      (s) =>
+        porFonte(c, s.fonte).periodo !== false ||
+        s.colunas.some((col) => porFonte(c, col.fonte).periodo !== false),
+    )
+  );
+}
+export function contextoPeriodo(c: Catalogo, d: Definicao) {
+  const fontes = d.secoes.flatMap((s) => [s.fonte, ...s.colunas.map((col) => col.fonte)]);
+  const atuais = fontes.filter((id) => porFonte(c, id).periodo === false);
+  if (!usaPeriodo(c, d)) return "Posição atual · sem filtro de período";
+  return pt(d.inicio) + " a " + pt(d.fim) + (atuais.length ? " · cadastros na posição atual" : "");
+}
+export function criterios(c: Catalogo, d: Definicao, s: Secao, t: Tabela) {
+  const modelo = c.modelos.find((m) => m.id === d.modelo || m.variacoes?.some((v) => v.id === d.modelo));
+  const aviso = modelo?.variacoes?.find((v) => v.id === d.modelo)?.aviso ?? modelo?.aviso;
+  return [
+    ...new Set([
+      ...s.filtros.map((x) => resumoFiltro(c, s, x)),
+      ...(d.animalId ? ["Animal selecionado"] : []),
+      ...(d.loteId ? ["Lote selecionado"] : []),
+      ...(d.areaHa ? ["Área considerada (ha) · " + d.areaHa.toLocaleString("pt-BR")] : []),
+      ...(s.fonte.includes("abc")
+        ? ["Classe A até " + (d.classeA ?? 80) + "%, classe B até " + (d.classeB ?? 95) + "%"]
+        : []),
+      ...(aviso ? [aviso] : []),
+      ...t.avisos,
+    ]),
+  ];
+}
 export function definicaoModelo(m: Modelo, v?: Variacao): Definicao {
   const regras = [...(m.filtros ?? []), ...(v?.filtro ? [v.filtro] : [])];
   const ids = [...new Set([...(v?.campos ?? m.campos), ...regras.map((r) => r.campo)])];
@@ -199,13 +269,13 @@ export function legados(c: Catalogo, usuarioId: number) {
         "[]",
     );
     if (Array.isArray(raw))
-      for (const r of raw.slice(0, 30)) {
+      for (const [indice, r] of raw.slice(0, 30).entries()) {
         const f = porFonte(c, r?.fonte);
         if (!f || !Array.isArray(r.campos) || typeof r.nome !== "string") continue;
         const s = secao(f, r.campos);
         if (s.colunas.length && s.colunas.length === r.campos.length)
           itens.push({
-            chave: "antigo-" + itens.length,
+            chave: "antigo-" + indice,
             eixo: f.eixo,
             antigo: true,
             def: {
@@ -245,13 +315,22 @@ export function itens(c: Catalogo, usuario: number): Item[] {
   ];
 }
 export async function api<T>(
+  escopo: Catalogo | number,
   url: string,
   body?: unknown,
   signal?: AbortSignal,
   metodo = body ? "POST" : "GET",
 ): Promise<T> {
   const r = await fetch("/api/relatorios/" + url, {
-    headers: comPropriedade(body ? { "Content-Type": "application/json" } : {}),
+    headers: comPropriedade({
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(typeof escopo === "number"
+        ? { "X-Relatorio-Usuario": String(escopo) }
+        : {
+            ...(escopo.usuarioId != null ? { "X-Relatorio-Usuario": String(escopo.usuarioId) } : {}),
+            "X-Relatorio-Sitios": escopo.sitios.map((s) => s.id).join(","),
+          }),
+    }),
     body: body ? JSON.stringify(body) : undefined,
     method: metodo,
     signal,
@@ -269,11 +348,12 @@ export function textoCSV(c: Catalogo, r: Resultado) {
     return [
       [
         d.nome,
-        c.sitios[0].nome,
-        pt(d.inicio) + " a " + pt(d.fim),
+        t.fazenda ? "Toda a fazenda" : c.sitios[0].nome,
+        contextoPeriodo(c, { ...d, secoes: [s] }),
         f.linha,
         new Date(r.criadoEm).toLocaleString("pt-BR"),
       ],
+      ...criterios(c, d, s, t).map((texto) => [texto]),
       s.colunas.map((x) => titulo(c, x)),
       ...t.linhas.map((l) =>
         l.map((v, j) =>

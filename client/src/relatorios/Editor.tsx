@@ -30,7 +30,8 @@ import {
   baixar,
   definicaoModelo,
   porFonte,
-  pt,
+  contextoPeriodo,
+  usaPeriodo,
   reorganizar,
   secao,
   type Definicao,
@@ -50,14 +51,23 @@ type Props = {
   item?: Item;
   voltar: () => void;
   atualizar: (id: string | undefined, aba: number, msg: string) => void;
-  favorito: boolean;
-  favoritar: () => void;
+  favoritos: string[];
+  favoritar: (chave: string) => void;
 };
+function paraConsulta(d: Definicao): Definicao {
+  return {
+    ...d,
+    nome: "Prévia",
+    descricao: "",
+    secoes: d.secoes.map((s) => ({ ...s, colunas: s.colunas.map(({ titulo: _, ...resto }) => resto) })),
+  };
+}
 const estreita = () => window.innerWidth < 901;
-export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito, favoritar, revisar }: Props) {
+export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favoritos, favoritar, revisar }: Props) {
   const [rascunho, D] = useState(inicial),
     [editor, editar] = useState(!item),
-    [alterado, sujo] = useState(false);
+    [resultadoInicial, guardarResultado] = useState(inicial);
+  const alterado = editor && JSON.stringify(rascunho) !== JSON.stringify(resultadoInicial);
   const [janela, J] = useState<Janela>(),
     [ocupado, O] = useState(false),
     [erroModal, EM] = useState(""),
@@ -65,6 +75,14 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   const [visivel, V] = useState(true),
     [movel, M] = useState(!item && !inicial.secoes.length && estreita()),
     [alvo, A] = useState(0);
+  useEffect(() => {
+    if (!movel) return;
+    const fecharAoAmpliar = () => {
+      if (!estreita()) M(false);
+    };
+    window.addEventListener("resize", fecharAoAmpliar);
+    return () => window.removeEventListener("resize", fecharAoAmpliar);
+  }, [movel]);
   const [paginas, P] = useState<number[]>([]),
     [tamanho, Z] = useState(10),
     [tentativa, R] = useState(0),
@@ -81,11 +99,18 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   const total = d.secoes.reduce((n, s) => n + s.colunas.length, 0),
     qtdFiltros = d.secoes.reduce((n, s) => n + s.filtros.length, 0);
   const tabelas = emitida?.tabelas ?? previa;
+  const abrangencia =
+    tabelas.length && tabelas.every((t) => t.fazenda)
+      ? "Toda a fazenda"
+      : c.propriedadeId == null
+        ? "Todos os sítios"
+        : c.sitios[0].nome;
   const geravel = !!total && !carregando && !erro && tabelas.some((t) => t.total > 0);
   const primeira = useRef(true);
   const pendente = useRef<((ok: boolean) => void) | undefined>(undefined);
   const liberarGuarda = useRef<(() => void) | undefined>(undefined);
   const gravando = useRef(false);
+  const criacao = useRef<{ chave: string; id: string } | undefined>(undefined);
   const protegerEdicao = alterado || (ocupado && janela?.tipo === "salvar");
   function fechar() {
     pendente.current?.(false);
@@ -152,11 +177,14 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
     return remover;
   }, [protegerEdicao]);
 
-  const modelo = item?.modelo,
+  const modelo =
+      item?.modelo ?? c.modelos.find((m) => m.id === d.modelo || m.variacoes?.some((v) => v.id === d.modelo)),
     variacao = modelo?.variacoes?.find((v) => v.id === d.modelo);
+  const chaveFavorito = item?.modelo ? "modelo-" + d.modelo : item?.chave;
   const sec = d.secoes[indice],
     principal = sec && porFonte(c, sec.fonte);
-  const pedido = JSON.stringify({ definicao: rascunho, paginas, porPagina: tamanho });
+  // Títulos e descrições só alteram a apresentação. Mantenha a página e os dados em memória.
+  const pedido = JSON.stringify({ definicao: paraConsulta(rascunho), paginas, porPagina: tamanho });
   useEffect(() => {
     if (emitida || revisao || (!rascunho.secoes.length && !item?.emissao)) {
       B([]);
@@ -171,10 +199,10 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       async () => {
         try {
           if (item?.emissao) {
-            const r = await api<Resultado>("emissoes/" + item.emissao.id, undefined, ctl.signal);
+            const r = await api<Resultado>(c, "emissoes/" + item.emissao.id, undefined, ctl.signal);
             if (!ctl.signal.aborted) G(r);
           } else {
-            const r = await api<{ tabelas: Tabela[] }>("consulta", JSON.parse(pedido), ctl.signal);
+            const r = await api<{ tabelas: Tabela[] }>(c, "consulta", JSON.parse(pedido), ctl.signal);
             if (!ctl.signal.aborted) B(r.tabelas);
           }
         } catch (e) {
@@ -190,7 +218,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       clearTimeout(id);
       ctl.abort();
     };
-  }, [pedido, tentativa, emitida, revisao, item?.emissao]);
+  }, [pedido, tentativa, emitida, revisao, item?.emissao?.id]);
   useEffect(() => {
     onEdicao?.(editando);
     return () => onEdicao?.(false);
@@ -204,12 +232,14 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
     return () => cancelAnimationFrame(id);
   }, [impressao]);
   function trocar(def: Definicao) {
+    if (JSON.stringify(def) === JSON.stringify(rascunho)) return;
     D(def);
-    P([]);
-    B([]);
-    E("");
+    if (JSON.stringify(paraConsulta(def)) !== JSON.stringify(paraConsulta(rascunho))) {
+      P([]);
+      B([]);
+      E("");
+    }
     solicitacao.current = undefined;
-    if (editando) sujo(true);
   }
   function alterar(i: number, s: Secao) {
     trocar({ ...d, secoes: d.secoes.map((x, n) => (n === i ? s : x)).filter((x) => x.colunas.length) });
@@ -273,11 +303,9 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       return;
     }
     void executarComGuardaNavegacao(() => {
-      sujo(false);
       if (editando && item) {
         editar(false);
-        D(inicial);
-        P([]);
+        trocar(resultadoInicial);
         M(false);
       } else voltar();
     });
@@ -290,7 +318,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
     };
   }, []);
   async function agir(fn: () => Promise<void>) {
-    if (ocupado) return;
+    if (ocupado || gravando.current) return;
     O(true);
     EM("");
     try {
@@ -307,15 +335,18 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       gravando.current = true;
       try {
         const s = !copia && item?.salvo?.proprio ? item.salvo : undefined;
+        const chave = JSON.stringify([definicao, compartilhado]);
+        if (!s && criacao.current?.chave !== chave) criacao.current = { chave, id: crypto.randomUUID() };
         const r = await api<{ id: string }>(
+          c,
           "modelos" + (s ? "/" + s.id : ""),
-          { definicao, compartilhado, versao: s?.versao },
+          { definicao, compartilhado, versao: s?.versao, solicitacao: s ? undefined : criacao.current?.id },
           undefined,
           s ? "PUT" : "POST",
         );
         if (!ativo.current) return;
         liberarGuarda.current?.();
-        sujo(false);
+        guardarResultado(rascunho);
         atualizar(
           r.id,
           1,
@@ -329,14 +360,15 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   function excluir() {
     agir(async () => {
       const s = item!.salvo!;
-      await api("modelos/" + s.id + "?versao=" + s.versao, undefined, undefined, "DELETE");
+      await api(c, "modelos/" + s.id + "?versao=" + s.versao, undefined, undefined, "DELETE");
       if (ativo.current) atualizar(undefined, 1, "Modelo excluído.");
     });
   }
   function emitir() {
     agir(async () => {
       solicitacao.current ??= crypto.randomUUID();
-      const r = await api<Resultado>("emissoes", { definicao: d, solicitacao: solicitacao.current });
+      const r = await api<Resultado>(c, "emissoes", { definicao: d, solicitacao: solicitacao.current });
+      if (!ativo.current) return;
       G(r);
       P([]);
       J(undefined);
@@ -346,7 +378,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   }
   function arquivo(tipo: "imprimir" | "baixar") {
     agir(async () => {
-      const r = await api<Resultado>("emissoes/" + emitida!.id);
+      const r = await api<Resultado>(c, "emissoes/" + emitida!.id);
       if (!ativo.current) return;
       if (tipo === "baixar") baixar(c, r);
       else I(r);
@@ -355,7 +387,9 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   const conteudo = (
     <Tabelas
       {...{ c, d, tabelas, editor: editando, emitido: gravada, paginas, tamanho, mover, alterar }}
-      ir={(i, p) => P((a) => Array.from({ length: tabelas.length }, (_, j) => (j === i ? p : (a[j] ?? 1))))}
+      ir={(i, p) =>
+        P((a) => Array.from({ length: Math.max(i + 1, a.length) }, (_, j) => (j === i ? p : (a[j] ?? 1))))
+      }
       ajustarTamanho={(n) => {
         Z(n);
         P([]);
@@ -399,7 +433,14 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
               <Pencil />
             </button>
           ) : (
-            !gravada && <Estrela ativo={favorito} onClick={favoritar} nome={d.nome} />
+            !gravada &&
+            chaveFavorito && (
+              <Estrela
+                ativo={favoritos.includes(chaveFavorito)}
+                onClick={() => favoritar(chaveFavorito)}
+                nome={d.nome}
+              />
+            )
           )}
         </div>
         <div className="cr-acoes">
@@ -418,7 +459,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             <>
               {gerar}
               <Button
-                disabled={!total || ocupado || !c.propriedadeId || revisao}
+                disabled={!total || ocupado || !c.propriedadeId || revisao || !!erro}
                 onClick={() => abrir({ tipo: "salvar" })}
               >
                 <Save />
@@ -437,7 +478,13 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
                   <Trash2 />
                 </Button>
               )}
-              <Button variant="outline" onClick={() => editar(true)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  guardarResultado(rascunho);
+                  editar(true);
+                }}
+              >
                 <SlidersHorizontal />
                 Personalizar
               </Button>
@@ -472,7 +519,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
               <div className="cr-acoes">
                 {editando && (
                   <Button
-                    className={visivel ? "cr-movel" : ""}
+                    className={"cr-abrir-campos" + (visivel ? " cr-movel" : "")}
                     variant="outline"
                     onClick={() => {
                       V(true);
@@ -492,10 +539,12 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
               </div>
               {!gravada && (
                 <div className="cr-acoes">
-                  <Button variant="outline" onClick={() => abrir({ tipo: "periodo" })}>
-                    <CalendarDays />
-                    {d.dias ? d.dias + " dias" : "Período"}
-                  </Button>
+                  {usaPeriodo(c, d) && (
+                    <Button variant="outline" onClick={() => abrir({ tipo: "periodo" })}>
+                      <CalendarDays />
+                      {d.dias ? d.dias + " dias" : "Período"}
+                    </Button>
+                  )}
                   <Button disabled={!total} variant="outline" onClick={() => abrir({ tipo: "filtros" })}>
                     <ListFilter />
                     Filtros{qtdFiltros > 0 ? " (" + qtdFiltros + ")" : ""}
@@ -515,7 +564,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             </div>
             <div className="cr-contexto">
               <MapPin />
-              {c.propriedadeId == null ? "Todos os sítios" : c.sitios[0].nome} · {pt(d.inicio)} a {pt(d.fim)}
+              {abrangencia} · {contextoPeriodo(c, d)}
               {emitida && " · Emitido em " + new Date(emitida.criadoEm).toLocaleString("pt-BR")}
               {editando && principal?.porAnimal && (
                 <button onClick={() => abrir({ tipo: "linhas" })}>
@@ -524,12 +573,16 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
                 </button>
               )}
             </div>
-            {modelo?.variacoes?.length && !editando && !gravada ? (
+            {item?.modelo && modelo?.variacoes?.length && !editando && !gravada ? (
               <label className="cr-variacao">
                 Variação
                 <select
                   value={variacao?.id ?? ""}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const url = new URL(location.href);
+                    if (e.target.value) url.searchParams.set("variacao", e.target.value);
+                    else url.searchParams.delete("variacao");
+                    history.replaceState(history.state, "", url);
                     trocar({
                       ...definicaoModelo(
                         modelo,
@@ -538,8 +591,8 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
                       inicio: d.inicio,
                       fim: d.fim,
                       dias: d.dias,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <option value="">{modelo.nome}</option>
                   {modelo.variacoes.map((v) => (
@@ -626,6 +679,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             emitir,
             sair,
           }}
+          abrangencia={abrangencia}
           salvo={item?.salvo}
           fechar={fechar}
           ampliada={conteudo}

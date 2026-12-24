@@ -1,5 +1,14 @@
 import { prisma } from "../../db.js";
-import { normalizarAreas, PAPEIS } from "../auth/papeis.js";
+import {
+  gestaoRestrita,
+  normalizarAreas,
+  PAPEIS,
+  pecuariaSomenteLeitura,
+  temArea,
+  temPermissao,
+} from "../auth/papeis.js";
+import { podeVerDadosSalariais } from "../financeiro/visibilidade.js";
+import { podeVerValoresFinanceiros } from "../pecuaria/custos/permissoes.js";
 import { lista, rotulo, simNao, texto, type Acesso, type ConsultaModulo } from "./modulos-comum.js";
 
 const papeis: Record<string, [string, string]> = {
@@ -38,13 +47,36 @@ const camposAcesso = [
   ...Object.entries(flags).map(([id, nome]) => simNao(id, nome)),
 ];
 const iguais = (a: string[], b: string[]) => a.every((v) => b.includes(v)) && b.every((v) => a.includes(v));
-function configuracao(p: { areas: string[]; abas: string[]; flags: string[] }) {
+type Configuracao = { areas: string[]; abas: string[]; flags: string[] };
+const abasConfiguradas = (p: Configuracao) => lista(p.abas.map((a) => abas[a] ?? a));
+function configuracao(p: Configuracao) {
   const areas = normalizarAreas(p.areas);
   return {
     financeiro: areas.includes("financeiro"),
     pecuaria: areas.includes("pecuaria"),
-    abas: lista(p.abas.map((a) => abas[a] ?? a)),
+    abas: abasConfiguradas(p),
     ...Object.fromEntries(Object.keys(flags).map((k) => [k, p.flags.includes(k)])),
+  };
+}
+
+function acessoConta(u: Configuracao & { id: number; dono: boolean }) {
+  // As áreas e ações de uma conta concreta incluem os privilégios do dono
+  // e as condições de cada ação, mesmo quando as flags isoladas divergem.
+  const pecuaria = temArea(u, "pecuaria");
+  return {
+    financeiro: temArea(u, "financeiro"),
+    pecuaria,
+    abas: abasConfiguradas(u),
+    gerenciarAcessos: temPermissao(u, "gerenciarAcessos"),
+    exportar: temPermissao(u, "exportar"),
+    lancar: temPermissao(u, "lancar"),
+    verValores: podeVerValoresFinanceiros(u),
+    verSalarios: podeVerDadosSalariais(u),
+    pecuariaSomenteLeitura: pecuaria && pecuariaSomenteLeitura(u),
+    restringirGestao: gestaoRestrita(u),
+    enviarAplicacoesTablet: pecuaria && temPermissao(u, "enviarAplicacoesTablet"),
+    revisarAplicacoesTablet: pecuaria && temPermissao(u, "revisarAplicacoesTablet"),
+    gerenciarTemplatesTablet: pecuaria && temPermissao(u, "gerenciarTemplatesTablet"),
   };
 }
 
@@ -77,7 +109,7 @@ export function consultasAdministracao(acesso: Acesso): ConsultaModulo[] {
       linha: "conta de usuário",
       periodo: false,
       aviso:
-        "Configuração de todas as contas da fazenda. A conta dona tem acesso integral. Contas inativas ou pendentes não têm uma sessão ativa.",
+        "Áreas e ações consideram as regras de acesso, inclusive o acesso integral da conta dona. As abas e a personalização mostram o cadastro. Contas inativas ou pendentes não têm acesso até a ativação.",
       campos: [
         texto("nome", "Usuário"),
         texto("papel", "Papel cadastrado"),
@@ -95,6 +127,7 @@ export function consultasAdministracao(acesso: Acesso): ConsultaModulo[] {
       async consultar(c) {
         const registros = await prisma.usuario.findMany({
           select: {
+            id: true,
             nome: true,
             papel: true,
             abas: true,
@@ -121,7 +154,7 @@ export function consultasAdministracao(acesso: Acesso): ConsultaModulo[] {
                 !iguais(u.abas, p.abas) ||
                 !iguais(u.flags, p.flags),
               ultimo: u.ultimoAcesso?.toISOString() ?? null,
-              ...configuracao(u),
+              ...acessoConta(u),
             };
           }),
         };

@@ -726,6 +726,13 @@
   .cr-campos:not(.aberto) {
     display: none;
   }
+  .cr-dialogo-campos {
+    position: fixed;
+    inset: 0;
+    padding: 0;
+    z-index: 49;
+    background: var(--cr-fundo);
+  }
   .cr-campos.aberto {
     position: fixed;
     inset: 0;

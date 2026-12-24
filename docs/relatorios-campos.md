@@ -2,7 +2,7 @@
 
 Inventário dos [relatórios do Terrano](relatorios.md) para uma conta pessoal com todos os acessos. Cada linha de negócio pode ceder vários campos. A mesma medida em duas fontes conta uma vez em cada uma. O nome da coluna pode ser personalizado sem trocar o seu identificador.
 
-Os 15 eixos reúnem 99 fontes e 1.400 pares de fonte e campo entre os dois modos financeiros. No modo Contas há 98 fontes e 1.385 campos. No modo Gastos há 97 fontes e 1.364 campos. As permissões individuais reduzem esses conjuntos. A referência definitiva de um perfil é a resposta autenticada a `GET /api/relatorios/catalogo`.
+Os 15 eixos reúnem 99 fontes e 1.402 pares de fonte e campo entre os dois modos financeiros. No modo Contas há 98 fontes e 1.387 campos. No modo Gastos há 97 fontes e 1.366 campos. As permissões individuais reduzem esses conjuntos. A referência definitiva de um perfil é a resposta autenticada a `GET /api/relatorios/catalogo`.
 
 | Eixo | Fontes | Campos | Fontes com vínculo por animal |
 |---|---:|---:|---:|
@@ -17,7 +17,7 @@ Os 15 eixos reúnem 99 fontes e 1.400 pares de fonte e campo entre os dois modos
 | Produção de carne | 2 | 15 | 0 |
 | Produção de leite | 11 | 113 | 3 |
 | Qualidade do leite | 1 | 19 | 1 |
-| Rebanho | 11 | 221 | 7 |
+| Rebanho | 11 | 223 | 7 |
 | Reprodução | 15 | 193 | 8 |
 | Sanidade | 7 | 84 | 5 |
 | Visitas veterinárias | 3 | 44 | 1 |
@@ -28,7 +28,7 @@ Os 15 eixos reúnem 99 fontes e 1.400 pares de fonte e campo entre os dois modos
 
 `adm-acessos` · conta de usuário · Tabela própria · Ambos os modos
 
-Configuração de todas as contas da fazenda. A conta dona tem acesso integral. Contas inativas ou pendentes não têm uma sessão ativa.
+Áreas e ações consideram as regras de acesso, inclusive o acesso integral da conta dona. As abas e a personalização mostram o cadastro. Contas inativas ou pendentes não têm acesso até a ativação.
 
 | Campo | Chave | Tipo | Unidade |
 |---|---|---|---|
@@ -652,6 +652,8 @@ No modo Gastos o banco é uma referência textual. Estornos reduzem a natureza o
 
 Estornos reduzem a natureza original na data da reversão. Transferências próprias ficam fora do resultado.
 
+O campo `conta` está disponível apenas no modo Contas.
+
 | Campo | Chave | Tipo | Unidade |
 |---|---|---|---|
 | Data de realização | `data` | Data | — |
@@ -1127,6 +1129,8 @@ Inclui competências que tocam o período. A situação de cada item considera s
 
 `fin-pendencias-folha` · pendência de recorrência · Tabela própria · Ambos os modos
 
+Competências do período ainda sem item na folha, com recorrência do sítio e adesão do colaborador ativas hoje.
+
 | Campo | Chave | Tipo | Unidade |
 |---|---|---|---|
 | Colaborador | `nome` | Texto | — |
@@ -1345,19 +1349,6 @@ Início no período e sítio registrado. A lactação não comprova volume produ
 | Pares usados na persistência | `pares` | Número | — |
 | Origem dos controles | `fonteControles` | Texto | — |
 
-### Leite por dia medido
-
-`controles` · Um controle por animal e dia · Vínculo por animal · Ambos os modos
-
-| Campo | Chave | Tipo | Unidade |
-|---|---|---|---|
-| Brinco | `animal` | Texto | — |
-| Data do controle | `data` | Data | — |
-| Leite | `litros` | Número | L/dia |
-| Origem do controle | `origem` | Texto | — |
-| ID da lactação | `lactacaoId` | Texto | — |
-| Medições | `medicoes` | Número | — |
-
 ### Leite · ordenhas
 
 `ordenhas` · Uma ordenha por linha · Tabela própria · Ambos os modos
@@ -1373,6 +1364,19 @@ Início no período e sítio registrado. A lactação não comprova volume produ
 | Colostro | `colostro` | Número | L |
 | A classificar | `aclassificar` | Número | L |
 | Volume total | `total` | Número | L |
+
+### Leite por dia medido
+
+`controles` · Um controle por animal e dia · Vínculo por animal · Ambos os modos
+
+| Campo | Chave | Tipo | Unidade |
+|---|---|---|---|
+| Brinco | `animal` | Texto | — |
+| Data do controle | `data` | Data | — |
+| Leite | `litros` | Número | L/dia |
+| Origem do controle | `origem` | Texto | — |
+| ID da lactação | `lactacaoId` | Texto | — |
+| Medições | `medicoes` | Número | — |
 
 ### Projeção de vacas em leite
 
@@ -1545,6 +1549,8 @@ Animais ativos no sítio ao fim do período. A identificação corresponde ao ca
 | Peso ao desmame | `pesoDesmame` | Número | kg |
 | Doadora | `doadora` | Texto | — |
 | Receptora | `receptora` | Texto | — |
+| Último controle da lactação atual | `dataControleAtual` | Data | — |
+| Leite no último controle | `litrosControleAtual` | Número | L/dia |
 | Última IA no ciclo | `ultimaIa` | Data | — |
 | Serviço fértil confirmado | `servicoFertil` | Data | — |
 | Período de serviço | `diasServico` | Número | dias |
@@ -1790,7 +1796,7 @@ Animais ativos no sítio ao fim do período. A identificação corresponde ao ca
 
 `protocolos` · Uma tarefa por participação por linha · Vínculo por animal · Ambos os modos
 
-No período previsto, as etapas por dia usam o calendário UTC e as etapas por hora usam a data civil de São Paulo. A regra vale para Sanidade e Reprodução. Situação atual e vínculos preservados. Sítio identifica a participação de origem; autorização considera os fatos ligados.
+No período previsto, as etapas por dia usam o calendário UTC e as etapas por hora usam a data civil de São Paulo. A regra vale para Sanidade e Reprodução. Situação atual e vínculos preservados. Sítio identifica a participação de origem e a autorização considera os fatos ligados.
 
 | Campo | Chave | Tipo | Unidade |
 |---|---|---|---|
@@ -1905,7 +1911,7 @@ No período previsto, as etapas por dia usam o calendário UTC e as etapas por h
 
 `gestacoes` · Uma gestação por linha · Vínculo por animal · Ambos os modos
 
-Confirmação no período e sítio registrado da gestação. O encerramento e situação refletem o registro atual.
+Confirmação no período e sítio registrado da gestação. O encerramento e a situação refletem o registro atual.
 
 | Campo | Chave | Tipo | Unidade |
 |---|---|---|---|

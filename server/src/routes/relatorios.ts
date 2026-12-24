@@ -6,6 +6,8 @@ import { resolverEscopoLeitura, PropriedadeError } from "../services/propriedade
 import {
   abrirEscopo,
   biblioteca,
+  modelosSalvos,
+  historico,
   consultar,
   salvar,
   emitir,
@@ -20,7 +22,7 @@ const gravacao = z.object({ definicao: definicaoSchema, compartilhado: z.boolean
 const previa = z
   .object({
     definicao: definicaoSchema,
-    paginas: z.array(z.number().int().positive().max(100000)).max(1000).default([]),
+    paginas: z.array(z.number().int().positive().max(100000)).default([]),
     porPagina: z.number().int().min(1).max(100).default(25),
   })
   .strict();
@@ -29,7 +31,17 @@ async function escopo(c: Context) {
   const u = getUsuario(c);
   if (!u || u.id <= 0 || u.status !== "ATIVO")
     throw new ErroRelatorio("Entre com sua conta para acessar os relatórios.", 403);
-  return abrirEscopo(u, await resolverEscopoLeitura(c));
+  const atual = await abrirEscopo(u, await resolverEscopoLeitura(c));
+  // A autorização vem da sessão. Estes cabeçalhos apenas detectam uma tela
+  // obsoleta antes de atribuir tabelas posicionais a sítios diferentes.
+  const usuario = c.req.header("X-Relatorio-Usuario");
+  const sitios = c.req.header("X-Relatorio-Sitios");
+  if (
+    (usuario !== undefined && usuario !== String(u.id)) ||
+    (sitios !== undefined && sitios !== atual.selecionados.map((s) => s.id).join(","))
+  )
+    throw new ErroRelatorio("A conta ou a lista de sítios mudou. Reabra a central antes de continuar.", 409);
+  return atual;
 }
 const id = (c: Context) => z.string().uuid().parse(c.req.param("id"));
 const corpo = async (c: Context) =>
@@ -50,14 +62,28 @@ export const relatoriosRouter = new Hono()
     console.error("[relatorios]", erro.name);
     return c.json({ error: "Não foi possível consultar os relatórios. Tente novamente." }, 500);
   })
-  .get("/catalogo", async (c) => c.json(await biblioteca(await escopo(c))))
+  .get("/catalogo", async (c) =>
+    c.json(await biblioteca(await escopo(c), z.string().uuid().optional().parse(c.req.query("incluir")))),
+  )
+  .get("/modelos", async (c) =>
+    c.json(await modelosSalvos(await escopo(c), z.string().uuid().optional().parse(c.req.query("cursor")))),
+  )
+  .get("/emissoes", async (c) =>
+    c.json(await historico(await escopo(c), z.string().uuid().optional().parse(c.req.query("cursor")))),
+  )
   .post("/consulta", async (c) => {
     const q = previa.parse(await corpo(c));
     return c.json({ tabelas: await consultar(await escopo(c), q.definicao, q.paginas, q.porPagina) });
   })
   .post("/modelos", async (c) => {
-    const q = gravacao.strict().parse(await corpo(c));
-    return c.json(await salvar(await escopo(c), q.definicao, q.compartilhado), 201);
+    const q = gravacao
+      .extend({ solicitacao: z.string().uuid().optional() })
+      .strict()
+      .parse(await corpo(c));
+    return c.json(
+      await salvar(await escopo(c), q.definicao, q.compartilhado, undefined, undefined, q.solicitacao),
+      201,
+    );
   })
   .put("/modelos/:id", async (c) => {
     const q = gravacao

@@ -2,6 +2,7 @@ import {Prisma} from '@prisma/client';
 import {prisma} from '../../../db.js';
 import {RebanhoError} from '../rebanho/regras.js';
 import {carenciaAnimal} from '../sanidade/aplicacoes.js';
+import {diaCivil} from '../sanidade/alertas/datas.calc.js';
 import {consultarResumoEstoqueLeite} from '../leite/resumo-estoque.js';
 import {consultarColetasOperacoesLeite} from '../leite/comercial.consultas-operacionais.js';
 import {consultarVendasUnificadasLeite} from '../leite/vendas-unificadas.js';
@@ -29,7 +30,7 @@ export async function consultarRelatoriosSanidadeLeite(q:ConsultaRelatorio):Prom
   const c=await carenciaAnimal(q.animalId,q.propriedadeId,q.fim);
   const animal=await prisma.animal.findUnique({where:{id:q.animalId},select:{brinco:true,nome:true}});
   const identificacao=animal?`${animal.brinco}${animal.nome?` · ${animal.nome}`:''}`:q.animalId;
-  const linhas=(['leite','carne'] as const).map(destino=>{const p=c[destino];return {animal:identificacao,data:q.fim,destino:destino==='leite'?'Leite':'Carne',estado:p.estado,ate:p.estado==='CONHECIDO'?data(p.ate):null,prazoZero:p.estado==='CONHECIDO'?p.prazoZero??false:null,aproximado:p.estado==='CONHECIDO'?p.precisaoAproximada:null,revisaoLeite:c.revisaoLeitePendente,revisaoAdministracao:c.revisaoAdministracaoPendente};});
+  const linhas=(['leite','carne'] as const).map(destino=>{const p=c[destino];return {animal:identificacao,data:q.fim,destino:destino==='leite'?'Leite':'Carne',estado:p.estado,ate:p.estado==='CONHECIDO'?diaCivil(p.ate):null,prazoZero:p.estado==='CONHECIDO'?p.prazoZero??false:null,aproximado:p.estado==='CONHECIDO'?p.precisaoAproximada:null,revisaoLeite:c.revisaoLeitePendente,revisaoAdministracao:c.revisaoAdministracaoPendente};});
   return paginarRelatorio(linhas,q,['A referência seleciona doses até a data; acesso pelo sítio atual. Não representa liberação clínica.']);
  }
  if(q.fonte==='estoque'){

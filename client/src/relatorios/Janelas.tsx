@@ -24,9 +24,10 @@ import {
   campo,
   titulo,
   operacoes,
+  opcoesFiltro,
+  contextoPeriodo,
   periodo,
   porFonte,
-  pt,
   reorganizar,
   secao,
   type Agregacao,
@@ -59,6 +60,7 @@ type Props = {
   excluir: () => void;
   emitir: () => void;
   sair: () => void;
+  abrangencia: string;
   ampliada: ReactNode;
 };
 export function Janelas({
@@ -78,6 +80,7 @@ export function Janelas({
   emitir,
   sair,
   ampliada,
+  abrangencia,
 }: Props) {
   const [def, D] = useState(d),
     [copia, C] = useState(!salvo?.proprio),
@@ -86,7 +89,7 @@ export function Janelas({
     d.nome === "Relatório sem título"
       ? ""
       : w.tipo === "salvar" && !salvo?.proprio && d.modelo
-        ? d.nome + " · Minha versão"
+        ? (d.nome + " · Minha versão").slice(0, 120)
         : d.nome,
   );
   const [msg, M] = useState("");
@@ -175,7 +178,7 @@ export function Janelas({
         <>
           <h3>{d.nome}</h3>
           <p>
-            {c.sitios[0].nome} · {pt(d.inicio)} a {pt(d.fim)}
+            {abrangencia} · {contextoPeriodo(c, d)}
           </p>
           <p>
             O resultado completo, com todas as páginas, ficará disponível em Emissões. Você poderá baixar o CSV ou
@@ -309,6 +312,13 @@ export function Janelas({
         "Aplicar período",
         () => {
           if (!def.inicio || !def.fim || def.inicio > def.fim) return M("Informe um período válido.");
+          if (
+            (def.classeA ?? 80) < 1 ||
+            (def.classeA ?? 80) > 98 ||
+            (def.classeB ?? 95) < 2 ||
+            (def.classeB ?? 95) > 99
+          )
+            return M("Informe limites de 1 a 98% para A e de 2 a 99% para B.");
           if ((def.classeA ?? 80) >= (def.classeB ?? 95)) return M("O limite A deve ser menor que B.");
           if (def.areaHa != null && def.areaHa <= 0) return M("Informe uma área positiva.");
           aplicar(def);
@@ -321,7 +331,7 @@ export function Janelas({
         Columns3,
         <>
           <p>
-            {pt(d.inicio)} a {pt(d.fim)}
+            {abrangencia} · {contextoPeriodo(c, d)}
           </p>
           {ampliada}
         </>,
@@ -336,7 +346,10 @@ export function Janelas({
         "O que aparece em cada linha?",
         Rows3,
         <>
-          <p>Escolha o registro que organiza a tabela. Os outros históricos serão resumidos por animal.</p>
+          <p>
+            Escolha o registro que organiza a tabela. Os outros históricos serão resumidos por animal. O último
+            valor informado de cada campo pode vir de uma data diferente.
+          </p>
           {opcoes.map((f) => (
             <button
               key={f.id}
@@ -344,6 +357,13 @@ export function Janelas({
               aria-pressed={f.id === s.fonte}
               onClick={() => {
                 if (f.id === base.id) return fechar();
+                if (
+                  s.filtros.some((regra) => {
+                    const col = s.colunas[regra.indice];
+                    return col.fonte === f.id && col.agregacao && col.agregacao !== "ultimo";
+                  })
+                )
+                  return M("Remova o filtro sobre o cálculo antes de usar essa fonte como origem das linhas.");
                 const novo = {
                   ...s,
                   fonte: f.id,
@@ -462,11 +482,16 @@ export function Janelas({
                   .filter(([a]) => k.tipo === "numero" || a === "ultimo" || a === "contagem")
                   .map(([a, n]) => (
                     <option value={a} key={a}>
-                      {a === "ultimo" && !f.temData ? "Primeiro registro disponível" : n}
+                      {a === "ultimo" && !f.temData ? "Primeiro valor informado" : n}
                     </option>
                   ))}
               </select>
-              <small>Apenas registros com vínculo individual. Valores ausentes ficam fora do cálculo.</small>
+              <small>
+                Apenas registros com vínculo individual. Valores ausentes ficam fora do cálculo.{" "}
+                {f.temData &&
+                  (col.agregacao ?? "ultimo") === "ultimo" &&
+                  "O último valor de cada campo pode vir de uma data diferente."}
+              </small>
             </label>
           )}
           <label>
@@ -518,7 +543,11 @@ export function Janelas({
           </Button>
         </>,
         "Aplicar",
-        () => aplicar({ ...def, secoes: def.secoes.map((x, n) => (i === n ? reorganizar(x, j, pos) : x)) }),
+        () => {
+          if (d.secoes[i].colunas[j].agregacao !== col.agregacao && s.filtros.some((x) => x.indice === j))
+            return M("Remova o filtro desta coluna antes de alterar o cálculo.");
+          aplicar({ ...def, secoes: def.secoes.map((x, n) => (i === n ? reorganizar(x, j, pos) : x)) });
+        },
       );
     }
     case "filtros": {
@@ -531,7 +560,9 @@ export function Janelas({
           <p>Mostrar os registros que atendem a todos os critérios de cada seção.</p>
           {filtros.map((f, n) => {
             const col = d.secoes[f.i].colunas[f.indice],
-              tipo = col.agregacao === "contagem" ? "numero" : campo(c, col).tipo;
+              tipo = col.agregacao === "contagem" ? "numero" : campo(c, col).tipo,
+              opcoes = opcoesFiltro(col);
+            const escolha = opcoes && ["igual", "diferente"].includes(f.op);
             return (
               <div key={n} className="cr-filtro">
                 <select
@@ -539,7 +570,7 @@ export function Janelas({
                   value={f.i + ":" + f.indice}
                   onChange={(e) => {
                     const [i, j] = e.target.value.split(":").map(Number);
-                    modificar(n, { i, indice: j, valor: "" });
+                    modificar(n, { i, indice: j, op: "igual", valor: "" });
                   }}
                 >
                   {d.secoes.flatMap((s, i) =>
@@ -556,14 +587,35 @@ export function Janelas({
                   value={f.op}
                   onChange={(e) => modificar(n, { op: e.target.value as Filtro["op"], valor: "" })}
                 >
-                  {Object.entries(operacoes).map(([a, t]) => (
-                    <option key={a} value={a}>
-                      {t}
-                    </option>
-                  ))}
+                  {Object.entries(operacoes)
+                    .filter(
+                      ([a]) =>
+                        a === f.op ||
+                        tipo !== "booleano" ||
+                        ["igual", "diferente", "informado", "vazio"].includes(a),
+                    )
+                    .map(([a, t]) => (
+                      <option key={a} value={a}>
+                        {t}
+                      </option>
+                    ))}
                 </select>
                 {f.op !== "informado" && f.op !== "vazio" ? (
-                  tipo === "booleano" ? (
+                  escolha && opcoes ? (
+                    <select
+                      aria-label="Valor do filtro"
+                      value={f.valor}
+                      onChange={(e) => modificar(n, { valor: e.target.value })}
+                    >
+                      <option value="">Escolha</option>
+                      {f.valor && !Object.hasOwn(opcoes, f.valor) && <option value={f.valor}>{f.valor}</option>}
+                      {Object.entries(opcoes).map(([codigo, rotulo]) => (
+                        <option key={codigo} value={codigo}>
+                          {rotulo}
+                        </option>
+                      ))}
+                    </select>
+                  ) : tipo === "booleano" ? (
                     <select
                       aria-label="Valor do filtro"
                       value={f.valor}
@@ -576,7 +628,8 @@ export function Janelas({
                   ) : (
                     <input
                       aria-label="Valor do filtro"
-                      type={tipo === "data" ? "date" : "text"}
+                      type={tipo === "data" && f.op !== "contem" ? "date" : "text"}
+                      inputMode={tipo === "numero" ? "decimal" : undefined}
                       maxLength={300}
                       placeholder="Valor do filtro"
                       value={f.valor}
