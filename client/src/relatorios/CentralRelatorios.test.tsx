@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { UsuarioSessao } from "@/lib/auth";
-import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
+import { executarComGuardaNavegacao, instalarGuardaHistorico } from "@/navegacaoGuardada";
 import { setPropriedadeAtiva } from "@/propriedadeScope";
 import { navegarPara } from "@/router";
 import CentralRelatorios from "./CentralRelatorios";
@@ -113,6 +113,7 @@ const modelo = "/relatorios/modelos/1004";
 
 // O shell atualiza locationRevision ao navegar entre a lista, o editor e o modelo salvo.
 function Rota() {
+  useLayoutEffect(instalarGuardaHistorico, []);
   const [revisao, atualizar] = useState(0);
   useEffect(() => {
     const mudar = () => {

@@ -1,4 +1,9 @@
-import { executarComGuardaNavegacao, navegacaoJaAutorizada, registrarGuardaNavegacao } from "@/navegacaoGuardada";
+import {
+  executarComGuardaNavegacao,
+  navegacaoJaAutorizada,
+  registrarGuardaHistorico,
+  registrarGuardaNavegacao,
+} from "@/navegacaoGuardada";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -175,13 +180,13 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       liberarGuarda.current = undefined;
       liberar();
       window.removeEventListener("beforeunload", proteger);
-      window.removeEventListener("popstate", historico, true);
+      removerHistorico();
       pendente.current?.(false);
       pendente.current = undefined;
     }
     liberarGuarda.current = remover;
     window.addEventListener("beforeunload", proteger);
-    window.addEventListener("popstate", historico, true);
+    const removerHistorico = registrarGuardaHistorico(historico);
     return remover;
   }, [protegerEdicao]);
 
