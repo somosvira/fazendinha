@@ -59,6 +59,12 @@ Cada seção aceita até 200 colunas e 50 filtros. Uma definição comporta até
 
 Na revisão local, os três sítios de teste foram consultados de 01/01/2026 a 24/12/2026 com acesso amplo. Em cada sítio no modo Contas, foram executadas 42 combinações de modelos e variações e 98 consultas das fontes com todos os seus campos. Em Gastos, foram 41 e 97. As 418 chamadas validaram a resposta e a estrutura das tabelas. Houve dados em 55 das 125 execuções de modelos e em 108 das 293 consultas de fontes. O teste de cadastros globais com oito seções foi feito separadamente. A equivalência histórica das fórmulas exige conferência independente.
 
+### Conferência de ponta a ponta em desenvolvimento
+
+O [roteiro executável](../server/scripts/qa-central-relatorios.ts) usa a aplicação Hono, o middleware de sessão, o catálogo, as definições do cliente e os arquivos reais em memória. Exige a base local `fazendinha_seedatev3` em `127.0.0.1` com as migrations aplicadas, pelo menos dois sítios ativos e mais de um animal ativo no principal. Use as variáveis do servidor local com `NODE_ENV=test` e `DATABASE_URL` sem parâmetros. A partir da raiz, execute `pnpm --dir server exec tsx --tsconfig ../client/tsconfig.json scripts/qa-central-relatorios.ts 2026`.
+
+O roteiro cria três contas de teste, sessões, um modelo e uma emissão. No final, inclusive em caso de asserção, remove somente os registros criados por essas contas. Confere privacidade, compartilhamento, versão concorrente, reenvio, restrições por permissão e sítio, gráficos paginados, históricos por animal e tabelas globais. Valida a estrutura de cada modelo e fonte de cada sítio e gera Excel e PDF em memória. A conferência visual no navegador e a validação dos indicadores pela fazenda são etapas separadas.
+
 Para atualizar o inventário dos dois modos a partir dos provedores, execute `pnpm --dir server exec tsx src/services/relatorios/inventario.mjs` na raiz. Acrescente `--check` para verificar a sincronização sem regravar o documento.
 
 Os testes estão em [serviços](../server/src/services/relatorios/), [rotas](../server/src/routes/relatorios.test.ts) e [interface](../client/src/relatorios/CentralRelatorios.test.tsx). Confira também a navegação, a busca global e as consultas anteriores ao alterar a central.
