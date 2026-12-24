@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { ErroRelatorio } from "./tipos.js";
 import { Prisma } from "@prisma/client";
+import { graficoSchema, prepararGrafico, validarGraficos, type SerieGrafico } from "./graficos.js";
 import type { Fonte, Campo, Linha, Provedor, Valor, Resultado, Contexto, Agregacao } from "./tipos.js";
 export type Definicao = z.infer<typeof definicaoSchema>;
 type Coluna = Definicao["secoes"][number]["colunas"][number];
 type Filtro = Definicao["secoes"][number]["filtros"][number];
 type Catalogo = Map<string, { fonte: Fonte; provedor: Provedor }>;
 export type Tabela = {
+  graficos?: SerieGrafico[];
   somas?: { indice: number; valor: number }[];
   fazenda?: boolean;
   linhas: Valor[][];
@@ -45,6 +47,7 @@ const secao = z
     fonte: chave,
     colunas: z.array(coluna).min(1).max(200),
     filtros: z.array(filtro).max(50),
+    graficos: z.array(graficoSchema).max(4).optional(),
     ordem: z
       .object({ indice, direcao: z.enum(["asc", "desc"]) })
       .strict()
@@ -109,6 +112,7 @@ function validar(def: Definicao, c: Catalogo) {
     const tipos = campos.map((campo, i) =>
       s.colunas[i].agregacao === "contagem" ? "numero" : (campo.tipo ?? "texto"),
     );
+    validarGraficos(s.graficos, tipos);
     if (s.ordem && !campos[s.ordem.indice]) throw new ErroRelatorio("Coluna de ordenação inválida.");
     const filtros = s.filtros.map((regra) => {
       const i = regra.indice;
@@ -318,26 +322,53 @@ export function criarOrcamento() {
         413,
       );
   }
-  function tabela(t: Tabela) {
-    // Os colchetes da lista de linhas já estão incluídos nos metadados.
-    bytes(Buffer.byteLength(JSON.stringify({ ...t, linhas: [] })) + (tabelas ? 1 : 0));
-    tabelas++;
-  }
-  function linha(valores: Valor[], indice: number) {
-    celulas += valores.length;
+  function reservarCelulas(quantidade: number) {
+    celulas += quantidade;
     if (celulas > 1_000_000)
       throw new ErroRelatorio(
         "O resultado excede um milhão de células. Reduza o período ou a quantidade de colunas.",
         413,
       );
+  }
+  // Medir o conteúdo em blocos para não alocar o texto escapado inteiro se
+  // uma única célula ultrapassar o limite. Preservar pares UTF-16 na divisão.
+  function texto(s: string) {
+    if (s.length > disponiveis) throw excesso();
+    for (let inicio = 0; inicio < s.length; ) {
+      let fim = Math.min(s.length, inicio + 16_384);
+      if (s.codePointAt(fim - 1)! > 0xffff) fim++;
+      bytes(Buffer.byteLength(JSON.stringify(s.slice(inicio, fim))) - 2);
+      inicio = fim;
+    }
+  }
+  // Reservar o rótulo ao criar o grupo, antes de acumular ou ordenar os pontos.
+  function reservarPonto(rotulo: string, medidas: number) {
+    reservarCelulas(1 + medidas);
+    texto(rotulo);
+  }
+  function tabela(t: Tabela) {
+    // Os colchetes das listas de linhas e pontos já estão incluídos nos metadados.
+    const graficos = t.graficos?.map((g) => {
+      g.pontos.forEach((p, i) => {
+        bytes(Buffer.byteLength(JSON.stringify({ ...p, rotulo: "" })) + (i ? 1 : 0));
+      });
+      return { ...g, pontos: [] };
+    });
+    bytes(Buffer.byteLength(JSON.stringify({ ...t, graficos, linhas: [] })) + (tabelas ? 1 : 0));
+    tabelas++;
+  }
+  function linha(valores: Valor[], indice: number) {
+    reservarCelulas(valores.length);
     // Colchetes da linha, separadores das células e vírgula entre linhas.
     bytes(2 + Math.max(0, valores.length - 1) + (indice ? 1 : 0));
     for (const valor of valores) {
-      if (typeof valor === "string" && valor.length > disponiveis) throw excesso();
-      bytes(Buffer.byteLength(JSON.stringify(valor)));
+      if (typeof valor === "string") {
+        bytes(2); // aspas
+        texto(valor);
+      } else bytes(Buffer.byteLength(JSON.stringify(valor)));
     }
   }
-  return { bytes, tabela, linha, trabalho };
+  return { bytes, tabela, linha, trabalho, reservarPonto };
 }
 
 async function executar(
@@ -392,7 +423,8 @@ async function executar(
     for (const s of def.secoes) {
       if (s.fonte !== id) continue;
       const somas = s.colunas.filter((col) => col.agregacao === "soma").length;
-      orcamento.trabalho(r.linhas.length * (1 + s.filtros.length + somas));
+      const graficos = s.graficos?.reduce((n, g) => n + 1 + g.valores.length, 0) ?? 0;
+      orcamento.trabalho(r.linhas.length * (1 + s.filtros.length + somas + graficos));
     }
     celulasLidas += r.linhas.length * largura;
     dados.set(id, r);
@@ -425,6 +457,34 @@ async function executar(
       return (r: Linha) => ler(r[base.chaveAnimal!]);
     });
     const offset = ((paginas?.[i] ?? 1) - 1) * porPagina;
+    const graficos = s.graficos?.map((g) => {
+      const tipo = tipos[g.eixo];
+      return prepararGrafico(g, {
+        tipo,
+        reservarPonto: orcamento.reservarPonto,
+        eixo(r) {
+          const v = leitores[g.eixo](r);
+          if (vazio(v)) return null;
+          // Conservar o rótulo original dos textos, inclusive códigos como "001".
+          return tipo === "texto" ? String(v) : chaveComparacao(v, tipo, true);
+        },
+        animal(r) {
+          const id = base.chaveAnimal ? r[base.chaveAnimal] : null;
+          return vazio(id) ? null : id;
+        },
+        comparar: (a, b) => comparar(a, b, tipo),
+        medidas: g.valores.map((j) => ({
+          historico: s.colunas[j].fonte !== base.id,
+          ler(r) {
+            const v = leitores[j](r);
+            if (vazio(v)) return null;
+            if (g.calculo === "contagem") return 1;
+            const n = numero(v);
+            return Number.isFinite(n) ? n : null;
+          },
+        })),
+      });
+    });
     const linhas: Valor[][] = [];
     // Ordenação e filtros usam apenas os campos necessários. Materializar todas as
     // colunas somente para as linhas da página, ou para a emissão solicitada.
@@ -444,6 +504,7 @@ async function executar(
     let total = 0;
     for (const r of dados.get(base.id)!.linhas) {
       if (!filtros.every((f) => f.atende(leitores[f.indice](r)))) continue;
+      if (graficos) for (const grafico of graficos) grafico.adicionar(r);
       if (somas.length && base.chaveAnimal) {
         const animal = r[base.chaveAnimal];
         if (!vazio(animal) && !contados.has(animal)) {
@@ -469,6 +530,7 @@ async function executar(
     const tabela = {
       linhas,
       total,
+      ...(graficos?.length ? { graficos: graficos.map((grafico) => grafico.concluir()) } : {}),
       ...(somas.length
         ? {
             somas: somas.flatMap(({ indice, valor }) =>

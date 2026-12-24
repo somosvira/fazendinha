@@ -11,6 +11,9 @@ import {
   ArrowUp,
   ArrowDown,
   FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  Table2,
   PanelsTopLeft,
   Rows3,
   Info,
@@ -40,7 +43,12 @@ import {
   type Secao,
 } from "./dados";
 
+import { ConfigurarGrafico } from "./ConfigurarGrafico";
+import { usadaEmGrafico } from "./graficos";
+import type { FormatoArquivo } from "./exportacao";
+
 export type Janela =
+  | { tipo: "grafico"; i: number; j?: number }
   | { tipo: "salvar" | "periodo" | "excluir" | "emitir" | "sair" | "titulo" | "filtros" | "ampliar" | "linhas" }
   | { tipo: "info" | "vinculo"; fonte: Fonte; campo: Campo }
   | { tipo: "coluna"; i: number; j: number };
@@ -58,7 +66,7 @@ type Props = {
   adicionar: (s: Secao) => void;
   salvar: (d: Definicao, compartilhar: boolean, copia: boolean) => void;
   excluir: () => void;
-  emitir: () => void;
+  emitir: (formato?: FormatoArquivo) => void;
   sair: () => void;
   abrangencia: string;
   ampliada: ReactNode;
@@ -153,6 +161,16 @@ export function Janelas({
     </label>
   );
   switch (w.tipo) {
+    case "grafico":
+      return (
+        <ConfigurarGrafico
+          c={c}
+          s={d.secoes[w.i]}
+          indice={w.j}
+          fechar={fechar}
+          aplicar={(s) => aplicar({ ...d, secoes: d.secoes.map((x, i) => (i === w.i ? s : x)) })}
+        />
+      );
     case "sair":
       return modal(
         "Sair da edição?",
@@ -180,13 +198,27 @@ export function Janelas({
           <p>
             {abrangencia} · {contextoPeriodo(c, d)}
           </p>
-          <p>
-            O resultado completo, com todas as páginas, ficará disponível em Emissões. Você poderá baixar o CSV ou
-            imprimir.
-          </p>
+          <p>Escolha um formato para baixar. O relatório completo ficará salvo em Emissões.</p>
+          <div className="cr-formatos">
+            {(
+              [
+                ["xlsx", "Excel editável", "Tabelas e gráficos editáveis (.xlsx)", FileSpreadsheet],
+                ["pdf", "PDF", "Relatório pronto para imprimir (.pdf)", FileText],
+                ["csv", "CSV", "Somente os dados das tabelas (.csv)", Table2],
+              ] as const
+            ).map(([id, nome, descricao, Icone]) => (
+              <button key={id} className="cr-opcao" disabled={ocupado} onClick={() => emitir(id)}>
+                <Icone />
+                <span>
+                  <b>{nome}</b>
+                  <small>{descricao}</small>
+                </span>
+              </button>
+            ))}
+          </div>
         </>,
         "Guardar em Emissões",
-        emitir,
+        () => emitir(),
       );
     case "titulo":
       return modal("Título do relatório", SquarePen, nomeCampo, "Aplicar", () =>
@@ -364,6 +396,13 @@ export function Janelas({
                   })
                 )
                   return M("Remova o filtro sobre o cálculo antes de usar essa fonte como origem das linhas.");
+                if (
+                  s.colunas.some(
+                    (col, j) =>
+                      col.fonte === f.id && col.agregacao && col.agregacao !== "ultimo" && usadaEmGrafico(s, j),
+                  )
+                )
+                  return M("Edite ou remova o gráfico que usa o cálculo desta fonte antes de mudar as linhas.");
                 const novo = {
                   ...s,
                   fonte: f.id,
@@ -475,6 +514,7 @@ export function Janelas({
             <label>
               Como mostrar
               <select
+                disabled={usadaEmGrafico(s, j)}
                 value={col.agregacao ?? "ultimo"}
                 onChange={(e) => alterarColuna({ ...col, agregacao: e.target.value as Agregacao })}
               >
@@ -528,9 +568,15 @@ export function Janelas({
               );
             })}
           </div>
+          {usadaEmGrafico(s, j) && (
+            <small role="status">
+              Para remover esta coluna ou mudar o cálculo, edite ou remova o gráfico que a utiliza.
+            </small>
+          )}
           <Button
             variant="ghost"
             className="text-destructive"
+            disabled={usadaEmGrafico(s, j)}
             onClick={() =>
               aplicar({
                 ...d,

@@ -44,7 +44,21 @@ export const operacoes = {
 };
 export type Coluna = { fonte: string; campo: string; titulo?: string; agregacao?: Agregacao };
 export type Filtro = { indice: number; op: keyof typeof operacoes; valor: string };
+export type Grafico = {
+  titulo?: string;
+  tipo: "linha" | "coluna" | "area";
+  eixo: number;
+  valores: number[];
+  calculo: "soma" | "media" | "minimo" | "maximo" | "contagem";
+  intervalo?: "dia" | "mes" | "ano";
+};
+export type SerieGrafico = {
+  pontos: { rotulo: string; valores: (number | null)[] }[];
+  semEixo: number;
+  aviso?: string;
+};
 export type Secao = {
+  graficos?: Grafico[];
   fonte: string;
   colunas: Coluna[];
   filtros: Filtro[];
@@ -89,6 +103,7 @@ export type Modelo = {
 export type Salvo = { id: string; proprio: boolean; versao: number; compartilhado: boolean; definicao: Definicao };
 export type Emissao = { id: string; criadoEm: string; definicao: Definicao };
 export type Tabela = {
+  graficos?: SerieGrafico[];
   somas?: { indice: number; valor: number }[];
   fazenda?: boolean;
   total: number;
@@ -157,6 +172,13 @@ export const titulo = (c: Catalogo, col: Coluna) => {
     ag === "ultimo" && !porFonte(c, col.fonte).temData ? "Primeiro valor informado" : ag && agregacoes[ag];
   return (prefixo ? prefixo + " · " : "") + f.nome + un;
 };
+export function tituloComUnidade(c: Catalogo, col: Coluna) {
+  const nome = titulo(c, col);
+  if (!col.titulo?.trim() || col.agregacao === "contagem") return nome;
+  const k = campo(c, col);
+  const unidade = col.agregacao === "soma" && ref(col) === "controles.litros" ? "L" : k.unidade;
+  return nome + sufixoUnidade({ ...k, nome, unidade });
+}
 // Traduza códigos somente nos campos que de fato usam aquele domínio.
 // Um brinco, nome ou produto pode se chamar "VENDA" ou até parecer uma data.
 const rotulos: Record<string, Record<string, string>> = {
@@ -252,8 +274,16 @@ export function reorganizar(s: Secao, de: number, para?: number) {
     s.ordem && indices.includes(s.ordem.indice)
       ? { ...s.ordem, indice: indices.indexOf(s.ordem.indice) }
       : undefined;
+  // Colunas referenciadas precisam acompanhar a reordenação. Um índice
+  // removido jamais deve passar a apontar para a coluna que ocupou seu lugar.
+  const graficos = s.graficos?.flatMap((g) => {
+    const eixo = indices.indexOf(g.eixo);
+    const valores = g.valores.map((i) => indices.indexOf(i)).filter((i) => i >= 0);
+    return eixo < 0 || !valores.length ? [] : [{ ...g, eixo, valores }];
+  });
   return {
     ...s,
+    ...(graficos ? { graficos: graficos.length ? graficos : undefined } : {}),
     colunas: indices.map((i) => s.colunas[i]),
     ordem,
     filtros: s.filtros

@@ -8,7 +8,8 @@ import { setPropriedadeAtiva } from "@/propriedadeScope";
 import { navegarPara } from "@/router";
 import CentralRelatorios from "./CentralRelatorios";
 import { Impressao } from "./Tabelas";
-import type { Catalogo, Definicao, Salvo, Valor } from "./dados";
+import type { Catalogo, Definicao, Resultado, Salvo, Valor } from "./dados";
+import type { PedidoArquivo, RespostaArquivo } from "./exportacao";
 
 const usuario: UsuarioSessao = {
   id: 5,
@@ -88,6 +89,25 @@ const dados: Record<string, Valor> = {
   produto: "Farelo",
   unidade: "kg",
   disponivel: 32,
+  registro: "2026-06-20",
+  ordenha: "2026-06-19",
+  litros: 48,
+  entregues: 41,
+};
+const leite: Catalogo["fontes"][number] = {
+  id: "leite",
+  nome: "Produção de leite",
+  eixo: "Produção",
+  linha: "Uma ordenha por linha",
+  porAnimal: false,
+  temData: true,
+  padrao: ["registro", "ordenha", "litros", "entregues"],
+  campos: [
+    { id: "registro", nome: "Data de registro", tipo: "data" },
+    { id: "ordenha", nome: "Data da ordenha", tipo: "data" },
+    { id: "litros", nome: "Produção", tipo: "numero", unidade: "L" },
+    { id: "entregues", nome: "Volume entregue", tipo: "numero", unidade: "L" },
+  ],
 };
 const modelo = "/relatorios/modelos/1004";
 
@@ -108,20 +128,39 @@ function Rota() {
 
 function abrir(caminho: string, anterior?: string, extras: Partial<Catalogo> = {}) {
   const salvos: Salvo[] = [];
+  const emitidas: Resultado[] = [];
   const requisicao = vi.fn(async (url: string, init: RequestInit) => {
-    if (url === "/api/relatorios/catalogo") return Response.json({ ...catalogo, salvos, ...extras });
+    if (url === "/api/relatorios/catalogo") {
+      const emissoes = emitidas.map(({ id, definicao, criadoEm }) => ({ id, definicao, criadoEm }));
+      return Response.json({ ...catalogo, salvos, emissoes, ...extras });
+    }
+    if (init.method === "GET" && url.startsWith("/api/relatorios/emissoes/")) {
+      const resultado = emitidas.find((r) => url.endsWith("/" + r.id));
+      if (resultado) return Response.json(resultado);
+    }
     const { definicao, compartilhado } = JSON.parse(String(init.body)) as {
       definicao: Definicao;
       compartilhado: boolean;
     };
-    if (url === "/api/relatorios/consulta") {
-      return Response.json({
-        tabelas: definicao.secoes.map((s) => ({
-          linhas: [s.colunas.map((col) => dados[col.campo])],
-          total: 1,
-          avisos: [],
+    if (init.method === "POST" && (url === "/api/relatorios/consulta" || url === "/api/relatorios/emissoes")) {
+      const tabelas = definicao.secoes.map((s) => ({
+        linhas: [s.colunas.map((col) => dados[col.campo])],
+        total: 1,
+        avisos: [],
+        graficos: s.graficos?.map((g) => ({
+          semEixo: 0,
+          pontos: [{ rotulo: "06/2026", valores: g.valores.map((i) => Number(dados[s.colunas[i].campo])) }],
         })),
-      });
+      }));
+      if (url.endsWith("/consulta")) return Response.json({ tabelas });
+      const resultado = {
+        id: "emissao-" + (emitidas.length + 1),
+        criadoEm: "2026-06-20T12:00:00Z",
+        definicao,
+        tabelas,
+      };
+      emitidas.push(resultado);
+      return Response.json(resultado);
     }
     if (url === "/api/relatorios/modelos" && init.method === "POST") {
       const id = "privado-1";
@@ -137,7 +176,7 @@ function abrir(caminho: string, anterior?: string, extras: Partial<Catalogo> = {
     history.pushState(null, "", caminho);
   } else history.replaceState(null, "", caminho);
   render(<Rota />);
-  return { requisicao, salvos };
+  return { requisicao, salvos, emitidas };
 }
 
 beforeAll(() => {
@@ -152,6 +191,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setPropriedadeAtiva(null);
   history.replaceState(null, "", "/");
@@ -166,7 +206,143 @@ async function personalizar(anterior?: string) {
   return { ...api, campos, buscar };
 }
 
+function simularDownloads(falhaInicial?: string) {
+  const pedidos: PedidoArquivo[] = [];
+  const baixados: string[] = [];
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = () => "blob:relatorio";
+    static revokeObjectURL = vi.fn();
+  });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    baixados.push(this.download);
+  });
+  vi.stubGlobal("Worker", class {
+    onmessage?: (e: { data: RespostaArquivo }) => void;
+    terminate = vi.fn();
+    postMessage(pedido: PedidoArquivo) {
+      pedidos.push(pedido);
+      const data = pedidos.length === 1 && falhaInicial ? { erro: falhaInicial } : { bytes: new Uint8Array([1]) };
+      queueMicrotask(() => this.onmessage?.({ data }));
+    }
+  });
+  return { pedidos, baixados };
+}
+
 describe("Central de relatórios", () => {
+  it("guarda no modelo privado o gráfico de duas medidas e protege as colunas usadas ao reabrir", async () => {
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private notificar: (entradas: { contentRect: DOMRect }[]) => void) {}
+      observe() {
+        this.notificar([{ contentRect: new DOMRect(0, 0, 820, 220) }]);
+      }
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    });
+    const { salvos } = abrir("/relatorios/novo?fonte=leite", undefined, { fontes: [...catalogo.fontes, leite] });
+    await screen.findByRole("cell", { name: "41" });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar gráfico" }));
+    const configurar = within(screen.getByRole("dialog", { name: "Adicionar gráfico" }));
+    const titulo = "Produção e entrega mensais";
+    fireEvent.change(configurar.getByRole("textbox", { name: /Título do gráfico/ }), { target: { value: titulo } });
+    fireEvent.change(configurar.getByRole("combobox", { name: "Eixo horizontal" }), { target: { value: "1" } });
+    fireEvent.change(configurar.getByRole("combobox", { name: "Agrupar por" }), { target: { value: "mes" } });
+    fireEvent.click(configurar.getByRole("checkbox", { name: "Produção (L)", checked: true }));
+    const aplicar = configurar.getByRole("button", { name: "Aplicar gráfico" });
+    expect(aplicar.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(configurar.getByRole("checkbox", { name: "Produção (L)" }));
+    fireEvent.click(configurar.getByRole("checkbox", { name: "Volume entregue (L)" }));
+    fireEvent.click(aplicar);
+    const grafico = within(await screen.findByRole("figure", { name: titulo }));
+    await grafico.findByText("06/2026", {}, { timeout: 2500 });
+    expect(grafico.getByText("Produção (L)")).toBeTruthy();
+    expect(grafico.getByText("Volume entregue (L)")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar modelo" }));
+    const salvar = within(screen.getByRole("dialog", { name: "Salvar modelo" }));
+    fireEvent.change(salvar.getByRole("textbox", { name: "Nome do relatório" }), {
+      target: { value: "Leite mensal" },
+    });
+    fireEvent.click(salvar.getByRole("button", { name: "Salvar modelo" }));
+    await screen.findByRole("heading", { name: "Leite mensal" });
+    expect(salvos).toHaveLength(1);
+    expect(salvos[0].compartilhado).toBe(false);
+    expect(salvos[0].definicao.secoes[0].graficos).toEqual([
+      { titulo, tipo: "linha", eixo: 1, valores: [2, 3], calculo: "soma", intervalo: "mes" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Leite mensal/ }));
+    await screen.findByRole("figure", { name: titulo });
+    expect(screen.queryByRole("button", { name: "Editar gráfico" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Personalizar" }));
+
+    const campos = within(screen.getByRole("complementary", { name: "Campos do relatório" }));
+    fireEvent.click(campos.getByRole("button", { name: /^Selecionados/ }));
+    for (const campo of ["Data da ordenha", "Volume entregue (L)"]) {
+      fireEvent.click(campos.getByRole("button", { name: "Remover " + campo }));
+      const coluna = within(screen.getByRole("dialog"));
+      expect(coluna.getByRole("button", { name: "Remover coluna" }).hasAttribute("disabled")).toBe(true);
+      expect(coluna.getByRole("status").textContent).toMatch(/gráfico/);
+      fireEvent.click(coluna.getByRole("button", { name: "Cancelar" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Editar gráfico" }));
+    const editar = within(screen.getByRole("dialog", { name: "Editar gráfico" }));
+    expect(editar.getByRole("option", { name: "Data da ordenha", selected: true })).toBeTruthy();
+    expect(editar.getByRole("option", { name: "Mês", selected: true })).toBeTruthy();
+    expect(editar.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    fireEvent.click(editar.getByRole("button", { name: "Remover gráfico" }));
+    fireEvent.click(campos.getByRole("button", { name: "Remover Data da ordenha" }));
+    expect(screen.queryByRole("columnheader", { name: /Data da ordenha/ })).toBeNull();
+    expect(screen.queryByRole("figure", { name: titulo })).toBeNull();
+  }, 15000);
+
+  it.each([
+    [/^Excel editável/, "Baixar Excel", "xlsx"],
+    [/^PDF/, "Baixar PDF", "pdf"],
+  ] as const)("permite baixar novamente %s sem duplicar a emissão após falha na conversão", async (opcao, botao, formato) => {
+    const falha = "Falha simulada na conversão.";
+    const { pedidos, baixados } = simularDownloads(falha);
+    const { requisicao, emitidas } = abrir(modelo, undefined, { podeExportar: true });
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+    const gerar = within(screen.getByRole("dialog", { name: "Gerar relatório" }));
+    expect(gerar.getByRole("button", { name: /^CSV/ })).toBeTruthy();
+    expect(gerar.getByRole("button", { name: "Guardar em Emissões" })).toBeTruthy();
+    fireEvent.click(gerar.getByRole("button", { name: opcao }));
+    expect((await screen.findByRole("alert")).textContent).toContain(falha);
+    expect(baixados).toEqual([]);
+    expect(screen.getByRole("cell", { name: "Amora" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Baixar CSV" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gerar relatório" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: botao }));
+    await waitFor(() => expect(baixados).toEqual(["Terrano - Animais ativos." + formato]));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(emitidas).toHaveLength(1);
+    expect(pedidos.map((p) => p.formato)).toEqual([formato, formato]);
+    expect(pedidos.map((p) => p.resultado)).toEqual([emitidas[0], emitidas[0]]);
+    expect(requisicao).toHaveBeenCalledWith(
+      "/api/relatorios/emissoes/" + emitidas[0].id,
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("guarda sem baixar e recusa a conversão se o acesso à emissão for revogado", async () => {
+    const { pedidos, baixados } = simularDownloads();
+    const { requisicao, emitidas } = abrir(modelo, undefined, { podeExportar: true });
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar em Emissões" }));
+    const baixar = await screen.findByRole("button", { name: "Baixar PDF" });
+    expect(emitidas).toHaveLength(1);
+    expect(baixados).toEqual([]);
+    requisicao.mockResolvedValueOnce(Response.json({ error: "Permissão revogada." }, { status: 403 }));
+    fireEvent.click(baixar);
+    expect((await screen.findByRole("alert")).textContent).toContain("Permissão revogada.");
+    expect(pedidos).toEqual([]);
+    expect(baixados).toEqual([]);
+    expect(emitidas).toHaveLength(1);
+  });
+
   it("abre o resultado do modelo por URL no sítio ativo sem exigir que a pessoa possa exportar", async () => {
     const { requisicao } = abrir(modelo);
     expect(await screen.findByRole("heading", { name: "Animais ativos" })).toBeTruthy();

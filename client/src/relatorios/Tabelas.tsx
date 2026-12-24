@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, GripVertical, Rows3, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, GripVertical, Plus, Rows3, X } from "lucide-react";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
+import { GraficoRelatorio } from "./GraficoRelatorio";
+import { apresentarGrafico } from "./graficos";
 import { arrastavel } from "./Campos";
 import {
   porLinha,
@@ -60,6 +62,7 @@ export function Tabelas({
   ajustarTamanho,
   mover,
   configurar,
+  grafico,
   alterar,
 }: {
   c: Catalogo;
@@ -72,6 +75,7 @@ export function Tabelas({
   ir: (i: number, p: number) => void;
   ajustarTamanho: (t: number) => void;
   mover: (i: number, de: number, para?: number) => void;
+  grafico: (i: number, j?: number) => void;
   configurar: (i: number, j: number) => void;
   alterar: (i: number, s: Secao) => void;
 }) {
@@ -118,12 +122,30 @@ export function Tabelas({
                   {d.secoes.length > 1 ? "Seção " + (i + 1) + " · " : ""}
                   {porLinha(f)}
                 </span>
-                {t && (
-                  <span>
-                    {t.total.toLocaleString("pt-BR")} {t.total === 1 ? "registro" : "registros"}
-                  </span>
-                )}
+                <span>
+                  {t && (
+                    <span>
+                      {t.total.toLocaleString("pt-BR")} {t.total === 1 ? "registro" : "registros"}
+                    </span>
+                  )}
+                  {editor && (s.graficos?.length ?? 0) < 4 && (
+                    <button className="cr-novo-grafico" aria-label="Adicionar gráfico" onClick={() => grafico(i)}>
+                      <Plus /> Gráfico
+                    </button>
+                  )}
+                </span>
               </div>
+              {s.graficos?.map((g, j) => {
+                const dados = t?.graficos?.[j];
+                return (
+                  <GraficoRelatorio
+                    key={j}
+                    g={apresentarGrafico(c, s, g, dados ?? { semEixo: 0, pontos: [] })}
+                    pendente={!t}
+                    editar={editor ? () => grafico(i, j) : undefined}
+                  />
+                );
+              })}
               <div className="cr-scroll" tabIndex={0} aria-label={"Tabela de " + f.nome}>
                 <table>
                   <thead>
@@ -232,6 +254,10 @@ export function Impressao({
           {criterios(c, d, s, tabelas[i]).map((a) => (
             <p key={a}>{a}</p>
           ))}
+          {s.graficos?.map((g, j) => {
+            const dados = tabelas[i].graficos?.[j];
+            return dados && <GraficoRelatorio imprimir key={j} g={apresentarGrafico(c, s, g, dados)} />;
+          })}
           {blocosDeImpressao(s).map((indices, bloco, blocos) => {
             const colunas = indices.map((j) => ({ j, col: s.colunas[j], k: campo(c, s.colunas[j]) }));
             const dividida = blocos.length > 1;

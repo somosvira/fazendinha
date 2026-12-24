@@ -21,13 +21,14 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { baixarEmissao, type FormatoArquivo } from "./exportacao";
+import { usadaEmGrafico } from "./graficos";
 import { Estrela } from "./Biblioteca";
 import { Campos } from "./Campos";
 import { Janelas, type Janela } from "./Janelas";
 import { Tabelas, Impressao } from "./Tabelas";
 import {
   api,
-  baixar,
   definicaoModelo,
   porFonte,
   contextoPeriodo,
@@ -59,7 +60,11 @@ function paraConsulta(d: Definicao): Definicao {
     ...d,
     nome: "Prévia",
     descricao: "",
-    secoes: d.secoes.map((s) => ({ ...s, colunas: s.colunas.map(({ titulo: _, ...resto }) => resto) })),
+    secoes: d.secoes.map((s) => ({
+      ...s,
+      colunas: s.colunas.map(({ titulo: _, ...resto }) => resto),
+      graficos: s.graficos?.map(({ titulo: _, ...g }) => g),
+    })),
   };
 }
 const estreita = () => window.innerWidth < 901;
@@ -92,6 +97,9 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
     [carregando, L] = useState(false);
   const [impressao, I] = useState<Resultado>(),
     solicitacao = useRef<string | undefined>(undefined);
+  const [preparando, preparar] = useState<string>();
+  const [erroArquivo, falhaArquivo] = useState("");
+  const download = useRef<AbortController | undefined>(undefined);
   const d = emitida?.definicao ?? rascunho;
   const gravada = !!item?.emissao || !!emitida,
     editando = editor && !gravada,
@@ -247,6 +255,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   function mover(i: number, de: number, para?: number) {
     const s = d.secoes[i];
     if (!s?.colunas[de] || para === de) return;
+    if (para === undefined && usadaEmGrafico(s, de)) return abrir({ tipo: "coluna", i, j: de });
     alterar(i, reorganizar(s, de, para));
   }
   function abrir(w: Janela) {
@@ -298,6 +307,8 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   };
   function retornar() {
     if (emitida && !item?.emissao) {
+      download.current?.abort();
+      falhaArquivo("");
       G(undefined);
       P([]);
       return;
@@ -315,6 +326,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
     ativo.current = true;
     return () => {
       ativo.current = false;
+      download.current?.abort();
     };
   }, []);
   async function agir(fn: () => Promise<void>) {
@@ -364,7 +376,25 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       if (ativo.current) atualizar(undefined, 1, "Modelo excluído.");
     });
   }
-  function emitir() {
+  async function arquivo(tipo: FormatoArquivo | "imprimir", nova?: Resultado) {
+    const ctl = new AbortController();
+    download.current = ctl;
+    falhaArquivo("");
+    preparar({ imprimir: "impressão", xlsx: "Excel", pdf: "PDF", csv: "CSV" }[tipo]);
+    try {
+      // Revalidar o acesso ao reabrir uma emissão, inclusive nas novas tentativas.
+      const r = nova ?? (await api<Resultado>(c, "emissoes/" + emitida!.id, undefined, ctl.signal));
+      if (ctl.signal.aborted) return;
+      if (tipo === "imprimir") I(r);
+      else await baixarEmissao(c, r, tipo, ctl.signal);
+    } catch (e) {
+      if (!ctl.signal.aborted) falhaArquivo("O relatório está salvo em Emissões. " + (e as Error).message);
+    } finally {
+      preparar(undefined);
+      download.current = undefined;
+    }
+  }
+  function emitir(formato?: FormatoArquivo) {
     agir(async () => {
       solicitacao.current ??= crypto.randomUUID();
       const r = await api<Resultado>(c, "emissoes", { definicao: d, solicitacao: solicitacao.current });
@@ -374,14 +404,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       J(undefined);
       solicitacao.current = undefined;
       window.scrollTo(0, 0);
-    });
-  }
-  function arquivo(tipo: "imprimir" | "baixar") {
-    agir(async () => {
-      const r = await api<Resultado>(c, "emissoes/" + emitida!.id);
-      if (!ativo.current) return;
-      if (tipo === "baixar") baixar(c, r);
-      else I(r);
+      if (formato) await arquivo(formato, r);
     });
   }
   const conteudo = (
@@ -394,6 +417,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
         Z(n);
         P([]);
       }}
+      grafico={(i, j) => abrir({ tipo: "grafico", i, j })}
       configurar={(i, j) => abrir({ tipo: "coluna", i, j })}
     />
   );
@@ -443,18 +467,33 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             )
           )}
         </div>
-        <div className="cr-acoes">
+        <div className={gravada ? "cr-acoes cr-downloads" : "cr-acoes"}>
           {gravada ? (
-            <>
-              <Button variant="outline" disabled={!emitida || ocupado} onClick={() => arquivo("baixar")}>
-                <Download />
-                Baixar CSV
-              </Button>
-              <Button disabled={!emitida || ocupado} onClick={() => arquivo("imprimir")}>
-                <Printer />
-                Imprimir
-              </Button>
-            </>
+            c.podeExportar && (
+              <>
+                {(
+                  [
+                    ["xlsx", "Excel"],
+                    ["pdf", "PDF"],
+                    ["csv", "CSV"],
+                  ] as const
+                ).map(([id, nome]) => (
+                  <Button
+                    key={id}
+                    variant="outline"
+                    disabled={!emitida || ocupado}
+                    onClick={() => agir(() => arquivo(id))}
+                  >
+                    <Download />
+                    Baixar {nome}
+                  </Button>
+                ))}
+                <Button disabled={!emitida || ocupado} onClick={() => agir(() => arquivo("imprimir"))}>
+                  <Printer />
+                  Imprimir
+                </Button>
+              </>
+            )
           ) : editando ? (
             <>
               {gerar}
@@ -624,6 +663,16 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             {erro && (
               <p className="cr-aviso" role="alert">
                 {erro} <button onClick={() => R((n) => n + 1)}>Tentar novamente</button>
+              </p>
+            )}
+            {preparando && (
+              <p role="status" className="cr-nota">
+                Preparando {preparando}…
+              </p>
+            )}
+            {erroArquivo && (
+              <p role="alert" className="cr-aviso">
+                {erroArquivo}
               </p>
             )}
             {carregando && (
