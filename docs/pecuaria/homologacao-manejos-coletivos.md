@@ -9,9 +9,9 @@ Em 23/12/2026, as seis planilhas foram confirmadas pelo navegador com duas matri
 | Reprodução → Animais e acompanhamentos | Marcar duas matrizes leiteiras e escolher Parto. Informar crias e pesos diferentes. Revisar e confirmar. | Um parto válido por matriz, uma cria e sua pesagem por parto. As duas lactações começaram no dia do parto. |
 | Leite → Ordenhas → Controle individual | Selecionar as duas matrizes e registrar 13,2 L e 0 L no mesmo turno. | Duas medições vinculadas às respectivas lactações. O total foi 13,2 L. As demais células ficaram pendentes e sem volume. |
 | Leite → Ordenhas → Controle individual | Secar as duas matrizes em horários distintos e preencher o peso de uma delas. | As duas lactações foram encerradas, com uma única pesagem de secagem vinculada. |
-| Sanidade → Selecionar animais | Registrar aplicação com baixa de um insumo simulado de 3 mL. Informar 1 mL e 2 mL. | Duas aplicações, duas saídas confirmadas e saldo zero. Os dois animais aparecem nas carências configuradas. |
-| Sanidade → Selecionar animais | Registrar uma coleta com 7,1254 pontos e outra sem resultado. | Dois exames avulsos. A coleta sem resultado permaneceu em aberto. |
-| Sanidade → Protocolos coletivos | Iniciar um ciclo com exames no D0 e D7. Deslocar em um dia o início de uma participante e justificar. | Uma programação, duas participações e quatro tarefas. O D7 respeitou a data de cada participante. |
+| Sanidade → Animais | Marcar as duas matrizes e escolher **Aplicação**. Usar um insumo simulado de 3 mL. Informar 1 mL e 2 mL. | Duas aplicações, duas saídas confirmadas e saldo zero. Os dois animais aparecem nas carências configuradas. |
+| Sanidade → Animais | Marcar as duas matrizes e escolher **Coleta**. Registrar uma coleta com 7,1254 pontos e outra sem resultado. | Dois exames avulsos. A coleta sem resultado permaneceu em aberto. |
+| Sanidade → Animais | Marcar as duas matrizes e escolher **Iniciar protocolo**. Usar um ciclo com exames no D0 e D7. Deslocar em um dia o início de uma participante e justificar. | Uma programação, duas participações e quatro tarefas. O D7 respeitou a data de cada participante. |
 
 Na agenda sanitária, atender as duas tarefas do D0. Voltar da conferência para justificar a antecipação de uma delas e confirmar. O teste preservou os dois resultados, a justificativa e as datas originais. Cada exame ficou vinculado à tarefa correta. Os dois D7 permaneceram abertos.
 

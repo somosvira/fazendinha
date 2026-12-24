@@ -163,6 +163,7 @@ it("leva às movimentações na aba Histórico da Reprodução", () => {
 it.each([
   ["secagem coletiva", "pec-leite", "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual"],
   ["registrar medições", "pec-leite", "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual"],
+  ["animais da sanidade", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
   ["coleta coletiva", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
   ["aplicação sanitária coletiva", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
 ])("leva %s à seleção e exige permissão de lançamento", (termo, tab, caminho) => {

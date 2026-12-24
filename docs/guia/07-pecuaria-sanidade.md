@@ -19,19 +19,19 @@ Datas de aplicação são diferentes da data do lançamento. Perfil atual de um 
 
 ## Lançamentos coletivos por animal
 
-Em **Sanidade**, clique em **Selecionar animais**, filtre o rebanho e marque animais ativos do mesmo sítio. A seleção aceita até 100 animais por lançamento e acompanha a busca e a troca de página. As mesmas ações ficam disponíveis em **Rebanho → Animais** depois da seleção. Na ficha do animal, cada registro individual continua em uma janela.
+Em **Sanidade**, abra a aba **Animais**, ao lado de **Agenda**. A aba está disponível para quem tem permissão de lançamento. Marque até 100 animais ativos do mesmo sítio e escolha **Aplicação**, **Coleta** ou **Iniciar protocolo**. A seleção permanece ao buscar outro animal ou mudar de página. Para um registro individual, você também pode abrir a ficha do animal.
 
 A ação escolhida abre uma planilha na própria página. Confira o brinco de cada linha. Copie e cole células ou arraste o quadrado da célula para repetir o valor na coluna. **Desfazer** reverte o último preenchimento em bloco. Use **Tab** para avançar de coluna. **Enter** abre as opções de uma lista ou desce uma linha em campos de texto.
 
 Para delimitar uma colagem, clique na primeira célula e, com **Shift**, na última. Se o bloco for maior que a seleção, a planilha preserva os dados anteriores. Em campos de horário, ajuste hora e minuto com as setas.
 
-**Aplicação sanitária coletiva** usa produto, origem, data, hora e carências comuns. Ajuste a quantidade e a via por animal quando necessário. Clique em **Revisar aplicações** para conferir os valores por animal. Confira também os impactos que o sistema apresentar antes de confirmar.
+Em **Aplicação**, informe produto, origem, data, hora e carências comuns. Ajuste a quantidade e a via por animal quando necessário. Clique em **Revisar aplicações** para conferir os valores por animal. Confira também os impactos que o sistema apresentar antes de confirmar.
 
-**Coleta coletiva** usa o mesmo tipo de exame. Ajuste a data e os resultados em cada linha. Uma linha sem resultado registra somente a coleta. Ao preencher parte de um resultado composto, complete os campos obrigatórios daquele exame. Em **Revisar coletas**, confira quem já tem resultado e quem ainda aguarda.
+Em **Coleta**, escolha o tipo de exame do grupo. Ajuste a data e os resultados em cada linha. Uma linha sem resultado registra somente a coleta. Ao preencher parte de um resultado composto, complete os campos obrigatórios daquele exame. Em **Revisar coletas**, confira quem já tem resultado e quem ainda aguarda.
 
 Um resultado numérico simples aceita até 10 dígitos inteiros e 4 casas decimais. Se o formato ou a unidade mudar durante a revisão, confira os dados com o novo cadastro antes de confirmar.
 
-Em **Protocolos coletivos**, inicie um ciclo a partir de uma versão publicada. Justifique as datas diferentes e confirme eventuais sobreposições por animal. Clique em **Revisar ciclo** para conferir datas, etapas e avisos por animal.
+Em **Iniciar protocolo**, escolha uma versão publicada para o grupo selecionado. Justifique as datas diferentes e confirme eventuais sobreposições por animal. Clique em **Revisar ciclo** para conferir datas, etapas e avisos por animal.
 
 Para definir o ciclo primeiro, use **Agenda → Iniciar protocolo**. Em **Selecionar animais**, escolha o **Lote** ou abra **Filtros avançados → Brinco**. Na condição **Lista de identificações**, cole os brincos separados por vírgula, espaço ou quebra de linha. As datas de cada participante aparecem na mesma planilha. Se a agenda estiver filtrada por um animal, **Iniciar protocolo** atende esse animal e **Novo ciclo** abre o lançamento coletivo.
 

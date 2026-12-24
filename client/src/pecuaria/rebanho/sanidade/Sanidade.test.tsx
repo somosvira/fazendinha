@@ -297,18 +297,50 @@ it('abre Todos os cuidados pela URL sem substituir o calendário ou o contrato d
  expect(await screen.findByRole('menuitem',{name:'Calendário sanitário'})).toBeTruthy();
 });
 
-it("leva à seleção na própria página e volta ao recorte da Sanidade", async () => {
+it("abre Animais como aba da Sanidade e separa os filtros da lista dos filtros de exames", async () => {
   mocks.req.mockResolvedValue([]);
   vi.mocked(listarAnimais).mockResolvedValue({ itens: [], total: 0 } as unknown as Awaited<ReturnType<typeof listarAnimais>>);
-  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=exames&buscaAnimal=ABC");
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=exames&buscaAnimal=ABC&situacao=AGUARDANDO_RESULTADO&sitio=1");
   render(<ToastProvider><Sanidade podeLancar /></ToastProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "Selecionar animais" }));
+  expect(screen.queryByRole("button", { name: "Selecionar animais" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Animais" }));
+  expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Animais", selected: true }));
   expect(await screen.findByLabelText("Buscar por brinco ou nome")).toBeTruthy();
   expect(new URLSearchParams(location.search).get("aba")).toBe("animais");
+  expect(new URLSearchParams(location.search).get("sitio")).toBe("1");
+  expect(new URLSearchParams(location.search).has("situacao")).toBe(false);
+  expect(vi.mocked(listarAnimais)).toHaveBeenLastCalledWith(expect.objectContaining({ situacao: "ATIVO" }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à Sanidade" }));
+  expect(screen.queryByRole("button", { name: "Voltar à Sanidade" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Exames" }));
   expect(await screen.findByRole("tab", { name: "Exames", selected: true })).toBeTruthy();
   expect(new URLSearchParams(location.search).get("buscaAnimal")).toBe("ABC");
+});
+
+it("abre diretamente a aba Animais e só oferece as ações sanitárias após marcar um animal", async () => {
+  mocks.req.mockResolvedValue([]);
+  vi.mocked(listarAnimais).mockResolvedValue({
+    itens: [{ id: "a", nome: "Aurora", brinco: "001", situacao: "ATIVO", propriedade: { id: 1, nome: "Sede" } }],
+    total: 1,
+  } as Awaited<ReturnType<typeof listarAnimais>>);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=animais");
+  render(<ToastProvider><Sanidade podeLancar /></ToastProvider>);
+  expect(screen.getByRole("tab", { name: "Animais", selected: true })).toBeTruthy();
+  const marcar = await screen.findByRole("checkbox", { name: "Selecionar 001" });
+  expect(screen.queryByRole("button", { name: "Iniciar protocolo" })).toBeNull();
+  fireEvent.click(marcar);
+  for (const name of ["Aplicação", "Coleta", "Iniciar protocolo"]) {
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  }
+  expect(screen.queryByRole("button", { name: /Pesagem coletiva|Movimentar/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Coleta" }));
+  expect(screen.queryByRole("tablist", { name: "Sanidade" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Voltar aos animais" }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Coleta" })));
+  expect(screen.getByRole("checkbox", { name: "Selecionar 001" })).toHaveProperty("checked", true);
+  fireEvent.click(screen.getByRole("tab", { name: "Agenda" }));
+  expect(screen.getByRole("tab", { name: "Agenda", selected: true })).toBeTruthy();
+  expect(screen.queryByRole("checkbox", { name: "Selecionar 001" })).toBeNull();
 });
 
 it("impede o lançamento coletivo sem permissão mesmo com o link direto", async () => {
@@ -316,6 +348,7 @@ it("impede o lançamento coletivo sem permissão mesmo com o link direto", async
   window.history.replaceState(null, "", "/pecuaria/sanidade?aba=animais");
   render(<Sanidade podeLancar={false} />);
   expect(await screen.findByRole("tab", { name: "Agenda" })).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "Animais" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Selecionar animais" })).toBeNull();
   expect(screen.queryByLabelText("Buscar por brinco ou nome")).toBeNull();
 });

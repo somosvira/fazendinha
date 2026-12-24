@@ -71,7 +71,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "acao-manejo-leite", tab: "pec-leite", label: "Medições e secagem em grupo", grupo: "Ações", acao: true, exigeLancamento: true,
     caminho: "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual", sinonimos: ["registrar medições", "registrar secagem", "secagem coletiva", "controle leiteiro", "planilha de produção", "ordenha"] },
   { id: "acao-manejo-sanitario", tab: "pec-sanidade", label: "Manejo sanitário em grupo", grupo: "Ações", acao: true, exigeLancamento: true,
-    caminho: "/pecuaria/sanidade?aba=animais", sinonimos: ["selecionar animais", "aplicação sanitária coletiva", "coleta coletiva", "protocolos coletivos", "planilha de sanidade"] },
+    caminho: "/pecuaria/sanidade?aba=animais", sinonimos: ["animais da sanidade", "sanidade animais", "selecionar animais", "aplicação sanitária coletiva", "coleta coletiva", "protocolos coletivos", "planilha de sanidade"] },
 
 
   // — Administração (rodapé da sidebar) —

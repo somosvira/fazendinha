@@ -182,4 +182,4 @@ A entrada de Reprodução abre Animais e acompanhamentos, com a seleção livre 
 
 ## Manejos coletivos de Leite e Sanidade
 
-Com permissão de lançamento, **Medições e secagem em grupo** abre o Controle individual de Ordenhas e **Manejo sanitário em grupo** abre a seleção de animais de Sanidade. A busca conserva o sítio. A pessoa escolhe os animais e a ação na página de destino. Seleções, rascunhos de planilha e revisões por animal ficam fora do índice de registros.
+Com permissão de lançamento, **Medições e secagem em grupo** abre o Controle individual de Ordenhas e **Manejo sanitário em grupo** abre **Sanidade → Animais** em `/pecuaria/sanidade?aba=animais`. A busca conserva o sítio. Na aba Animais de Sanidade, a seleção libera **Aplicação**, **Coleta** e **Iniciar protocolo**. Em **Rebanho → Animais**, as ações coletivas são pesagem e movimentação. Seleções, rascunhos de planilha e revisões por animal ficam fora do índice de registros.
