@@ -48,6 +48,7 @@ export type AgendaMensalProps = {
   filtros?: FiltrosAgenda;
   /** completa: página · compacta: painel estreito · resumo: só a contagem por dia. */
   variante?: "completa" | "compacta" | "resumo";
+  abreviarMesNoCelular?: boolean;
   rotuloRegiao?: string;
   rotuloLista?: string;
   /** Alternância Lista/Calendário no cabeçalho; `lista` é o conteúdo da visão em lista. */
@@ -71,11 +72,13 @@ const maiuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("pt-BR") 
 /** Agenda de dias do mês, de domingo a sábado: o padrão dos Compromissos usado em todo o Terrano. */
 export function AgendaMensal({
   mes, onChangeMes, eventos, onAbrir, substantivo, vazio, legenda = [], filtros, variante = "completa",
-  rotuloRegiao = "Dias do calendário", rotuloLista = "Agenda do mês", visao = "calendario", onChangeVisao, lista,
+  abreviarMesNoCelular = false, rotuloRegiao = "Dias do calendário", rotuloLista = "Agenda do mês", visao = "calendario", onChangeVisao, lista,
   substituto, acoes, hoje = getHojeISO(), listaNoCelular = true, maximoPorDia = 3, className = "",
 }: AgendaMensalProps) {
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
   const telaPequena = useTelaPequena();
+  const abreviarMes = abreviarMesNoCelular && telaPequena;
+  const tituloMes = nomeMes(mes);
   const resumo = variante === "resumo";
   const dias = diasDoCalendario(mes);
   const porDia = new Map<string, EventoAgenda[]>();
@@ -121,7 +124,9 @@ export function AgendaMensal({
     <div className="agenda-mensal-cabecalho">
       <Button variant="outline" size="icon" type="button" aria-label="Mês anterior" onClick={() => mudarMes(deslocarMes(mes, -1))}><ChevronLeft aria-hidden="true" size={16} strokeWidth={1.8} /></Button>
       <Button variant="outline" size="icon" type="button" aria-label="Próximo mês" onClick={() => mudarMes(deslocarMes(mes, 1))}><ChevronRight aria-hidden="true" size={16} strokeWidth={1.8} /></Button>
-      <h3 aria-live="polite">{nomeMes(mes)}</h3>
+      <h3 aria-live="polite" aria-label={abreviarMes ? tituloMes : undefined}>
+        {abreviarMes ? `${tituloMes.slice(0, 3)} ${mes.slice(0, 4)}` : tituloMes}
+      </h3>
       <Button variant="outline" size={resumo ? "sm" : "default"} type="button" onClick={() => mudarMes(hoje.slice(0, 7))}>Hoje</Button>
       {(acoes || onChangeVisao) && <div className="agenda-mensal-acoes">{acoes}{onChangeVisao && <ControleVisaoAgenda visao={visao} onChange={onChangeVisao} />}</div>}
     </div>

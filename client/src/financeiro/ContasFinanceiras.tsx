@@ -1,3 +1,4 @@
+import { useTelaPequena } from "./useTelaPequena";
 import { contasVisiveis, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { DatePicker } from "../components/DatePicker";
@@ -42,6 +43,12 @@ function abaDaUrl(): AbaContas {
 }
 const somarSaldos = (contas: Conta[]) => contas.reduce((centavos, conta) => centavos + Math.round(Number(conta.saldoAtual) * 100), 0) / 100;
 
+function avisoConta(conta: Conta) {
+  if (!conta.ativo) return "Inativa";
+  if (!conta.incluirNoSaldoGeral) return "Fora do saldo geral";
+  return null;
+}
+
 const TIPO_BANCARIO: Record<string, string> = { CORRENTE: "Conta corrente", POUPANCA: "Poupança", PAGAMENTO: "Conta de pagamento" };
 
 /* Dinheiro alinhado à direita permanece inteiro ao comparar os movimentos. */
@@ -56,6 +63,7 @@ const COLUNAS_EXTRATO: ColunaTabela<MovimentoConta>[] = [
 export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = false, erroCobertura, recarregarCobertura }: {
   onNav: (tab: Tab) => void; mostraContas?: boolean; mostraBalanco?: boolean; erroCobertura?: string; recarregarCobertura?: () => void;
 }) {
+  const buscaCompacta = useTelaPequena(639);
   const privacidade = usePrivacidadeFinanceira();
   const sitio = getPropriedadeAtiva();
   const revisao = revisaoFinanceira(privacidade);
@@ -237,8 +245,15 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
         </TabsList>
         <TabsContent value="contas" forceMount hidden={aba !== "contas"}>
       <section aria-label="Contas">
-      <Panel tom="info" className="fin-painel mt-4 overflow-hidden"><BarraConsulta ordenacao={ordemContas.controle} campos={camposContas} edicaoFiltros={filtrosAvancados} criterios={[...(instituicaoVisivel?[{id:"instituicao",rotulo:`Instituição: ${instituicaoVisivel==="__sem__"?"Sem instituição":instituicaoVisivel}`,limpar:()=>setInstituicaoConta("")}]:[]),...(tipoConta?[{id:"tipo",rotulo:TIPO_CONTA[tipoConta as keyof typeof TIPO_CONTA]??tipoConta,limpar:()=>setTipoConta("")}]:[]),...(statusConta?[{id:"status",rotulo:statusConta==="ATIVA"?"Ativas":"Inativas",limpar:()=>setStatusConta("")}]:[])]} onLimpar={()=>{setInstituicaoConta("");setTipoConta("");setStatusConta("");setBuscaConta("");}}><BuscaLista rotulo="Buscar conta" placeholder="Buscar por nome, instituição ou identificação" valor={buscaConta} onChange={setBuscaConta}/></BarraConsulta><div className="consulta-visual-barra"><span>{contasFiltradas.length} contas na consulta</span></div>{contasFiltradas.length ? <>{<TabelaFinanceira iconeDe={c => c.tipo === "CAIXA" ? Wallet : Landmark} ordenacao={ordemContas.controle} filtrosColunas={filtrosDasColunas(camposContas,filtrosAvancados)} compacta barraRolagemSuperior onAbrir={c => navegar(c.id)} rotulo="Contas financeiras" itens={contasFiltradas.slice((paginaAtualContas - 1) * porPaginaContas, paginaAtualContas * porPaginaContas)} chaveDe={c => c.id} colunas={[
-        { chave: "nome", titulo: "Conta", principal: true, larguraMinima: 240, celula: c => <><ShadcnButton asChild variant="link" className="h-auto justify-start whitespace-normal p-0 text-left font-semibold"><a href={urlConta(c.id)} aria-label={`Ver conta ${c.nome}`} onClick={e => { e.stopPropagation(); if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); navegar(c.id); } }}>{c.nome}</a></ShadcnButton>{(!c.ativo || !c.incluirNoSaldoGeral) && <div className="mt-1 text-xs text-ink-3">{!c.ativo ? "Inativa" : "Fora do saldo geral"}</div>}</> },
+      <Panel tom="info" className="fin-painel mt-4 overflow-hidden"><BarraConsulta ordenacao={ordemContas.controle} campos={camposContas} edicaoFiltros={filtrosAvancados} criterios={[...(instituicaoVisivel?[{id:"instituicao",rotulo:`Instituição: ${instituicaoVisivel==="__sem__"?"Sem instituição":instituicaoVisivel}`,limpar:()=>setInstituicaoConta("")}]:[]),...(tipoConta?[{id:"tipo",rotulo:TIPO_CONTA[tipoConta as keyof typeof TIPO_CONTA]??tipoConta,limpar:()=>setTipoConta("")}]:[]),...(statusConta?[{id:"status",rotulo:statusConta==="ATIVA"?"Ativas":"Inativas",limpar:()=>setStatusConta("")}]:[])]} onLimpar={()=>{setInstituicaoConta("");setTipoConta("");setStatusConta("");setBuscaConta("");}}><BuscaLista rotulo="Buscar conta" placeholder={buscaCompacta ? "Buscar conta" : "Buscar por nome, instituição ou identificação"} valor={buscaConta} onChange={setBuscaConta}/></BarraConsulta><div className="consulta-visual-barra"><span>{contasFiltradas.length} contas na consulta</span></div>{contasFiltradas.length ? <>{<TabelaFinanceira iconeDe={c => c.tipo === "CAIXA" ? Wallet : Landmark} ordenacao={ordemContas.controle} filtrosColunas={filtrosDasColunas(camposContas,filtrosAvancados)} compacta barraRolagemSuperior onAbrir={c => navegar(c.id)} rotulo="Contas financeiras" itens={contasFiltradas.slice((paginaAtualContas - 1) * porPaginaContas, paginaAtualContas * porPaginaContas)} chaveDe={c => c.id}
+        movel={{
+          titulo: c => c.nome,
+          detalhe: c => c.instituicao || TIPO_CONTA[c.tipo],
+          valor: c => <span className={Number(c.saldoAtual) < 0 ? "text-destructive" : undefined}>{brl(c.saldoAtual)}</span>,
+          estado: avisoConta,
+        }}
+        colunas={[
+        { chave: "nome", titulo: "Conta", principal: true, larguraMinima: 240, celula: c => <><ShadcnButton asChild variant="link" className="h-auto justify-start whitespace-normal p-0 text-left font-semibold"><a href={urlConta(c.id)} aria-label={`Ver conta ${c.nome}`} onClick={e => { e.stopPropagation(); if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); navegar(c.id); } }}>{c.nome}</a></ShadcnButton>{avisoConta(c) && <div className="mt-1 text-xs text-ink-3">{avisoConta(c)}</div>}</> },
         { chave: "tipo", titulo: "Tipo", alinhamento: "centro", larguraMinima: 120, celula: c => <Pill tone="neutral">{TIPO_CONTA[c.tipo]}</Pill> },
         { chave: "instituicao", titulo: "Instituição", larguraMinima: 130, celula: c => c.instituicao || "—" },
 
@@ -260,9 +275,9 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
       </Tabs>
     </>}
     {contaId != null && !selecionada && <Empty>Esta conta não está disponível na fazenda selecionada.</Empty>}
-    {selecionada && <div className="mt-3 flex flex-wrap items-center gap-3"><PeriodoFinanceiroControl inicio={periodoConta.inicio} fim={periodoConta.fim} allowAll label="Período do extrato da conta" onChange={setPeriodoConta} /></div>}
+    {selecionada && <div className="extrato-periodo mt-3 flex flex-wrap items-center gap-3"><PeriodoFinanceiroControl inicio={periodoConta.inicio} fim={periodoConta.fim} allowAll label="Período do extrato da conta" onChange={setPeriodoConta} /></div>}
     {selecionada && <FluxoContasFinanceiras key={selecionada.id} movimentos={extrato} periodo={periodoConta} carregando={carregandoExtratoVazio} erro={erroExtratoVazio} escopo={selecionada.nome} />}
-    {selecionada && <Panel tom="entrada" className="fin-painel mt-4 overflow-hidden"><div className="fin-cabecalho flex flex-wrap items-center justify-between gap-3 border-b border-border p-4"><div className="min-w-0 flex-[1_1_260px]"><h2 className="break-words text-xl font-semibold">Extrato</h2><p className="mt-1 break-words text-xs text-ink-3">Abertura em {dataBR(selecionada.dataSaldoAbertura)} com {brl(selecionada.saldoAbertura)}</p></div><div className="min-w-0"><div className="text-xs text-ink-3">Saldo atual da conta</div><div data-fin-tom={Number(selecionada.saldoAtual) < 0 ? "alerta" : "entrada"} className="fin-valor mt-1 whitespace-nowrap tabular-nums font-sans text-3xl">{brl(selecionada.saldoAtual)}</div>{!selecionada.incluirNoSaldoGeral && <p className="mt-1 text-xs text-ink-3">Não incluída no saldo geral</p>}</div><Pill tone={selecionada.ativo ? "green" : "neutral"}>{selecionada.ativo ? "Ativa" : "Inativa"}</Pill></div>
+    {selecionada && <Panel tom="entrada" className="fin-painel mt-4 overflow-hidden"><div className="fin-cabecalho flex flex-wrap items-center max-sm:items-baseline justify-between gap-3 border-b border-border p-4"><div className="min-w-0 basis-full sm:flex-[1_1_260px]"><h2 className="break-words text-xl font-semibold">Extrato</h2><p className="mt-1 break-words text-xs text-ink-3">Abertura em {dataBR(selecionada.dataSaldoAbertura)} com {brl(selecionada.saldoAbertura)}</p></div><div className="min-w-0"><div className="text-xs text-ink-3">Saldo atual da conta</div><div data-fin-tom={Number(selecionada.saldoAtual) < 0 ? "alerta" : "entrada"} className="fin-valor mt-1 whitespace-nowrap tabular-nums font-sans text-3xl">{brl(selecionada.saldoAtual)}</div>{!selecionada.incluirNoSaldoGeral && <p className="mt-1 text-xs text-ink-3">Não incluída no saldo geral</p>}</div><Pill tone={selecionada.ativo ? "green" : "neutral"}>{selecionada.ativo ? "Ativa" : "Inativa"}</Pill></div>
       <dl className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 lg:grid-cols-4">{([
         ["Tipo", TIPO_CONTA[selecionada.tipo]], ["Instituição", selecionada.instituicao], ["Identificação", selecionada.identificacao], ["Tipo bancário", selecionada.tipoBancario ? TIPO_BANCARIO[selecionada.tipoBancario] ?? selecionada.tipoBancario : null], ["Agência", selecionada.agencia], ["Número da conta", selecionada.numeroConta], ["Dígito", selecionada.digito], ["Titular", selecionada.titular], ["Local", selecionada.local], ["Responsável", selecionada.responsavel], ["Incluída no saldo geral", selecionada.ativo && selecionada.incluirNoSaldoGeral ? "Sim" : "Não"], ["Observações", selecionada.observacoes],
       ] as const).map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-ink-3">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm font-medium">{value || "—"}</dd></div>)}</dl>

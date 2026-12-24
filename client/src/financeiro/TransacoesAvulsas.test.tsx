@@ -41,6 +41,33 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 
+it("no celular distingue estorno e original e abre a ficha em modo de consulta", async () => {
+  vi.stubGlobal("innerWidth", 360);
+  try {
+    history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
+    const original = { ...transacao, id: "original", seq: 11, status: "REVERTIDA", descricao: "Conserto anterior", revertidaPor: { id: estorno.id } };
+    const itens = [transacao, { ...estorno, descricao: null, reversaoDeId: original.id }, original];
+    vi.mocked(listarTransacoesAvulsas).mockImplementation(async filtro => {
+      const resultado = itens.filter(item => !filtro.transacao || item.id === filtro.transacao);
+      return { itens: resultado, total: resultado.length };
+    });
+    render(<TransacoesAvulsas config={null} podeLancar={false} podeCriar={false} />);
+    const lista = within(await screen.findByRole("list", { name: "Pagamentos e recebimentos avulsos" }));
+    expect(lista.getByRole("button", { name: /Estorno #13/ })).toBeTruthy();
+    expect(lista.getByRole("button", { name: /Conserto anterior/ }).closest("li")?.textContent).toContain("Revertida");
+    expect(lista.queryByText("Sicredi")).toBeNull();
+    const pagamento = within(lista.getByRole("button", { name: /Conserto da bomba/ }).closest("li")!);
+    const data = pagamento.getByText("30/09/2026");
+    expect(data.closest(".fin-linha-contexto")?.contains(pagamento.getByText("Pagamento"))).toBe(true);
+    fireEvent.click(pagamento.getByText(/R\$\s*115,00/));
+    const ficha = within(await screen.findByRole("dialog", { name: "Pagamento #12" }));
+    expect(ficha.getByText("Banco de referência: Sicredi")).toBeTruthy();
+    expect(ficha.queryByRole("button", { name: "Estornar transação" })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("abre o avulso exato pela URL, estorna no sítio correto e mantém links para ambos os registros", async () => {
   history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos&transacao=avulsa");
   let estornado = false;

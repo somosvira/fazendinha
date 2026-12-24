@@ -200,6 +200,21 @@ const compromissosSelecao = [
   { id: uid(304), seq: 304, tipo: "PAGAR" as const, status: "PENDENTE" as const, valorOriginal: "200", valorLiquidado: "0", saldoPendente: "200", dataVencimento: "2026-12-10", vencido: false, numeroParcela: 1, totalParcelas: 1, parceiro: null, operacao: { id: uid(404), numero: 404, tipo: "SERVICO", descricao: "Despesa futura" } },
 ];
 
+it("no celular mantém o parceiro na ficha e separa o toque no saldo do pagamento", async () => {
+  vi.stubGlobal("innerWidth", 320);
+  vi.mocked(listarCompromissos).mockResolvedValue([{
+    ...compromissosSelecao[0], parceiro: { id: uid(513), nome: "Cooperativa do Vale", documento: null, tipo: "FORNECEDOR", telefone: null, email: null, ativo: true },
+  }]);
+  render(<CompromissosFinanceiros onNav={vi.fn()} />);
+  const lista = within(await screen.findByRole("list", { name: "Compromissos financeiros" }));
+  expect(lista.queryByText("Cooperativa do Vale")).toBeNull();
+  expect(lista.getByText(/Vencido 15\/09/)).toBeTruthy();
+  expect(lista.getByRole("button", { name: "Registrar pagamento" })).toBeTruthy();
+  fireEvent.click(lista.getByText(/R\$\s*100,00/));
+  const ficha = within(await screen.findByRole("dialog", { name: "Detalhes do compromisso" }));
+  expect(ficha.getByText("Cooperativa do Vale")).toBeTruthy();
+});
+
 it("o seletor de tipo mostra o saldo de cada lado, sem somar entradas e saídas", async () => {
   vi.mocked(listarCompromissos).mockResolvedValue(compromissosSelecao);
   render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
@@ -216,6 +231,19 @@ it("o seletor de tipo mostra o saldo de cada lado, sem somar entradas e saídas"
   expect(tabela.getByText("Despesa futura")).toBeTruthy();
   expect(screen.getByRole("button", { name: /^A pagar/ }).textContent).toContain("300,00");
   expect(listarCompromissos).toHaveBeenCalledTimes(1);
+});
+
+it("no celular distingue vencidos de mesmo nome e valor em modo de consulta", async () => {
+  vi.stubGlobal("innerWidth", 320);
+  const item = compromissosSelecao[0];
+  vi.mocked(listarCompromissos).mockResolvedValue([item, { ...item, id: uid(305), tipo: "RECEBER" }]);
+  render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
+  const lista = within(await screen.findByRole("list", { name: "Compromissos financeiros" }));
+  expect(lista.queryByText("A pagar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Vencidos/ }));
+  expect(lista.getByText("A pagar")).toBeTruthy();
+  expect(lista.getByText("A receber")).toBeTruthy();
+  expect(lista.queryByRole("button", { name: /Registrar/ })).toBeNull();
 });
 
 it("o botão de vencidos filtra os dois tipos e mantém os totais separados", async () => {

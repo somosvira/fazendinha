@@ -139,7 +139,7 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
       </div>}
       <EstadoLeitura {...previa} />
       {previa.dados && <section className="space-y-2 rounded-lg bg-muted p-3" aria-label="Pagamento de folha salarial">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center max-sm:items-baseline justify-between gap-x-4 gap-y-1">
           <p className="min-w-0 basis-full break-words text-sm font-medium sm:basis-auto">{item?.nome ?? `${itensLote.length} de ${listaSelecao.length} selecionados`}</p>
           <p className="text-sm text-muted-foreground">{[nomeSitio, item && "Pagamento integral do saldo"].filter(Boolean).join(" · ")}</p>
           <strong className="whitespace-nowrap text-xl text-primary tabular-nums">{brl(total)}</strong>
@@ -148,7 +148,7 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
         {emMaisDeUmLote && <p className="text-sm">Este lote cobre até {limiteItensFolha} das {itensDisponiveis.length} pessoas com saldo. Abra o pagamento novamente para registrar o próximo lote.</p>}
         {!itensDisponiveis.length && <p className="text-sm">Nenhum saldo em aberto para pagar.</p>}
       </section>}
-      {!item && !!listaSelecao.length && <div className="max-h-48 overflow-auto rounded-lg border border-border">
+      {!item && !!listaSelecao.length && <div className="sm:max-h-48 overflow-auto rounded-lg border border-border">
         <Table semContainer aria-label="Funcionários com saldo em aberto">
           <TableHeader className="sticky top-0 z-[1] bg-muted">
             <TableRow>
@@ -274,7 +274,7 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
           })}
         </section>}
       </>}
-      {previa.dados && !!itensDisponiveis.length && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3" aria-live="polite">
+      {previa.dados && !!itensDisponiveis.length && <div className="flex flex-wrap items-center max-sm:items-baseline justify-between gap-x-4 gap-y-1 border-t border-border pt-3" aria-live="polite">
         <strong className="text-lg text-primary tabular-nums">{conciliando ? "Valor da conciliação" : "Saída"} de {brl(total)}</strong>
         <p className="text-sm text-muted-foreground">{!itensLote.length ? "Nenhum funcionário selecionado." : conciliando
           ? "Saídas existentes no Financeiro."
