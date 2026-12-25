@@ -10,6 +10,7 @@ vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
 
 import { motivosForaDoDisponivel, EstoqueContent } from "./EstoqueContent";
 import type { SaldoDTO } from "./api";
+import { limparConsultasEstoque } from "./cacheConsulta";
 import { lerOrigemReposicaoEstoque } from "./navegacao";
 
 const pdf = vi.hoisted(() => ({ gerarPdfReposicao: vi.fn(), save: vi.fn() }));
@@ -60,6 +61,7 @@ function mostrarMovimentos() { fireEvent.mouseDown(screen.getByRole("tab", { nam
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); setPropriedadeAtiva(null); window.history.replaceState({}, "", "/"); });
 beforeEach(() => {
+  limparConsultasEstoque();
   localStorage.setItem("terrano:consultas:sessao:visualEstoque","tabela");
   localStorage.setItem("terrano:consultas:1:visualEstoque","tabela");
   vi.stubGlobal("fetch", mockFetch());
@@ -107,6 +109,9 @@ describe("EstoqueContent — filtro inicial vindo do módulo", () => {
     const consulta = mockFetch();
     vi.stubGlobal("fetch", consulta);
     render(<EstoqueContent />);
+    await waitFor(() => expect(chamouSaldos(consulta)).toBe(true));
+    expect(consulta.mock.calls.some(([url]) => url.includes("/estoque/movimentos"))).toBe(false);
+    mostrarMovimentos();
     await waitFor(() => expect(consulta.mock.calls.filter(([url]) => /\/estoque\/(saldos|movimentos)/.test(url)).length).toBe(3));
     for (const [, init] of consulta.mock.calls.filter(([url]) => /\/estoque\/(saldos|movimentos)/.test(url))) expect(init?.headers).not.toHaveProperty("X-Propriedade-Id");
     expect(getPropriedadeAtiva()).toBeNull();
@@ -420,9 +425,47 @@ describe("EstoqueContent — histórico de movimentos", () => {
     expect(await screen.findByRole("table", { name: "Saldos de estoque" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Histórico de movimentos" })).toBeNull();
     mostrarMovimentos();
-    expect(screen.getByRole("table", { name: "Histórico de movimentos" })).toBeTruthy();
+    expect(await screen.findByRole("table", { name: "Histórico de movimentos" })).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Saldos de estoque" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Saldos de estoque" })).toBeNull();
+  });
+
+  it("não consulta o histórico em reposição nem durante conferência iniciada a partir do histórico", async () => {
+    sessao(["financeiro"], ["lancar"], true);
+    const consulta = mockFetch({ saldos: [saldo({})] });
+    vi.stubGlobal("fetch", consulta);
+    window.history.replaceState({}, "", "/estoque?aba=reposicao");
+    render(<EstoqueContent />);
+    await screen.findByRole("tab", { name: "Reposição" });
+    act(() => {
+      window.history.replaceState({}, "", "/estoque?aba=movimentacoes&conferir=1");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await screen.findByRole("button", { name: "Voltar ao Estoque" });
+    expect(consulta.mock.calls.filter(([url]) => url.includes("/estoque/movimentos"))).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao Estoque" }));
+    await screen.findByText("Nenhuma entrada registrada ainda.");
+    expect(consulta.mock.calls.filter(([url]) => url.includes("/estoque/movimentos"))).toHaveLength(2);
+  });
+
+  it("trata a falha de últimas entradas sem indicar estoque vazio e tenta novamente só essa consulta", async () => {
+    const consulta = mockFetch({ saldos: [saldo({})], entradas: [mov({})] });
+    let falhar = true;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (falhar && url.includes("/estoque/movimentos?tipo=ENTRADA")) {
+        falhar = false;
+        return Promise.reject(new Error("Sem conexão"));
+      }
+      return consulta(url, init);
+    });
+    render(<EstoqueContent />);
+    mostrarMovimentos();
+    const card = within(await screen.findByRole("region", { name: "Últimas entradas" }));
+    await card.findByText(/Não foi possível consultar as últimas entradas/);
+    expect(card.queryByText("Nenhuma entrada registrada ainda.")).toBeNull();
+    fireEvent.click(card.getByRole("button", { name: "Tentar novamente" }));
+    await card.findByText("Ração");
+    expect(urlsMovimentos(consulta)).toHaveLength(1);
   });
 
   it("pede ao servidor 15 por página e envia busca, origem e centro de custo", async () => {

@@ -155,6 +155,13 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const podeCadastrarProduto = !somenteConsulta() && (!usuario || !!usuario.dono || usuario.flags.includes("lancar"));
   const abaPedida = urlEstoque.get("aba");
   const aba = catalogo ?? (abaPedida === "reposicao" ? "reposicao" : abaPedida === "produtos" ? "produtos" : abaPedida === "movimentacoes" || movimentoId ? "movimentacoes" : "produtos");
+  // O ajuste é uma operação financeira: exige a área financeiro e a permissão `lancar`.
+  const podeAjustar = podeAjustarEstoque();
+  // Conferência rápida: mesma rota, sem sair do Estoque; o voltar devolve a lista como estava.
+  const conferindo = podeAjustar && urlEstoque.get("conferir") === "1";
+  // Ajustar quantidade: o formulário de operação de ajuste, aberto aqui mesmo no Estoque.
+  const ajustando = podeAjustar && urlEstoque.get("ajustar") === "1";
+  const noHistorico = aba === "movimentacoes" && !conferindo && !ajustando;
   const naReposicao = aba === "reposicao";
   const mudarAba = (valor: string) => {
     if (valor !== "produtos" && valor !== "movimentacoes" && valor !== "catalogo" && valor !== "reposicao") return;
@@ -216,14 +223,16 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     const t = setTimeout(() => { setBuscaMovAplicada(buscaMov.trim()); setPaginaMov(1); }, 300);
     return () => clearTimeout(t);
   }, [buscaMov]);
-  const movimentos = useMovimentos({ movimentoId: movimentoId || undefined, propriedadeId: sitioMovimento, q: movimentoId ? undefined : buscaMovAplicada, origem: movimentoId ? undefined : origemMov, centroCustoId: movimentoId ? undefined : centroMov, de: movimentoId ? undefined : periodoMov.inicio, ate: movimentoId ? undefined : periodoMov.fim, pagina: paginaMov, porPagina: porPaginaMov }, !movimentoId || !sitioHistorico || !carregandoModo);
+  // Histórico e últimas entradas só são exibidos juntos na aba Movimentações.
+  const consultarHistorico = noHistorico && (!movimentoId || !sitioHistorico || !carregandoModo);
+  const movimentos = useMovimentos({ movimentoId: movimentoId || undefined, propriedadeId: sitioMovimento, q: movimentoId ? undefined : buscaMovAplicada, origem: movimentoId ? undefined : origemMov, centroCustoId: movimentoId ? undefined : centroMov, de: movimentoId ? undefined : periodoMov.inicio, ate: movimentoId ? undefined : periodoMov.fim, pagina: paginaMov, porPagina: porPaginaMov }, consultarHistorico);
   const historicoRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (aba !== "movimentacoes" || !movimentoId || movimentos.loading) return;
+    if (!consultarHistorico || !movimentoId || movimentos.loading) return;
     historicoRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
     historicoRef.current?.focus({ preventScroll: true });
-  }, [aba, movimentoId, movimentos.loading]);
-  const entradas = useMovimentos({ tipo: "ENTRADA", propriedadeId: estoqueUnico ? sitioMovimento : sitioEfetivo, porPagina: 100 });
+  }, [consultarHistorico, movimentoId, movimentos.loading]);
+  const entradas = useMovimentos({ tipo: "ENTRADA", propriedadeId: estoqueUnico ? sitioMovimento : sitioEfetivo, porPagina: 100 }, consultarHistorico);
   const [paginaSaldos, setPaginaSaldos] = useState(1);
   const [porPaginaSaldos, setPorPaginaSaldos] = useState(ITENS_POR_PAGINA);
   const [busca, setBusca] = useState("");
@@ -237,12 +246,6 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [cadastrandoProduto, setCadastrandoProduto] = useState(false);
-  // O ajuste é uma operação financeira: exige a área financeiro e a permissão `lancar`.
-  const podeAjustar = podeAjustarEstoque();
-  // Conferência rápida: mesma rota, sem sair do Estoque; o voltar devolve a lista como estava.
-  const conferindo = podeAjustar && urlEstoque.get("conferir") === "1";
-  // Ajustar quantidade: o formulário de operação de ajuste, aberto aqui mesmo no Estoque.
-  const ajustando = podeAjustar && urlEstoque.get("ajustar") === "1";
   const comConferencia = (ativa: boolean) => { const p = new URLSearchParams(consultaUrl); p.delete("produto"); if (ativa) p.set("conferir", "1"); else p.delete("conferir"); const q = p.toString(); return `${window.location.pathname}${q ? `?${q}` : ""}`; };
   const hrefConferencia = comConferencia(true), hrefSemConferencia = comConferencia(false);
   const podeDarBaixa = !!configuracao && podeDarBaixaEstoque();
@@ -313,7 +316,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     return lista;
   }, [entradas.data, saldos.data]);
 
-  const recarregarTudo = () => { saldos.recarregar(); movimentos.recarregar(); entradas.recarregar(); };
+  const recarregarTudo = () => {
+    saldos.recarregar();
+    if (consultarHistorico) { movimentos.recarregar(); entradas.recarregar(); }
+  };
 
   const colunaSitio = useColunaSitio();
   const valorSaldo = (s: SaldoDTO) => <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>;
@@ -568,7 +574,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     <section className="estoque-entradas mt-3 rounded-xl border border-border bg-card" aria-label="Últimas entradas">
       <h2 className="flex items-center gap-2 px-4 pt-4 text-base font-semibold"><PackagePlus size={17} aria-hidden="true" />Últimas entradas</h2>
       <div className="border-t border-border p-4">
-        {entradas.loading && ultimasEntradas.length === 0 ? <EsqueletoLinhas label="Carregando entradas" className="mt-3" />
+        {(entradas.loading || saldos.loading) && ultimasEntradas.length === 0 ? <EsqueletoLinhas label="Carregando entradas" className="mt-3" />
+          : entradas.erro || saldos.erro ? <Empty>Não foi possível consultar as últimas entradas: {entradas.erro ?? saldos.erro} <Button secondary onClick={entradas.erro ? entradas.recarregar : saldos.recarregar}>Tentar novamente</Button></Empty>
           : ultimasEntradas.length === 0 ? <p className="mt-3 text-xs text-ink-3">Nenhuma entrada registrada ainda.</p>
           : <ul className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">{ultimasEntradas.map((m) => {
               const destino = destinoDoMovimento(m);
