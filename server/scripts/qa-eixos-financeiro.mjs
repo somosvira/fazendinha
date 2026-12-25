@@ -495,17 +495,74 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await conferirSaldo(p, movimentos, await consultar("/estoque/saldos"));
   });
 
-  await verificarEmSitio("Compromissos · gerar parcelas, limitar o valor e quitar a primeira em duas baixas", "CONTAS", [], async local => {
-    const banco = await conta("Parcelas", local.id);
+  async function prepararServico(descricao, valor) {
     const prestador = await prisma.parceiro.create({ data: {
-      nome: "Oficina " + id, papeis: { create: [{ papel: "PRESTADOR_SERVICO" }] },
+      nome: "Oficina " + randomUUID().slice(0, 8), papeis: { create: [{ papel: "PRESTADOR_SERVICO" }] },
     } });
-    const descricao = "Reparo do trator " + id;
     await abrir("/financeiro/operacoes/nova");
     await selecionar(page, "Tipo de operação", /^Serviço$/);
     await selecionar(page, "Prestador de serviço", prestador.nome);
     await page.getByLabel("Descrição", { exact: true }).fill(descricao);
-    await page.getByLabel("Valor total da operação", { exact: true }).fill("240.50");
+    await page.getByLabel("Valor total da operação", { exact: true }).fill(valor);
+    return prestador;
+  }
+
+  await verificarEmSitio("Financeiro · rever a conta e renovar a ciência ao mudar o saldo antes da confirmação", "CONTAS", [], async local => {
+    const despesa = await conta("Despesa", local.id);
+    const reserva = await conta("Reserva", local.id);
+    const descricao = "Conserto " + id;
+    await prepararServico(descricao, "5100.29");
+    await selecionar(page, "Condição financeira", "Liquidação integral na operação");
+    await selecionar(page, "Conta financeira", despesa.nome);
+    const rota = "/financeiro/operacoes/rascunho/confirmacao";
+    const modal = page.getByRole("dialog", { name: "Saldo negativo na conta" });
+    const confirmar = botao(/^Confirmar operação/);
+    const aceitar = botao("Confirmar com saldo negativo", modal);
+    async function conferirAviso(acao, atual, projetado) {
+      const [resposta] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === "/api" + rota && r.request().method() === "POST"),
+        acao.click(),
+      ]);
+      assert.equal(resposta.status(), 409);
+      const { code, saldoNegativo } = await resposta.json();
+      assert.equal(code, "SALDO_NEGATIVO");
+      assert.deepEqual([saldoNegativo.propriedadeId, saldoNegativo.contaId, saldoNegativo.saldoAtual, saldoNegativo.valorPagamento, saldoNegativo.saldoProjetado],
+        [local.id, despesa.id, atual, "5100.29", projetado]);
+      const saldoFormatado = Number(projetado).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      await modal.getByText("Saldo após pagamento: " + saldoFormatado, { exact: true }).waitFor();
+      assert.equal(await prisma.operacao.count({ where: { propriedadeId: local.id, tipo: "SERVICO" } }), 0);
+      assert.equal(await prisma.movimentoConta.count({ where: { contaId: despesa.id, direcao: "SAIDA" } }), 0);
+    }
+    await conferirAviso(confirmar, "5000.00", "-100.29");
+    await botao("Revisar conta", modal).click();
+    await modal.waitFor({ state: "hidden" });
+    assert.equal(await page.getByLabel("Descrição", { exact: true }).inputValue(), descricao);
+    await conferirAviso(confirmar, "5000.00", "-100.29");
+
+    // Uma transferência pela API credita a conta enquanto a tela exibe a confirmação.
+    const transferencia = await page.request.post(base + "/api/financeiro/transferencias", {
+      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(local.id) },
+      data: {
+        chave: randomUUID(), contaOrigemId: reserva.id, contaDestinoId: despesa.id, valor: 100.28,
+        data: new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()),
+      },
+    });
+    assert.ok(transferencia.ok(), "Falha ao movimentar a conta entre as duas confirmações");
+    await conferirAviso(aceitar, "5100.28", "-0.01");
+    await modal.getByText(/O saldo mudou/).waitFor();
+    const operacao = await gravar(rota, () => aceitar.click());
+    await page.waitForURL(url => url.pathname.endsWith("/" + operacao.id));
+    const extrato = await prisma.movimentoConta.findMany({ where: { contaId: despesa.id }, orderBy: { seq: "asc" } });
+    assert.deepEqual(extrato.map(m => [m.direcao, m.valor.toFixed(2)]), [["ENTRADA", "100.28"], ["SAIDA", "5100.29"]]);
+    const contas = await consultar("/financeiro/contas", local.id);
+    assert.equal(Number(contas.find(c => c.id === despesa.id).saldoAtual), -0.01);
+    assert.equal(Number(contas.find(c => c.id === reserva.id).saldoAtual), 4899.72);
+  });
+
+  await verificarEmSitio("Compromissos · gerar parcelas, limitar o valor e quitar a primeira em duas baixas", "CONTAS", [], async local => {
+    const banco = await conta("Parcelas", local.id);
+    const descricao = "Reparo do trator " + id;
+    const prestador = await prepararServico(descricao, "240.50");
     await selecionar(page, "Condição financeira", "Liquidação integral a prazo");
     await botao("Gerar parcelas").click();
     await page.getByLabel("Quantidade de parcelas", { exact: true }).fill("2");
