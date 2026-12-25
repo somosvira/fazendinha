@@ -46,11 +46,12 @@ export function ConfiguracaoReprodutiva({
   const [erro, setErro] = useState("");
   const [mensagem, setMensagem] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const ref = useRef(propriedadeId);
-  ref.current = propriedadeId;
+  // O mesmo sítio pode ser reaberto antes de o salvamento anterior terminar.
+  const envio = useRef<symbol | null>(null);
   const chave = useRef<{ assinatura: string; chave: string } | null>(null);
   useEffect(() => {
     let ativo = true;
+    setOcupado(false);
     setPoliticas([]);
     setErro("");
     setMensagem("");
@@ -66,6 +67,7 @@ export function ConfiguracaoReprodutiva({
       }).finally(() => { if (ativo) setCarregando(false); });
     return () => {
       ativo = false;
+      envio.current = null;
     };
   }, [propriedadeId]);
   function limparFormulario() {
@@ -98,7 +100,7 @@ export function ConfiguracaoReprodutiva({
   function fecharFormulario() { preencherFormulario(vigente); setErro(""); }
   async function salvar(e: FormEvent) {
     e.preventDefault();
-    if (ocupado) return;
+    if (envio.current) return;
     setErro("");
     setMensagem("");
     if (!papeis.length) {
@@ -123,29 +125,37 @@ export function ConfiguracaoReprodutiva({
     const assinatura = JSON.stringify(input);
     if (chave.current?.assinatura !== assinatura)
       chave.current = { assinatura, chave: crypto.randomUUID() };
+    const tentativa = Symbol();
+    envio.current = tentativa;
     setOcupado(true);
     try {
-      await criarPolitica({ ...input, chave: chave.current.chave });
-      const lista = await listarPoliticas(propriedadeId);
-      if (ref.current === propriedadeId) {
-        setPoliticas(lista);
-        preencherFormulario(politicaAtual(lista));
-        setMensagem(
-          "Alterações salvas. Os ciclos já vinculados conservam sua política.",
-        );
+      const gravada = await criarPolitica({ ...input, chave: chave.current.chave });
+      if (envio.current !== tentativa) return;
+      let lista: PoliticaElegibilidade[];
+      let aviso = "Alterações salvas. Os ciclos já vinculados conservam sua política.";
+      try {
+        lista = await listarPoliticas(propriedadeId);
+      } catch {
+        // A escrita foi confirmada. A falha da leitura não pede novo envio.
+        lista = [gravada, ...politicas.filter(p => p.id !== gravada.id)];
+        aviso = "Alterações salvas. Recarregue a página para atualizar o histórico de versões.";
       }
+      if (envio.current !== tentativa) return;
+      setPoliticas(lista);
+      preencherFormulario(politicaAtual(lista));
+      setMensagem(aviso);
     } catch (e) {
-      if (ref.current === propriedadeId)
-        setErro(
-          e instanceof Error
-            ? e.message
-            : "Não foi possível registrar a política.",
-        );
+      if (envio.current === tentativa) {
+        setErro(e instanceof Error ? e.message : "Não foi possível registrar a política.");
+      }
     } finally {
-      setOcupado(false);
+      if (envio.current === tentativa) {
+        envio.current = null;
+        setOcupado(false);
+      }
     }
   }
-  const vigente = [...politicas].filter(p => p.vigenteDesde.slice(0, 10) <= getHojeISO()).sort((a, b) => b.vigenteDesde.localeCompare(a.vigenteDesde) || b.versao - a.versao)[0];
+  const vigente = politicaAtual(politicas);
   const politicasOrdenadas = [...politicas].sort((a, b) => Number(b.id === vigente?.id) - Number(a.id === vigente?.id) || b.vigenteDesde.localeCompare(a.vigenteDesde) || b.versao - a.versao);
   return (
     <section className="space-y-5">
