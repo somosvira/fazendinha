@@ -151,7 +151,7 @@ function sitioDaConsulta(params: URLSearchParams): number | null {
 function recebeSitio(tab: Tab | null, path: string) {
   return isSubrotaFinanceira("config", path) || (tab != null && [
     "gerencial", "relatorios", "estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite",
-    "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar", "pessoas", "recorrentes",
+    "pec-bezerreiro", "dashboard", "caixinha", "gastos", "balanco", "lancar", "relatorio", "pessoas", "recorrentes",
   ].includes(tab));
 }
 
@@ -274,6 +274,8 @@ export function App() {
         if (tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
           url.searchParams.delete("sitio");
           if (tabAtual.current === "pessoas" && id !== getPropriedadeAtiva()) url.pathname = tabToPath("pessoas");
+        }
+        if (["recorrentes", "pessoas", "dashboard", "relatorio"].includes(tabAtual.current)) {
           setDeepLinkFiltros(url.searchParams.size ? { tab: tabAtual.current, filtros: Object.fromEntries(url.searchParams) } : null);
         }
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);

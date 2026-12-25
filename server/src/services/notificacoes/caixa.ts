@@ -1,10 +1,10 @@
 /* A caixa respeita as permissões atuais e o prazo informado no app mesmo se
  * a limpeza do vigia ainda não tiver rodado. */
 import { prisma } from "../../db.js";
-import { DIAS_CAIXA, podeVerTipo, TIPOS_NOTIFICACAO } from "./mensagens.js";
+import { destinoAcessivel, DIAS_CAIXA, podeVerTipo, TIPOS_NOTIFICACAO } from "./mensagens.js";
 
 export const LIMITE_CAIXA = 50;
-export type ItemCaixa = { id: string; titulo: string; corpo: string; url: string; createdAt: Date; lida: boolean };
+export type ItemCaixa = { id: string; titulo: string; corpo: string; url: string | null; createdAt: Date; lida: boolean };
 type Leitor = { id: number; dono: boolean; areas: string[]; flags: string[] };
 
 function filtro(u: Leitor, agora: Date) {
@@ -20,17 +20,19 @@ export function contarNovas(u: Leitor, agora = new Date()) {
   return prisma.notificacaoUsuario.count({ where: { ...filtro(u, agora), lidaEm: null } });
 }
 
-export async function caixa(u: Leitor, agora = new Date()): Promise<{ novas: number; itens: ItemCaixa[] }> {
+export async function caixa(u: Leitor & { abas: string[] }, agora = new Date()): Promise<{ novas: number; itens: ItemCaixa[] }> {
   const [linhas, novas] = await Promise.all([
     prisma.notificacaoUsuario.findMany({
       where: filtro(u, agora),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: LIMITE_CAIXA,
-      select: { id: true, titulo: true, corpo: true, url: true, createdAt: true, lidaEm: true },
+      select: { id: true, tipo: true, titulo: true, corpo: true, url: true, createdAt: true, lidaEm: true },
     }),
     contarNovas(u, agora),
   ]);
-  return { novas, itens: linhas.map(({ lidaEm, ...item }) => ({ ...item, lida: lidaEm != null })) };
+  return { novas, itens: linhas.map(({ lidaEm, tipo, url, ...item }) => ({
+    ...item, url: destinoAcessivel({ tipo, url }, u), lida: lidaEm != null,
+  })) };
 }
 
 /** A abertura marca a caixa permitida até o aviso mais recente daquela leitura.

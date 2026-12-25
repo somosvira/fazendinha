@@ -70,6 +70,37 @@ export function destinoDoAviso(fato: Fato, pessoa: { dono: boolean; abas: string
   return null;
 }
 
+/** A permissão do conteúdo já foi verificada por podeVerTipo. A pessoa pode
+ * ler valores sem ter a aba do detalhe. Reavaliar inclusive os avisos antigos. */
+export function destinoAcessivel(aviso: { tipo: string; url: string }, pessoa: { dono: boolean; abas: string[] }): string | null {
+  const { pathname, searchParams } = new URL(aviso.url, "https://terrano.local");
+  const sitio = searchParams.get("propriedadeId");
+  const escopo = sitio ? "?propriedadeId=" + encodeURIComponent(sitio) : "";
+  if (pathname === "/estoque" || pathname.startsWith("/estoque/")) return aviso.url;
+  // Resumos de estoque antigos apontavam sempre para a Visão geral financeira.
+  if (aviso.tipo === "estoque" || aviso.tipo === "estoqueMinimo") return "/estoque" + escopo;
+
+  const permite = (aba: string) => pessoa.dono || pessoa.abas.includes(aba);
+  const contas = permite("caixinha") || permite("cadastros");
+  if (pathname === "/financeiro/operacoes" || pathname.startsWith("/financeiro/operacoes/")) {
+    if (permite("lancar")) return aviso.url;
+    const parcela = searchParams.get("foco")?.match(/^compromisso-(.+)$/)?.[1];
+    if (parcela && permite("gastos")) {
+      const params = new URLSearchParams({ compromisso: parcela });
+      if (sitio) params.set("propriedadeId", sitio);
+      return "/financeiro/compromissos?" + params;
+    }
+  }
+  if (pathname === "/financeiro/balanco" && permite("caixinha")) return aviso.url;
+  if (pathname === "/financeiro/contas" && contas) return aviso.url;
+  if (permite("dashboard")) return "/financeiro" + escopo;
+  if (permite("lancar")) return "/financeiro/operacoes" + escopo;
+  if (permite("gastos")) return "/financeiro/compromissos" + escopo;
+  if (contas) return "/financeiro/contas" + escopo;
+  if (permite("relatorio")) return "/financeiro/relatorios" + escopo;
+  return null;
+}
+
 /** Junta os fatos de um destinatário: 3 ou mais do mesmo tipo e autor viram um aviso só. */
 export function montarAvisos(fatos: Fato[]): AvisoMontado[] {
   const grupos = new Map<string, Fato[]>();
@@ -109,7 +140,11 @@ export function montarAvisos(fatos: Fato[]): AvisoMontado[] {
   const resto = avisos.slice(MAX_AVISOS - 1);
   // O resumo leva os títulos de todos: fica com o tipo mais restrito entre eles.
   const tipoResto: TipoNotificacao = resto.some((a) => a.tipo === "financeiro") ? "financeiro" : "estoque";
-  return [...avisos.slice(0, MAX_AVISOS - 1), { titulo: `Mais ${resto.length} avisos`, corpo: lista(resto.map((a) => a.titulo)), url: "/financeiro", tag: `resto:${resto[0].tag}`, tipo: tipoResto }];
+  const sitios = new Set(resto.map(a => new URL(a.url, "https://terrano.local").searchParams.get("propriedadeId")));
+  const [sitio] = sitios;
+  const url = (tipoResto === "financeiro" ? "/financeiro" : "/estoque")
+    + (sitios.size === 1 && sitio ? "?propriedadeId=" + encodeURIComponent(sitio) : "");
+  return [...avisos.slice(0, MAX_AVISOS - 1), { titulo: `Mais ${resto.length} avisos`, corpo: lista(resto.map((a) => a.titulo)), url, tag: `resto:${resto[0].tag}`, tipo: tipoResto }];
 }
 
 const moedaFmt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });

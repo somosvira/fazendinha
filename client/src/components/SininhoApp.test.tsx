@@ -20,6 +20,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("SininhoApp", () => {
+  it("preserva a leitura de um aviso antigo sem abrir uma aba que não está mais disponível", async () => {
+    api.obterCaixa.mockResolvedValue({ novas: 1, itens: [{ ...item, url: null }] });
+    render(<SininhoApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Notificações: 3 novas" }));
+    const aviso = await screen.findByRole("button", { name: /Pagamento registrado/ });
+    expect(aviso.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(aviso);
+    expect(navegarPara).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Notificações" })).toBeTruthy();
+  });
+
   it("mostra o número de avisos novos no sininho", async () => {
     render(<SininhoApp />);
     expect(await screen.findByRole("button", { name: "Notificações: 3 novas" })).not.toBeNull();

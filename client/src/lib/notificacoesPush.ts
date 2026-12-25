@@ -79,7 +79,7 @@ export const salvarPreferencias = (desligadas: TipoNotificacao[]) =>
 export const enviarTeste = () => api<{ enviados: number }>("/notificacoes/teste", { method: "POST" });
 
 /* Caixa do sininho: os avisos dos últimos dias e quantos ainda não foram vistos. */
-export type ItemCaixaNotificacoes = { id: string; titulo: string; corpo: string; url: string; createdAt: string; lida: boolean };
+export type ItemCaixaNotificacoes = { id: string; titulo: string; corpo: string; url: string | null; createdAt: string; lida: boolean };
 export type CaixaNotificacoes = { novas: number; itens: ItemCaixaNotificacoes[] };
 /** Disparado quando chega um aviso com o app aberto: o sininho recarrega o número. */
 export const EVENTO_CAIXA = "terrano:caixa-notificacoes";

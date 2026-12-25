@@ -108,13 +108,14 @@ export function SininhoApp() {
               : <ul>
                 {itens.map((item) => (
                   <li key={item.id}>
-                    <button type="button" data-nova={!item.lida || undefined} onClick={() => { fechar(); navegarPara(item.url); }}>
+                    <button type="button" data-nova={!item.lida || undefined} disabled={!item.url}
+                      onClick={() => { if (item.url) { fechar(); navegarPara(item.url); } }}>
                       <span className="app-movel-caixa-texto">
                         <strong>{item.titulo}</strong>
                         {item.corpo && <span>{item.corpo}</span>}
                         <small>{!item.lida && <span className="sr-only">Nova. </span>}{quandoChegou(item.createdAt)}</small>
                       </span>
-                      <ChevronRight size={18} aria-hidden />
+                      {item.url && <ChevronRight size={18} aria-hidden />}
                     </button>
                   </li>
                 ))}

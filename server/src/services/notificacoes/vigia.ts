@@ -10,7 +10,7 @@ import { listarSaldosTx } from "../estoque/estoque.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import {
-  DIAS_CAIXA, destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
+  DIAS_CAIXA, destinoAcessivel, destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
   ROTULO_OPERACAO, ROTULO_ORIGEM_ESTOQUE, ROTULO_TRANSACAO,
   type Aviso, type Destinatario, type Fato,
 } from "./mensagens.js";
@@ -285,7 +285,7 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: t
     ]);
     const fatos = [...candidatos.filter(f => reservados.has(f.chave)), ...minimo];
     const entregas = pessoas.map(pessoa => ({
-      inscricoes: pessoa.inscricoes,
+      pessoa,
       usuarioId: pessoa.id,
       lista: montarAvisos(fatos.filter(f => podeReceber(pessoa, f)).map(f => destinoDoAviso(f, pessoa)).filter(f => f !== null)),
     })).filter(e => e.lista.length > 0);
@@ -297,8 +297,14 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: t
   }, { timeout: 30_000 });
 
   let enviados = 0;
-  for (const { inscricoes, lista } of rodada.entregas) {
-    if (inscricoes.length) enviados += await enviarParaAparelhos(db, inscricoes, lista, chaves, opcoes.enviar);
+  for (const { pessoa, lista } of rodada.entregas) {
+    if (!pessoa.inscricoes.length) continue;
+    // A caixa mantém o destino original para reaplicar as permissões ao ler.
+    const avisos = lista.flatMap(aviso => {
+      const url = destinoAcessivel(aviso, pessoa);
+      return url ? [{ ...aviso, url }] : [];
+    });
+    enviados += await enviarParaAparelhos(db, pessoa.inscricoes, avisos, chaves, opcoes.enviar);
   }
   await db.avisoNotificacao.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - 2 * 24 * 3600_000) } } });
   await db.notificacaoUsuario.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - DIAS_CAIXA * 24 * 3600_000) } } });

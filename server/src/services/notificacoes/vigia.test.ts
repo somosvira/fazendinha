@@ -16,14 +16,14 @@ vi.mock("../estoque/estoque.js", () => ({
 const agora = new Date("2026-10-20T12:00:00Z");
 type Linha = { usuarioId: number; corpo: string; url: string };
 
-function cenario(falharEm: number, vencimento = false) {
+function cenario(falharEm: number, vencimento = false, perfil?: { abas: string[] }) {
   const chaves = new Set<string>();
   const caixas: Linha[] = [];
   const lotes = vi.fn();
   const vencidos = vi.fn(async () => vencimento ? [{ produtoId: "p1" }] : []);
   const db = {
     usuario: { findMany: async () => [2, 3].map(id => ({
-      id, dono: true, areas: [], flags: [], abas: [], inscricoesPush: [{ id: String(id) }],
+      id, dono: !perfil, areas: ["financeiro"], flags: ["verValores"], abas: perfil?.abas ?? [], inscricoesPush: [{ id: String(id) }],
     })) },
     propriedade: { findMany: async () => [{ id: 1, nome: "Sede" }, { id: 2, nome: "Retiro" }] },
     movimentoEstoque: { findMany: async () => [], groupBy: async () => [{ produtoId: "p1", propriedadeId: 2 }] },
@@ -76,6 +76,19 @@ it.each([1, 2])("falha na caixa %i desfaz reservas e não envia push antes do co
   expect(caixas.map(a => a.usuarioId)).toEqual([2, 3]);
   expect(caixas[0].url).toBe("/financeiro/operacoes/op1?propriedadeId=2&foco=operacao");
   expect(enviar).toHaveBeenCalledTimes(2);
+});
+
+it("resolve o destino do push depois de agrupar, sem perder a referência original na caixa", async () => {
+  const { executar, caixas, enviar } = cenario(0, false, { abas: ["dashboard", "gastos"] });
+  expect(await executar()).toEqual({ fatos: 1, avisos: 2, enviados: 2 });
+  expect(enviar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ url: "/financeiro?propriedadeId=2" }), expect.anything());
+  expect(caixas[0].url).toBe("/financeiro/operacoes/op1?propriedadeId=2&foco=operacao");
+});
+
+it("mantém o aviso na caixa sem enviar um link para uma aba indisponível", async () => {
+  const { executar, enviar } = cenario(0, false, { abas: [] });
+  expect(await executar()).toEqual({ fatos: 1, avisos: 2, enviados: 0 });
+  expect(enviar).not.toHaveBeenCalled();
 });
 
 it("o vencimento sem movimento recalcula uma vez por dia e mostra apenas o disponível", async () => {
