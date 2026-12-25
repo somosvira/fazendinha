@@ -1,3 +1,5 @@
+import { useBuscaEstavel } from "./useBuscaEstavel";
+import { useColunaSitio } from "../components/colunaSitio";
 import { identificarTentativa, type TentativaReenvio } from "./useChaveReenvio";
 import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { useEffect, useRef, useState } from "react";
@@ -106,6 +108,8 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
   const revisaoModo = revisaoFinanceira(privacidade, getPropriedadeAtiva());
   const [periodo, setPeriodo] = useState({ inicio: "", fim: "" });
   const [busca, setBusca] = useState("");
+  const buscaEstavel = useBuscaEstavel(busca);
+  const sitio = useColunaSitio();
   const [pagina, setPagina] = useState(1);
   const [nova, setNova] = useState(false);
   const [resultado, setResultado] = useState({ itens: [] as TransacaoAvulsa[], total: 0, revisaoModo: 0 });
@@ -125,15 +129,16 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
     return () => window.removeEventListener("popstate", sincronizar);
   }, []);
   useEffect(() => {
-    let vigente = true;
     setCarregando(true); setErro(null);
-    listarTransacoesAvulsas({ pagina, busca: busca.trim(), ...periodo }).then(dados => {
-      if (vigente) setResultado({ ...dados, revisaoModo });
+    if (buscaEstavel == null) return;
+    const controle = new AbortController();
+    listarTransacoesAvulsas({ pagina, busca: buscaEstavel, ...periodo }, controle.signal).then(dados => {
+      if (!controle.signal.aborted) setResultado({ ...dados, revisaoModo });
     }).catch(falha => {
-      if (vigente) setErro(falha instanceof Error ? falha.message : String(falha));
-    }).finally(() => { if (vigente) setCarregando(false); });
-    return () => { vigente = false; };
-  }, [pagina, busca, periodo, revisao, revisaoModo]);
+      if (!controle.signal.aborted) setErro(falha instanceof Error ? falha.message : String(falha));
+    }).finally(() => { if (!controle.signal.aborted) setCarregando(false); });
+    return () => controle.abort();
+  }, [pagina, buscaEstavel, periodo, revisao, revisaoModo]);
   useEffect(() => {
     if (!alvoId) return;
     let vigente = true;
@@ -165,7 +170,7 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
         <TabelaFinanceira rotulo="Pagamentos e recebimentos avulsos" itens={resultado.itens} chaveDe={item => item.id} onAbrir={item => abrir(item.id)}
           movel={{
             titulo: item => item.descricao?.trim() || `${TIPOS_TRANSACAO[item.tipo] ?? item.tipo} #${item.seq}`,
-            detalhe: item => dataBR(item.data),
+            detalhe: item => <><span>{dataBR(item.data)}</span>{sitio.mostrar && <span className="block">{sitio.nome(item.propriedadeId)}</span>}</>,
             valor: item => brl(item.valorTotal),
             estado: item => {
               const tipo = item.descricao?.trim() && (TIPOS_TRANSACAO[item.tipo] ?? item.tipo);
@@ -174,6 +179,7 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
           }}
           colunas={[
           { chave: "descricao", titulo: "Transação", principal: true, larguraMinima: 190, larguraFlexivel: true, celula: item => <><strong>{item.descricao ?? TIPOS_TRANSACAO[item.tipo]}</strong><p className="text-xs text-ink-3">{TIPOS_TRANSACAO[item.tipo] ?? item.tipo} #{item.seq}</p></> },
+          ...(sitio.mostrar ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (item: TransacaoAvulsa) => sitio.nome(item.propriedadeId) }] : []),
           { chave: "data", titulo: "Data", larguraMinima: 108, celula: item => dataBR(item.data) },
           { chave: "banco", titulo: "Banco de referência", larguraMinima: 146, celula: item => (mostraBanco(item, resultado.revisaoModo) ? item.bancoReferencia : null) ?? "—" },
           { chave: "situacao", titulo: "Situação", larguraMinima: 122, celula: item => <StatusPill status={item.status} /> },
@@ -187,6 +193,7 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
       <div className="grid gap-4">
         {!detalheAtual ? <p role="status">Carregando transação…</p> : detalheAtual.erro ? <><ErrorBox erro={detalheAtual.erro} /><Button variant="outline" onClick={recarregar}>Tentar novamente</Button></> : !selecionada ? <p role="status">A transação não está disponível neste sítio.</p> : <>
           <div><h3 className="font-semibold">{selecionada.descricao}</h3><p className="text-sm text-ink-3">{dataBR(selecionada.data)} · {selecionada.parceiro?.nome ?? "Sem parceiro"}</p></div>
+          {sitio.mostrar && <p className="text-sm text-ink-3">{sitio.nome(selecionada.propriedadeId)}</p>}
           <p><strong>{brl(selecionada.valorTotal)}</strong> <StatusPill status={selecionada.status} /></p>
           {selecionada.bancoReferencia && mostraBanco(selecionada, detalheAtual?.revisaoModo ?? 0) && <p>Banco de referência: {selecionada.bancoReferencia}</p>}
           {selecionada.reversaoDeId && <Button variant="outline" onClick={() => abrir(selecionada.reversaoDeId ?? undefined)}>Ver transação original</Button>}

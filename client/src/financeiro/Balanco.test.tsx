@@ -2,9 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Balanco from "./Balanco";
+import { listarPropriedades } from "../api/propriedades";
 import { descricaoLancamento } from "./balanco-calculos";
 import { listarLancamentosBalanco, obterDetalheLancamentoBalanco, type ConsultaBalanco, type LancamentoBalanco } from "./novo-api";
 
+vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn() }));
 vi.mock("./novo-api", () => ({ listarLancamentosBalanco: vi.fn(), obterDetalheLancamentoBalanco: vi.fn() }));
 vi.mock("recharts", async importar => {
   const recharts = await importar<typeof import("recharts")>();
@@ -252,6 +254,10 @@ it("mantém a ficha e o histórico para quem só pode consultar pelo Balanço", 
 
 it("mantém data e banco na tabela compacta e permite abrir estorno avulso pelo histórico", async () => {
   vi.stubGlobal("innerWidth", 390);
+  vi.mocked(listarPropriedades).mockResolvedValue([
+    { id: 1, nome: "Sítio Verde", apelido: "Sede", cidade: null, uf: null, principal: true, ativo: true, ordem: 1 },
+    { id: 2, nome: "São João", apelido: null, cidade: null, uf: null, principal: false, ativo: true, ordem: 2 },
+  ]);
   const original = registro(1, { descricao: "Frete", bancoReferencia: "Sicoob", status: "REVERTIDA" });
   const estorno = registro(2, { descricao: "Cancelamento de frete", bancoReferencia: "Sicoob", tipo: "REVERSAO",
     reversaoDeId: original.id, valorRealizado: "-0.20", data: "2026-12-06" });
@@ -264,11 +270,13 @@ it("mantém data e banco na tabela compacta e permite abrir estorno avulso pelo 
   expect(within(tabela).getAllByRole("columnheader")).toHaveLength(2);
   expect(within(tabela).getByText(/06\/12\/2026 · Estorno de pagamento/)).toBeTruthy();
   expect(within(tabela).getAllByText("Sicoob")).toHaveLength(2);
+  expect(within(tabela).getAllByText("Sede")).toHaveLength(2);
   fireEvent.click(within(tabela).getByText("Cancelamento de frete"));
   await screen.findByRole("heading", { name: "Cancelamento de frete" });
   expect(obterDetalheLancamentoBalanco).toHaveBeenCalledWith("l2", null, expect.any(AbortSignal));
   expect(screen.queryByRole("link", { name: /Abrir operação/ })).toBeNull();
   const historico = screen.getByRole("table", { name: "Histórico do lançamento avulso" });
+  expect(within(historico).getAllByText("Sede")).toHaveLength(2);
   fireEvent.click(within(historico).getByText("Frete"));
   await screen.findByRole("heading", { name: "Frete" });
   expect(obterDetalheLancamentoBalanco).toHaveBeenCalledWith("l1", null, expect.any(AbortSignal));

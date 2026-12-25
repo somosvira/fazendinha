@@ -446,9 +446,9 @@ export type TransacaoAvulsa = Omit<TransacaoOperacao, "movimentos" | "revertidaP
   reversaoDeId?: string | null; revertidaPor?: { id: string } | null;
 };
 export type ConsultaTransacaoAvulsa = { itens: TransacaoAvulsa[]; total: number };
-export function listarTransacoesAvulsas(filtros: { pagina?: number; busca?: string; inicio?: string; fim?: string; transacao?: string }) {
+export function listarTransacoesAvulsas(filtros: { pagina?: number; busca?: string; inicio?: string; fim?: string; transacao?: string }, signal?: AbortSignal) {
   const query = new URLSearchParams(Object.entries(filtros).filter(([, valor]) => valor != null && valor !== "").map(([chave, valor]) => [chave, String(valor)]));
-  return req<ConsultaTransacaoAvulsa>(`/financeiro/transacoes?${query}`);
+  return req<ConsultaTransacaoAvulsa>(`/financeiro/transacoes?${query}`, { signal });
 }
 export type TransacaoAvulsaInput = VinculoLiquidacao & { tipo: "PAGAMENTO" | "RECEBIMENTO"; chave?: string; valor: number; data: string; descricao: string; parceiroId?: string; formaPagamento?: string };
 export const criarTransacaoAvulsa = (input: TransacaoAvulsaInput, propriedadeId?: number) => req<TransacaoOperacao>("/financeiro/transacoes", {

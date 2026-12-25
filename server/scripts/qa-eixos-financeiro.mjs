@@ -313,8 +313,9 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
 
   const viewport = page.viewportSize();
   const trocarSitio = id => page.evaluate(({ chave, id }) => {
-    localStorage.setItem(chave, String(id));
-    sessionStorage.setItem(chave, String(id));
+    if (id == null) localStorage.removeItem(chave);
+    else localStorage.setItem(chave, String(id));
+    sessionStorage.setItem(chave, String(id ?? 0));
   }, { chave: "terrano:sitio-ativo:" + usuario.id, id });
 
   async function verificarEmSitio(nome, modoFinanceiro, bancosReferencia, testar) {
@@ -543,6 +544,26 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       const historico = page.getByRole("table", { name: "Histórico do lançamento avulso" });
       await historico.getByText(saida.descricao, { exact: true }).click();
       await page.getByRole("heading", { name: saida.descricao, exact: true }).waitFor();
+
+      await trocarSitio(null);
+      await abrir("/financeiro/balanco");
+      const venda = tabela.getByRole("row").filter({ hasText: entrada.descricao });
+      await venda.getByText(gastos.nome, { exact: true }).waitFor();
+      assert.equal(await tabela.getByRole("columnheader").count(), 2);
+      await abrir("/financeiro/operacoes?visao=avulsos");
+      const [consulta] = await Promise.all([
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === "/api/financeiro/transacoes" && url.searchParams.get("busca") === entrada.descricao;
+        }),
+        page.getByRole("searchbox", { name: "Buscar transações avulsas" }).fill(entrada.descricao),
+      ]);
+      assert.ok(consulta.ok());
+      assert.deepEqual((await consulta.json()).itens.map(t => t.id), [entrada.id]);
+      const avulsos = page.getByRole("list", { name: "Pagamentos e recebimentos avulsos" });
+      await avulsos.getByText(gastos.nome, { exact: true }).waitFor();
+      await avulsos.getByText(entrada.descricao, { exact: true }).click();
+      await page.getByRole("dialog").getByText(gastos.nome, { exact: true }).waitFor();
     });
   } finally {
     if (viewport) await page.setViewportSize(viewport);

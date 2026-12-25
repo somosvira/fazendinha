@@ -47,6 +47,7 @@
 
 .balanco-sub {
   display: block;
+  overflow-wrap: anywhere;
   color: var(--ink-3);
   font-size: .78rem;
   font-weight: 400;
