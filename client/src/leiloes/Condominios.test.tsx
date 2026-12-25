@@ -57,8 +57,32 @@ describe("Navegação entre condomínios", () => {
   });
 });
 
+const estornado = cond("9", "Smoke Aurora", "SITIO", {
+  encerradoEm: "2026-12-01", pagas: 0, totalParcelas: 0, aPagar: "0.00", investido: "336000.00", proximasParcelas: [],
+  origem: { leilao: "Leilão", data: "2026-12-01", lote: "12", numeroNota: null, leiloeira: "Genética", vendedor: null, parcelas: 30, comissaoPct: "5", operacao: { id: "op", numero: 132, status: "CANCELADA" } },
+});
+
 describe("ListaCondominios", () => {
   const itens = [cond("1", "Aurora FIV", "SITIO", { investido: "336000.00", aPagar: "336000.00" }), cond("2", "Imperatriz TE", "FORA", { investido: "210000.00", aPagar: "147000.00" })];
+
+  it("mostra os encerrados no total e distingue um estorno da quitação", () => {
+    render(<ListaCondominios condominios={[estornado]} verValores onAbrir={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /^1\s*condomínio$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^1\s*no nosso sítio$/ })).toBeTruthy();
+    expect(screen.getAllByText("Compra estornada").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Quitado")).toBeNull();
+    expect(screen.queryByText(/336\.000,00/)).toBeNull();
+  });
+
+  it("a busca recalcula os filtros e os valores só com as linhas encontradas", () => {
+    render(<ListaCondominios condominios={itens} verValores onAbrir={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /^2\s*animais em condomínio$/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Imperatriz" } });
+    expect(screen.getByRole("button", { name: /^1\s*animal em condomínio$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^0\s*no nosso sítio$/ })).toBeTruthy();
+    expect(screen.queryByText(/546\.000,00/)).toBeNull();
+    expect(screen.getByText("nossa parte investida").parentElement!.textContent).toContain("210.000,00");
+  });
 
   it("o destaque 'com sócios ou terceiros' filtra a tabela", () => {
     render(<ListaCondominios condominios={itens} verValores onAbrir={vi.fn()} />);
@@ -169,10 +193,6 @@ describe("CondominioDetalhe", () => {
   });
 
   it("diz que a compra foi estornada em vez de 'Quitado' e chama a composição de última", () => {
-    const estornado = cond("9", "Smoke Aurora", "SITIO", {
-      encerradoEm: "2026-12-01", pagas: 0, totalParcelas: 0, aPagar: "0.00", investido: "336000.00", proximasParcelas: [],
-      origem: { leilao: "Leilão", data: "2026-12-01", lote: "12", numeroNota: null, leiloeira: "Genética", vendedor: null, parcelas: 30, comissaoPct: "5", operacao: { id: "op", numero: 132, status: "CANCELADA" } },
-    });
     render(<CondominioDetalhe condominio={estornado} verValores podeLancar podeVerRebanho podeVerFinanceiro={false} onAjustar={vi.fn()} />);
     expect(screen.queryByText("Quitado")).toBeNull();
     expect(screen.getByText("Compra estornada no Financeiro. Não há parcelas a pagar.")).toBeTruthy();
