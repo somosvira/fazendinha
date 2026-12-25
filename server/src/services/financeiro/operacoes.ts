@@ -16,7 +16,7 @@ import { rotuloUnidade } from "../estoque/unidades.js";
 import { conferirQuantidadesPartidas, conferirSaldoEstornoPartidasTx, prepararPartidasTx } from "../estoque/partidas.js";
 import type { z } from "zod";
 import type { liquidacaoSchema, operacaoSchema, simulacaoParcelasSchema, transacaoAvulsaSchema, transferenciaSchema } from "./schemas.js";
-import { conferirReenvioOperacaoTx, hashConfirmacao, includeOperacaoConfirmada, versaoComercialLeitePublica } from "./idempotencia.js";
+import { conferirReenvioOperacaoTx, reservarConfirmacaoTx, hashConfirmacao, includeOperacaoConfirmada, versaoComercialLeitePublica } from "./idempotencia.js";
 import { procedimentosOperacaoServico } from "../pecuaria/sanidade/servicos.js";
 import { tentativaComAtribuicaoServico, aplicacaoComConsumoOuAtribuicao } from "../pecuaria/reproducao/atribuicoes-servico.js";
 import { METODO_LEITE, registrarBaixaLeiteTx, valoresMovimentosLeiteTx, type PlanoBaixaLeite } from "../estoque/leite.js";
@@ -718,7 +718,15 @@ export async function liquidarCompromisso(compromissoId: string, input: Liquidac
 export async function transferir(input: TransferenciaInput) {
   if (input.contaOrigemId === input.contaDestinoId) throw new FinanceiroError("VALIDACAO", "As contas de origem e destino devem ser diferentes");
   return transacaoValidada(async (tx) => {
+    const confirmacao = await reservarConfirmacaoTx(tx, "TRANSFERENCIA_CONFIRMADA", input,
+      () => new FinanceiroError("CONFLITO", "Chave de reenvio usada com outros dados. Confira a transferência antes de confirmar novamente."));
     exigirModoContas(await lerConfiguracaoGastosTx(tx, input.propriedadeId));
+    if (confirmacao?.anterior) {
+      return tx.transacaoFinanceira.findUniqueOrThrow({
+        where: { id: confirmacao.anterior.entidadeId, propriedadeId: input.propriedadeId },
+        include: { movimentos: movimentosContaVisiveis },
+      });
+    }
     await exigirPeriodoAberto(tx, input.propriedadeId, input.data);
     await travarContasSaldo(tx, [input.contaOrigemId, input.contaDestinoId], input.propriedadeId);
     await exigirContaAtiva(tx, input.contaOrigemId, input.propriedadeId);
@@ -738,9 +746,10 @@ export async function transferir(input: TransferenciaInput) {
         { contaId: input.contaDestinoId, direcao: "ENTRADA", valor },
       ] },
     }, include: { movimentos: true } });
-    await auditar(tx, { entidade: "TransacaoFinanceira", entidadeId: transacao.id, acao: "TRANSFERENCIA_CONFIRMADA", usuarioId: input.usuarioId, depois: transacao });
+    await auditar(tx, { entidade: "TransacaoFinanceira", entidadeId: transacao.id, acao: "TRANSFERENCIA_CONFIRMADA", usuarioId: input.usuarioId,
+      depois: { ...transacao, ...confirmacao?.identidade } });
     return transacao;
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }
 
 export async function criarTransacaoAvulsa(input: TransacaoAvulsaInput) {

@@ -343,6 +343,7 @@ export const liquidacaoSchema = z.object({
 });
 
 export const transferenciaSchema = z.object({
+  chave: z.string().uuid().optional(),
   contaOrigemId: z.string().uuid(),
   contaDestinoId: z.string().uuid(),
   valor: valorPositivo,

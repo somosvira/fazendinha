@@ -31,11 +31,17 @@ export async function idsGrupoPartidaTx(tx: Prisma.TransactionClient, partidaId:
   return [raiz.id, ...aliases.map((p) => p.id)];
 }
 
-async function obterOuCriarGrupoTx(tx: Prisma.TransactionClient, produtoId: string, escolha: SelecaoPartida) {
+/** Consulta o grupo canônico sem criar lote, inclusive para a prévia da conferência. */
+export async function buscarGrupoValidadeTx(tx: Prisma.TransactionClient, produtoId: string, escolha: SelecaoPartida) {
   if (escolha.validade === undefined) throw new EstoqueError("VALIDACAO", "Informe a validade ou escolha Validade não informada");
   const validade = escolha.validade === null ? null : new Date(`${escolha.validade}T00:00:00Z`);
   if (validade && (!Number.isFinite(validade.getTime()) || validade.toISOString().slice(0, 10) !== escolha.validade)) throw new EstoqueError("VALIDACAO", "Informe uma validade válida");
   const existente = await tx.partidaProduto.findFirst({ where: { produtoId, validade, lotePrincipalId: null } });
+  return { existente, validade };
+}
+
+async function obterOuCriarGrupoTx(tx: Prisma.TransactionClient, produtoId: string, escolha: SelecaoPartida) {
+  const { existente, validade } = await buscarGrupoValidadeTx(tx, produtoId, escolha);
   if (existente) return existente;
   const produto = await tx.produto.findUniqueOrThrow({ where: { id: produtoId }, select: { nome: true } });
   return tx.partidaProduto.create({ data: { produtoId, validade, codigo: `LOTE-${crypto.randomUUID()}`, nome: escolha.nome?.trim() || nomeLotePadrao(produto.nome, validade) } });

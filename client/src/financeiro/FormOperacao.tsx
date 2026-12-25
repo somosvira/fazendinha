@@ -303,6 +303,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const [estadoSalvamento, setEstadoSalvamento] = useState<"ALTERADO" | "SALVANDO" | "SALVO" | "ERRO">(recuperacaoInicial ? recuperacaoInicial.erro ? "ERRO" : "ALTERADO" : rascunho ? "SALVO" : "ALTERADO");
   const versaoRef = useRef(rascunho?.versao);
   const salvamentoEmCursoRef = useRef<Promise<RascunhoOperacao> | null>(null);
+  const identidadeAjuste = useRef<{ assinatura: string; chave: string } | null>(null);
   const identidadeOperacao = useRef({ assinatura: "", chave: typeof recuperacaoInicial?.dados.operacao?.chave === "string" ? recuperacaoInicial.dados.operacao.chave : typeof rascunho?.dados.operacao?.chave === "string" ? rascunho.dados.operacao.chave : crypto.randomUUID() });
   const confirmacaoPendenteRef = useRef<{ chave: string; versao: number; propriedadeId?: number } | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -593,9 +594,12 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const estadoEditavel = () => JSON.stringify({
     estadoFormulario, temDesconto, temFrete, ajusteProdutoId, quantidadeContada, partidasAjuste,
   });
+  // A permissão de ver valores não garante recuperação: ajustes e correções
+  // não gravam o estado editado em rascunho.
+  const salvaRascunho = podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste && !semDestinoAtivo;
   const registrarInteracao = (evento: SyntheticEvent) => {
     // O select oculto do Radix também emite mudanças ao sincronizar opções.
-    if (podeRascunho || estadoAntesDaEdicao.current !== null || evento.target instanceof HTMLSelectElement) return;
+    if (salvaRascunho || estadoAntesDaEdicao.current !== null || evento.target instanceof HTMLSelectElement) return;
     estadoAntesDaEdicao.current = estadoEditavel();
   };
   const alteradoPeloUsuario = estadoAntesDaEdicao.current !== null && estadoAntesDaEdicao.current !== estadoEditavel();
@@ -648,7 +652,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const contextoRascunho = useRef(contextoEdicaoRascunho()).current;
   const concluidaRef = useRef(false);
   useLayoutEffect(() => {
-    if (podeRascunho || !alteradoPeloUsuario) return;
+    if (salvaRascunho || !alteradoPeloUsuario) return;
     const origem = window.location.href;
     const estadoOrigem = window.history.state;
     const indiceAtual = () => (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ?? -1;
@@ -705,7 +709,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
       window.removeEventListener("beforeunload", proteger);
       removerGuarda();
     };
-  }, [podeRascunho, alteradoPeloUsuario]);
+  }, [salvaRascunho, alteradoPeloUsuario]);
   const ultimaEdicaoRef = useRef({ dados: dadosRascunho, salvar: false, propriedadeId: sitioFinanceiroId });
   const persistirRascunho = async () => {
     setEstadoSalvamento("SALVANDO");
@@ -734,7 +738,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
 
   const persistirAtualRef = useRef(persistirRascunho);
   persistirAtualRef.current = persistirRascunho;
-  ultimaEdicaoRef.current = { dados: dadosRascunho, salvar: podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste && !semDestinoAtivo, propriedadeId: sitioFinanceiroId };
+  ultimaEdicaoRef.current = { dados: dadosRascunho, salvar: salvaRascunho, propriedadeId: sitioFinanceiroId };
   useEffect(() => () => {
     if (concluidaRef.current || !contextoRascunho() || !ultimaEdicaoRef.current.salvar || estadoRascunhoAtivo().recuperacao?.dados !== ultimaEdicaoRef.current.dados) return;
     if (autosaveTimerRef.current != null) window.clearTimeout(autosaveTimerRef.current);
@@ -750,7 +754,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     // `saldoEsperado` velho. Sem autosave, o rascunho existente fica intocado.
     // Instância aberta pelo atalho do Estoque também nunca salva: `versaoRef` vem do
     // rascunho real e um autosave com o form quase vazio o sobrescreveria.
-    if (ehAjuste || atalhoAjuste) return;
+    if (!salvaRascunho) return;
     if (contextoRascunho()) guardarEdicaoRascunho(dadosRascunho, sitioFinanceiroId);
     setEstadoSalvamento("ALTERADO");
     const timer = window.setTimeout(() => { void persistirRascunho().catch((falha) => setErro(falha instanceof Error ? falha.message : String(falha))); }, 800);
@@ -758,7 +762,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     return () => { window.clearTimeout(timer); autosaveTimerRef.current = null; };
     // O payload memorizado representa integralmente o estado editavel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dadosRascunho, operacaoBase, ehAjuste, atalhoAjuste, podeRascunho, semDestinoAtivo]);
+  }, [dadosRascunho, operacaoBase, salvaRascunho, podeRascunho, semDestinoAtivo]);
   // Acende o atalho "Trabalho ativo" da sidebar enquanto o rascunho está na tela.
   useEffect(() => (operacaoBase || ehAjuste || atalhoAjuste || !podeRascunho ? undefined : marcarEdicaoRascunho()), [operacaoBase, ehAjuste, atalhoAjuste, podeRascunho]);
 
@@ -1201,7 +1205,16 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
         if (config.produtos.find((p) => p.id === item.produtoId)?.rastrearPartidas) conferir(item.partidas ?? [], Number(item.quantidade), tipo === "VENDA" || tipo === "DEVOLUCAO", `itens.${indice}.partidas`, item.unidade === UNIDADE_EMBALAGEM);
       }
       if (ehAjuste && saldoProduto) {
-        const resultado = await registrarAjusteEstoque({ produtoId: saldoProduto.produtoId, quantidadeContada: contadaMilesimos / 1000, ...(ajusteEmEmbalagens ? { contagemEmbalagem: { quantidade: Number(quantidadeContada), unidade: saldoProduto.unidade, fator: String(fatorEmbalagem(saldoProduto)) } } : {}), saldoEsperado: Math.round(saldoParaContagem! * 1000) / 1000, observacao: descricao.trim(), centroCustoId: centroCustoId || undefined, ...(partidasAjuste.length ? { partidas: partidasAjuste.map((p) => ({ ...p, quantidade: Number(p.quantidade) * (diferencaMilesimos! < 0 ? -1 : 1) })) } : {}) });
+        const dados = {
+          produtoId: saldoProduto.produtoId, quantidadeContada: contadaMilesimos / 1000,
+          ...(ajusteEmEmbalagens ? { contagemEmbalagem: { quantidade: Number(quantidadeContada), unidade: saldoProduto.unidade, fator: String(fatorEmbalagem(saldoProduto)) } } : {}),
+          saldoEsperado: Math.round(saldoParaContagem! * 1000) / 1000, observacao: descricao.trim(), centroCustoId: centroCustoId || undefined,
+          ...(partidasAjuste.length ? { partidas: partidasAjuste.map(p => ({ ...p, quantidade: Number(p.quantidade) * (diferencaMilesimos! < 0 ? -1 : 1) })) } : {}),
+        };
+        const assinatura = JSON.stringify(dados);
+        if (identidadeAjuste.current?.assinatura !== assinatura) identidadeAjuste.current = { assinatura, chave: crypto.randomUUID() };
+        const resultado = await registrarAjusteEstoque({ ...dados, chave: identidadeAjuste.current.chave });
+        concluidaRef.current = true;
         onSalvo({ id: resultado.operacaoId });
         return;
       }
@@ -1422,7 +1435,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const tituloPagina = operacaoBase ? "Criar operação de correção" : atalhoInventario ? "Inventário inicial" : atalhoAjuste ? "Ajustar quantidade" : "Nova operação";
   const solicitarSaida = (destino: string) => {
     if (salvando) return;
-    if (!podeRascunho && alteradoPeloUsuario) {
+    if (!salvaRascunho && alteradoPeloUsuario) {
       setAcaoSaida(() => () => navegarPara(destino));
       return;
     }

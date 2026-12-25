@@ -10,6 +10,7 @@ import type { ConfiguracoesFinanceiras, Operacao } from "./novo-api";
 import { enfileirarSalvamentoRascunho, estadoRascunhoAtivo, limparRascunhoAtivo } from "./rascunhoAtivo";
 import { uid } from "../lib/uid.fixture";
 import * as permissoes from "./permissoes";
+import * as navegacao from "../navegacaoGuardada";
 
 // O seletor unificado tem testes próprios (estoque/SeletorProdutoCatalogo.test.tsx); aqui um select simples escolhe o produto
 // (ids de produto da fazenda ou o item de catálogo CATALOGO_ITEM), para exercitar só a linha da operação.
@@ -1445,6 +1446,43 @@ describe("tipo Ajuste de estoque", () => {
     expect((await screen.findByLabelText("Quantidade contada")).getAttribute("inputmode")).toBe("decimal");
   });
 
+  it.each([true, false])("protege contagem e justificativa sem rascunho pelo botão e pelo histórico (verValores=%s)", async verValores => {
+    const anterior = window.location.href;
+    const origem = `/estoque?ajustar=1&produto=${uid(1)}`;
+    const destino = "/estoque/produtos/abc";
+    window.history.replaceState(null, "", origem);
+    try {
+      vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(verValores);
+      const registrar = vi.spyOn(navegacao, "registrarGuardaHistorico");
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(2) : {})));
+      render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} retornoEstoque={destino} onSalvo={vi.fn()} />);
+      const quantidade = await screen.findByLabelText("Quantidade contada") as HTMLInputElement;
+      const justificativa = screen.getByLabelText("Justificativa do ajuste") as HTMLTextAreaElement;
+      expect(registrar).not.toHaveBeenCalled();
+      await alterarControle(quantidade, { target: { value: "14" } });
+      await alterarControle(justificativa, { target: { value: "Contagem física" } });
+      const voltar = () => fireEvent.click(screen.getByRole("button", { name: "Voltar ao produto" }));
+      const continuar = async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Continuar preenchendo" }));
+        expect(window.location.pathname + window.location.search).toBe(origem);
+        expect(quantidade.value).toBe("14");
+        expect(justificativa.value).toBe("Contagem física");
+      };
+      voltar();
+      await continuar();
+      // O jsdom não publica popstate confiável. Aciona o interceptador registrado.
+      const interceptar = registrar.mock.calls.at(-1)![0];
+      window.history.replaceState(null, "", destino);
+      act(() => interceptar({ isTrusted: true, stopImmediatePropagation: vi.fn() } as unknown as PopStateEvent));
+      await continuar();
+      voltar();
+      fireEvent.click(await screen.findByRole("button", { name: "Sair sem registrar" }));
+      expect(window.location.pathname).toBe(destino);
+    } finally {
+      window.history.replaceState(null, "", anterior);
+    }
+  });
+
   it("aberto pelo Estoque, o caminho volta para a tela de origem", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {})));
     const { unmount } = render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" retornoEstoque="/estoque/produtos/abc" onSalvo={vi.fn()} />);
@@ -1532,9 +1570,25 @@ describe("tipo Ajuste de estoque", () => {
     const chamadas = chamadasAjuste(fetchMock);
     expect(chamadas).toHaveLength(1);
     expect(chamadas[0][1]).toMatchObject({ method: "POST" });
-    expect(JSON.parse(String(chamadas[0][1].body))).toEqual({ produtoId: uid(1), quantidadeContada: 1.005, saldoEsperado: 1, observacao: "Contagem física de setembro", centroCustoId: uid(5) });
+    expect(JSON.parse(String(chamadas[0][1].body))).toEqual({ chave: expect.any(String), produtoId: uid(1), quantidadeContada: 1.005, saldoEsperado: 1, observacao: "Contagem física de setembro", centroCustoId: uid(5) });
     // Não passa pelo fluxo de rascunho/operação genérica.
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/financeiro/operacoes"))).toBe(false);
+  });
+
+  it("reenvia o ajuste da ficha com a mesma chave após falha de comunicação", async () => {
+    const { fetchMock, onSalvo } = abrir();
+    await escolherProduto();
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "1.005" } });
+    await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
+    fetchMock.mockRejectedValueOnce(new Error("Conexão interrompida"));
+    fireEvent.click(confirmar());
+    await waitFor(() => expect(chamadasAjuste(fetchMock)).toHaveLength(1));
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    fireEvent.click(confirmar());
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const [primeiro, segundo] = chamadasAjuste(fetchMock).map(([, init]) => JSON.parse(String(init.body)));
+    expect(primeiro.chave).toBeTruthy();
+    expect(segundo).toEqual(primeiro);
   });
 
   it("converte a contagem de embalagens apenas uma vez para a medida do ajuste", async () => {
@@ -1650,7 +1704,9 @@ describe("tipo Ajuste de estoque", () => {
     // Reconfirmando com o saldo novo, o servidor recebe o saldoEsperado atualizado.
     fireEvent.click(confirmar());
     await waitFor(() => expect(chamadasAjuste(fetchMock)).toHaveLength(2));
-    expect(JSON.parse(String(chamadasAjuste(fetchMock)[1][1].body)).saldoEsperado).toBe(4);
+    const [primeiro, segundo] = chamadasAjuste(fetchMock).map(([, init]) => JSON.parse(String(init.body)));
+    expect(segundo.saldoEsperado).toBe(4);
+    expect(segundo.chave).not.toBe(primeiro.chave);
   });
 
   it("outros erros do servidor aparecem sem recarregar o saldo", async () => {

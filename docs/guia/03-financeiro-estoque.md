@@ -34,6 +34,14 @@ Ao cadastrar um produto de uso genético, escolha o material do catálogo. A úl
 
 Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Quando o material já veio de compra direta, identifique essa origem no lançamento.
 
+### Conferir o estoque
+
+Em **Movimentar → Conferir estoque**, informe a diferença ou a quantidade contada. Se uma retirada exceder o saldo, corrija a linha ou prossiga apenas com os produtos válidos. Para produtos rastreados, confira o lote. Uma entrada em lote sem saldo valorizado pede o custo e sua origem, mesmo que outro lote do mesmo produto já tenha valor.
+
+Cada linha é confirmada separadamente. Se a conexão cair, mantenha a tela aberta e reenvie as linhas pendentes sem editar a quantidade. O sistema confere o resultado do pedido original e mantém os ajustes já registrados. Editar a quantidade inicia outro ajuste. Se já fechou a tela, consulte as movimentações antes de lançar de novo.
+
+Em **Ajustar quantidade** na ficha, a contagem e a justificativa ficam disponíveis enquanto o formulário estiver aberto. Ao tentar sair com alterações, escolha **Continuar preenchendo** para manter os dados ou **Sair sem registrar** para descartá-los.
+
 ### Dar baixa em um produto
 
 Para produtos sem retirada por embalagem, na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha do produto oferece a mesma ação.
