@@ -269,7 +269,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
         </TabsContent>
         <TabsContent value="analise" forceMount hidden={aba !== "analise"}>
       <section className="min-w-0" aria-label="Fluxo consolidado">
-        <FluxoContasFinanceiras key="consolidado" movimentos={movimentosGerais} consolidado periodo={periodoFluxo} carregando={carregandoExtratoVazio} erro={erroExtratoVazio} escopo="Todas as contas da fazenda; inclui contas fora do saldo geral" />
+        <FluxoContasFinanceiras key="consolidado" visivel={aba === "analise"} movimentos={movimentosGerais} consolidado periodo={periodoFluxo} carregando={carregandoExtratoVazio} erro={erroExtratoVazio} escopo="Todas as contas da fazenda; inclui contas fora do saldo geral" />
       </section>
         </TabsContent>
         <TabsContent value="extrato" forceMount hidden={aba !== "extrato"}>

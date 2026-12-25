@@ -183,6 +183,7 @@ it("mantém fluxo consolidado independente dos filtros dentro do extrato", async
   expect(screen.queryByRole("region", { name: "Gráfico de entradas e saídas" })).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Análise" }));
   const grafico = await screen.findByRole("region", { name: "Gráfico de entradas e saídas" });
+  fireEvent.click(screen.getByText("Barras"));
   expect(screen.queryByRole("button", { name: "Mostrar receitas e despesas" })).toBeNull();
   expect(screen.queryByText(/Todas as contas da fazenda; inclui contas/)).toBeNull();
   const abrirValores = screen.getByRole("button", { name: "Ver valores por mês" });
@@ -194,12 +195,17 @@ it("mantém fluxo consolidado independente dos filtros dentro do extrato", async
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Valores por mês" })).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(abrirValores));
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Extrato geral" }));
+  expect(grafico.isConnected).toBe(false);
   const secaoExtrato = document.getElementById("extrato-geral")!;
   await alterarFiltroAdicional("Filtrar por conta", uid(1), secaoExtrato);
   const extrato = within(screen.getByRole("table", { name: "Extrato geral" }));
   expect(extrato.queryByText("Recebimento no caixa")).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Análise" }));
-  await waitFor(() => expect(within(grafico).getByRole("list", { name: "Totais acumulados do gráfico" }).textContent).toContain("35,00"));
+  const reaberto = await screen.findByRole("region", { name: "Gráfico de entradas e saídas" });
+  expect(screen.getByText("Barras").getAttribute("data-state")).toBe("on");
+  expect(within(reaberto).getByRole("list", { name: "Valores do gráfico" }).textContent).toContain("35,00");
+  fireEvent.click(screen.getByText("Linhas"));
+  await waitFor(() => expect(within(reaberto).getByRole("list", { name: "Totais acumulados do gráfico" }).textContent).toContain("35,00"));
   fireEvent.mouseDown(screen.getByRole("tab", { name: /^Contas$/ }));
   expect(screen.queryByRole("navigation", { name: "Paginação das contas" })).toBeNull();
 });
