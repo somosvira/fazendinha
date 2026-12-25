@@ -79,6 +79,12 @@ it("reenvia com a mesma chave quando o servidor pede confirmar outra aferição 
   const campo = screen.getByRole<HTMLInputElement>("textbox", { name: /Volume medido/ });
   fireEvent.change(campo, { target: { value: "0" } });
   const salvar = screen.getByRole<HTMLButtonElement>("button", { name: "Salvar aferição" });
+  const data = screen.getByRole("textbox", { name: "Data da aferição" });
+  fireEvent.change(data, { target: { value: "31/12/2025" } });
+  fireEvent.click(salvar);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(data);
+  fireEvent.change(data, { target: { value: "01/01/2026" } });
   fireEvent.click(salvar);
   await screen.findByRole("alert");
   expect(campo.value).toBe("0");
@@ -87,6 +93,7 @@ it("reenvia com a mesma chave quando o servidor pede confirmar outra aferição 
   fireEvent.click(salvar);
   await waitFor(() => expect(salvo).toHaveBeenCalledOnce());
   const [primeira, segunda] = fetcher.mock.calls.map(([, req]) => JSON.parse(req.body));
+  expect(primeira.data).toBe("2026-01-01");
   expect(segunda).toEqual({ ...primeira, confirmarDuplicidade: true });
 });
 

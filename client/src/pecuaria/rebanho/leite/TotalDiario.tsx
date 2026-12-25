@@ -1,3 +1,4 @@
+import { DatePicker } from "@/components/DatePicker";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { obterTotalDiario, salvarTotalDiario, type TotalDeclarado } from "./api";
@@ -11,8 +12,8 @@ export function TotalDiario({ sitio, dataInicial, podeLancar }: {
   return <details onToggle={e => abrir(e.currentTarget.open)}>
     <summary>Total diário da planilha</summary>
     {aberto && <>
-      <label>Data do total <input type="date" max={hojeOperacional()} value={data} onChange={e => mudarData(e.target.value)}/></label>
-      {data && <Declaracao key={data} sitio={sitio} data={data} podeLancar={podeLancar}/>}
+      <label>Data do total <DatePicker abrirNoCampo aria-label="Data do total" max={hojeOperacional()} value={data} onChange={mudarData} className="max-w-56" /></label>
+      {data && data <= hojeOperacional() && <Declaracao key={`${sitio}:${data}`} sitio={sitio} data={data} podeLancar={podeLancar}/>}
     </>}
   </details>;
 }
