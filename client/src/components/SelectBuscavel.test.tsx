@@ -90,3 +90,17 @@ it("escolher uma opção devolve o valor e o foco volta ao campo", async () => {
   expect(onChange).toHaveBeenCalledWith("f2", expect.objectContaining({ id: "f2" }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Fabricante" })));
 });
+
+it("impede Enter de escolher um resultado da busca anterior enquanto a nova carrega", async () => {
+  const onChange = vi.fn();
+  render(<SelectBuscavel rotulo="Fabricante" valor="" onChange={onChange} buscar={buscar} />);
+  abrir();
+  await screen.findByText("Bayer S.A.");
+  const campo = screen.getByPlaceholderText("Buscar fabricante");
+  fireEvent.change(campo, { target: { value: "ouro" } });
+  fireEvent.keyDown(campo, { key: "Enter" });
+  expect(onChange).not.toHaveBeenCalled();
+  expect(screen.queryByText("Bayer S.A.")).toBeNull();
+  fireEvent.click(await screen.findByText("Ourofino Saúde Animal"));
+  expect(onChange).toHaveBeenCalledWith("f2", expect.objectContaining({ id: "f2" }));
+});

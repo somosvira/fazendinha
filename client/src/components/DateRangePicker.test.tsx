@@ -161,3 +161,21 @@ describe("DateRangePicker", () => {
     expect(change.mock.calls[0][0].end.getDate()).toBe(20);
   });
 });
+
+it("impede aplicar um período passado digitado no seletor de datas futuras", () => {
+  const change = vi.fn();
+  render(<DateRangePicker futuro value={{ start: null, end: null }} onChange={change} />);
+  openCustom();
+  fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2001-01-01" } });
+  fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2001-01-02" } });
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("amanhã");
+});
+
+it("limpa o fim anterior ao digitar um novo início posterior, como ao clicar no calendário", () => {
+  render(<DateRangePicker value={range} onChange={vi.fn()} />);
+  openCustom();
+  fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-06-10" } });
+  expect((screen.getByLabelText("Data final") as HTMLInputElement).value).toBe("");
+});

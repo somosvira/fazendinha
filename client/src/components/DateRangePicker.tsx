@@ -226,12 +226,17 @@ export function DateRangePicker({ value, onChange, somenteMes = false, anchor = 
   const amanha = startOfDay(new Date(getHoje().getFullYear(), getHoje().getMonth(), getHoje().getDate() + 1));
   const minimo = futuro ? amanha : undefined;
   const matched = presets.find(p => sameDay(p.range.start, value.start) && sameDay(p.range.end, value.end));
-  const valid = !!draft.start && !!draft.end && !isAfter(draft.start, draft.end);
+  const anteriorAoMinimo = minimo && draft.start && isBefore(draft.start, minimo);
+  const valid = !!draft.start && !!draft.end && !anteriorAoMinimo && !isAfter(draft.start, draft.end);
+  const definirInicio = (start: Date | null) => {
+    setDraft({ start, end: start && draft.end && isBefore(draft.end, start) ? null : draft.end });
+    if (start) setStep("end");
+    setHoverEnd(null);
+  };
   // O clique no calendário preenche o campo ativo (o último clicado ou o próximo passo).
   const pickDay = (day: Date) => {
     if (step === "start") {
-      setDraft({ start: day, end: draft.end && !isBefore(draft.end, day) ? draft.end : null });
-      setStep("end");
+      definirInicio(day);
     } else if (!draft.start) {
       setDraft({ start: null, end: day });
       setStep("start");
@@ -305,14 +310,15 @@ export function DateRangePicker({ value, onChange, somenteMes = false, anchor = 
         {/* Só leitor de tela: o passo ativo e o intervalo em formação já aparecem nos campos e no calendário. */}
         <p role="status" className="sr-only">{step === "start" ? "Escolha a data inicial." : "Escolha a data final, igual ou posterior ao início."} {draft.start ? formatBR(draft.start) : "Início a escolher"} a {draft.end ? formatBR(draft.end) : "Fim a escolher"}.</p>
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm">1. Data inicial<input autoFocus type="date" aria-label="Data inicial" min={minimo ? isoDate(minimo) : undefined} value={draft.start ? isoDate(draft.start) : ""} onFocus={() => { setStep("start"); mostrarMes(draft.start); }} onClick={() => { setStep("start"); mostrarMes(draft.start); }} onChange={event => { const start = dateFromIso(event.target.value); setDraft({ start, end: draft.end }); if (start) { setStep("end"); setLeftView(startOfMonth(start)); } }} className={cn("mt-1 block min-h-10 w-full rounded-lg border bg-card px-2 [&::-webkit-calendar-picker-indicator]:hidden", step === "start" ? "border-foreground ring-1 ring-foreground" : "border-border")} /></label>
+          <label className="text-sm">1. Data inicial<input autoFocus type="date" aria-label="Data inicial" min={minimo ? isoDate(minimo) : undefined} value={draft.start ? isoDate(draft.start) : ""} onFocus={() => { setStep("start"); mostrarMes(draft.start); }} onClick={() => { setStep("start"); mostrarMes(draft.start); }} onChange={event => { const start = dateFromIso(event.target.value); definirInicio(start); if (start) setLeftView(startOfMonth(start)); }} className={cn("mt-1 block min-h-10 w-full rounded-lg border bg-card px-2 [&::-webkit-calendar-picker-indicator]:hidden", step === "start" ? "border-foreground ring-1 ring-foreground" : "border-border")} /></label>
           <label className="text-sm">2. Data final<input type="date" aria-label="Data final" min={draft.start ? isoDate(draft.start) : minimo ? isoDate(minimo) : undefined} value={draft.end ? isoDate(draft.end) : ""} onFocus={() => { setStep("end"); mostrarMes(draft.end); }} onClick={() => { setStep("end"); mostrarMes(draft.end); }} onChange={event => { const end = dateFromIso(event.target.value); setDraft({ ...draft, end }); mostrarMes(end); }} className={cn("mt-1 block min-h-10 w-full rounded-lg border bg-card px-2 [&::-webkit-calendar-picker-indicator]:hidden", step === "end" ? "border-foreground ring-1 ring-foreground" : "border-border")} /></label>
         </div>
         <div className="flex justify-between"><Button type="button" variant="outline" aria-label="Mês anterior" disabled={!!minimo && leftView.getTime() <= startOfMonth(minimo).getTime()} onClick={() => setLeftView(addMonths(leftView, -1))}>‹</Button><Button type="button" variant="outline" aria-label="Próximo mês" onClick={() => setLeftView(addMonths(leftView, 1))}>›</Button></div>
         <div data-calendars className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           {[leftView, addMonths(leftView, 1)].map(view => <CalendarMonth key={isoDate(view)} year={view.getFullYear()} month={view.getMonth()} range={draft} hoverEnd={hoverEnd} minDate={step === "end" && draft.start ? draft.start : minimo} onNavigate={navigate} onPickDay={pickDay} onHoverDay={day => { if (step === "end" && draft.start && !isBefore(day, draft.start)) setHoverEnd(day); }} />)}
         </div>
-        {draft.start && draft.end && !valid && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
+        {anteriorAoMinimo ? <p role="alert" className="text-sm text-destructive">Escolha uma data inicial a partir de amanhã.</p>
+          : draft.start && draft.end && !valid && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button><Button type="button" disabled={!valid} onClick={() => { if (valid) { onChange(draft); setOpen(false); } }}>Aplicar período</Button></div>
       </div>}
     </PopoverContent>

@@ -125,7 +125,10 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
   };
 
   const abrir = (proximo: boolean, origem: "icone" | "campo" | "teclado" = "icone") => {
-    if (proximo) setVista(dateFromIso(value) ?? (maxDate && maxDate < getHoje() ? maxDate : getHoje()));
+    if (proximo) {
+      const referencia = selecionada ?? getHoje();
+      setVista(minDate && referencia < minDate ? minDate : maxDate && referencia > maxDate ? maxDate : referencia);
+    }
     setAberto(proximo && origem);
   };
 
