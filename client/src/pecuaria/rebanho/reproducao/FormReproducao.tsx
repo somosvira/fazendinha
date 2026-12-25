@@ -1,3 +1,4 @@
+import { Segmentado } from "../components/Segmentado";
 import { DadoReprodutivo } from "./GradeReprodutiva";
 import { origemTentativaVazia, validarMaterialTentativa } from "./origem-tentativa";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
@@ -1284,14 +1285,9 @@ export function FormReproducao({
         {(!usarModalMatriz || acao !== "avaliacao" || conduta === "IATF") && <section className="repro-registro-dados" aria-labelledby="repro-dados-titulo"><h2 id="repro-dados-titulo" className={acao === "parto" || usarModalMatriz && acao === "tentativa" ? "sr-only" : undefined}>{{tentativa:"Procedimento e material",avaliacao:"Resultado e acompanhamento",parto:"Parto e crias",situacao:"Referências da situação inicial",restricao:"Alcance da restrição"}[acao]}</h2><div className="repro-registro-campos">
         {acao === "tentativa" && (
           <>
-            {usarModalMatriz ? <fieldset className="repro-avaliacao-resultado">
-              <legend>Procedimento</legend>
-              <div className="repro-avaliacao-opcoes">
-                {([["IA", "Inseminação"], ["TE", "Transferência"], ["COBERTURA", "Cobertura"]] as const).map(([valor, rotulo]) =>
-                  <label key={valor}><input type="radio" name={`${formId}-procedimento`} value={valor}
-                    checked={procedimentoEscolhido && tipo === valor} onChange={() => escolherProcedimento(valor)} />{rotulo}</label>)}
-              </div>
-            </fieldset> : seletor("tipo", "Procedimento", tipo, v => escolherProcedimento(v as TentativaInput["tipo"]),
+            {usarModalMatriz ? <Segmentado aparencia="avaliacao" rotulo="Procedimento"
+              valor={procedimentoEscolhido ? tipo : null} onChange={escolherProcedimento}
+              opcoes={[["IA", "Inseminação"], ["TE", "Transferência"], ["COBERTURA", "Cobertura"]]} /> : seletor("tipo", "Procedimento", tipo, v => escolherProcedimento(v as TentativaInput["tipo"]),
               Object.entries(ROTULOS_TENTATIVA))}
             {procedimentoEscolhido && <>
             {impedimentoAptidao && !gestanteNaTentativa && !outroSitioNaVisita && <p role="alert" className="col-span-full rounded-lg border border-border p-3 text-sm">{impedimentoAptidao}</p>}

@@ -1,7 +1,8 @@
+import { Segmentado } from "../components/Segmentado";
 import { ChevronDown, ClipboardCheck } from "lucide-react";
 import { CamposAptidao, type DadosAptidaoExame, type ConclusaoAptidao } from "./CamposAptidao";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { rotulosCondutaAvaliacao, rotulosResultadoAvaliacao } from "./visitas-transcricao";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import "./campos-avaliacao.css";
@@ -113,7 +114,6 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
   fixarFinalidade: boolean;
   diagnosticoPositivoFixo: boolean;
 }) {
-  const nomeResultado = useId();
   const resultado = typeof dados.resultado === "string" ? dados.resultado : "";
   const somenteAptidao = dados.realizadoSemDG === true;
   const [atendimento, setAtendimento] = useState(
@@ -125,7 +125,7 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
   const realizado = atendimento === "REALIZADO";
   const finalidade = typeof dados.finalidade === "string" && dados.finalidade ? dados.finalidade : "DIAGNOSTICO";
   const sexagemIsolada = finalidade === "SEXAGEM";
-  const opcoes = sexagemIsolada
+  const opcoes: [string, string][] = sexagemIsolada
     ? [["SEXAGEM", "Sexo observado"], ["INCONCLUSIVO", "Inconclusivo"]]
     : [[finalidade === "RECONFIRMACAO" ? "RECONFIRMACAO" : "POSITIVO", "Positivo"], ["NEGATIVO", "Negativo"], ["INCONCLUSIVO", "Inconclusivo"]];
   const limparConclusao = { sexoFetal: null, resultadoAptidao: null, retornoAptidaoEm: null, conduta: null };
@@ -158,16 +158,9 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
           {sexagemIsolada && <option value="SEXAGEM">Sexagem fetal de gestação conhecida</option>}
         </SelectCampo>
       </label>}
-      {!diagnosticoPositivoFixo && !somenteAptidao && <fieldset className="repro-avaliacao-resultado">
-        <legend>Resultado</legend>
-        <div className="repro-avaliacao-opcoes">
-          {opcoes.map(([valor, rotulo]) => <label key={valor}>
-            <input type="radio" name={nomeResultado} value={valor} checked={resultado === valor}
-              onChange={() => onChange({ resultado: valor, sexoFetal: null, ...(dados.conduta === "IATF" ? { conduta: null } : {}) })}/>
-            {rotulo}
-          </label>)}
-        </div>
-      </fieldset>}
+      {!diagnosticoPositivoFixo && !somenteAptidao && <Segmentado aparencia="avaliacao"
+        rotulo="Resultado" valor={resultado} opcoes={opcoes}
+        onChange={valor => onChange({ resultado: valor, sexoFetal: null, ...(dados.conduta === "IATF" ? { conduta: null } : {}) })} />}
       {!somenteAptidao && sexoVisivel && <label>{sexagemIsolada ? "Sexo fetal observado" : "Sexagem fetal (opcional)"}
         <SelectCampo className={classeInput} value={typeof dados.sexoFetal === "string" ? dados.sexoFetal : ""}
           onValueChange={valor => onChange({ sexoFetal: valor || null })}>

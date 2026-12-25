@@ -1,3 +1,4 @@
+import { Segmentado } from "../components/Segmentado";
 import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, comoResponsavel, nomeResponsavel, responsavelIncompleto, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import type { ConfirmacaoImpacto } from "../sanidade/impactos-api";
@@ -43,30 +44,6 @@ export function camposPartoPayload(v: DadosParto, data: string, impacto?: Confir
     ...(v.retencaoPlacenta === "SIM" && v.retencaoAcao === "CRIAR" ? { ocorrenciaRetencao: { acao: "CRIAR" as const, doencaId: v.doencaId, inicio: v.retencaoData, ...(impacto ? { impacto } : {}) } } : v.retencaoPlacenta === "SIM" && v.retencaoAcao === "VINCULAR" ? { ocorrenciaRetencao: { acao: "VINCULAR" as const, ocorrenciaId: v.ocorrenciaId } } : {}),
     ...(v.pesoAcao === "REGISTRAR" ? { pesoMatriz: { acao: "REGISTRAR" as const, data: v.pesoData, pesoKg: Number(v.pesoKg) } } : v.pesoAcao === "VINCULAR" ? { pesoMatriz: { acao: "VINCULAR" as const, pesagemId: v.pesagemId } } : {}),
   };
-}
-function Segmentado({ rotulo, valor, opcoes, onChange, obrigatorio = false, destacarRotulo = false, somenteLeitura = false }: {
-  rotulo: string;
-  valor: string;
-  opcoes: Array<[string, string]>;
-  onChange: (v: string) => void;
-  obrigatorio?: boolean;
-  destacarRotulo?: boolean;
-  somenteLeitura?: boolean;
-}) {
-  const nome = useId();
-  return (
-    <fieldset disabled={somenteLeitura} className="grid min-w-0 text-sm">
-      <legend className={destacarRotulo ? "font-semibold" : "font-medium"}>{rotulo}{obrigatorio && <span aria-hidden="true"> *</span>}</legend>
-      <div className="flex min-h-[var(--campo-altura)] w-full overflow-hidden rounded-[var(--radius-btn)] border border-border">
-        {opcoes.map(([v, texto]) => (
-          <label key={v} className="relative flex min-w-0 flex-auto cursor-pointer items-center justify-center border-r border-border px-2 py-1.5 text-center last:border-r-0 has-[:checked]:bg-[var(--primary)] has-[:checked]:text-[var(--primary-foreground)] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-ink">
-            <input className="sr-only" type="radio" name={nome} value={v} required={obrigatorio} checked={valor === v} onChange={() => onChange(v)} />
-            {texto}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
 }
 export function CamposTriEstado({ rotulo, valor, onChange, segmentado = false, destacarRotulo = false }: { rotulo: string; valor: string; onChange: (v: string) => void; segmentado?: boolean; destacarRotulo?: boolean }) {
   if (segmentado) return <Segmentado rotulo={rotulo} valor={valor} onChange={onChange} destacarRotulo={destacarRotulo} opcoes={[["", "Não informado"], ["NAO", "Não"], ["SIM", "Sim"]]} />;
