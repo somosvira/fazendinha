@@ -2,6 +2,7 @@ import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { OrdenarConsulta, useOrdenacaoTabela } from "@/financeiro/OrdenarConsulta";
 import { useEffect, useState } from "react";
 import { Button, ErrorBox, Panel } from "../../../financeiro/financeiro-ui";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { formatBRDateISO } from "../../../lib/hoje";
 import { reqV4, type AnimalReprodutivo } from "./api";
@@ -36,7 +37,17 @@ export function PartosPrevistos({ propriedadeId, onRegistrar, abrindo }: { propr
   const animais = consulta?.sitio === propriedadeId ? ordem.ordenar((consulta.painel.animais ?? [])
     .filter(a => a.situacao === "GESTANTE" && a.gestacao?.status === "VALIDO" && !a.gestacao.encerradaEm)
     .sort((a, b) => (a.gestacao?.previsaoParto ?? "9999").localeCompare(b.gestacao?.previsaoParto ?? "9999") || a.brinco.localeCompare(b.brinco))) : [];
-  return <Panel><section aria-label="Partos previstos"><header className="repro-consulta-titulo flex flex-wrap items-center justify-between gap-3"><h2>Partos previstos</h2>{!carregando && !erro && animais.length > 0 && <OrdenarConsulta controle={controle}/>}</header><ErrorBox erro={erro}/>{erro && <Button secondary onClick={() => setRevisao(v => v + 1)}>Consultar previsões novamente</Button>}{carregando ? <EsqueletoTabela label="Carregando previsões de parto"/> : !erro && <>{animais.length ? <ConsultaOperacional icone={ICONES_TABELA.parto} ordenacao={controle} rotulo="Previsões de parto" itens={animais} chaveDe={a => a.animalId} colunas={[
+  return <Panel><section aria-label="Partos previstos">
+    <header className="repro-consulta-titulo flex flex-wrap items-center justify-between gap-3">
+      <h2>Partos previstos</h2>
+      {carregando ? <Skeleton aria-hidden="true" className="h-10 w-72 max-w-full" />
+        : !erro && animais.length > 0 && <OrdenarConsulta controle={controle} />}
+    </header>
+    <ErrorBox erro={erro} />
+    {erro && <Button secondary onClick={() => setRevisao(v => v + 1)}>Consultar previsões novamente</Button>}
+    {/* As linhas de previsão têm ações e uma segunda linha de identificação.
+        Reserve o espaço antes de mostrar o atalho de registro que vem a seguir. */}
+    {carregando ? <EsqueletoTabela label="Carregando previsões de parto" colunas={3} linhas={10} /> : !erro && <>{animais.length ? <ConsultaOperacional icone={ICONES_TABELA.parto} ordenacao={controle} rotulo="Previsões de parto" itens={animais} chaveDe={a => a.animalId} colunas={[
     {chave:"matriz",titulo:"Matriz",principal:true,larguraFlexivel:true,larguraMinima:180,celula:a=><IdentificacaoReproducao id={a.animalId} brinco={a.brinco} nome={a.nome} sitio={propriedadeId}/>},
     {chave:"previsao",titulo:"Previsão de parto",larguraMinima:160,celula:a=>a.gestacao?.previsaoParto ? <><span>{formatBRDateISO(a.gestacao.previsaoParto)}</span><small className="block text-ink-3">{situacaoPrevisaoParto(a.gestacao.previsaoParto).texto}</small></> : "Não informada"},
     {chave:"acao",titulo:"Ações",acoes:true,larguraMinima:150,celula:a=><div className="flex flex-wrap items-center gap-2">

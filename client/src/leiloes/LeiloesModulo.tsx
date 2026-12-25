@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { SelectCampo } from "../financeiro/SelectCampo";
+import { EsqueletoTabela } from "@/components/Esqueleto";
 import { brl, Button, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, type ColunaTabela, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { isNovoArremate, navegarPara, parseCondominioId, parsePropostaId, URL_NOVO_ARREMATE, urlConferirProposta } from "../router";
@@ -123,8 +124,12 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       <h2 className="mb-2.5 text-base font-semibold text-ink">Registrados</h2>
     </section>}
     {configurando && <NossosDocumentosDialog onFechar={() => setConfigurando(false)} />}
-    {!propostas && !erroPropostas && (arremates || erro) && <PaginaCarregando label="Carregando propostas" />}
-    {!arremates ? !erro && <PaginaCarregando label="Carregando arremates" />
+    {!propostas && !erroPropostas && (arremates || erro) && (
+      arremates?.length
+        ? <p role="status" aria-label="Carregando propostas" className="text-sm text-muted-foreground">Carregando propostas…</p>
+        : <EsqueletoTabela label="Carregando propostas" />
+    )}
+    {!arremates ? !erro && <EsqueletoTabela label="Carregando arremates" />
       : arremates.length
         ? <TabelaFinanceira rotulo="Arremates" colunas={colunas} itens={arremates} chaveDe={(a) => a.id}
           podeAbrir={(a) => !!a.condominioId} onAbrir={(a) => a.condominioId && navegarPara(`/leiloes/condominios/${a.condominioId}`)} />

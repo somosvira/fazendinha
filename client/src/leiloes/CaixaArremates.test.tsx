@@ -41,6 +41,24 @@ describe("Carregamento dos arremates", () => {
     expect(screen.getAllByRole("button", { name: "Registrar arremate" })).toHaveLength(1);
   });
 
+  it("mantém a tabela visível sem abrir outra página de espera enquanto consulta propostas", async () => {
+    window.history.replaceState(null, "", "/leiloes/arremates");
+    vi.spyOn(api, "listarArremates").mockResolvedValue([{
+      id: "a", leilao: "Campo", lote: "12", data: "2026-12-01", leiloeira: "Vale",
+      animal: { animalId: null, nome: "Aurora" }, condominioId: null, nossaParte: null,
+      operacao: { id: "op", numero: 2, status: "CONFIRMADA" },
+    }]);
+    let concluir!: (propostas: PropostaResumo[]) => void;
+    vi.spyOn(api, "listarPropostas").mockImplementation(() => new Promise(ok => { concluir = ok; }));
+    const { container } = render(<ArrematesModulo {...props} />);
+    await screen.findByRole("status", { name: "Carregando propostas" });
+    const tabela = screen.getByRole("table", { name: "Arremates" });
+    expect(container.querySelectorAll(".pagina-financeira")).toHaveLength(1);
+    await act(async () => { concluir([]); });
+    expect(screen.queryByRole("status", { name: "Carregando propostas" })).toBeNull();
+    expect(screen.getByRole("table", { name: "Arremates" })).toBe(tabela);
+  });
+
   it("mantém as propostas ao falhar a lista de registrados e permite repetir", async () => {
     window.history.replaceState(null, "", "/leiloes/arremates");
     vi.spyOn(api, "listarArremates").mockRejectedValueOnce(new Error("Falha")).mockResolvedValueOnce([]);

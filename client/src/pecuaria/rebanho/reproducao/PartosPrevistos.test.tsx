@@ -13,7 +13,10 @@ it("distingue previsão registrada, previsão desconhecida e gestação encerrad
   const painel: PainelReprodutivo={animais:[animal("Flor","2026-11-08"),animal("Sem previsão",null),animal("Encerrada","2026-10-01","2026-10-02")],tentativas:[],avaliacoes:[],partos:[],restricoes:[]};
   vi.mocked(reqV4).mockResolvedValue(painel);
   render(<PartosPrevistos propriedadeId={7}/>);
+  expect(screen.getByRole("status", { name: "Carregando previsões de parto" })).toBeTruthy();
+  expect(screen.queryByText("Nenhuma gestação vigente no sítio consultado.")).toBeNull();
   await screen.findAllByText("Flor");
+  expect(screen.queryByRole("status", { name: "Carregando previsões de parto" })).toBeNull();
   expect(screen.getAllByText("08/11/2026").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Não informada").length).toBeGreaterThan(0);
   expect(screen.queryByText("Encerrada")).toBeNull();
