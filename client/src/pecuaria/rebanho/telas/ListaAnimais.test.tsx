@@ -381,12 +381,12 @@ describe("ListaAnimais", () => {
   it("ordena pelo cabeçalho usando a consulta do servidor, preserva filtros e reinicia a paginação", async () => {
     window.history.replaceState(null, "", "/pecuaria/rebanho/animais?busca=estrela&page=2");
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 100, painel: painelVazio });
+    comColunas();
     montar();
     const brinco = await screen.findByRole("columnheader", { name: "Brinco / nome" });
     expect(brinco.getAttribute("aria-sort")).toBe("ascending");
     fireEvent.click(brinco);
     await waitFor(() => expect(vi.mocked(listarAnimais).mock.calls.at(-1)![0]).toMatchObject({ ordenar: "brinco", direcao: "desc", busca: "estrela", page: 1 }));
-    mostrarTodasColunas();
     const idade = await screen.findByRole("columnheader", { name: "Idade" });
     fireEvent.click(idade);
     await waitFor(() => expect(vi.mocked(listarAnimais).mock.calls.at(-1)![0]).toMatchObject({ ordenar: "nascimento", direcao: "desc", busca: "estrela", page: 1 }));
@@ -400,9 +400,9 @@ describe("ListaAnimais", () => {
   it("não equipara idade na baixa à data de nascimento para ordenar registros baixados", async () => {
     window.history.replaceState(null, "", "/pecuaria/rebanho/animais?situacao=BAIXADO");
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({ situacao: "BAIXADO", idadeNaBaixa: true })], total: 1, painel: painelVazio });
+    comColunas();
     montar();
     await screen.findByRole("table", { name: "Animais" });
-    mostrarTodasColunas();
     const idade = await screen.findByRole("columnheader", { name: /Idade/ });
     expect(idade.hasAttribute("data-ordenavel")).toBe(false);
     expect(within(idade).queryByRole("button", { name: /^Ordenar por/ })).toBeNull();

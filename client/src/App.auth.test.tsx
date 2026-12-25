@@ -119,3 +119,38 @@ describe("App — gate de autenticação", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/reset-password/token-fixture");
   });
 });
+
+const proprietaria = { id: 712, nome: 'Ana Souza', papel: 'proprietario', email: 'teste@example.invalid', status: 'ATIVO', abas: ['dashboard', 'gastos', 'lancar', 'caixinha', 'cadastros', 'relatorio'], areas: ['financeiro', 'pecuaria'], flags: ['verValores', 'verSalarios', 'lancar', 'exportar', 'gerenciarAcessos'], dono: true };
+it.each([
+  ["", "2", "Retiro"],
+  ["&propriedadeId=1", "1", "Sede"],
+])("alinha o seletor e as consultas após entrar em estoque %s", async (query, esperado, nome) => {
+  const usuario = proprietaria;
+  history.replaceState(null, '', '/estoque?conferir=1' + query);
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  localStorage.setItem("terrano:sitio-ativo:712", "2");
+  const lista: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    const cab = new Headers(init?.headers).get('X-Propriedade-Id');
+    const p = String(url).split('?')[0];
+    if (p === '/api/estoque/saldos')
+      lista.push(String(cab));
+    const r: Record<string, unknown> = { '/api/auth/login': { usuario, token: 'teste' },
+      '/api/auth/me': { usuario },
+      '/api/propriedades': [{ id: 1, nome: 'Sede', ativo: true, principal: true }, { id: 2, nome: 'Retiro', ativo: true, principal: false }],
+      '/api/financeiro/configuracao-gastos/cobertura': { modosPorPropriedade: { 1: 'CONTAS', 2: 'CONTAS' } },
+      '/api/estoque/configuracao': { modo: 'POR_SITIO', versao: '1', impedimentos: [] },
+      '/api/estoque/saldos': [],
+      '/api/estoque/movimentos': { itens: [], total: 0 } };
+    return Response.json(p.endsWith('/rascunho') ? null : r[p] ?? []);
+  }));
+  render(<App />);
+  await waitFor(() => expect(location.pathname).toBe('/signin'));
+  fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: usuario.email } });
+  fireEvent.change(screen.getByLabelText("Senha", { exact: true }), { target: { value: 'simulacao' } });
+  fireEvent.click(screen.getByRole("button", { name: 'Entrar' }));
+  await waitFor(() => expect(lista.length).toBeGreaterThan(0), { timeout: 18000 });
+  const topo = await screen.findByRole('button', { name: /Sítio ativo:/ });
+  expect(topo.getAttribute("aria-label")).toContain(nome);
+  expect(new Set(lista)).toEqual(new Set([esperado]));
+}, 30000);

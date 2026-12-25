@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { CAMPO } from "../financeiro/CamposOperacao";
-import { brl, Button, ErrorBox, Modal } from "../financeiro/financeiro-ui";
+import { brl, Button, ErrorBox } from "../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { enviarDocumento, LeiloesApiError, lerConfiguracaoLeiloes, salvarConfiguracaoLeiloes, type PropostaResumo, type SituacaoProposta } from "./api";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -87,7 +88,7 @@ export function NossosDocumentosDialog({ ler = lerConfiguracaoLeiloes, salvar = 
     catch (e) { setErro(e instanceof LeiloesApiError ? e.message : "Não foi possível salvar."); }
     finally { setSalvando(false); }
   }
-  return <Modal titulo="Nossos CPF/CNPJ" eyebrow="Usados para reconhecer a nossa parte entre os arrematantes de um documento." onClose={onFechar}>
+  return <DialogFinanceiro titulo="Nossos CPF/CNPJ" eyebrow="Usados para reconhecer a nossa parte entre os arrematantes de um documento." onClose={onFechar}>
     <div className="grid gap-3 p-5">
       <ErrorBox erro={erro} />
       {linhas?.map((l, i) => <div key={i} className="flex items-end gap-2">
@@ -104,5 +105,5 @@ export function NossosDocumentosDialog({ ler = lerConfiguracaoLeiloes, salvar = 
         </span>
       </div>
     </div>
-  </Modal>;
+  </DialogFinanceiro>;
 }

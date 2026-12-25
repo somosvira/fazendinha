@@ -2,6 +2,7 @@
 // Presets de papel + checagem de permissão. Puro e testável.
 export type Flag =
   | "pecuariaSomenteLeitura"
+  | "restringirGestao"
   | "verValores"
   | "verSalarios"
   | "lancar"
@@ -18,7 +19,7 @@ const AREAS_LEGADAS_PECUARIA = new Set(["rebanho", "gado_corte"]);
 // `relatorio` é o identificador persistido por compatibilidade; na interface ele
 // libera os relatórios financeiros. Os demais eixos da central seguem as áreas da conta.
 export const ABAS_IDS = ["pessoas", "dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"];
-export const FLAGS_IDS: Flag[] = ["pecuariaSomenteLeitura", "verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos", "enviarAplicacoesTablet", "revisarAplicacoesTablet", "gerenciarTemplatesTablet"];
+export const FLAGS_IDS: Flag[] = ["pecuariaSomenteLeitura", "restringirGestao", "verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos", "enviarAplicacoesTablet", "revisarAplicacoesTablet", "gerenciarTemplatesTablet"];
 
 export const PAPEIS: Record<string, { abas: string[]; areas: Area[]; flags: Flag[] }> = {
   proprietario: {

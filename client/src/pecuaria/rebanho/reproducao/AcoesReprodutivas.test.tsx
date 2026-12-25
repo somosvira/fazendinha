@@ -250,5 +250,5 @@ it.each([true, false])("preserva vínculo da gestação ao editar, tentativa vis
  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7} podeLancar onMudou={vi.fn()}/>);
  fireEvent.click(screen.getByRole("button",{name:"Corrigir vínculo"}));
  expect((await screen.findByRole("combobox", { name: /Tentativa comprovada/ }) as HTMLSelectElement).value).toBe("t");
- if (!visivel) expect(screen.getByText("Vínculo atual fora deste histórico")).toBeTruthy();
+ if (!visivel) expect(screen.getAllByText("Vínculo atual fora deste histórico").length).toBeGreaterThan(0);
 });

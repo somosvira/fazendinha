@@ -16,7 +16,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria, isSubrotaLeiloes } from "./router";
+import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, isSubrotaPecuaria, isSubrotaLeiloes } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -156,6 +156,15 @@ function sitioDaConsulta(params: URLSearchParams): number | null {
   return id > 0 && id <= 2147483647 ? id : null;
 }
 
+// A URL, o seletor e o cabeçalho da API devem resolver o mesmo escopo,
+// inclusive ao voltar de /signin sem uma sessão na primeira renderização.
+function recebeSitio(tab: Tab | null, path: string) {
+  return isSubrotaFinanceira("config", path) || (tab != null && [
+    "gerencial", "relatorios", "estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite",
+    "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar", "pessoas", "recorrentes",
+  ].includes(tab));
+}
+
 export function App() {
   useLayoutEffect(instalarGuardaHistorico, []);
 
@@ -225,8 +234,7 @@ export function App() {
   // consolidado; com 1 sítio o seletor fica quase invisível (só o + discreto).
   const [propAtiva, setPropAtiva] = useState<number | null>(() => {
     const destino = pathToTab(window.location.pathname);
-    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar", "pessoas", "recorrentes"].includes(destino);
-    if (destino !== "gerencial" && destino !== "relatorios" && !recebeOrigemGerencial && !naCentralFinanceira()) return getPropriedadeAtiva();
+    if (!usuario || !recebeSitio(destino, window.location.pathname)) return getPropriedadeAtiva();
     const sitio = sitioDaConsulta(new URLSearchParams(window.location.search));
     if (sitio != null) { setPropriedadeAtiva(sitio); return sitio; }
     // Painel sem sítio na URL (favorito, recarga) mantém o sítio ativo e o grava na URL,
@@ -307,11 +315,9 @@ export function App() {
     const url = new URL(destino, window.location.origin);
     const tabDestino = pathToTab(url.pathname) ?? DEFAULT_TAB;
     setSessao(novoToken, u);
-    if (tabDestino === "relatorios") {
-      const sitio = sitioDaConsulta(url.searchParams);
-      if (sitio != null) setPropriedadeAtiva(sitio);
-      setPropAtiva(getPropriedadeAtiva());
-    }
+    const sitio = recebeSitio(tabDestino, url.pathname) ? sitioDaConsulta(url.searchParams) : null;
+    if (sitio != null) setPropriedadeAtiva(sitio);
+    setPropAtiva(getPropriedadeAtiva());
     setTokenState(novoToken);
     setUsuario(u);
     setTab(tabDestino);
@@ -341,23 +347,6 @@ export function App() {
       }
     : undefined;
 
-  // Navega a partir de um link da IA ("/caminho?filtros"): troca a aba e guarda os
-  // filtros pra tela consumir na montagem. `id=` em módulo de cockpit (pla)
-  // reaproveita o deepLink do ⌘K; o resto vira filtros de tabela (piloto: /gastos).
-  const navegarDeepLink = (url: string) => {
-    const qi = url.indexOf("?");
-    const path = qi >= 0 ? url.slice(0, qi) : url;
-    const query = qi >= 0 ? url.slice(qi + 1) : "";
-    const t = pathToTab(path);
-    if (!t) return;
-    const filtros = Object.fromEntries(new URLSearchParams(query).entries());
-    void executarComGuardaNavegacao(() => {
-      setDeepLinkFiltros(Object.keys(filtros).length ? { tab: t, filtros } : null);
-      setTab(t);
-      const alvo = normalizarRotaPecuaria(url);
-      if (window.location.pathname + window.location.search !== alvo) window.history.pushState(null, "", alvo);
-    });
-  };
 
   // Navegação MANUAL (sidebar/conteúdo) — limpa filtros de deep-link p/ não reaplicar stale.
   function caminhoFolha(destino: "folha" | "configuracao" | "central" = "folha") {
@@ -526,10 +515,10 @@ export function App() {
       const sp = new URLSearchParams(window.location.search);
       const t = pathToTab(window.location.pathname);
       const sitioDaUrl = sitioDaConsulta(sp);
-      const destinoComSitio = naCentralFinanceira() || t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco" || t === "pessoas" || t === "recorrentes" || t === "relatorios";
+      const destinoComSitio = recebeSitio(t, window.location.pathname);
       const mudaSitioDoDestino = destinoComSitio && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
       const atualizar = () => {
-        if((t === "gerencial" || destinoComSitio) && sitioDaUrl != null) {
+        if (destinoComSitio && sitioDaUrl != null) {
           setPropriedadeAtiva(sitioDaUrl);setPropAtiva(sitioDaUrl);
         } else if (t === "gerencial") fixarSitioNaUrlDoPainel(getPropriedadeAtiva());
         setTab(t ?? DEFAULT_TAB);
@@ -547,11 +536,14 @@ export function App() {
   // desloga; se ainda vale, refresca o usuário guardado.
   useEffect(() => {
     if (!token) return;
+    let vigente = true;
     fetchMe()
       .then((u) => {
+        if (!vigente || getToken() !== token) return;
         if (u) {
-          setUsuario(u);
           setSessao(token, u);
+          setPropAtiva(getPropriedadeAtiva());
+          setUsuario(u);
         } else {
           clearSessao();
           setTokenState(null);
@@ -559,6 +551,7 @@ export function App() {
         }
       })
       .catch(() => {});
+    return () => { vigente = false; };
   }, [token]);
 
   // Adaptador: o backend entrega `UsuarioSessao` (id numérico, status MAIÚSCULO,
@@ -637,11 +630,13 @@ export function App() {
     if (!usuario || !(usuario.dono || (usuario.flags.includes("lancar") && usuario.abas.includes("cadastros")))) return;
     const chave = `terrano:configuracao-inicial:verificada:${usuario.id}`;
     try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, "1"); } catch { /* segue sem lembrar */ }
+    const inicio = window.location.href;
     statusConfiguracaoInicial().then((s) => {
+      if (getUsuario()?.id !== usuario.id || inicio !== window.location.href || modoAppAtivo()) return;
       // Só substitui a página inicial; um link direto para outra tela é respeitado.
       const atual = window.location.pathname;
       const naInicial = atual === "/" || atual === new URL(paginaInicialAutorizada(usuario), window.location.origin).pathname;
-      if (!s.pendente || s.dispensado || !naInicial) return;
+      if (!s.podeConfigurar || !s.pendente || s.dispensado || !naInicial) return;
       void executarComGuardaNavegacao(() => navegarPara(ROTA_CONFIGURACAO_INICIAL));
     }).catch(() => undefined);
   }, [usuario?.id]);

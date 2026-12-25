@@ -61,9 +61,6 @@ const corsOrigins = env.CORS_ORIGIN?.split(",").map((s) => s.trim()).filter(Bool
 if (env.NODE_ENV === "production" && (!corsOrigins || corsOrigins.length === 0)) {
   console.warn("[cors] CORS_ORIGIN vazio em produção — API está permissiva a qualquer origem. Setar antes do teste com dono.");
 }
-if (env.NODE_ENV === "production" && !env.SHARED_ACCESS_TOKEN) {
-  console.warn("[auth] SHARED_ACCESS_TOKEN vazio em produção — API está aberta a qualquer requisição. Setar antes do teste com dono.");
-}
 if (env.NODE_ENV === "production" && !canalRecuperacaoConfigurado()) {
   console.warn("[auth] recuperação de senha sem canal configurado — defina APP_BASE_URL, AUTH_EMAIL_PROVIDER, AUTH_EMAIL_FROM e RESEND_API_KEY.");
 }

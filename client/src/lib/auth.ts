@@ -1,12 +1,5 @@
-/* Auth mínima do piloto (fase de teste com o dono).
- *
- * NÃO é sistema de usuários — é uma senha compartilhada guardada em
- * localStorage e enviada como `Authorization: Bearer <token>` em toda request.
- * O servidor compara com `env.SHARED_ACCESS_TOKEN` (server/src/middleware/auth.ts).
- *
- * Se o piloto crescer para vários usuários/roles, isto vira Firebase/Auth0/Supabase
- * — este arquivo é o único ponto do cliente que precisa mudar.
- */
+// Sessão pessoal persistida no navegador. O servidor revalida o token,
+// o usuário e as permissões ao processar cada requisição protegida.
 
 const CHAVE = "rionovo:auth-token";
 

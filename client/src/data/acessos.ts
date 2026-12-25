@@ -1,7 +1,4 @@
-/* Rio Novo — controle de acesso e permissões.
- * Port de src/dataAcessos.js do handoff de design. Dado estático (frontend-only):
- * o backend ainda não modela usuários/papéis. App.tsx mantém isto em estado.
- */
+// Espelho dos papéis e permissões de server/src/services/auth/papeis.ts.
 
 export type Aba = { id: string; label: string; desc: string };
 export type Flag = { id: string; label: string; desc: string };
@@ -30,8 +27,6 @@ export const ABAS: Aba[] = [
   { id: "gastos", label: "Compromissos", desc: "Valores futuros a pagar e a receber" },
   { id: "caixinha", label: "Contas e extratos", desc: "Saldos, extratos e transferências entre contas" },
   { id: "cadastros", label: "Configurações financeiras", desc: "Contas, caixas, clientes e fornecedores" },
-  // "plano" (Categorias) e "ia" (IA financeira) ocultos até terem backend real —
-  // as telas ainda usam dados mock. Reversível: reinserir aqui religa a aba.
   { id: "relatorio", label: "Relatórios financeiros", desc: "Consultar relatórios de Financeiro, Pessoas e Folha conforme as permissões de valores" },
 ];
 
@@ -48,7 +43,7 @@ export const FLAGS: Flag[] = [
   { id: "enviarAplicacoesTablet", label: "Enviar aplicações pelo tablet", desc: "Registrar aplicações para revisão em Sanidade" },
   { id: "revisarAplicacoesTablet", label: "Revisar aplicações do tablet", desc: "Aprovar com baixa de estoque ou devolver com motivo" },
   { id: "gerenciarTemplatesTablet", label: "Gerenciar templates do tablet", desc: "Escolher os produtos de cada template por sítio" },
-  { id: "verValores", label: "Ver valores em R$", desc: "Sem isso, vê estrutura e categorias mas com valores ocultos" },
+  { id: "verValores", label: "Ver valores em R$", desc: "Com acesso ao Financeiro, permite consultar também os valores da folha de pagamento." },
   { id: "verSalarios", label: "Análises financeiras com salários", desc: "Permite incluir dados salariais no painel gerencial, em metas e no assistente" },
   { id: "lancar", label: "Registrar operações", desc: "Criar compras, vendas, serviços e seus efeitos financeiros" },
   { id: "exportar", label: "Exportar / baixar", desc: "Gerar relatórios e baixar Excel, PDF e CSV" },
@@ -80,17 +75,17 @@ export const PAPEIS: Record<string, Papel> = {
   },
   gestor: {
     nome: "Gerente da fazenda",
-    desc: "Acompanha operação e desempenho, sem dados de folha.",
+    desc: "Consulta a operação, o desempenho e os valores da folha. Não registra pagamentos.",
     abas: ["dashboard", "gastos", "ia", "relatorio"],
     areas: AREAS.map((a) => a.id),
-    flags: ["verValores", "verInvestimento"],
+    flags: ["verValores"],
   },
   consulta: {
     nome: "Sócio / Consulta",
-    desc: "Apenas leitura do panorama. Não vê detalhe operacional.",
+    desc: "Consulta o panorama financeiro e os valores da folha. Não registra pagamentos.",
     abas: ["dashboard", "relatorio"],
     areas: ["financeiro"],
-    flags: ["verValores", "verInvestimento"],
+    flags: ["verValores"],
   },
 };
 
@@ -138,7 +133,7 @@ export const usuarios: User[] = [
     status: "ativo",
     ultimoAcesso: "há 5 h",
     abas: ["dashboard", "gastos", "ia", "relatorio"],
-    flags: ["verValores", "verInvestimento"],
+    flags: ["verValores"],
   },
   {
     id: "joaopedro",
@@ -149,7 +144,7 @@ export const usuarios: User[] = [
     status: "ativo",
     ultimoAcesso: "há 1 semana",
     abas: ["dashboard", "relatorio"],
-    flags: ["verValores", "verInvestimento"],
+    flags: ["verValores"],
   },
   {
     id: "convite1",

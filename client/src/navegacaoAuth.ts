@@ -107,6 +107,7 @@ export function paginaInicialAutorizada(usuario: UsuarioSessao): string {
   }
   if (podeAcessarTab(usuario, "pessoas")) return tabToPath("pessoas");
   if (temAcessoArea(usuario.areas, "pecuaria", !!usuario.dono)) return tabToPath("pec-rebanho");
+  if (podeAcessarTab(usuario, "lei-arremates")) return tabToPath("lei-arremates");
   if (!podeAcessarTab(usuario, "config") && podeAcessarTab(usuario, "estoque")) return tabToPath("estoque");
   return tabToPath("config");
 }

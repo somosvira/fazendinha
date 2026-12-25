@@ -1,4 +1,5 @@
 // Configuração inicial (#412): status por eixo, marcações e dispensa do assistente.
+import { getUsuario } from "../../lib/auth";
 import { comPropriedade } from "../../propriedadeScope";
 
 export type EixoId = "sitios" | "financeiro" | "rebanho" | "genetica" | "leite" | "reproducao" | "sanidade" | "nutricao";
@@ -22,13 +23,22 @@ export const marcarConfiguracaoInicial = (m: Marcacao) => pedir<StatusConfigurac
 export const dispensarConfiguracaoInicial = () => pedir<void>("/api/configuracao-inicial/dispensar", { method: "POST" });
 
 /** Status compartilhado entre a página, o banner e as tags da Central: uma consulta por carregamento, renovada ao voltar ao assistente. */
+let usuarioCache: number | undefined;
 let cache: Promise<StatusConfiguracaoInicial> | null = null;
 const ouvintes = new Set<(s: StatusConfiguracaoInicial) => void>();
 export function statusConfiguracaoInicial(recarregar = false) {
-  if (recarregar || !cache) cache = consultarConfiguracaoInicial().then((s) => { ouvintes.forEach((f) => f(s)); return s; }).catch((e) => { cache = null; throw e; });
+  const atual = getUsuario()?.id;
+  if (recarregar || !cache || atual !== usuarioCache) {
+    usuarioCache = atual;
+    const consulta = consultarConfiguracaoInicial().then((s) => {
+      if (cache === consulta && atual === getUsuario()?.id) ouvintes.forEach((f) => f(s));
+      return s;
+    }).catch((e) => { if (cache === consulta) cache = null; throw e; });
+    cache = consulta;
+  }
   return cache;
 }
-export function publicarStatus(s: StatusConfiguracaoInicial) { cache = Promise.resolve(s); ouvintes.forEach((f) => f(s)); }
+export function publicarStatus(s: StatusConfiguracaoInicial) { usuarioCache = getUsuario()?.id; cache = Promise.resolve(s); ouvintes.forEach((f) => f(s)); }
 export function ouvirStatus(f: (s: StatusConfiguracaoInicial) => void) { ouvintes.add(f); return () => { ouvintes.delete(f); }; }
 /** Só para testes. */
 export function esquecerStatusConfiguracaoInicial() { cache = null; ouvintes.clear(); }

@@ -5,7 +5,8 @@ import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
 import { getHojeISO } from "@/lib/hoje";
 import { CAMPO, SELECT } from "../financeiro/CamposOperacao";
-import { Button, ErrorBox, Modal } from "../financeiro/financeiro-ui";
+import { Button, ErrorBox } from "../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { SelectCampo } from "../financeiro/SelectCampo";
 import { ajustarComposicao as ajustarApi, formatarPct, LeiloesApiError, type Condominio, type CotaEnvio, type OpcoesLeiloes } from "./api";
 import { fecharSoma, percentualEmUnidades, UM_INTEIRO } from "./lib/rateio";
@@ -51,7 +52,7 @@ export function AjustarPercentuaisDialog({ condominio, parceiros, ajustar = ajus
   }
 
   const disponiveis = (atual: string) => parceiros.filter((p) => p.id === atual || !linhas.some((l) => l.parceiroId === p.id));
-  return <Modal titulo="Ajustar percentuais" eyebrow={`${condominio.animal.nome} · a nossa parte (${formatarPct(nossa.percentual)}) fica como está`} onClose={onFechar} width="max-w-2xl">
+  return <DialogFinanceiro titulo="Ajustar percentuais" eyebrow={`${condominio.animal.nome} · a nossa parte (${formatarPct(nossa.percentual)}) fica como está`} onClose={onFechar} largura="ampla">
     <div className="grid gap-4 p-5">
       <p className="rounded-lg bg-[var(--campo-info-claro,#e4efff)] p-3 text-sm text-[var(--campo-info,#245e87)]">Use para registrar um acerto entre os sócios, como uma cota que trocou de dono. A nossa parte não muda aqui, porque isso gera lançamento financeiro. A venda e a compra de cota terão um fluxo próprio.</p>
       <table className="lei-socios" aria-label="Novos percentuais">
@@ -82,5 +83,5 @@ export function AjustarPercentuaisDialog({ condominio, parceiros, ajustar = ajus
         <Button type="button" disabled={!podeSalvar} onClick={() => void salvar()}>{salvando ? "Salvando…" : "Salvar nova composição"}</Button>
       </div>
     </div>
-  </Modal>;
+  </DialogFinanceiro>;
 }

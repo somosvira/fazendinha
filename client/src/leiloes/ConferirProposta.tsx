@@ -2,7 +2,8 @@
 // Documento original ao lado e "Registrar arremate" preenchido com o que foi lido. Campos "conferir"/"faltando"
 // precisam ser marcados como revisados; nada é gravado até o clique em "Registrar arremate".
 import { useEffect, useMemo, useState } from "react";
-import { Button, ErrorBox, Modal, PaginaCarregando } from "../financeiro/financeiro-ui";
+import { Button, ErrorBox, PaginaCarregando } from "../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import {
   buscarProposta, criarParceiroLeilao, descartarProposta, LeiloesApiError, linkDocumento, registrarArremate,
   type CamposProposta, type CampoProposta, type OpcoesLeiloes, type PropostaDetalhe, type RegistrarArremateEnvio,
@@ -148,7 +149,7 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
             : <p className="text-sm text-ink-3">Seu acesso não permite registrar arremates.</p>}
         </>}
     </div>
-    {descartando && <Modal titulo="Descartar proposta" eyebrow="O documento continua guardado. Nada é registrado." onClose={() => setDescartando(false)}>
+    {descartando && <DialogFinanceiro titulo="Descartar proposta" eyebrow="O documento continua guardado. Nada é registrado." onClose={() => setDescartando(false)}>
       <div className="grid gap-3 p-5">
         <label className="text-sm font-medium" htmlFor="lei-motivo-descarte">Motivo</label>
         <textarea id="lei-motivo-descarte" className="min-h-24 rounded-lg border border-input bg-card p-2 text-sm" value={motivo} maxLength={500}
@@ -158,6 +159,6 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
           <Button danger disabled={motivo.trim().length < 3 || enviandoDescarte} onClick={() => void descartar()}>{enviandoDescarte ? "Descartando…" : "Descartar proposta"}</Button>
         </div>
       </div>
-    </Modal>}
+    </DialogFinanceiro>}
   </div>;
 }
