@@ -142,7 +142,7 @@ const motivoConferencia = {
   OBRIGACAO_EXISTENTE: "Confira o compromisso de salário existente antes de criar outro.",
 };
 
-export async function consultarFolha(propriedadeId: number, competencia: string, pagina: number) {
+export async function consultarFolha(propriedadeId: number, competencia: string, pagina: number, incluirItens: "pagina" | "nenhum" = "pagina") {
   const { inicio, fim } = mesFolha(competencia);
   return prisma.$transaction(async tx => {
     const folha = await tx.folhaSalarial.findUnique({ where: { propriedadeId_competencia: { propriedadeId, competencia: inicio } } });
@@ -164,13 +164,16 @@ export async function consultarFolha(propriedadeId: number, competencia: string,
       remuneracaoBase: v.remuneracoes[0]?.valor.toFixed(2) ?? null, unidade: v.remuneracoes[0]?.unidade ?? null,
     }));
     if (!folha) return { folha: null, candidatos };
+    const parcelas = await consultarParcelasFolhaTx(tx, folha.id);
+    const resumo = { ...respostaFolha(folha), resumo: resumirParcelas(parcelas), parcelas };
+    // A tela carrega a equipe pelo vencimento selecionado, em outra consulta.
+    if (incluirItens === "nenhum") return { folha: resumo, candidatos };
     const where = { folhaId: folha.id, retiradoEm: null };
-    const [parcelas, itens, total] = await Promise.all([
-      consultarParcelasFolhaTx(tx, folha.id),
+    const [itens, total] = await Promise.all([
       tx.itemFolhaSalarial.findMany({ where, include: incluirHistoricoItem, orderBy: ordemItens, skip: (pagina - 1) * porPaginaFolha, take: porPaginaFolha }),
       tx.itemFolhaSalarial.count({ where }),
     ]);
-    return { folha: { ...respostaFolha(folha), resumo: resumirParcelas(parcelas), parcelas, itens: itens.map(item => mostrarItem(item, folha.operacaoId)), pagina, porPagina: porPaginaFolha, total }, candidatos };
+    return { folha: { ...resumo, itens: itens.map(item => mostrarItem(item, folha.operacaoId)), pagina, porPagina: porPaginaFolha, total }, candidatos };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 

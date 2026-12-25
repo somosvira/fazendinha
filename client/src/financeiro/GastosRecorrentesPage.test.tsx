@@ -72,6 +72,17 @@ describe("Folha de pagamento", () => {
     expect(requisitar).toHaveBeenCalledOnce();
   });
 
+  it("carrega a equipe apenas pelo vencimento e identifica o pagamento parcial também na tabela", async () => {
+    const { requisitar } = abrir();
+    const equipe = within(await screen.findByRole("table", { name: "Funcionários da folha" }));
+    expect(equipe.getByText("Parcial")).toBeTruthy();
+    const chamadas = requisitar.mock.calls.map(([url]) => url).filter(url => url.startsWith("/api/financeiro/folha"));
+    expect(chamadas).toEqual([
+      "/api/financeiro/folha?competencia=2026-11&pagina=1&itens=nenhum",
+      "/api/financeiro/folha/folha/compromissos/compromisso-carlos",
+    ]);
+  });
+
   it("abre as ações pelo estado do resumo móvel, com devido e saldo parcial", async () => {
     vi.stubGlobal("innerWidth", 320);
     const { pagar } = abrir();

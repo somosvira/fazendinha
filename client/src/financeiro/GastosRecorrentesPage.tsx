@@ -123,10 +123,10 @@ function situacaoSemValores(item: Pick<ItemFolha, "situacao" | "vencimento">) {
   return item.vencimento < hoje() ? <Pill tone="red">Vencido</Pill> : <Pill tone="amber">Pendente</Pill>;
 }
 
-function situacaoItem(item: ItemFolha, celular = false) {
+function situacaoItem(item: ItemFolha) {
   if (item.situacao === "CANCELADO") return <Pill>Cancelado</Pill>;
   if (!itemPagavel(item)) return <Pill tone="green">Pago</Pill>;
-  return <Pill tone="amber">{celular && item.situacao === "PARCIAL" ? "Parcial" : "Pendente"}</Pill>;
+  return <Pill tone="amber">{item.situacao === "PARCIAL" ? "Parcial" : "Pendente"}</Pill>;
 }
 
 function contextoDaUrl() {
@@ -250,7 +250,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
       <DropdownMenuTrigger asChild>
         {celular ? (
           <UiButton type="button" variant="ghost" size="sm" className="min-h-11 gap-1 px-0">
-            {situacaoItem(item, true)}<ChevronDown aria-hidden />
+            {situacaoItem(item)}<ChevronDown aria-hidden />
             <span className="sr-only">Ações para {item.nome}</span>
           </UiButton>
         ) : (
@@ -395,7 +395,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
                       valor: i => <><span className="sr-only">Devido no mês </span>{brl(i.devido)}</>,
                       detalhe: i => i.adotado && "Compromisso de outra operação",
                       complemento: i => i.situacao === "PARCIAL" && `Falta ${brl(i.emAberto)}`,
-                      estado: i => !acoesDisponiveis(i) && situacaoItem(i, true),
+                      estado: i => !acoesDisponiveis(i) && situacaoItem(i),
                       acao: i => acoesItem(i, true),
                     }}
                     ordenacao={ordem.controle} colunas={[

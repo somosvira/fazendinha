@@ -11,7 +11,7 @@ const centavos = z.union([z.number(), z.string().regex(/^\d{1,12}(\.\d{1,2})?$/,
 const valor = centavos.refine(v => v > 0, "Informe um valor maior que zero");
 const limiteItens = 500;
 export const paginaFolhaSchema = z.object({ pagina: z.coerce.number().int().min(1).max(1000000).default(1) });
-export const consultaFolhaSchema = paginaFolhaSchema.extend({ competencia: competenciaFolhaSchema });
+export const consultaFolhaSchema = paginaFolhaSchema.extend({ competencia: competenciaFolhaSchema, itens: z.enum(["pagina", "nenhum"]).default("pagina") });
 export const debitosConsultaFolhaSchema = z.object({ inicio: data, fim: data })
   .refine(v => v.inicio <= v.fim && (Date.parse(v.fim) - Date.parse(v.inicio)) / 86400000 <= 92, "Selecione um período de até 93 dias");
 export const obrigacoesConsultaFolhaSchema = z.object({ vinculoId: uuid });
