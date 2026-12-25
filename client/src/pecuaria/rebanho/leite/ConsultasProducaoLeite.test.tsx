@@ -93,3 +93,18 @@ it("a análise com apenas a planilha mostra volume declarado e média do plantel
   fireEvent.click(produzido.getByRole("button", { name: "Consultar produção" }));
   expect(await screen.findByText("Total declarado na planilha")).toBeTruthy();
 });
+
+it("distingue cobertura parcial de medições pendentes na produção por sítio", async () => {
+  const original = vi.mocked(consultarLeite).getMockImplementation()!;
+  vi.mocked(consultarLeite).mockImplementation(async (caminho, sitio) => caminho.startsWith("/consultas-producao") ? {
+    ...producao, consolidado: true, porSitio: [
+      { propriedadeId: 2, nome: "Sede", completa: false, litros: 12, pendentes: 0 },
+      { propriedadeId: 3, nome: "Arrendado", completa: false, litros: 15, pendentes: 2 },
+    ],
+  } : original(caminho, sitio));
+  render(<ConsultasProducaoLeite />);
+  const tabela = within(await screen.findByRole("table", { name: "Produção por sítio" }));
+  expect(tabela.getByText("Parcial")).toBeTruthy();
+  expect(tabela.getByText("Parcial · 2 pendentes")).toBeTruthy();
+  expect(tabela.queryByText(/0 pendentes/)).toBeNull();
+});

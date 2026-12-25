@@ -21,6 +21,12 @@ import { ICONES_TABELA } from "../../../components/iconesTabela";
 import { RegistroVisualProducaoLeite } from "./RegistroVisualProducaoLeite";
 type Grupo = GrupoProducaoLeite;
 interface ProducaoSitio { propriedadeId: number; nome: string; litros: number | null; completa: boolean; pendentes: number }
+function situacaoProducao(s: ProducaoSitio) {
+  if (s.completa) return "Completa";
+  if (s.litros == null) return "Sem registro";
+  if (!s.pendentes) return "Parcial";
+  return s.pendentes === 1 ? "Parcial · 1 pendente" : `Parcial · ${s.pendentes} pendentes`;
+}
 interface Consulta { grupos: Grupo[]; ordenhas: { posicaoId: string; nome: string }[]; consolidado?: boolean; porSitio?: ProducaoSitio[] }
 const datasVisao = (data: string, visao: string) => ({ inicio: visao === "dia" ? data : `${data.slice(0, 7)}-01`, fim: visao === "dia" ? data : new Date(Date.UTC(Number(data.slice(0, 4)), Number(data.slice(5, 7)), 0)).toISOString().slice(0, 10) });
 const iniciais = () => { const q = new URLSearchParams(location.search); const hoje = hojeOperacional(); const valor = q.get("producaoData") ?? hoje; const data = /^\d{4}-\d{2}-\d{2}$/.test(valor) && Number.isFinite(Date.parse(valor)) ? valor : hoje; const visao = q.get("producaoVisao") === "mes" ? "mes" : "dia"; const periodo = datasVisao(data, q.has("producaoVisao") ? visao : "mes"); return { visao, data, natureza: q.get("natureza") ?? "", inicio: q.get("inicio") || periodo.inicio, fim: q.get("fim") || periodo.fim }; };
@@ -94,7 +100,7 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
       <TabelaFinanceira icone={ICONES_TABELA.sitio} rotulo="Produção por sítio" itens={dados.porSitio} chaveDe={s => s.propriedadeId} colunas={[
         { chave: "sitio", titulo: "Sítio", principal: true, celula: s => s.nome },
         { chave: "litros", titulo: "Volume registrado", alinhamento: "direita", celula: s => formatarLitros(s.litros) },
-        { chave: "situacao", titulo: "Situação", celula: s => s.completa ? "Completa" : s.litros == null ? "Sem registro" : `Parcial · ${s.pendentes} pendentes` },
+        { chave: "situacao", titulo: "Situação", celula: situacaoProducao },
       ]} />
     </section>}
     {!periodoInvalido && <HistoricoColetivoLeite key={`${sitio}:${inicio}:${fim}`} propriedadeId={sitio} inicio={inicio} fim={fim} />}
