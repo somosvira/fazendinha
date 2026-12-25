@@ -760,4 +760,72 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     await detalhe.getByText("Gestão das participações", { exact: true }).click();
     for (const animal of [a, b]) await detalhe.locator(`a[href$="/animais/${animal.id}"]`).filter({ hasText: animal.brinco }).first().waitFor();
   });
+
+  await verificar("Planilha de aplicação · baixar 1 e 2 mL, zerar o estoque e reabrir as carências das duas matrizes", async () => {
+    const criarNoEstoque = async (rota, data) => {
+      const resposta = await page.request.post(base + "/api/estoque/" + rota, { headers, data });
+      if (!resposta.ok()) throw new Error(`Fixture de estoque ${rota} HTTP ${resposta.status()} · ${await resposta.text()}`);
+      return resposta.json();
+    };
+    const tipo = await prisma.tipoAplicacaoSanitaria.findFirstOrThrow({ where: { nome: "Tratamento", ativo: true } });
+    const categoria = await prisma.categoria.findFirstOrThrow({ where: { nome: "Medicamentos veterinários", ativo: true } });
+    const centro = await prisma.centroCusto.findFirstOrThrow({ where: { nome: "Produção leiteira", ativo: true } });
+    const produto = await criarNoEstoque("produtos", {
+      nome: "Medicamento QA " + sufixo, unidade: "ML", categoriaId: categoria.id, centroCustoIds: [centro.id],
+      usoSanitario: true, rastrearPartidas: false,
+      perfilSanitario: { tipoAplicacaoId: tipo.id, viaPadrao: "Demonstrativa", carenciaLeiteHoras: 48, carenciaCarneHoras: 96 },
+    });
+    const ajuste = await criarNoEstoque("ajustes", {
+      produtoId: produto.id, centroCustoId: centro.id, propriedadeId, data: deslocar(hoje, -1),
+      quantidadeContada: 3, saldoEsperado: 0, custoUnitario: 1.5, referenciaValor: "QA",
+      evidenciaValor: "Valor sintético para a conferência da aplicação", observacao: "Saldo inicial sintético da planilha",
+    });
+    assert.equal(ajuste.saldoAnterior, 0);
+    assert.equal(ajuste.diferenca, 3);
+    const [a, b] = await abrirSelecaoSanitaria("dose", "Aplicação");
+    const comuns = page.locator(".san-aplicacao-comum");
+    await selecionar(page, comuns.locator("#san-tipo"), tipo.id);
+    await comuns.getByRole("button", { name: /Medicamento do estoque/ }).click();
+    const produtos = page.getByRole("dialog", { name: "Selecionar produto" });
+    await produtos.getByRole("searchbox", { name: "Buscar produto" }).fill(produto.nome);
+    await produtos.getByRole("radio", { name: new RegExp(produto.nome) }).click();
+    await botao(produtos, "Confirmar seleção").click();
+    await comuns.locator("#san-hora").fill("00:00");
+    await comuns.locator("#san-dose").fill("2");
+    await linhaManejo(a.brinco).getByLabel(/^Quantidade/).fill("1");
+    await botao(page, "Revisar aplicações").click();
+    const recibo = await gravar(botao(page, "Salvar 2 aplicações"), "/sanidade/aplicacoes/coletivas");
+    assert.equal(recibo.aplicacoes.length, 2);
+    const where = { produtoId: produto.id, propriedadeId };
+    const aplicacoes = await prisma.aplicacaoProduto.findMany({ where, include: { movimentoEstoque: true } });
+    assert.equal(aplicacoes.length, 2);
+    assert.equal(await prisma.movimentoEstoque.count({ where: { ...where, tipo: "SAIDA" } }), 2);
+    for (const [animal, dose] of [[a, 1], [b, 2]]) {
+      const fato = aplicacoes.find(x => x.animalId === animal.id);
+      assert.ok(fato);
+      assert.ok(recibo.aplicacoes.some(x => x.id === fato.id && x.animalId === animal.id));
+      assert.deepEqual([fato.status, fato.origemInsumo, fato.tipoAplicacaoId], ["VALIDO", "BAIXA_ESTOQUE", tipo.id]);
+      assert.deepEqual([Number(fato.dose), Number(fato.quantidadeUtilizada), fato.unidadeDose], [dose, dose, "ML"]);
+      assert.deepEqual([fato.carenciaLeiteHoras, fato.carenciaCarneHoras], [48, 96]);
+      const saida = fato.movimentoEstoque;
+      assert.deepEqual([saida.status, saida.tipo, saida.origem], ["CONFIRMADO", "SAIDA", "SANIDADE"]);
+      assert.deepEqual([saida.produtoId, saida.propriedadeId, Number(saida.quantidade)], [produto.id, propriedadeId, dose]);
+    }
+    const saldo = await page.request.get(base + "/api/estoque/produtos/" + produto.id, { headers });
+    assert.ok(saldo.ok());
+    assert.equal(Number((await saldo.json()).saldo), 0);
+    const buscaAnimal = "QA-dose-" + sufixo;
+    const carencias = await consultar("/sanidade/carencias", { buscaAnimal, paginado: true });
+    assert.deepEqual([carencias.total, carencias.vigentes], [2, 2]);
+    await ir("/sanidade?aba=carencias&buscaAnimal=" + encodeURIComponent(buscaAnimal));
+    for (const fato of aplicacoes) {
+      const linha = carencias.itens.find(x => x.animal.id === fato.animalId);
+      assert.ok(linha);
+      for (const [destino, horas] of [["leite", 48], ["carne", 96]]) {
+        assert.equal(linha[destino].estado, "CONHECIDO");
+        assert.equal(Date.parse(linha[destino].ate) - fato.aplicadaEm.getTime(), horas * 3_600_000);
+      }
+      await page.locator(`.sanidade-carencias-tabela a[href$="animalId=${fato.animalId}"]`).filter({ hasText: linha.animal.brinco }).first().waitFor();
+    }
+  });
 }
