@@ -2,8 +2,10 @@
 // autenticado e descarta o banco de CI, inclusive as propostas sintéticas abaixo.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
+import { definicaoModelo, secao, vazio } from "../../client/src/relatorios/dados.ts";
 
 const botao = (raiz, name) => raiz.getByRole("button", { name, exact: true });
 
@@ -50,7 +52,136 @@ async function baixar(page, formato, extensao) {
   return bytes;
 }
 
-export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto, acompanhar }) {
+// A mesma definição enviada pelo editor. Medir a ida e volta HTTP separada do
+// tempo de navegação, inclusive nas fontes que não têm registros nesta seed.
+function casosCatalogo(catalogo) {
+  const fontes = new Map(catalogo.fontes.map(f => [f.id, f]));
+  return [
+    ...catalogo.modelos.flatMap(m => [undefined, ...(m.variacoes ?? [])].map(v => ({
+      tipo: v ? "variacao" : "modelo", id: v?.id ?? m.id, eixo: m.eixo ?? fontes.get(m.fonte).eixo,
+      definicao: definicaoModelo(m, v), rota: "/modelos/" + m.id + (v ? "?variacao=" + v.id : ""),
+    }))),
+    ...catalogo.fontes.map(f => ({
+      tipo: "fonte", id: f.id, eixo: f.eixo, rota: "/novo?fonte=" + f.id,
+      definicao: { ...vazio(), nome: f.nome, secoes: [secao(f, f.campos.map(k => k.id))] },
+    })),
+  ];
+}
+
+function resumir(consultas) {
+  const tempos = consultas.map(c => c.ms).sort((a, b) => a - b);
+  const fontes = consultas.filter(c => c.tipo === "fonte");
+  return {
+    consultas: consultas.length, falhas: consultas.filter(c => c.erro).length,
+    comDados: consultas.filter(c => c.total > 0).length,
+    fontes: fontes.length, campos: fontes.reduce((n, c) => n + c.colunas, 0),
+    modelos: consultas.filter(c => c.tipo === "modelo").length,
+    variacoes: consultas.filter(c => c.tipo === "variacao").length,
+    p50Ms: tempos[Math.ceil(tempos.length * .50) - 1],
+    p95Ms: tempos[Math.ceil(tempos.length * .95) - 1], maxMs: tempos.at(-1),
+  };
+}
+
+async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token }) {
+  const consultas = [];
+  const periodo = { inicio: "2026-01-01", fim: "2026-12-31", dias: undefined };
+  let casosPrincipais = [];
+  async function consultar(local) {
+    const modo = local.modoFinanceiro;
+    const headers = {
+      Authorization: "Bearer " + token, "X-Relatorio-Usuario": String(usuario.id),
+      "X-Propriedade-Id": String(local.id), "X-Relatorio-Sitios": String(local.id),
+    };
+    async function pedir(rota, data) {
+      const r = await page.request.fetch(base + "/api/relatorios/" + rota, {
+        headers, method: data ? "POST" : "GET", data,
+      });
+      try {
+        assert.match(r.headers()["cache-control"] ?? "", /no-store/);
+        const corpo = await r.json();
+        assert.ok(r.ok(), "HTTP " + r.status() + " " + (corpo.error ?? ""));
+        return corpo;
+      } finally {
+        await r.dispose();
+      }
+    }
+    const catalogo = await pedir("catalogo");
+    assert.equal(catalogo.propriedadeId, local.id);
+    assert.equal(catalogo.usuarioId, usuario.id);
+    assert.deepEqual(catalogo.sitios.map(s => s.id), [local.id]);
+    const casos = casosCatalogo(catalogo);
+    if (local.id === sitio.id) casosPrincipais = casos;
+    for (const { tipo, id, eixo, definicao } of casos) {
+      const [s] = definicao.secoes;
+      const registro = { modo, eixo, tipo, id, nome: definicao.nome, fonte: s.fonte, colunas: s.colunas.length };
+      const inicio = performance.now();
+      try {
+        const { tabelas } = await pedir("consulta", { definicao: { ...definicao, ...periodo }, porPagina: 3 });
+        assert.equal(tabelas.length, 1);
+        const [t] = tabelas;
+        assert.ok(Number.isSafeInteger(t.total) && t.total >= 0);
+        assert.equal(t.linhas.length, Math.min(3, t.total));
+        assert.ok(t.linhas.every(l => l.length === registro.colunas));
+        registro.total = t.total;
+      } catch (e) {
+        registro.erro = e.message.split("\n")[0].replaceAll(/\b[a-f0-9]{64}\b/gi, "[oculto]");
+      }
+      registro.ms = Math.round(performance.now() - inicio);
+      consultas.push(registro);
+    }
+    // Pisos do inventário publicado. Uma regressão no catálogo não pode
+    // reduzir a quantidade de casos e ainda passar como cobertura completa.
+    const resumo = resumir(consultas.filter(c => c.modo === modo));
+    const [fontes, campos, modelos] = modo === "CONTAS" ? [98, 1387, 42] : [97, 1366, 41];
+    assert.ok(resumo.fontes >= fontes && resumo.campos >= campos && resumo.modelos + resumo.variacoes >= modelos,
+      "Catálogo incompleto " + JSON.stringify(resumo));
+    assert.deepEqual(consultas.filter(c => c.modo === modo && c.erro), []);
+  }
+  await verificar("Relatórios · API de fontes, modelos e variações em Contas", () => consultar(sitio));
+  await verificar("Relatórios · API de fontes, modelos e variações em Gastos", async () => {
+    const gastos = await prisma.propriedade.create({ data: {
+      nome: "Gastos QA " + randomUUID().slice(0, 7), modoFinanceiro: "GASTOS",
+    } });
+    try {
+      await consultar(gastos);
+    } finally {
+      await prisma.propriedade.update({ where: { id: gastos.id }, data: { ativo: false } });
+    }
+  });
+  const resumo = Object.entries(Object.groupBy(consultas, c => c.modo)).map(([modo, grupo]) => ({
+    modo, ...resumir(grupo),
+  }));
+  const eixos = Array.from(Map.groupBy(consultas, c => c.modo + "/" + c.eixo).values(), grupo => ({
+    modo: grupo[0].modo, eixo: grupo[0].eixo, ...resumir(grupo),
+  }));
+  console.log("RELATORIOS_CATALOGO", JSON.stringify(resumo));
+  await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "relatorios-catalogo.json"),
+    JSON.stringify({ periodo, resumo, eixos, consultas }, null, 2));
+
+  // Abrir cada modelo do sistema e suas variações no navegador. Nos eixos
+  // sem modelos, abrir uma fonte pelo mesmo link usado pelas telas de origem.
+  const main = page.locator("#main-content");
+  for (const [eixo, grupo] of Map.groupBy(casosPrincipais, c => c.eixo)) {
+    const modelos = grupo.filter(c => c.tipo !== "fonte");
+    const casos = modelos.length ? modelos : grupo.slice(0, 1);
+    await verificar("Relatórios · " + eixo + " · " + casos.length + " prévia(s) no navegador", async () => {
+      for (const { rota, definicao, tipo } of casos) {
+        const { tabelas: [tabela] } = await gravar(page, "/api/relatorios/consulta",
+          () => page.goto(base + "/relatorios" + rota, { waitUntil: "domcontentloaded" }));
+        await main.getByRole("heading", { level: 1, name: definicao.nome, exact: true }).waitFor();
+        const secao = main.locator(".cr-tabela");
+        await secao.getByText(tabela.total.toLocaleString("pt-BR") + (tabela.total === 1 ? " registro" : " registros"),
+          { exact: true }).waitFor();
+        assert.equal(await secao.locator("tbody tr").count(), tabela.linhas.length, definicao.nome);
+        if (tipo !== "fonte") assert.equal(await secao.locator("th").count(), definicao.secoes[0].colunas.length);
+        if (!tabela.total) await secao.getByText(/Nenhum registro neste recorte/).waitFor();
+        await conferirLargura(page);
+      }
+    });
+  }
+}
+
+export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto, acompanhar, token }) {
   const chave = "terrano:sitio-ativo:" + usuario.id;
   const tamanho = page.viewportSize();
   const anterior = await page.evaluate(chave => [sessionStorage.getItem(chave), localStorage.getItem(chave)], chave);
@@ -62,6 +193,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   }, { chave, valores });
   try {
     await definirSitio([String(sitio.id), String(sitio.id)]);
+    await conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token });
     await conferirFluxos({ page, prisma, verificar, base, sitio, usuario });
     const celular = await contexto.browser().newPage({
       storageState: await contexto.storageState(),
@@ -83,13 +215,15 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
 async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario }) {
   const marca = randomUUID().slice(0, 7);
   const titulo = "Centros QA " + marca;
+  const tituloGrafico = "Centros por situação " + marca;
   const nomeCentro = "Centro QA " + marca;
+  const renomeado = "Atualizado QA " + marca;
   const abrir = rota => page.goto(base + rota, { waitUntil: "domcontentloaded" });
   const main = page.locator("#main-content");
   const autor = { propriedadeId: sitio.id, autorId: usuario.id };
   const porTitulo = { ...autor, definicao: { path: ["nome"], equals: titulo } };
 
-  await verificar("Relatórios · montar duas colunas e reabrir modelo privado", async () => {
+  await verificar("Relatórios · montar duas colunas e gráfico e reabrir modelo privado", async () => {
     await prisma.centroCusto.create({ data: { nome: nomeCentro, ordem: -1 } });
     await abrir("/relatorios/novo?fonte=fin-centros&campo=centro&propriedadeId=" + sitio.id);
     const campos = main.getByRole("complementary", { name: "Campos do relatório" });
@@ -97,6 +231,13 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
     await botao(campos, "Situação do centro").click();
     await main.getByRole("columnheader", { name: /Situação do centro/ }).waitFor();
     await main.getByRole("cell", { name: nomeCentro }).waitFor();
+    await botao(main, "Adicionar gráfico").click();
+    const grafico = page.getByRole("dialog", { name: "Adicionar gráfico" });
+    await grafico.getByRole("textbox", { name: /Título do gráfico/ }).fill(tituloGrafico);
+    await grafico.getByRole("combobox", { name: /Eixo horizontal/ }).selectOption("1");
+    await botao(grafico, "Aplicar gráfico").click();
+    const desenho = main.getByRole("figure", { name: tituloGrafico }).locator(".cr-visual svg");
+    await desenho.first().waitFor();
     await botao(main, "Salvar modelo").click();
     const dialogo = page.getByRole("dialog", { name: "Salvar modelo" });
     await dialogo.getByRole("textbox", { name: "Nome do relatório" }).fill(titulo);
@@ -107,8 +248,12 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
     assert.equal(modelo.propriedadeId, sitio.id);
     assert.equal(modelo.compartilhado, false);
     assert.deepEqual(modelo.definicao.secoes[0].colunas.map(c => c.campo), ["centro", "situacao"]);
+    assert.deepEqual(modelo.definicao.secoes[0].graficos, [{
+      tipo: "coluna", eixo: 1, calculo: "contagem", valores: [0], titulo: tituloGrafico,
+    }]);
     await page.reload();
     await main.getByRole("heading", { name: titulo }).waitFor();
+    await desenho.first().waitFor();
     await main.getByRole("cell", { name: nomeCentro }).waitFor();
   });
 
@@ -125,12 +270,23 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
     assert.equal(emissao.propriedadeId, sitio.id);
     assert.equal(emissao.autorId, usuario.id);
     assert.ok(emissao.resultado[0].linhas.some(l => l[0] === nomeCentro));
+    const [t] = emissao.resultado;
+    assert.equal(t.graficos[0].pontos.reduce((total, p) => total + p.valores[0], 0), t.total);
+    // O modelo deve acompanhar a origem e os arquivos da emissão devem
+    // continuar representando a posição registrada, inclusive no celular.
+    const centro = await prisma.centroCusto.findFirstOrThrow({ where: { nome: nomeCentro } });
+    await prisma.centroCusto.update({ where: { id: centro.id }, data: { nome: renomeado } });
+    await abrir("/relatorios?propriedadeId=" + sitio.id);
+    await botao(main, "Meus relatórios").click();
+    await main.locator(".cr-cartao").filter({ hasText: titulo }).click();
+    await main.getByRole("cell", { name: renomeado }).waitFor();
     await noCelular(page, async () => {
       await abrir("/relatorios?propriedadeId=" + sitio.id);
       await botao(main, "Emissões").click();
       await main.locator(".cr-cartao").filter({ hasText: titulo }).click();
       await main.getByRole("heading", { name: "Resultado salvo" }).waitFor();
       await main.getByRole("cell", { name: nomeCentro }).waitFor();
+      await main.getByRole("figure", { name: tituloGrafico }).locator(".cr-visual svg").first().waitFor();
     });
   });
 
@@ -140,10 +296,15 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
       await botao(main, "Emissões").click();
       await main.locator(".cr-cartao").filter({ hasText: titulo }).click();
       const bytes = await baixar(page, formato, extensao);
-      if (extensao === "csv") assert.ok(bytes.toString("utf8").includes(nomeCentro));
+      if (extensao === "csv") {
+        assert.ok(bytes.toString("utf8").includes(nomeCentro));
+        assert.ok(!bytes.toString("utf8").includes(renomeado));
+      }
       if (extensao === "xlsx") {
         const zip = unzipSync(bytes);
         assert.ok(strFromU8(zip["xl/worksheets/sheet1.xml"]).includes(nomeCentro));
+        assert.ok(!strFromU8(zip["xl/worksheets/sheet1.xml"]).includes(renomeado));
+        assert.match(strFromU8(zip["xl/charts/chart1.xml"]), /<c:barChart>/);
       }
       if (extensao === "pdf") {
         assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
