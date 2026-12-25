@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { COMANDOS } from "../../client/src/lib/searchIndex.ts";
 import { tabToPath } from "../../client/src/router.ts";
 
@@ -14,11 +16,53 @@ const redirecionamentos = new Map([
   ["/financeiro/configuracoes/categorias", "/financeiro/configuracoes?aba=categorias"],
 ]);
 
-async function abrir(page, base, rota) {
+// Mede a abertura no build de produção com a API da seed. Registra apenas
+// caminhos, sem parâmetros, identificadores de sessão nem valores de negócio.
+function observarAbertura() {
+  const estados = new Set();
+  const painel = window.medidasDeAbertura = { estados: [], saltos: 0, maiorPintura: 0, bloqueio: 0 };
+  const medir = () => {
+    for (const item of document.querySelectorAll('#main-content [aria-busy="true"], #main-content [role="status"], [role="dialog"] [aria-busy="true"]')) {
+      const estado = item.getAttribute("aria-label") ?? item.textContent?.trim();
+      if (estado && /carregando|consultando|atualizando|buscando|preparando/i.test(estado)) estados.add(estado.slice(0, 70));
+    }
+    painel.estados = [...estados];
+  };
+  let pendente = false;
+  new MutationObserver(() => {
+    if (pendente) return;
+    pendente = true;
+    requestAnimationFrame(() => { pendente = false; medir(); });
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
+  for (const type of ["largest-contentful-paint", "layout-shift", "longtask"]) {
+    if (!PerformanceObserver.supportedEntryTypes.includes(type)) continue;
+    new PerformanceObserver(lista => {
+      for (const m of lista.getEntries()) {
+        if (type === "layout-shift" && !m.hadRecentInput) painel.saltos += m.value;
+        if (type === "longtask") painel.bloqueio += Math.max(0, m.duration - 50);
+        if (type === "largest-contentful-paint") painel.maiorPintura = Math.round(m.startTime);
+      }
+    }).observe({ type, buffered: true });
+  }
+}
+
+async function abrir(page, base, rota, amostras) {
   await page.goto(base + rota, { waitUntil: "networkidle" });
   const main = page.locator("#main-content");
   await main.waitFor();
   await page.locator(".boot-splash, .terrano-intro").first().waitFor({ state: "hidden" });
+  const medidasRede = await page.evaluate(() => {
+    const recursos = performance.getEntriesByType("resource");
+    const api = recursos.filter(r => new URL(r.name).pathname.startsWith("/api/"));
+    const dados = window.medidasDeAbertura;
+    return {
+      estados: dados.estados, maiorPintura: dados.maiorPintura,
+      bloqueio: Math.round(dados.bloqueio), saltos: +dados.saltos.toFixed(4),
+      js: recursos.filter(r => new URL(r.name).pathname.endsWith(".js")).reduce((n, r) => n + r.decodedBodySize, 0),
+      api: api.map(r => ({ caminho: new URL(r.name).pathname, ms: Math.round(r.duration), fim: Math.round(r.responseEnd), bytes: r.decodedBodySize })),
+    };
+  });
+  amostras.push({ rota, ...medidasRede });
   // No link direto o cadastro fica em um portal fora do conteúdo principal.
   const novoAnimal = rota === "/pecuaria/rebanho/animais/novo";
   const conteudo = novoAnimal ? page.getByRole("dialog", { name: "Novo animal" }) : main;
@@ -63,7 +107,9 @@ export async function executar({ contexto, acompanhar, base }) {
   const estado = await contexto.storageState();
   // Separar a sessão do aplicativo instalado da sessão do navegador móvel.
   // O modo de consulta é persistente por aba e não deve afetar os formulários.
-  await Promise.all([1366, 390, 320].map(async width => {
+  await Promise.all(["1366", "390", "320", "app"].map(async perfil => {
+    const width = perfil === "app" ? 320 : Number(perfil);
+    const amostras = [];
     const page = await contexto.browser().newPage({
       storageState: estado, viewport: { width, height: width === 1366 ? 900 : 844 },
       locale: "pt-BR", timezoneId: "America/Sao_Paulo", hasTouch: width < 600, isMobile: width < 600,
@@ -71,22 +117,31 @@ export async function executar({ contexto, acompanhar, base }) {
     page.setDefaultTimeout(12_000);
     const verificar = acompanhar(page);
     try {
-      if (width === 320) {
+      await page.addInitScript(observarAbertura);
+      if (perfil === "320") {
+        // Atraso apenas nas respostas reais da API, para observar telas intermediárias.
+        await page.route("**/api/**", async route => {
+          if (route.request().method() === "GET") await new Promise(r => setTimeout(r, 220));
+          await route.continue();
+        });
+      }
+      if (perfil === "app") {
         await page.goto(base + "/app");
         await page.waitForURL(url => url.pathname === "/financeiro");
         for (const rota of ["/financeiro", "/financeiro/contas", "/financeiro/compromissos", "/financeiro/operacoes",
           "/financeiro/gastos-recorrentes", "/gestao/pessoas", "/financeiro/relatorios", "/estoque"]) {
           await verificar("App " + width + " " + rota, async () => {
-            await abrir(page, base, rota);
+            await abrir(page, base, rota, amostras);
             assert.equal(await page.evaluate(() => sessionStorage.getItem("terrano:modo-app")), "1");
             assert.equal(await page.getByRole("button", { name: /^(Nova operação|Transferir|Novo colaborador|Criar a pagar|Criar a receber|Movimentar)$/ }).count(), 0);
           }, true);
         }
       } else {
-        for (const rota of caminhos) await verificar(width + " " + rota, () => abrir(page, base, rota), true);
+        for (const rota of caminhos) await verificar(width + " " + rota, () => abrir(page, base, rota, amostras), width !== 320);
       }
     } finally {
       await page.close();
+      await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "abertura-" + perfil + ".json"), JSON.stringify(amostras, null, 2));
     }
   }));
 }
