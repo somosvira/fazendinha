@@ -171,6 +171,35 @@ describe("Central de relatórios — autorização e escopo", () => {
     expect(await filtrar("001")).toEqual([["001"]]);
   });
 
+  it("ordena medições por valor antes de paginar e encontra respostas Sim e Não sem misturar com zero", async () => {
+    const chamar = api({ ...autor, areas: ["pecuaria"] });
+    banco.exameAnimal.findMany.mockResolvedValue(
+      [7.5, "001", -5, 7.0531, 0, 7.15, -9, true, false].map((valor) => ({
+        tipoExameId: "x",
+        formatoSnapshot: { nome: "Exame" },
+        resultados: [{ campo: "RESULTADO", valor, unidade: null }],
+        tipoExame: { contexto: "SANITARIO" },
+      })),
+    );
+    const definicao = relatorio("resultadosExames", "resultado");
+    const s = definicao.secoes[0];
+    s.ordem = { indice: 0, direcao: "asc" };
+    async function pagina(n: number, valor?: string) {
+      s.filtros = valor ? [{ indice: 0, op: "igual", valor }] : [];
+      const resposta = await chamar("consulta", { definicao, paginas: [n], porPagina: 3 });
+      expect(resposta.status).toBe(200);
+      return (await resposta.json()).tabelas[0].linhas;
+    }
+    expect(await pagina(1)).toEqual([[-9], [-5], [0]]);
+    expect(await pagina(2)).toEqual([[7.0531], [7.15], [7.5]]);
+    expect(await pagina(3)).toEqual([["001"], [false], [true]]);
+    expect(await pagina(1, "Sim")).toEqual([[true]]);
+    expect(await pagina(1, "Não")).toEqual([[false]]);
+    expect(await pagina(1, "0")).toEqual([[0]]);
+    s.ordem.direcao = "desc";
+    expect(await pagina(2)).toEqual([[7.5], [7.15], [7.0531]]);
+  });
+
   it("calcula arrobas por hectare apenas com a área do sítio selecionado", async () => {
     const usuario = { ...autor, areas: ["pecuaria"] };
     const d = relatorio("arrobas", "producao");

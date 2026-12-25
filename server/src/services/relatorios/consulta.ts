@@ -152,6 +152,7 @@ const normalizar = (v: Valor) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+const rotuloBooleano = (v: Valor) => typeof v === "boolean" ? (v ? "Sim" : "Não") : v;
 const dataLocal = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Sao_Paulo",
   year: "numeric",
@@ -193,6 +194,12 @@ type ChaveComparacao = ReturnType<typeof chaveComparacao>;
 const colacao = new Intl.Collator("pt-BR", { numeric: true });
 function comparar(x: NonNullable<ChaveComparacao>, y: NonNullable<ChaveComparacao>, tipo: Tipo) {
   if (x === y) return 0;
+  // Resultado pode reunir medições numéricas e opções textuais. Agrupar por
+  // tipo mantém uma ordem transitiva sem transformar o código "001" em 1.
+  if (tipo === "texto" && (typeof x === "number" || typeof y === "number")) {
+    if (typeof x !== typeof y) return typeof x === "number" ? -1 : 1;
+    return x < y ? -1 : 1;
+  }
   // A ordem natural mantém “Brinco 2” antes de “Brinco 10”, mas "001" e "1" são identificadores distintos.
   if (tipo === "texto") return colacao.compare(String(x), String(y)) || (x < y ? -1 : 1);
   return x < y ? -1 : 1;
@@ -213,8 +220,7 @@ function prepararFiltro(f: Filtro, tipo: Tipo, campo: Campo): (v: Valor) => bool
       }
       if (tipo === "numero" || (resultadoMisto && typeof v === "number"))
         return String(v).replace(",", ".").includes(busca.replace(",", "."));
-      const texto = typeof v === "boolean" ? (v ? "Sim" : "Não") : v;
-      return normalizar(texto).includes(busca);
+      return normalizar(rotuloBooleano(v)).includes(busca);
     };
   }
   const alvo = chaveComparacao(f.valor, tipo, true);
@@ -223,10 +229,11 @@ function prepararFiltro(f: Filtro, tipo: Tipo, campo: Campo): (v: Valor) => bool
     throw new ErroRelatorio("Informe " + esperado + " para " + campo.nome + ".");
   }
   const medida = resultadoMisto ? chaveComparacao(f.valor, "numero") : null;
+  const respostaSimNao = resultadoMisto && alvo !== "true" && alvo !== "false";
   return (v) => {
     const numerico = resultadoMisto && typeof v === "number";
     const tipoLinha = numerico ? "numero" : tipo;
-    const x = chaveComparacao(v, tipoLinha, true);
+    const x = chaveComparacao(respostaSimNao ? rotuloBooleano(v) : v, tipoLinha, true);
     if (x === null) return false;
     const esperado = numerico ? medida : alvo;
     if (f.op === "diferente") return x !== esperado;
@@ -514,6 +521,7 @@ async function executar(
     // colunas somente para as linhas da página, ou para a emissão solicitada.
     const selecionadas: { r: Linha; chave: ChaveComparacao }[] = [];
     const ordem = s.ordem;
+    const ordenarResposta = ordem && tipos[ordem.indice] === "texto" && s.colunas[ordem.indice].campo === "resultado";
     function projetar(r: Linha) {
       const linha = leitores.map((ler) => ler(r));
       orcamento.linha(linha, linhas.length);
@@ -539,8 +547,13 @@ async function executar(
           }
         }
       }
-      if (ordem) selecionadas.push({ r, chave: chaveComparacao(leitores[ordem.indice](r), tipos[ordem.indice]) });
-      else if (!paginas || (total >= offset && total < offset + porPagina)) projetar(r);
+      if (ordem) {
+        const v = leitores[ordem.indice](r);
+        const chave = ordenarResposta && typeof v === "number"
+          ? v
+          : chaveComparacao(ordenarResposta ? rotuloBooleano(v) : v, tipos[ordem.indice]);
+        selecionadas.push({ r, chave });
+      } else if (!paginas || (total >= offset && total < offset + porPagina)) projetar(r);
       total++;
     }
     if (ordem) {
