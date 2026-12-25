@@ -16,7 +16,6 @@ vi.mock("./TranscricaoVisita", () => ({ Transcricao: ({ atividade, registrarGuar
 } }));
 vi.mock("./PlannerVisita", () => ({ PlannerVisita: ({onExtra}: {onExtra?:()=>void}) => <><p>Planner ativo</p><button onClick={onExtra}>Adicionar atendimento extra</button></> }));
 vi.mock("./FolhaVisita", () => ({ FolhaVisita: () => null }));
-vi.mock("./FormAtividadeVisita", () => ({ FormAtividade: () => <p>Formulário inline de atividade extra</p> }));
 
 const atividades: AtividadeVisita[] = ["a1", "a2"].map(id => ({ id, tipo: "AVALIACAO_REPRODUTIVA", nome: `Grupo ${id}`, extra: false, participantes: [] }));
 const visita: Visita = { id: "visita", nome: "Atendimento", propriedadeId: 1, data: "2026-10-15", status: "ABERTA", atividades, impressoes: [] };
@@ -44,7 +43,6 @@ describe("intenções concorrentes de navegação da visita", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Rever grupo" }));
     await screen.findByRole("heading",{name:/Nova visita|Adicionar grupo/});
     expect(mocks.guarda).toHaveBeenCalledOnce();
-    expect(screen.queryByText("Formulário inline de atividade extra")).toBeNull();
     expect(document.querySelectorAll('input[type="radio"]:checked')).toHaveLength(0);
     fireEvent.click(screen.getByRole("radio",{name:/Agenda do dia/}));
     fireEvent.click(screen.getByRole("button",{name:"Continuar para a agenda"}));

@@ -136,22 +136,6 @@ export const criarVisita = (input: {
   nome: string;
   responsavel?: string;
 }) => reqV4<Visita>("/visitas", input);
-export const adicionarAtividade = (
-  id: string,
-  input: {
-    propriedadeId: number;
-    nome: string;
-    tipo: TipoAtividade;
-    extra?: boolean;
-    contexto?: Record<string, unknown>;
-    participantes: Array<{
-      animalId: string;
-      motivos?: string[];
-      tarefaSanitariaId?: string;
-      tarefaIatfId?: string;
-    }>;
-  },
-) => reqV4<AtividadeVisita>(`/visitas/${id}/atividades`, input);
 export const salvarRascunhoVisita = (
   id: string,
   participanteId: string,

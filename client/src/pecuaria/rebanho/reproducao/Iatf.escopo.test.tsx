@@ -22,16 +22,11 @@ vi.mock('../protocolos/api', async original => {
   };
 });
 vi.mock('./RegularizarOrigem', () => ({ RegularizarOrigem: ({ propriedadeId }: { propriedadeId: number }) => <p data-testid="regularizacao-sitio">{propriedadeId}</p>, consumoMantidoUltimaAnulacao: () => false }));
-const referencia = { id: 'ref', nome: 'Referência QA', familia: 'IATF', versaoReferencia: '1',
-  fonte: { titulo: 'Fonte fictícia', url: 'https://example.test', pagina: 1, data: '2026-01-01', consultadaEm: '2026-01-01' },
-  objetivo: 'Conferir destino explícito', populacaoIndicada: 'Fixture', camposACompletar: [], observacoes: [] };
 const programa = { id: 'programa', nome: 'Turma QA', inicioPrevisto: '2026-10-01T00:00:00Z', precisaoTemporal: 'DIA', status: 'ABERTA',
   protocolo: { nome: 'Protocolo QA', versao: 1 }, participantes: [{ id: 'participacao', animalId: 'animal', inicioPrevisto: '2026-10-01T00:00:00Z', inicioEfetivo: null, tarefas: [{ id: 'tarefa', tipo: 'MANEJO', regularizacaoPendente: true, previstaEm: '2026-10-01T00:00:00Z', historicoRegularizacao: [] }] }] };
 beforeEach(() => {
   vi.clearAllMocks(); window.history.replaceState(null,"","/pecuaria/reproducao?rotina=programacoes"); setPropriedadeAtiva(99);
   vi.mocked(reqV4).mockImplementation(async (path, body) => {
-    if (path === '/reproducao/biblioteca') return [referencia];
-    if (path.startsWith('/reproducao/biblioteca/')) return { id: 'copia' };
     if (path.startsWith('/reproducao/programacoes/programa')) return programa;
     if (path.startsWith('/reproducao/programacoes')) return [programa];
     return body ? {} : [];

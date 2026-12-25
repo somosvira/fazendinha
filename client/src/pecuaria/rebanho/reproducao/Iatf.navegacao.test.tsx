@@ -29,7 +29,7 @@ function avancarParaEtapas() { fireEvent.click(screen.getByRole("button", { name
 function avancarParaConferencia() { fireEvent.click(screen.getByRole("button", { name: "Ir para conferência" })); }
 it.each(["IA", "TE"] as const)("cria modelo %s com procedimentos no mesmo calendário e material definido no atendimento", async tentativaTipo => {
   vi.clearAllMocks();
-  vi.mocked(reqV4).mockImplementation(async path => path.startsWith("/reproducao/biblioteca") ? [] : {});
+  vi.mocked(reqV4).mockImplementation(async () => ({}));
   comecarZero();
   mudarCampo(screen.getByLabelText("Nome do protocolo"), { target: { value: "Modelo genético" } });
   mudarCampo(screen.getByLabelText("Finalidade"), { target: { value: tentativaTipo === "IA" ? "IATF" : "TETF" } });
@@ -68,7 +68,7 @@ it("abre programação de outro retorno por popstate sem remontar",async()=>{
 it.each(["Editar rascunho","Nova versão"])("%s envia apenas parâmetros editáveis e preserva exame planejado",async acao=>{
   vi.clearAllMocks();
   const etapas=[{nome:"Avaliação",tipo:"AVALIACAO",intervalo:30,unidade:"DIAS",planoAvaliacao:{tipo:"DIAGNOSTICO",tipoExameId:"exame"},referencias:{tipoExameNome:"Exame congelado"}}];
-  vi.mocked(reqV4).mockImplementation(async(_path,body)=>_path.startsWith("/reproducao/biblioteca")?[]:body?{}:[{id:"protocolo",nome:"Modelo",versao:1,publicado:false,ativo:true,etapas}]);
+  vi.mocked(reqV4).mockImplementation(async(_path,body)=>body?{}:[{id:"protocolo",nome:"Modelo",versao:1,publicado:false,ativo:true,etapas}]);
   const meta: CadastroProtocoloMeta = { id: "protocolo", nome: "Modelo", tipo: "REPRODUTIVO", versao: 1, publicado: false, publicadoEm: null, ativo: true, descricao: null, atualizadoEm: "2026-10-21T12:00:00.000Z", totalEtapas: 1, utilizada: false, proximaVersao: 2 };
   vi.mocked(listarCadastrosProtocolos).mockResolvedValue({ itens: [meta], total: 1, pagina: 1, porPagina: 10 });
   vi.mocked(obterCadastroProtocolo).mockResolvedValue(meta);
@@ -94,6 +94,7 @@ it("cadastro de protocolos abre sem a biblioteca de referências", async () => {
   render(<Iatf modo="cadastros" podeLancar propriedadeId={7} />);
   await screen.findByRole("heading", { name: "Protocolos reprodutivos" });
   expect(screen.queryByText("Biblioteca de referências reprodutivas")).toBeNull();
+  expect(vi.mocked(reqV4).mock.calls.some(([url]) => url.startsWith("/reproducao/biblioteca"))).toBe(false);
 });
 it("editar quantidade conserva classificação explícita da aplicação", async () => {
   vi.clearAllMocks();
@@ -101,7 +102,7 @@ it("editar quantidade conserva classificação explícita da aplicação", async
   vi.mocked(listarCadastrosProtocolos).mockResolvedValue({ itens: [meta], total: 1, pagina: 1, porPagina: 10 });
   vi.mocked(obterCadastroProtocolo).mockResolvedValue(meta);
   vi.mocked(obterAcoesCadastro).mockResolvedValue({ itens: [{ ordem: 1, nome: "Aplicação", tipo: "APLICACAO", intervalo: 7.5, unidade: "DIAS", planoAplicacao: { produtoId: "produto", dose: "2", unidadeDose: "ML", tipoAplicacaoId: "classificacao-explicita" } }], total: 1, pagina: 1, porPagina: 10 });
-  vi.mocked(reqV4).mockImplementation(async path => path.startsWith("/reproducao/biblioteca") ? [] : {});
+  vi.mocked(reqV4).mockImplementation(async () => ({}));
   vi.mocked(reqProtocolo).mockResolvedValue({ itens: [{ id: "produto", nome: "Produto em litros", unidade: "L", perfilSanitario: { tipoAplicacaoId: "padrao-do-produto" } }], total: 1, pagina: 1, porPagina: 10 });
   paginaNova("?editar=protocolo");
   await screen.findByDisplayValue("Aplicação explícita");
@@ -122,7 +123,7 @@ it("editar quantidade conserva classificação explícita da aplicação", async
 });
 it.each(["PRE_SINCRONIZACAO", "IATF", "TETF"] as const)("publicação valida a finalidade %s sem inferir pelo nome", async finalidade => {
   vi.clearAllMocks();
-  vi.mocked(reqV4).mockImplementation(async path => path.startsWith("/reproducao/biblioteca") ? [] : {});
+  vi.mocked(reqV4).mockImplementation(async () => ({}));
   comecarZero();
   mudarCampo(screen.getByLabelText("Nome do protocolo"), { target: { value: "Nome não classifica finalidade" } });
   mudarCampo(screen.getByLabelText("Finalidade"), { target: { value: finalidade } });

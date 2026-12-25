@@ -20,7 +20,6 @@ vi.mock("./TranscricaoVisita", () => ({ Transcricao: ({ atividade, registrarGuar
 } }));
 vi.mock("./PlannerVisita", () => ({ PlannerVisita: () => <p>Planner ativo</p> }));
 vi.mock("./FolhaVisita", () => ({ FolhaVisita: () => null }));
-vi.mock("./FormAtividadeVisita", () => ({ FormAtividade: () => null }));
 const atividades: AtividadeVisita[] = ["a1", "a2"].map(id => ({ id, tipo: "AVALIACAO_REPRODUTIVA", nome: `Grupo ${id}`, extra: false, participantes: [] }));
 const visita: Visita = { id: "visita", nome: "Atendimento do dia", propriedadeId: 1, data: "2026-10-15", status: "ABERTA", atividades, impressoes: [] };
 beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); mocks.guarda.mockResolvedValue(true); vi.mocked(obterVisita).mockResolvedValue(visita); window.history.replaceState({}, "", "/pecuaria/visitas/visita?etapa=atendimento&atividade=a1"); });
@@ -68,6 +67,9 @@ describe("páginas de visita e guarda de rascunho", () => {
   });
   it("volta do atendimento ao grupo livre preparado pela URL preservada",async()=>{
     const grupo=grupoLivre(criteriosVazios());
+    expect(grupo.criterios).toMatchObject({ todas: [], qualquer: [], politicaDesconhecidos: "EXCLUIR" });
+    expect(grupo.contexto).toEqual({});
+    expect(grupo.incluidosManualmente).toEqual([]);
     vi.mocked(obterVisita).mockResolvedValue({...visita,atividades:[{...atividades[0],contexto:{grupoPlanner:grupo,percursoVisita:{versao:1,origem:"LIVRE"}}}]});
     render(<Visitas podeLancar/>);
     await screen.findByText("Atendimento ativo a1");

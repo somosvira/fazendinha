@@ -17,9 +17,6 @@ vi.mock("../protocolos/cadastros-api", () => ({ listarCadastrosProtocolos: vi.fn
 vi.mock("./api", () => ({ reqV4: vi.fn() }));
 vi.mock("../protocolos/api", async original => ({ ...await original<typeof import("../protocolos/api")>(), reqProtocolo: vi.fn(), obterCabecalhoProtocolo: vi.fn(), obterEtapasProtocolo: vi.fn().mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10 }) }));
 vi.mock("../protocolos/ProcedimentosProtocolo", () => ({ ProcedimentosProtocolo: () => null }));
-vi.mock("./BibliotecaReprodutiva", () => ({
-  BibliotecaReprodutiva: () => null,
-}));
 vi.mock("../../../estoque/api", () => ({
   listarProdutos: vi.fn().mockResolvedValue([]),
 }));
