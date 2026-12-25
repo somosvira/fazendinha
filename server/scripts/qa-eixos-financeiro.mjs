@@ -380,12 +380,13 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     sessionStorage.setItem(chave, String(id ?? 0));
   }, { chave: "terrano:sitio-ativo:" + usuario.id, id });
 
+  let numeroSitio = 0;
   async function verificarEmSitio(nome, modoFinanceiro, bancosReferencia, testar) {
     let temporario;
     try {
       await verificar(nome, async () => {
         temporario = await prisma.propriedade.create({ data: {
-          nome: "Conferência " + modoFinanceiro + " " + id, modoFinanceiro, bancosReferencia,
+          nome: "Conferência " + modoFinanceiro + " " + (++numeroSitio) + " " + id, modoFinanceiro, bancosReferencia,
         } });
         await trocarSitio(temporario.id);
         await testar(temporario);
