@@ -23,6 +23,10 @@ export function lerConsulta<T>(chave: string): T | undefined {
   return entrada.valor as T;
 }
 
+export function acessoNegado(erro: unknown) {
+  return erro instanceof Error && "status" in erro && (erro.status === 401 || erro.status === 403);
+}
+
 /** Uma leitura iniciada antes de outra leitura ou de uma escrita não pode
  * substituir o resultado atual, mesmo se a tela original já tiver fechado. */
 export async function consultarComCache<T>(chave: string, pedido: Promise<T>): Promise<T> {
@@ -31,6 +35,9 @@ export async function consultarComCache<T>(chave: string, pedido: Promise<T>): P
     const valor = await pedido;
     if (emCurso.get(chave) === pedido) cache.set(chave, { valor, em: Date.now() });
     return valor;
+  } catch (erro) {
+    if (emCurso.get(chave) === pedido && acessoNegado(erro)) cache.delete(chave);
+    throw erro;
   } finally {
     if (emCurso.get(chave) === pedido) emCurso.delete(chave);
   }

@@ -57,6 +57,26 @@ describe("consultas de estoque", () => {
     expect(tela.result.current.loading).toBe(false);
   });
 
+  it("uma recarga sem rede mantém a conferência, mas a recusa de acesso retira os dados da tela e do cache", async () => {
+    const proxima = pendente<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(resposta(10)).mockRejectedValueOnce(new TypeError("Falha de rede"))
+      .mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: "Acesso negado" }) })
+      .mockReturnValue(proxima.promessa));
+    const tela = renderHook(() => useSaldos());
+    await waitFor(() => expect(tela.result.current.data[0]?.saldo).toBe(10));
+    act(() => tela.result.current.recarregar());
+    await waitFor(() => expect(tela.result.current.erro).toBe("Falha de rede"));
+    expect(tela.result.current.data[0]?.saldo).toBe(10);
+    act(() => tela.result.current.recarregar());
+    await waitFor(() => expect(tela.result.current.erro).toBe("Acesso negado"));
+    expect(tela.result.current.data).toEqual([]);
+    tela.unmount();
+    const reaberta = renderHook(() => useSaldos());
+    expect(reaberta.result.current.data).toEqual([]);
+    await act(async () => proxima.resolver(resposta(6)));
+    expect(reaberta.result.current.data[0]?.saldo).toBe(6);
+  });
+
   it("uma leitura iniciada antes de um ajuste por conferência não repõe o saldo anterior", async () => {
     const chave = chaveConsulta("saldos");
     const antiga = pendente<number>();

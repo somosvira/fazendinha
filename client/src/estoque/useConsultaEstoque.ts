@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chaveConsulta, consultarComCache, lerConsulta } from "./cacheConsulta";
+import { acessoNegado, chaveConsulta, consultarComCache, lerConsulta } from "./cacheConsulta";
 
 function leitura<T>(chave: string, vazio: T) {
   const guardado = lerConsulta<T>(chave);
@@ -19,7 +19,12 @@ export function useConsultaEstoque<F, T>(tipo: string, filtros: F, consultar: (f
     consultarComCache(chave, consultar(filtros)).then(data => {
       if (pedido === sequencia.current) setEstado({ chave, data, loading: false, erro: null });
     }).catch((e: unknown) => {
-      if (pedido === sequencia.current) setEstado({ chave, data: vazio, loading: false, erro: e instanceof Error ? e.message : String(e) });
+      if (pedido !== sequencia.current) return;
+      // Uma falha na recarga não deve remover os campos da conferência em curso.
+      setEstado(anterior => ({
+        chave, data: anterior.chave === chave && !acessoNegado(e) ? anterior.data : vazio,
+        loading: false, erro: e instanceof Error ? e.message : String(e),
+      }));
     });
     // A chave já inclui os filtros, reconstruídos pelo chamador em cada renderização.
     // eslint-disable-next-line react-hooks/exhaustive-deps

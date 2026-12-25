@@ -14,7 +14,7 @@ import { Tooltip } from "radix-ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
-import { chaveConsulta, consultarComCache, lerConsulta } from "./cacheConsulta";
+import { acessoNegado, chaveConsulta, consultarComCache, lerConsulta } from "./cacheConsulta";
 import { rotuloUnidade } from "../lib/unidades";
 import { useEffect, useRef, useState } from "react";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
@@ -124,7 +124,11 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     if (guardado) setDados(guardado);
     consultarComCache(chave, obterProdutoEstoque(produtoId, sitioDoSaldo))
       .then(d => { if (vivo) setDados(d); })
-      .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
+      .catch((e: unknown) => {
+        if (!vivo) return;
+        if (acessoNegado(e)) setDados(null);
+        setErro(e instanceof Error ? e.message : String(e));
+      })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
   }, [produtoId, sitioDoSaldo, revisao]);
