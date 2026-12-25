@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { Reproducao } from "./Reproducao";
+// Transforma a rotina antes de medir as interações do teste com o DOM.
+import "./ConteudoReproducao";
 import { ListaManejoReprodutivo } from "./ListaManejoReprodutivo";
 import { listarAnimais, listarLotes } from "../api";
 import { obterSugestoesVisita } from "./visitas-api";
