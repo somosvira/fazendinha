@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 export async function executar({ page, prisma, verificar, base, sitio, usuario }) {
   const destino = new URL(process.env.DATABASE_URL);
   assert.equal(process.env.GITHUB_ACTIONS, "true");
-  assert.ok(["localhost", "127.0.0.1"].includes(destino.hostname));
-  assert.equal(destino.pathname, "/fazendinha_test");
+  assert.equal(destino.hostname, "127.0.0.1");
+  assert.equal(destino.pathname, "/fazendinha_seedatev3");
   assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
 
   const id = randomUUID().slice(0, 8);
