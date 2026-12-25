@@ -73,6 +73,7 @@ describe('fontes factuais do rebanho',()=>{
   const r=await consultarRelatoriosRebanho({...q,fonte:'protocolos'});
   expect(r?.total).toBe(2);
   expect(r?.linhas.map(l=>l.id)).toEqual(['fim-hora','inicio-dia']);
+  expect(r?.linhas.map(l=>l.previsao)).toEqual(['2026-02-01T02:00:00.000Z','2026-01-01']);
  });
 
 });

@@ -14,7 +14,7 @@ const metadados = (q:ConsultaRelatorio,total:number) => ({total,pagina:q.pagina,
 export async function consultarRelatoriosNutricaoCustos(q:ConsultaRelatorio):Promise<ResultadoRelatorio|null> {
   if(q.fonte==='dietas') {
     const dietas=await listarDietas(q.propriedadeId);
-    return paginarRelatorio(dietas.flatMap(d=>d.itens.map(i=>({id:i.id,dietaId:d.id,dieta:d.nome,versao:d.versao,ativa:d.ativo,publicadaEm:data(d.publicadaEm),situacao:d.publicadaEm?'PUBLICADA':'RASCUNHO',produtoId:i.produtoId,ingrediente:i.produto.nome,quantidade:i.quantidadeCabecaDia.toNumber(),unidade:i.unidade,materiaSeca:i.materiaSecaPercentualSnapshot?.toNumber()??null,observacao:d.observacao}))),q,['Catálogo compartilhado atual de receitas e versões. A composição não comprova atribuição ou consumo. Quantidades de unidades diferentes não são somáveis.']);
+    return paginarRelatorio(dietas.flatMap(d=>d.itens.map(i=>({id:i.id,dietaId:d.id,dieta:d.nome,versao:d.versao,ativa:d.ativo,publicadaEm:d.publicadaEm?.toISOString()??null,situacao:d.publicadaEm?'PUBLICADA':'RASCUNHO',produtoId:i.produtoId,ingrediente:i.produto.nome,quantidade:i.quantidadeCabecaDia.toNumber(),unidade:i.unidade,materiaSeca:i.materiaSecaPercentualSnapshot?.toNumber()??null,observacao:d.observacao}))),q,['Catálogo compartilhado atual de receitas e versões. A composição não comprova atribuição ou consumo. Quantidades de unidades diferentes não são somáveis.']);
   }
   if(q.fonte==='vigencias') {
     const where:Prisma.VigenciaDietaLoteWhereInput={lote:{propriedadeId:q.propriedadeId},...(q.loteId?{loteId:q.loteId}:{}),desde:{lte:dia(q.fim)},OR:[{ate:null},{ate:{gt:dia(q.inicio)}}]};

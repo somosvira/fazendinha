@@ -15,6 +15,8 @@ Para discutir uma tela, comece pelo [produto](../client/PRODUCT.md), pelo [desig
 
 Para usar Financeiro, Estoque, Pecuária e Leite, abra os capítulos do [manual](guia/README.md). As [decisões de negócio](decisoes-de-negocio.md) explicam o motivo das distinções mais importantes. As [questões para decisão](lacunas.md#questões-para-decisão) ficam fora do manual.
 
+A [central de relatórios](relatorios.md) reúne os modelos, o [inventário de campos por eixo](relatorios-campos.md), os controles de acesso e os limites de consulta.
+
 O [catálogo de instituições financeiras](financeiro-instituicoes.md) documenta a origem, o vínculo por ISPB e sua manutenção.
 
 Para conferir o que o sistema executa, consulte os serviços e testes de [Financeiro](../server/src/services/financeiro/), [Estoque](../server/src/services/estoque/), [Pecuária](../server/src/services/pecuaria/) e [Leite](../server/src/services/pecuaria/leite/). As [rotas](../server/src/routes/) definem os acessos e comandos disponíveis.

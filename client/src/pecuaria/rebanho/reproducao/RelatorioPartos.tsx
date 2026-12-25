@@ -77,7 +77,7 @@ function exportar(snapshot: SnapshotRelatorioPartos) {
   link.click();
   URL.revokeObjectURL(url);
 }
-export function RelatorioPartos({ propriedadeId, podeLancar }: { propriedadeId: number; podeLancar: boolean }) {
+export function RelatorioPartos({ propriedadeId, podeLancar, podeExportar = false }: { propriedadeId: number; podeLancar: boolean; podeExportar?: boolean }) {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const [inicio, setInicio] = useState(() => periodoPadrao("partos").inicio);
@@ -167,15 +167,15 @@ export function RelatorioPartos({ propriedadeId, podeLancar }: { propriedadeId: 
   useEffect(() => { void consultar(); }, [propriedadeId]);
   const periodoVisivel = `${formatBRDateISO(visivel?.periodo.inicio ?? inicio)} a ${formatBRDateISO(visivel?.periodo.fim ?? fim)}`;
   return <div className="rel-partos">
-    <BarraRelatorio acoes={<AcoesRelatorio imprimir={()=>window.print()} rotuloImprimir="Imprimir ficha" impressaoDesabilitada={!visivel} acoes={[
-      {rotulo:'Exportar CSV',executar:()=>{if(visivel)exportar(visivel)},desabilitado:!visivel,icone:<Download size={16}/>},
+    <BarraRelatorio acoes={<AcoesRelatorio somenteEmissoes={!podeExportar} imprimir={podeExportar?()=>window.print():undefined} rotuloImprimir="Imprimir ficha" impressaoDesabilitada={!visivel} acoes={[
+      ...(podeExportar?[{rotulo:'Exportar CSV',executar:()=>{if(visivel)exportar(visivel)},desabilitado:!visivel,icone:<Download size={16}/>}]:[]),
       ...(podeLancar&&!emissaoId?[{rotulo:'Preservar emissão',executar:()=>{void salvarEmissao()},desabilitado:ocupado||!visivel,icone:<Archive size={16}/>}]:[]),
       {rotulo:'Emissões anteriores',executar:()=>setHistoricoAberto(true),icone:<History size={16}/>},
       ...(emissaoId?[{rotulo:'Voltar à consulta atual',executar:()=>{void consultar()},desabilitado:ocupado}]:[]),
     ]}/>}><Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`Período e filtros: ${periodoVisivel}`} onClick={()=>setFiltrosAbertos(true)}><CalendarDays size={18} aria-hidden/>{periodoVisivel}</Button>{emissaoId&&<Badge variant="outline">Emissão preservada</Badge>}</BarraRelatorio>
     {erro && <div role="alert" className="rel-erro print:hidden">{erro}<Button variant="outline" onClick={() => ultimaOperacao.current?.()}>Tentar novamente</Button></div>}
     {ocupado && !visivel && <EsqueletoTabela label="Carregando ficha de partos" className="p-5 print:hidden"/>}
-    {visivel && <><section className="rel-superficie print:hidden"><header className="rel-resultado-topo"><h2>Partos e acompanhamento</h2></header><PartosVisual key={`${visivel.emitidoEm}:${emissaoId??'atual'}`} snapshot={visivel}/></section><div className="hidden print:block"><FolhaRelatorioPartos snapshot={visivel}/></div></>}
+    {visivel && <><section className="rel-superficie print:hidden"><header className="rel-resultado-topo"><h2>Partos e acompanhamento</h2></header><PartosVisual key={`${visivel.emitidoEm}:${emissaoId??'atual'}`} snapshot={visivel}/></section>{podeExportar&&<div className="hidden print:block"><FolhaRelatorioPartos snapshot={visivel}/></div>}</>}
     <ModalTerrano aberto={filtrosAbertos} titulo="Período da ficha de partos" icone={CalendarDays} largura="compacta" className="rel-detalhe-dialog" onFechar={() => setFiltrosAbertos(false)}><form className="rel-form" onSubmit={e => {e.preventDefault();setFiltrosAbertos(false);void consultar();}}><label>Início (inclusive)<DatePicker  required max={fim} value={inicio} onChange={setInicio}/></label><label>Fim (inclusive)<DatePicker  required min={inicio} value={fim} onChange={setFim}/></label><Button disabled={ocupado}>Consultar ficha de partos</Button></form></ModalTerrano>
     <ModalTerrano aberto={historicoAberto} titulo="Emissões anteriores de partos" icone={History} className="rel-detalhe-dialog" onFechar={() => setHistoricoAberto(false)}><div className="rel-emissoes">{emissoes.length ? emissoes.map(e => <Button variant="outline" key={e.id} disabled={ocupado} onClick={() => {setHistoricoAberto(false);void abrir(e.id);}}><History size={18}/><span><strong>Partos e pós-parto · Sítio {propriedadeId}</strong><small>Emitido em {new Date(e.criadoEm).toLocaleString("pt-BR")}</small></span></Button>) : <Empty>Nenhuma emissão preservada neste sítio.</Empty>}</div></ModalTerrano>
   </div>;

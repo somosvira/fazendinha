@@ -1,14 +1,30 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setToken } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
 import { configuracaoPadrao } from "./lib/relatorios";
-import { concluirEdicaoRascunhoRelatorio, contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, guardarEdicaoRascunhoRelatorio, limparRascunhoRelatorioAtivo, prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
+import { consultarRascunhoRelatorio, concluirEdicaoRascunhoRelatorio, contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, guardarEdicaoRascunhoRelatorio, limparRascunhoRelatorioAtivo, prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 
 const configuracao = { ...configuracaoPadrao(), nome: "Fechamento" };
 afterEach(() => { limparRascunhoRelatorioAtivo(); setPropriedadeAtiva(null); localStorage.clear(); });
 
 describe("recuperação do rascunho de relatório", () => {
+  it("compartilha apenas uma leitura em curso no mesmo sítio e na mesma edição", async () => {
+    const buscar = vi.fn(async () => null);
+    setPropriedadeAtiva(1);
+    const leitura = consultarRascunhoRelatorio(buscar);
+    expect(consultarRascunhoRelatorio(buscar)).toBe(leitura);
+    guardarEdicaoRascunhoRelatorio(configuracao);
+    const posterior = consultarRascunhoRelatorio(buscar);
+    expect(posterior).not.toBe(leitura);
+    setPropriedadeAtiva(2);
+    const outroSitio = consultarRascunhoRelatorio(buscar);
+    expect(outroSitio).not.toBe(posterior);
+    await Promise.all([leitura, posterior, outroSitio]);
+    await consultarRascunhoRelatorio(buscar);
+    expect(buscar).toHaveBeenCalledTimes(4);
+  });
+
   it("não deixa uma leitura anterior apagar a edição recente", () => {
     const publicar = prepararPublicacaoRascunhoRelatorio("leitura");
     guardarEdicaoRascunhoRelatorio(configuracao);

@@ -18,6 +18,11 @@ beforeEach(() => {
     origem("p2", 10, "NAO_COMERCIAL"), origem("p2", 5, "COLOSTRO", 10),
   ]);
 });
+it("entrega todas as linhas ao relatório sem liberar valores financeiros", async () => {
+  const r = await consultarResumoEstoqueLeiteTx(tx, 3, { porPagina: 1 }, false, "relatorio");
+  expect(r.itens).toHaveLength(2);
+  expect(r.itens.every(i => i.valorTotal === null)).toBe(true);
+});
 it("agrega vários produtos em lote e o resumo não se limita à página", async () => {
   const r = await consultarResumoEstoqueLeiteTx(tx, 3, { porPagina: 1 }, true);
   expect(r.total).toBe(2); expect(r.itens).toHaveLength(1);

@@ -14,7 +14,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
  * são mascarados quando o perfil não tem a flag verValores.
  */
 
-import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
 import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
 import { Header } from "./components/Header";
@@ -72,6 +72,7 @@ const IA = lazy(() => import("./components/IA").then(m => ({ default: m.IA })));
 const PessoasPage = lazy(() => import("./pessoas/PessoasPage").then(m => ({ default: m.PessoasPage })));
 const GastosRecorrentesPage = lazy(() => import("./financeiro/GastosRecorrentesPage").then(m => ({ default: m.GastosRecorrentesPage })));
 const FinanceiroContent = lazy(() => import("./financeiro/FinanceiroContent").then(m => ({ default: m.FinanceiroContent })));
+const CentralRelatorios = lazy(() => import("./relatorios/CentralRelatorios"));
 const RebanhoContent = lazy(() => import("./pecuaria/rebanho/RebanhoContent").then(m => ({ default: m.RebanhoContent })));
 const Sanidade = lazy(() => import("./pecuaria/rebanho/sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
 const BezerreiroModulo = lazy(() => import("./pecuaria/rebanho/bezerreiro/BezerreiroModulo").then(m => ({ default: m.BezerreiroModulo })));
@@ -144,6 +145,12 @@ function fixarSitioNaUrlDoPainel(sitio: number | null) {
   window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
 }
 
+function sitioDaConsulta(params: URLSearchParams): number | null {
+  const raw = params.get("propriedadeId");
+  const id = raw && /^\d+$/.test(raw) ? Number(raw) : 0;
+  return id > 0 && id <= 2147483647 ? id : null;
+}
+
 export function App() {
   useLayoutEffect(instalarGuardaHistorico, []);
 
@@ -192,15 +199,20 @@ export function App() {
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [modoBusca, setModoBusca] = useState<"tudo" | "animais">("tudo");
   // Colapso manual da sidebar (trilho ícone-only) — persistido entre sessões.
-  const [sideColapsada, setSideColapsada] = useState<boolean>(() => {
+  const [preferenciaColapso, setPreferenciaColapso] = useState<boolean>(() => {
     try { return localStorage.getItem("side-collapsed") === "1"; } catch { return false; }
   });
-  const toggleSidebar = () =>
-    setSideColapsada((v) => {
-      const n = !v;
-      try { localStorage.setItem("side-collapsed", n ? "1" : "0"); } catch { /* noop */ }
-      return n;
-    });
+  // A edição começa com o trilho recolhido. Expandir durante a edição não
+  // altera a preferência que volta a valer ao sair do editor.
+  const [colapsoEditor, setColapsoEditor] = useState<boolean | null>(null);
+  const setEditandoRelatorio = useCallback((ativo: boolean) => setColapsoEditor(ativo ? true : null), []);
+  const temporario = tab === "relatorios" && colapsoEditor != null;
+  const sideColapsada = temporario ? colapsoEditor : preferenciaColapso;
+  const toggleSidebar = () => {
+    if (temporario) { setColapsoEditor(!sideColapsada); return; }
+    setPreferenciaColapso(!sideColapsada);
+    try { localStorage.setItem("side-collapsed", sideColapsada ? "0" : "1"); } catch { /* noop */ }
+  };
   const naCentralFinanceira = () => isSubrotaFinanceira("config", window.location.pathname);
   // Sítio ativo (multi-propriedade) — governa TODO o app (pecuária, financeiro,
   // dashboard). Trocar grava no escopo compartilhado (header X-Propriedade-Id) e
@@ -209,9 +221,9 @@ export function App() {
   const [propAtiva, setPropAtiva] = useState<number | null>(() => {
     const destino = pathToTab(window.location.pathname);
     const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar", "pessoas", "recorrentes"].includes(destino);
-    if (destino !== "gerencial" && !recebeOrigemGerencial && !naCentralFinanceira()) return getPropriedadeAtiva();
-    const raw=new URLSearchParams(window.location.search).get("propriedadeId");
-    if(raw && /^\d+$/.test(raw) && Number(raw)>0 && Number(raw)<=2147483647) { setPropriedadeAtiva(Number(raw)); return Number(raw); }
+    if (destino !== "gerencial" && destino !== "relatorios" && !recebeOrigemGerencial && !naCentralFinanceira()) return getPropriedadeAtiva();
+    const sitio = sitioDaConsulta(new URLSearchParams(window.location.search));
+    if (sitio != null) { setPropriedadeAtiva(sitio); return sitio; }
     // Painel sem sítio na URL (favorito, recarga) mantém o sítio ativo e o grava na URL,
     // para que o link continue reproduzindo o mesmo escopo.
     if (destino === "gerencial") fixarSitioNaUrlDoPainel(getPropriedadeAtiva());
@@ -231,8 +243,19 @@ export function App() {
         url.searchParams.delete("page");
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
-      if (naCentralFinanceira() || tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
+      if (naCentralFinanceira() || tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas" || tabAtual.current === "relatorios") {
         const url = new URL(window.location.href);
+        if (tabAtual.current === "relatorios" && id !== getPropriedadeAtiva()) {
+          // Só os modelos numéricos do sistema têm identidade comum aos sítios.
+          // Um índice do navegador pode identificar outro modelo no novo escopo.
+          if (/^\/relatorios\/modelos\//i.test(url.pathname) && !/\/\d+\/?$/.test(url.pathname)) {
+            url.pathname = tabToPath("relatorios");
+            url.search = "";
+            url.hash = "";
+          } else {
+            for (const chave of ["animalId", "loteId", "filtroFonte", "filtrosRelatorio"]) url.searchParams.delete(chave);
+          }
+        }
         if (id !== getPropriedadeAtiva() && (naCentralFinanceira() || tabAtual.current === "recorrentes")) url.searchParams.delete("compromissoId");
         if (id == null) url.searchParams.delete("propriedadeId");
         else url.searchParams.set("propriedadeId", String(id));
@@ -279,6 +302,11 @@ export function App() {
     const url = new URL(destino, window.location.origin);
     const tabDestino = pathToTab(url.pathname) ?? DEFAULT_TAB;
     setSessao(novoToken, u);
+    if (tabDestino === "relatorios") {
+      const sitio = sitioDaConsulta(url.searchParams);
+      if (sitio != null) setPropriedadeAtiva(sitio);
+      setPropAtiva(getPropriedadeAtiva());
+    }
     setTokenState(novoToken);
     setUsuario(u);
     setTab(tabDestino);
@@ -472,7 +500,11 @@ export function App() {
     const filtrosUrl = deepLinkFiltros?.tab === tab
       ? `${tabToPath(tab)}?${new URLSearchParams(deepLinkFiltros.filtros).toString()}`
       : null;
-    const subrotaUrl = (isSubrotaFinanceira(tab, window.location.pathname) || isSubrotaRebanho(tab, window.location.pathname) || isSubrotaPecuaria(tab, window.location.pathname) || (tab === "estoque" && parseProdutoEstoqueId(window.location.pathname))) ? window.location.pathname + window.location.search + window.location.hash : null;
+    const { pathname } = window.location;
+    const preservarRota = isSubrotaFinanceira(tab, pathname) || isSubrotaRebanho(tab, pathname)
+      || isSubrotaPecuaria(tab, pathname) || (tab === "relatorios" && pathToTab(pathname) === tab)
+      || (tab === "estoque" && parseProdutoEstoqueId(pathname));
+    const subrotaUrl = preservarRota ? localizacaoRenderizada : null;
     // sub-rota (ex.: /pecuaria/rebanho/animais?situacao=…) já traz a própria query:
     // tem prioridade, senão os filtros do deep-link reescreveriam o caminho para a raiz da aba
     const alvo = subrotaUrl ?? filtrosUrl ?? tabToPath(tab);
@@ -489,9 +521,8 @@ export function App() {
       normalizarLocalizacaoPecuaria();
       const sp = new URLSearchParams(window.location.search);
       const t = pathToTab(window.location.pathname);
-      const rawSitio = sp.get("propriedadeId");
-      const sitioDaUrl = rawSitio && /^\d+$/.test(rawSitio) && Number(rawSitio)>0 && Number(rawSitio)<=2147483647 ? Number(rawSitio) : null;
-      const destinoComSitio = naCentralFinanceira() || t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco" || t === "pessoas" || t === "recorrentes";
+      const sitioDaUrl = sitioDaConsulta(sp);
+      const destinoComSitio = naCentralFinanceira() || t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco" || t === "pessoas" || t === "recorrentes" || t === "relatorios";
       const mudaSitioDoDestino = destinoComSitio && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
       const atualizar = () => {
         if((t === "gerencial" || destinoComSitio) && sitioDaUrl != null) {
@@ -617,7 +648,7 @@ export function App() {
   const rascunhoRelatorioAtivo = useRascunhoRelatorioAtivo();
   const podeVerValores = !!effectiveUser?.dono || !!effectiveUser?.flags.includes("verValores");
   const podeVerRascunho = podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
-  const podeVerRascunhoRelatorio = podeVerValores && visibleTabs.some((t) => t.id === "relatorio") && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
+  const podeVerRascunhoRelatorio = canAccessTab("relatorio") && !somenteConsulta() && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
   const usuarioId = usuario?.id ?? null;
   useEffect(() => {
     limparRascunhoAtivo();
@@ -743,8 +774,10 @@ export function App() {
     ? <Sanidade podeLancar={lancarPecuaria} />
     : tab === "pec-reproducao"
     ? <Reproducao onSelecionarSitio={trocarPropriedade} podeLancar={lancarPecuaria} />
+    : tab === "relatorios"
+    ? <CentralRelatorios propriedadeId={propAtiva} usuario={usuario} locationRevision={locationRevision} onEdicao={setEditandoRelatorio} />
     : tab === "pec-relatorios"
-    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={lancarPecuaria} />
+    ? <RelatoriosPecuaria podePersonalizar={canAccessTab("relatorios")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={lancarPecuaria} />
     : tab === "pec-visitas"
     ? <Visitas podeLancar={lancarPecuaria} />
     : tab === "pec-nutricao"

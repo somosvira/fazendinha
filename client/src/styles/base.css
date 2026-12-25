@@ -1221,9 +1221,8 @@ body.no-scroll { overflow: hidden; }
   .dash-skeleton-kpis { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* Relatório financeiro gerencial: documento (pré-visualização = PDF).
+/* Relatório financeiro gerencial: documento da emissão salva.
    Papel branco e escala de cinza isolados do tema de navegação. */
-.rg-previa { display: flex; justify-content: center; }
 .rg-doc {
   --bg: #fff;
   --ink: #171717;
@@ -1253,7 +1252,6 @@ body.no-scroll { overflow: hidden; }
 .rg-marca { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 6mm; }
 .rg-eyebrow { margin: 0; font-size: 9px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--leite); }
 .rg-doc h1 { margin: 2mm 0 1mm; font-family: var(--serif); font-size: 26px; font-weight: 500; line-height: 1.1; letter-spacing: -.01em; }
-.rg-subtitulo { margin: 0 0 2mm; font-family: var(--serif); font-size: 14px; font-style: italic; color: var(--ink-2); }
 .rg-meta, .rg-nota, .rg-rodape { margin: 1.5mm 0 0; font-size: 9.5px; color: var(--ink-3); }
 .rg-secao { margin: 0 0 6mm; padding-top: 2mm; border-top: 1px solid var(--rule); }
 .rg-secao-cabecalho { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2.5mm; }
@@ -1283,7 +1281,6 @@ body.no-scroll { overflow: hidden; }
 .rg-lista div { display: flex; justify-content: space-between; gap: 4mm; border-bottom: 1px solid var(--rule-soft); padding: 1.2mm 0; }
 .rg-lista dt { color: var(--ink-3); }
 .rg-lista dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.rg-observacoes { white-space: pre-wrap; margin: 0; }
 .rg-rodape { margin-top: 6mm; padding-top: 2mm; border-top: 1px solid var(--rule); }
 .rg-bloco { break-inside: auto; page-break-inside: auto; }
 .rg-capa, .rg-kpis { break-inside: avoid; page-break-inside: avoid; }
@@ -1296,7 +1293,6 @@ body.no-scroll { overflow: hidden; }
 .rg-tabela tr { break-inside: avoid; page-break-inside: avoid; }
 @media print {
   .rg-doc { width: 100%; max-width: none; padding: 0; box-shadow: none; }
-  .rg-previa { display: block; overflow: visible; }
 }
 
 /* O título recebe foco programático ao abrir o diálogo (leitor de tela começa por ele);

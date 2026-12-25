@@ -80,6 +80,7 @@ it("abre os números preservados sem chamar produção viva nem emitir novamente
     }),
   );
   await screen.findByText("54 L");
+  expect(screen.queryByRole("button", {name:/Exportar|Imprimir/})).toBeNull();
   expect(screen.getByText(/Fazenda A · 01\/10\/2026 a 01\/10\/2026/).closest(".rel-identificacao-impressao")).toBeTruthy();
   expect(
     screen.getByText(
@@ -213,7 +214,21 @@ it("abre emissão por link de busca sem criar nova emissão", async () => {
   await screen.findByText("Emissão preservada");
   expect(consultarLeite).toHaveBeenCalledWith("/relatorios/emissoes/emissao", null);
   expect(registrarLeite).not.toHaveBeenCalled();
+  await acionarMenuRelatorio("Emissões anteriores");
+  expect(await screen.findByRole("button", { name: "Abrir relatório de 01/10/2026" })).toBeTruthy();
   cleanup(); history.replaceState(null, "", "/");
+});
+it("reabre o link no sítio ativo sem reaproveitar o escopo da listagem anterior", async () => {
+  history.replaceState(null, "", "/pecuaria/relatorios?tipo=leite&emissaoId=emissao");
+  try {
+    vi.mocked(consultarLeite).mockImplementation(async (p,id) => p.endsWith("/emissao") ? emissao : {...lista,propriedadeId:id});
+    const {rerender} = render(<RelatoriosLeite propriedadeId={2} podeExportar={false} podeFinanceiro={false} />);
+    await screen.findByText("Emissão preservada");
+    rerender(<RelatoriosLeite propriedadeId={3} podeExportar={false} podeFinanceiro={false} />);
+    await screen.findByText("O relatório não pertence ao sítio da consulta.");
+    expect(consultarLeite).toHaveBeenCalledWith("/relatorios/emissoes/emissao", 3);
+    expect(screen.queryByText("54 L")).toBeNull();
+  } finally { history.replaceState(null, "", "/"); }
 });
 it("em Consolidado lista emissões de todos os sítios com a coluna Sítio e não emite", async () => {
   vi.mocked(consultarLeite).mockResolvedValue({ ...lista, propriedadeId: null, consolidado: true, itens: [{ ...lista.itens[0], sitio: "Arrendado" }] });

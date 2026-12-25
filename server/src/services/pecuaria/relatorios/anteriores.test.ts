@@ -26,7 +26,7 @@ describe('adapter de relatórios anteriores',()=>{
  it('ordenhas mantém paginação e volumes null, sem somar parcelas por conta própria',async()=>{
   m.ordenhas.mockResolvedValue({total:8,pagina:2,porPagina:2,itens:[{id:'o',dataOperacional:'2026-10-02',nome:'Manhã',situacao:'PENDENTE_ESTOQUE',fonteProducao:'GERAL',litros:null,porNatureza:[{natureza:'COMERCIAL',litros:null}]}]});
   const r=await consultarRelatoriosAnteriores({...q('ordenhas'),pagina:2});
-  expect(m.ordenhas).toHaveBeenCalledWith(3,{inicio:'2026-10-01',fim:'2026-10-27',pagina:2,porPagina:2});
+  expect(m.ordenhas).toHaveBeenCalledWith(3,{inicio:'2026-10-01',fim:'2026-10-27',pagina:2,porPagina:2},'pagina');
   expect(r).toMatchObject({total:8,pagina:2,linhas:[{data:'2026-10-02',comercial:null,total:null,fonte:'GERAL'}]});
  });
  it('tentativas inclui identidade histórica em uma consulta escopada sem valores de custos',async()=>{

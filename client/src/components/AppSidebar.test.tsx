@@ -29,6 +29,39 @@ function renderSidebar(props: Partial<ComponentProps<typeof AppSidebar>> = {}) {
 }
 
 describe("Gestão na sidebar", () => {
+  it.each(["relatorios", "pec-relatorios", "relatorio"] as const)("mantém uma entrada de Relatórios ativa em %s", current => {
+    const { onNav } = renderSidebar({
+      current, areas: ["financeiro", "pecuaria"],
+      financeiro: [{ id: "dashboard", label: "Visão geral" }, { id: "relatorio", label: "Relatórios financeiros" }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Financeiro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Pecuária" }));
+    const relatorios = screen.getByRole("button", { name: /^Relatórios/ });
+    expect(relatorios.getAttribute("aria-current")).toBe("page");
+    expect(relatorios.querySelector("svg")?.childElementCount).toBeGreaterThan(0);
+    fireEvent.click(relatorios);
+    expect(onNav).toHaveBeenCalledWith("relatorios");
+  });
+
+  it("preserva os relatórios financeiros no app instalado sem abrir o editor de outros eixos", () => {
+    const { onNav } = renderSidebar({
+      modoApp: true, financeiro: [{ id: "dashboard", label: "Visão geral" }, { id: "relatorio", label: "Relatórios financeiros" }],
+    });
+    expect(screen.queryByRole("button", { name: "Relatórios" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios financeiros" }));
+    expect(onNav).toHaveBeenCalledWith("relatorio");
+  });
+
+  it("preserva o acesso sem Financeiro e respeita a autorização da central", () => {
+    const { rerender, ...props } = renderSidebar({ areas: ["pecuaria"], financeiro: [], podeVer: id => id === "relatorios" });
+    expect(screen.getByRole("button", { name: "Relatórios" })).toBeTruthy();
+    rerender(<AppSidebar {...props} areas={[]} podeVer={id => id === "relatorios"} />);
+    expect(screen.queryByRole("button", { name: "Estoque" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Relatórios" })).toBeTruthy();
+    rerender(<AppSidebar {...props} podeVer={() => false} />);
+    expect(screen.queryByRole("button", { name: "Relatórios" })).toBeNull();
+  });
+
   it("destaca Configurações sem os atalhos de Pessoas e ajustes da folha", () => {
     renderSidebar({
       current: "config", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Folha de pagamento" }],

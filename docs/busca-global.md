@@ -10,6 +10,14 @@ O acesso geral depende de pelo menos uma fonte disponível. Estoque admite quem 
 
 Os cartões são condições calculadas que dependem do sítio, da data e das permissões da consulta. Por isso o índice global inclui as páginas e deixa a pesquisa de ocorrências dentro de Avisos. A Central de Alertas da Pecuária mantém sua navegação própria.
 
+## Relatórios
+
+**Relatórios** abre **Modelos** em `/relatorios`. O atalho **Criar relatório do zero** abre `/relatorios/novo`. A busca e a barra lateral oferecem a central no navegador para contas pessoais ativas com acesso a Pecuária, Financeiro ou administração de acessos. O perfil sem valores pode consultar as fontes permitidas, inclusive Estoque. O servidor confere cada fonte, campo e modelo. O app instalado mantém o recorte de consulta financeira.
+
+As buscas por Excel, XLSX, PDF e gráficos também encontram a central. O nome de um modelo ou de um campo é pesquisado em **Buscar modelo ou campo** dentro da central. Os modelos do sistema, os compartilhados e os particulares ficam fora do índice global porque sua disponibilidade depende do catálogo autorizado para a conta e o sítio. Um endereço como `/relatorios/modelos/1004` só abre o modelo se ele estiver nesse catálogo. As emissões da central são privadas e exigem nova verificação de acesso. Títulos, filtros, gráficos e resultados dessas emissões também ficam fora da busca global. **Gráfico** e **Gerar relatório** são ações dentro da central e dependem das colunas escolhidas. A geração exige permissão de exportação e um sítio selecionado.
+
+Os atalhos **Relatórios financeiros em PDF** e **Relatórios da Pecuária** abrem os históricos especializados em `/financeiro/relatorios` e `/pecuaria/relatorios?tipo=partos`. Os PDFs exigem a área Financeiro, a aba `relatorio` e a permissão de ver valores. Criar ou baixar um PDF exige também a permissão de exportar. As consultas pecuárias exigem a área Pecuária. A busca de registros preserva os destinos exatos dos PDFs financeiros e das emissões de leite. Os links do editor pecuário anterior com `tipo=builder` levam ao editor comum.
+
 ## Gastos e pagamentos por sítio
 
 O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.

@@ -4,7 +4,6 @@
 
 import { buildVolumeLeite } from "./data/cockpitSupplements";
 import { comPropriedade } from "./propriedadeScope";
-import type { RegimeRelatorio, RelatorioGerencialDTO } from "./components/relatorio-gerencial/types";
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`/api${path}`, { headers: comPropriedade() });
@@ -147,24 +146,6 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   if (!res.ok) {
     const b = await res.text().catch(() => "");
     throw new Error(`HTTP ${res.status} em ${path}: ${b || res.statusText}`);
-  }
-  return res.json();
-}
-
-/**
- * GET /api/financeiro/relatorio-gerencial — agregados do relatório gerencial.
- * `propriedadeId` explícito sobrescreve o sítio ativo; `null` pede o consolidado
- * (o servidor devolve a principal quando só há um sítio).
- */
-export async function fetchRelatorioGerencial(p: { inicio: string; fim: string; regime: RegimeRelatorio; propriedadeId: number | null }): Promise<RelatorioGerencialDTO> {
-  const qs = new URLSearchParams({ inicio: p.inicio, fim: p.fim, regime: p.regime });
-  const headers: Record<string, string> = { ...comPropriedade() };
-  if (p.propriedadeId != null) headers["X-Propriedade-Id"] = String(p.propriedadeId);
-  else delete headers["X-Propriedade-Id"];
-  const res = await fetch(`/api/financeiro/relatorio-gerencial?${qs}`, { headers });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`HTTP ${res.status}: ${body || res.statusText}`);
   }
   return res.json();
 }
