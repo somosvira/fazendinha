@@ -1506,7 +1506,7 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     expect((await buscarFicha(a, propriedadeId)).papelReprodutivo).toBe("RECEPTORA");
     const antes = await prisma.periodoReprodutivoAnimal.findMany({ where: { animalId: a } });
     expect(antes).toHaveLength(2);
-    expect((await desfazerDestino(a, null, propriedadeId)).papelReprodutivo).toBe("NENHUM");
+    expect((await desfazerDestino(a, (await prisma.finalidadeAnimal.findFirstOrThrow({ where: { animalId: a, ate: null } })).id, null, propriedadeId)).papelReprodutivo).toBe("NENHUM");
     const depois = await prisma.periodoReprodutivoAnimal.findMany({ where: { animalId: a } });
     expect(depois).toHaveLength(2);
     expect(depois.find(p => p.tipo === "RECEPTORA")?.revogadoEm).toBeTruthy();
@@ -1522,7 +1522,7 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       ["LEITE", "2026-01-01", "2026-08-01"], ["REPRODUCAO", "2026-08-01", null],
     ]);
     expect(await prisma.periodoReprodutivoAnimal.findMany({ where: { animalId: a }, orderBy: { id: "asc" } })).toEqual(papeisAntes);
-    expect(await desfazerDestino(a, null, propriedadeId)).toMatchObject({ aptidao: "LEITE", papelReprodutivo: papel ?? null });
+    expect(await desfazerDestino(a, (await prisma.finalidadeAnimal.findFirstOrThrow({ where: { animalId: a, ate: null } })).id, null, propriedadeId)).toMatchObject({ aptidao: "LEITE", papelReprodutivo: papel ?? null });
     expect(await prisma.periodoReprodutivoAnimal.findMany({ where: { animalId: a }, orderBy: { id: "asc" } })).toEqual(papeisAntes);
     const auditorias = await prisma.auditoriaPecuaria.findMany({ where: { animalId: a, entidade: "FinalidadeAnimal" } });
     expect(auditorias.map(auditoria => auditoria.acao)).toEqual(expect.arrayContaining(["MUDANCA_DESTINO", "DESFAZER"]));

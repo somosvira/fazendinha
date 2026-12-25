@@ -181,12 +181,12 @@ export const mudarDestinoAnimal = (id: string, input: MudarDestinoInput) =>
   req<AnimalFicha>(`/animais/${id}/destino`, { method: "POST", body: JSON.stringify(input) });
 
 /** "Desfazer última movimentação": fecha a linha aberta e reabre a anterior. */
-export const desfazerLocalizacaoAnimal = (id: string) =>
-  req<AnimalFicha>(`/animais/${id}/localizacao/desfazer`, { method: "POST" });
+export const desfazerLocalizacaoAnimal = (id: string, linhaId: string) =>
+  req<AnimalFicha>(`/animais/${id}/localizacao/desfazer`, { method: "POST", body: JSON.stringify({ linhaId }) });
 
 /** "Desfazer última mudança de destino": idem, para aptidão/papel reprodutivo. */
-export const desfazerDestinoAnimal = (id: string) =>
-  req<AnimalFicha>(`/animais/${id}/destino/desfazer`, { method: "POST" });
+export const desfazerDestinoAnimal = (id: string, linhaId: string) =>
+  req<AnimalFicha>(`/animais/${id}/destino/desfazer`, { method: "POST", body: JSON.stringify({ linhaId }) });
 
 export const darBaixaAnimal = (id: string, input: BaixaInput) =>
   req<AnimalFicha>(`/animais/${id}/baixa`, { method: "POST", body: JSON.stringify(input) });

@@ -183,6 +183,18 @@ describeComBanco("pecuária v1 (rebanho) com PostgreSQL", () => {
     for (const id of ids) expect((await abertas(id)).map((l) => l.propriedadeId)).toEqual([origem]);
   });
 
+  it("duas fichas confirmando C para B preservam B no reenvio", async () => {
+    const propriedadeId = await sitio("desfazer");
+    const [a,b,c] = await Promise.all(["A","B","C"].map(nome => criarLote({ nome: nome + RUN, propriedadeId }, null)));
+    const animal = await novoAnimal(propriedadeId, { loteId: a.id });
+    await movimentar({ animalIds: [animal.id], propriedadeId, loteId: b.id, data: diasAntes(3) }, null, propriedadeId);
+    await movimentar({ animalIds: [animal.id], propriedadeId, loteId: c.id, data: diasAntes(2) }, null, propriedadeId);
+    const linha = (await abertas(animal.id))[0].id;
+    await desfazerLocalizacao(animal.id, linha, null, propriedadeId);
+    await expect(desfazerLocalizacao(animal.id, linha, null, propriedadeId)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(await abertas(animal.id)).toMatchObject([{ loteId: b.id }]);
+  });
+
   it("desfazerMovimentacao é tudo ou nada: um animal já movido de novo bloqueia todos", async () => {
     const a = await sitio("A");
     const b = await sitio("B");
@@ -387,11 +399,12 @@ describeComBanco("pecuária v1 (rebanho) com PostgreSQL", () => {
     // animal a animal
     const [inicialY] = await abertas(y.id);
     await movimentar({ animalIds: [y.id], propriedadeId: b, data: HOJE }, null, null);
+    const linhaId = (await abertas(y.id))[0].id;
     await darBaixa({ animalId: y.id, data: HOJE, tipo: "MORTE" }, null, null);
     // com a baixa ativa, desfazer segue recusado
-    await expect(desfazerLocalizacao(y.id, null, null)).rejects.toMatchObject({ code: "ANIMAL_INATIVO" });
+    await expect(desfazerLocalizacao(y.id, linhaId, null, null)).rejects.toMatchObject({ code: "ANIMAL_INATIVO" });
     await estornarBaixa(y.id, { motivo: "Engano" }, null, null);
-    const ficha = await desfazerLocalizacao(y.id, null, null);
+    const ficha = await desfazerLocalizacao(y.id, linhaId, null, null);
     expect(ficha.propriedade?.id).toBe(a);
     expect((await abertas(y.id)).map((l) => l.id)).toEqual([inicialY.id]);
     expect((await prisma.baixaAnimal.findFirstOrThrow({ where: { animalId: y.id } })).localizacaoFechadaId).toBeNull();
