@@ -15,7 +15,7 @@ describe('Transporte do Bezerreiro', () => {
     }
   });
   it('envia a chave fornecida e o sítio explícito, sem transformar leitura em comando', async () => {
-    const fetch = vi.fn(async () => new Response('{}'));
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
     vi.stubGlobal('fetch', fetch);
     await consultarBezerreiro('/contexto', 7);
     expect(fetch).toHaveBeenLastCalledWith('/api/pecuaria/rebanho/bezerreiro/contexto', expect.objectContaining({method: 'GET', headers: expect.objectContaining({'X-Propriedade-Id': '7'})}));
