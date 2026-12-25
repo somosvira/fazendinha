@@ -256,7 +256,8 @@ export function App() {
         url.searchParams.delete("page");
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
-      if (naCentralFinanceira() || tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas" || tabAtual.current === "relatorios") {
+      if ((recebeSitio(tabAtual.current, window.location.pathname) && new URLSearchParams(window.location.search).has("propriedadeId"))
+        || naCentralFinanceira() || tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas" || tabAtual.current === "relatorios") {
         const url = new URL(window.location.href);
         if (tabAtual.current === "relatorios" && id !== getPropriedadeAtiva()) {
           // Só os modelos numéricos do sistema têm identidade comum aos sítios.

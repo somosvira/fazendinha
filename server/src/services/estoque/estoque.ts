@@ -258,7 +258,7 @@ export async function listarSaldos(f?:Parameters<typeof listarSaldosTx>[1]){
     : listarSaldosTx(prisma,f);
 }
 
-async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: string; propriedadeId?: number | null; uso?: keyof typeof USO_CAMPO; produtoIds?: string[]; materialGeneticoVisivel?: boolean }) {
+export async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: string; propriedadeId?: number | null; uso?: keyof typeof USO_CAMPO; produtoIds?: string[]; materialGeneticoVisivel?: boolean }) {
   const propriedadeId = f?.propriedadeId ?? null;
   const modo = await modoEstoque(db);
   const data = hojeFazendaDate();

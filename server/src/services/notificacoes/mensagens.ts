@@ -73,8 +73,9 @@ export function destinoDoAviso(fato: Fato, pessoa: { dono: boolean; abas: string
 export function montarAvisos(fatos: Fato[]): AvisoMontado[] {
   const grupos = new Map<string, Fato[]>();
   for (const f of fatos) {
-    const origem = f.avulsoGastos ? `:avulsos:${f.avulsoGastos.propriedadeId}` : "";
-    const k = f.tipo === "estoqueMinimo" ? f.tipo : `${f.tipo}:${f.autorId ?? "sistema"}${origem}`;
+    const destino = new URL(f.url, "https://terrano.local");
+    const sitio = destino.searchParams.get("propriedadeId") ?? "todos";
+    const k = `${f.tipo}:${f.autorId ?? "sistema"}:${destino.pathname === "/financeiro/contas" ? "contas" : f.avulsoGastos ? "avulsos" : "geral"}:${sitio}`;
     grupos.set(k, [...(grupos.get(k) ?? []), f]);
   }
   const avisos: AvisoMontado[] = [];
@@ -85,15 +86,17 @@ export function montarAvisos(fatos: Fato[]): AvisoMontado[] {
       continue;
     }
     const quem = primeiro.autorNome ?? "O sistema";
+    const destino = new URL(primeiro.url, "https://terrano.local");
+    const sitio = destino.searchParams.get("propriedadeId");
+    const escopo = sitio ? `?propriedadeId=${encodeURIComponent(sitio)}` : "";
     const tag = `grupo:${primeiro.chave}`;
     if (primeiro.tipo === "estoqueMinimo") {
-      avisos.push({ titulo: `${grupo.length} produtos abaixo do mínimo`, corpo: lista(grupo.map((f) => f.titulo.replace(/^Acabando: /, ""))), url: "/estoque", tag, tipo: primeiro.tipo });
+      avisos.push({ titulo: `${grupo.length} produtos abaixo do mínimo`, corpo: lista(grupo.map((f) => f.titulo.replace(/^Acabando: /, ""))), url: "/estoque" + escopo, tag, tipo: primeiro.tipo });
     } else if (primeiro.tipo === "estoque") {
-      avisos.push({ titulo: `${grupo.length} movimentações no estoque`, corpo: `${quem} registrou: ${lista(grupo.map((f) => f.titulo.replace(/^Estoque · /, "")))}`, url: "/estoque", tag, tipo: primeiro.tipo });
+      avisos.push({ titulo: `${grupo.length} movimentações no estoque`, corpo: `${quem} registrou: ${lista(grupo.map((f) => f.titulo.replace(/^Estoque · /, "")))}`, url: "/estoque" + escopo, tag, tipo: primeiro.tipo });
     } else {
-      let destinoGrupo = "/financeiro/operacoes";
+      let destinoGrupo = (destino.pathname === "/financeiro/contas" ? destino.pathname : "/financeiro/operacoes") + escopo;
       if (primeiro.avulsoGastos) {
-        const destino = new URL(primeiro.url, "https://terrano.local");
         destino.searchParams.delete("transacao");
         destino.searchParams.delete("lancamento");
         destinoGrupo = destino.pathname + destino.search;

@@ -103,3 +103,13 @@ it("abre a tela do aviso com o item em foco", () => {
   expect(destinoComFoco("/financeiro/operacoes/abc", "compromisso-9")).toBe("/financeiro/operacoes/abc?foco=compromisso-9");
   expect(destinoComFoco("/estoque/produtos/p1", "movimento-3", { aba: "movimentos" })).toBe("/estoque/produtos/p1?aba=movimentos&foco=movimento-3");
 });
+
+it("não mistura sítios numa rajada e preserva o escopo na lista de destino", () => {
+  const fatos = [1, 1, 1, 2].map((id, i) => fato(i, {
+    url: destinoComFoco(`/financeiro/operacoes/${i}`, "operacao", { propriedadeId: String(id) }),
+  }));
+  expect(montarAvisos(fatos).map(a => a.url)).toEqual([
+    "/financeiro/operacoes?propriedadeId=1",
+    "/financeiro/operacoes/3?propriedadeId=2&foco=operacao",
+  ]);
+});
