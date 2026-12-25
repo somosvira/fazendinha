@@ -21,7 +21,7 @@ import { type ColunaTabela, ErrorBox, Panel, TabelaFinanceira } from "../../../f
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { Paginacao } from "../ui";
-import { obterReproducao } from "./api";
+import { consultarMatrizesManejo } from "./api";
 import { listarPropriedades } from "../../../api/propriedades";
 import { consultarIndicadores } from "./indicadores-api";
 import { consultarManejoAptidao, descreverMotivo } from "./elegibilidade-api";
@@ -42,7 +42,7 @@ type LinhaComSitio = LinhaManejo & { sitio?: { id: number; nome: string } };
 type DadosManejo = { propriedadeId: number | null; hoje: string; filas: Record<FilaManejo, LinhaComSitio[]>; falhas: string[] };
 async function carregarFilasSitio(propriedadeId: number, hoje: string, ativo: () => boolean) {
   const [painel, snapshot, animais, categorias, aptidao] = await Promise.all([
-    obterReproducao(undefined, propriedadeId),
+    consultarMatrizesManejo(propriedadeId),
     consultarIndicadores({ propriedadeId, inicio: hoje, fim: hoje, corte: hoje, deslocamentoTeDias: 7 }),
     carregarAnimaisManejo(propriedadeId, ativo),
     listarCategorias(),
@@ -106,7 +106,15 @@ export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento
   const linhas = consulta.fila === "todas" ? filtrarManejo(todas, consulta)
     : consulta.fila === "manejo" ? filtrarManejo(unicas([...filtradas.liberadas, ...filtradas.diagnostico, ...filtradas.avaliacao, ...filtradas.agendamento, ...filtradas.retorno]), consulta)
     : filtradas[consulta.fila];
-  const filasDe = (id: string) => FILAS.filter(f => filas?.[f.id].some(a => a.animalId === id));
+  const porAnimal = new Map<string, (typeof FILAS)[number][]>();
+  for (const fila of FILAS) {
+    for (const linha of filas?.[fila.id] ?? []) {
+      const lista = porAnimal.get(linha.animalId) ?? [];
+      if (!lista.includes(fila)) lista.push(fila);
+      porAnimal.set(linha.animalId, lista);
+    }
+  }
+  const filasDe = (id: string) => porAnimal.get(id) ?? [];
   const filaDe = (id: string) => filasDe(id).find(f => f.id === consulta.fila)?.id ?? filasDe(id)[0]?.id;
   const rotuloAptidao = (a: LinhaManejo) => a.aptidaoClinica === "APTA" ? "Apta" : a.aptidaoClinica === "NAO_APTA" ? "Não apta" : "Pendente de avaliação";
   const prazo = (a: LinhaManejo) => a.data && a.data > hoje ? `Prevista para ${formatBRDateISO(a.data)}` : a.dias === null ? "Prazo não informado" : `${a.dias} dias ${descricaoData(a)}`;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { criarSessao, revogarSessao } from "../src/services/auth/sessao.ts";
+import { hojeFazenda } from "../src/services/pecuaria/rebanho/regras.ts";
 import { PAPEIS } from "../src/services/auth/papeis.ts";
 
 export async function executar({ page, verificar, base, sitio, prisma, token }) {
@@ -197,6 +198,7 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
         return resposta.json();
       };
       const completo = await consultar("");
+      const manejo = await consultar("?recorte=filas-manejo");
       const matrizes = await consultar("?recorte=matrizes-programacao");
       const previsto = await consultar("?recorte=partos-previstos");
       const regras = await consultar("?recorte=regras-sanitarias");
@@ -207,6 +209,18 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
           gestacao: { id: gestacao.id, status: gestacao.status, encerradaEm: null, previsaoParto: gestacao.previsaoParto },
         }));
       const porAnimal = (a, b) => a.animalId.localeCompare(b.animalId);
+      const paraManejo = completo.animais.map(a => ({
+        animalId: a.animalId, situacao: a.situacao, partos: a.partos, tentativasCiclo: a.tentativasCiclo,
+        temHistoricoReprodutivo: a.temHistoricoReprodutivo, pendenciasContexto: a.pendenciasContexto,
+        gestacao: a.gestacao && { id: a.gestacao.id },
+        ultimaTentativa: a.ultimaTentativa && { data: a.ultimaTentativa.data },
+        restricoes: a.restricoes.map(({ id }) => ({ id })),
+        resumoAcompanhamento: { referencia: a.resumoAcompanhamento.referencia?.tipo ?? null },
+      }));
+      const hoje = hojeFazenda();
+      const avaliadas = itens => itens.map(a => [a.animalId, a.data, a.status].join("/")).sort();
+      assert.deepEqual(manejo.animais.sort(porAnimal), paraManejo.sort(porAnimal));
+      assert.deepEqual(avaliadas(manejo.avaliacoes), avaliadas(completo.avaliacoes.filter(a => a.status === "VALIDO" && a.data.slice(0, 10) <= hoje)));
       const candidatas = completo.animais.map(({ animalId, brinco, nome, restricoes }) => ({
         animalId, brinco, nome, temRestricao: restricoes.length > 0,
       }));
@@ -215,7 +229,7 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
       assert.deepEqual(comparar(regras.regrasSanitarias), comparar(completo.regrasSanitarias));
       assert.deepEqual(Object.keys(previsto), ["animais"]);
       assert.deepEqual(Object.keys(regras), ["regrasSanitarias"]);
-      const bytes = [completo, previsto, regras, matrizes].map(x => Buffer.byteLength(JSON.stringify(x)));
+      const bytes = [completo, previsto, regras, matrizes, manejo].map(x => Buffer.byteLength(JSON.stringify(x)));
       console.log("PAINEL_REPRODUCAO", id === sitio.id ? "principal" : "outro", vigentes.length, ...bytes);
     }
   });

@@ -4,7 +4,7 @@ import { abrirFiltrosConsulta, aplicarFiltrosConsulta, alterarControle } from "@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ManejoReprodutivo } from "./ManejoReprodutivo";
-import { obterReproducao, type AnimalReprodutivo, type PainelReprodutivo } from "./api";
+import { consultarMatrizesManejo, type AnimalReprodutivo, type PainelReprodutivo } from "./api";
 import { consultarIndicadores, type FiltrosIndicadores, type SnapshotIndicadoresReprodutivos } from "./indicadores-api";
 import { listarAnimais, listarCategorias } from "../api";
 import type { AnimalResumo, ListarResultado } from "../types";
@@ -13,7 +13,7 @@ import { navegarConsultaComSitio } from "./contexto-consulta";
 import { ColunasProvider } from "../../../components/colunas/ColunasProvider";
 import { listarColunas } from "../../../components/colunas/api";
 vi.mock("./elegibilidade-api", async original => ({ ...await original<typeof import("./elegibilidade-api")>(), consultarManejoAptidao: vi.fn() }));
-vi.mock("./api", () => ({ obterReproducao: vi.fn() }));
+vi.mock("./api", () => ({ consultarMatrizesManejo: vi.fn() }));
 vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Sede", apelido: null, ordem: 1, ativo: true }, { id: 8, nome: "Retiro", apelido: null, ordem: 2, ativo: true }]) }));
 vi.mock("../api", () => ({ listarAnimais: vi.fn(), listarCategorias: vi.fn() }));
 vi.mock("./indicadores-api", () => ({ consultarIndicadores: vi.fn() }));
@@ -48,7 +48,7 @@ beforeEach(() => {
   painel = { animais: [estado("1"), estado("2"), estado("3"), estado("4", "AGUARDANDO_DIAGNOSTICO"), estado("9", "DESCONHECIDA")], tentativas: [], avaliacoes: [], partos: [], restricoes: [] };
   vi.mocked(consultarManejoAptidao).mockResolvedValue({ propriedadeId: 7, dataReferencia: hoje, itens: Array.from({length:9}, (_,i)=>elegibilidade(String(i+1))) });
   vi.mocked(listarCategorias).mockResolvedValue({ itens: [], semCategoria: 0 });
-  vi.mocked(obterReproducao).mockResolvedValue(painel);
+  vi.mocked(consultarMatrizesManejo).mockResolvedValue(painel);
   vi.mocked(consultarIndicadores).mockImplementation(async f => snapshot(f));
   vi.mocked(listarAnimais).mockResolvedValue(resultado([animal("1"), animal("2", "l2"), animal("3"), animal("4"), animal("9")]));
 });
@@ -113,7 +113,7 @@ it("percorre todas as páginas da lista autorizada e restaura filtros ao voltar"
 });
 it("ignora respostas do sítio anterior e permite repetir leitura após falha", async () => {
   let resolver!: (p: PainelReprodutivo) => void;
-  vi.mocked(obterReproducao).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; })).mockRejectedValueOnce(new Error("Falha de conexão"));
+  vi.mocked(consultarMatrizesManejo).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; })).mockRejectedValueOnce(new Error("Falha de conexão"));
   const { rerender } = render(<ManejoReprodutivo propriedadeId={7} podeLancar={false}/>);
   await waitFor(() => expect(resolver).toBeTypeOf("function"));
   rerender(<ManejoReprodutivo propriedadeId={8} podeLancar={false}/>);
@@ -121,14 +121,14 @@ it("ignora respostas do sítio anterior e permite repetir leitura após falha", 
   resolver(painel);
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   await screen.findAllByText("V4-1");
-  expect(obterReproducao).toHaveBeenLastCalledWith(undefined, 8);
+  expect(consultarMatrizesManejo).toHaveBeenLastCalledWith(8);
   expect(consultarIndicadores).toHaveBeenLastCalledWith(expect.objectContaining({ propriedadeId: 8, corte: hoje }));
 });
 it("Todos os sítios consulta cada sítio, mostra o sítio e não oferece registro; no sítio mantém a ação", async () => {
   const registrar = vi.fn();
   const { rerender } = render(<ManejoReprodutivo propriedadeId={null} podeLancar onRegistrarEvento={registrar}/>);
-  await waitFor(() => expect(obterReproducao).toHaveBeenCalledWith(undefined, 8));
-  expect(obterReproducao).toHaveBeenCalledWith(undefined, 7);
+  await waitFor(() => expect(consultarMatrizesManejo).toHaveBeenCalledWith(8));
+  expect(consultarMatrizesManejo).toHaveBeenCalledWith(7);
   expect((await screen.findAllByRole("columnheader", { name: "Sítio" })).length).toBeGreaterThan(0);
   expect(screen.queryByRole("button", { name: "Registrar evento" })).toBeNull();
   expect(screen.queryByText("Selecione um sítio para consultar as filas de manejo.")).toBeNull();

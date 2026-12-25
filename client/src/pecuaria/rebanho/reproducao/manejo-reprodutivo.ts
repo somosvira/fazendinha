@@ -1,7 +1,7 @@
 import type { DemandaManejo } from "./elegibilidade-api";
 import { listarAnimais } from "../api";
 import type { AnimalResumo, CategoriaDTO } from "../types";
-import type { PainelReprodutivo } from "./api";
+import type { PainelFilasManejo } from "./api";
 import type { AcompanhamentoIndicadores } from "./IndicadoresAcompanhamento";
 
 export type FilaLegadaManejo = "liberadas" | "diagnostico" | "pendencias";
@@ -50,7 +50,7 @@ export function diasManejo(data: string | null, hoje: string): number | null {
   const dias = (Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${data.slice(0, 10)}T00:00:00Z`)) / 86400000;
   return Number.isFinite(dias) ? dias : null;
 }
-export function montarFilasManejo(painel: PainelReprodutivo, acompanhamento: AcompanhamentoIndicadores, animais: AnimalResumo[], hoje: string, categorias: CategoriaDTO[] = []): Record<FilaLegadaManejo, LinhaManejo[]> {
+export function montarFilasManejo(painel: PainelFilasManejo, acompanhamento: AcompanhamentoIndicadores, animais: AnimalResumo[], hoje: string, categorias: CategoriaDTO[] = []): Record<FilaLegadaManejo, LinhaManejo[]> {
   const porId = new Map(animais.map(a => [a.id, a]));
   const porIdPainel = new Map(painel.animais.map(a => [a.animalId, a]));
   const linha = (animalId: string, data: string | null, motivos: string[] = []): LinhaManejo | null => {
@@ -74,6 +74,8 @@ export function montarFilasManejo(painel: PainelReprodutivo, acompanhamento: Aco
   // Usa a classificação atual calculada pelo servidor, inclusive atribuição manual.
   // O código 5 identifica a categoria padrão feminina; nome, lote e idade isolada não decidem.
   const crescimento = new Set(categorias.filter(c => c.ativo && c.padrao && c.ideagriId === 5 && c.sexo === "F").map(c => c.id));
+  const avaliadas = new Set(painel.avaliacoes.filter(a => a.status === "VALIDO" && a.data.slice(0, 10) <= hoje).map(a => a.animalId));
+  const idsLiberadas = new Set(liberadas.map(a => a.animalId));
   const foraDaFase = (id: string) => {
     const animal = porId.get(id), estado = porIdPainel.get(id);
     if (!animal?.categoria || !crescimento.has(animal.categoria.id) || !estado) return false;
@@ -83,11 +85,11 @@ export function montarFilasManejo(painel: PainelReprodutivo, acompanhamento: Aco
       && !estado.restricoes.length && !estado.pendenciasContexto?.length
       && animal.papelReprodutivoEstado !== "CONFLITO"
       && animal.papelReprodutivo !== "RECEPTORA" && animal.papelReprodutivo !== "DOADORA"
-      && !painel.avaliacoes.some(a => a.animalId === id && a.status === "VALIDO" && a.data.slice(0, 10) <= hoje);
+      && !avaliadas.has(id);
   };
   const pendentes = new Map<string, LinhaManejo>();
   const incluir = (id: string, motivo: string, data: string | null = null) => {
-    if (idsDiagnostico.has(id) || liberadas.some(a => a.animalId === id)) return;
+    if (idsDiagnostico.has(id) || idsLiberadas.has(id)) return;
     if (["INICIO_CICLO_NAO_COMPROVADO", "CICLO_DESCONHECIDO", "LIBERACAO_NAO_COMPROVADA"].includes(motivo) && foraDaFase(id)) return;
     const r = pendentes.get(id) ?? linha(id, data);
     if (r) { r.motivos = [...new Set([...r.motivos, motivo])]; pendentes.set(id, r); }

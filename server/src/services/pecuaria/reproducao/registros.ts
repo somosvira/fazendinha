@@ -1561,6 +1561,74 @@ export async function listarPartosPrevistos(propriedadeId: number) {
   return { animais };
 }
 
+function listarAnimaisPainel(hoje: Date, propriedadeId: number | null, animalId?: string) {
+  return prisma.animal.findMany({
+    where: {
+      sexo: "F",
+      ...(animalId ? { id: animalId } : {}),
+      ...(propriedadeId == null
+        ? {}
+        : { localizacoes: { some: { propriedadeId, desde: { lte: hoje }, OR: [{ ate: null }, { ate: { gt: hoje } }] } } }),
+    },
+    select: {
+      id: true,
+      brinco: true,
+      nome: true,
+      partosAntesDaEntrada: true,
+      localizacoes: { where: { ate: null }, take: 1, select: { propriedadeId: true } },
+      _count: { select: {
+        partos: { where: { status: "VALIDO", incluidoSaldoAnterior: true } },
+        execucaoProtocolos: { where: { protocolo: { tipo: "REPRODUTIVO" } } },
+        ParticipacaoExposicao: true,
+        ciclosElegibilidade: true,
+        papeisReprodutivos: { where: { revogadoEm: null, tipo: { in: ["RECEPTORA", "DOADORA"] } } },
+        GestacaoAnimal: { where: { status: "VALIDO" } },
+      } },
+    },
+    orderBy: { brinco: "asc" },
+  });
+}
+
+// Sinal conservador para a triagem de crescimento, inclusive após transferência.
+// A presença de fatos não declara aptidão.
+function temHistorico(animal: { _count: Record<string, number> }, estado: {
+  partos: number; ultimaTentativa: unknown; avaliacoes: unknown[];
+  resumoAcompanhamento: { referencia: unknown }; restricoes: unknown[];
+}) {
+  return estado.partos > 0 || !!estado.ultimaTentativa || estado.avaliacoes.length > 0
+    || !!estado.resumoAcompanhamento.referencia || estado.restricoes.length > 0
+    || Object.values(animal._count).some(total => total > 0);
+}
+
+// A fila não precisa de anexos, crias, custos, evidências de exames nem das
+// linhas históricas do painel. A projeção de cada matriz continua a mesma.
+export async function consultarMatrizesManejo(propriedadeId: number) {
+  const hoje = hojeFazendaDate();
+  const [animais, avaliacoes] = await Promise.all([
+    listarAnimaisPainel(hoje, propriedadeId),
+    prisma.avaliacaoReprodutiva.findMany({
+      where: { propriedadeId, status: "VALIDO", data: { lte: hoje } },
+      select: { animalId: true, data: true, status: true },
+    }),
+  ]);
+  const { estados, temporais } = await obterEstadosComContextoTx(prisma, animais.map(a => a.id), hoje);
+  return {
+    animais: animais.map(a => {
+      const estado = estados.get(a.id)!;
+      return {
+        animalId: a.id, situacao: estado.situacao, partos: estado.partos, tentativasCiclo: estado.tentativasCiclo,
+        temHistoricoReprodutivo: temHistorico(a, estado),
+        ultimaTentativa: estado.ultimaTentativa ? { data: estado.ultimaTentativa.data } : null,
+        gestacao: estado.gestacao ? { id: estado.gestacao.id } : null,
+        resumoAcompanhamento: { referencia: estado.resumoAcompanhamento.referencia?.tipo ?? null },
+        restricoes: estado.restricoes.map((r: { id: string }) => ({ id: r.id })),
+        pendenciasContexto: temporais.get(a.id)?.pendencias ?? [],
+      };
+    }),
+    avaliacoes,
+  };
+}
+
 export async function painelReproducao(
   propriedadeId: number | null,
   animalId?: string,
@@ -1580,31 +1648,7 @@ export async function painelReproducao(
     regrasSanitarias,
     exposicoes,
   ] = await Promise.all([
-    prisma.animal.findMany({
-      where: {
-        sexo: "F",
-        ...(animalId ? { id: animalId } : {}),
-        ...(propriedadeId == null
-          ? {}
-          : { localizacoes: { some: { propriedadeId, desde: { lte: hoje }, OR: [{ ate: null }, { ate: { gt: hoje } }] } } }),
-      },
-      select: {
-        id: true,
-        brinco: true,
-        nome: true,
-        partosAntesDaEntrada: true,
-        localizacoes: { where: { ate: null }, take: 1, select: { propriedadeId: true } },
-        _count: { select: {
-          partos: { where: { status: "VALIDO", incluidoSaldoAnterior: true } },
-          execucaoProtocolos: { where: { protocolo: { tipo: "REPRODUTIVO" } } },
-          ParticipacaoExposicao: true,
-          ciclosElegibilidade: true,
-          papeisReprodutivos: { where: { revogadoEm: null, tipo: { in: ["RECEPTORA", "DOADORA"] } } },
-          GestacaoAnimal: { where: { status: "VALIDO" } },
-        } },
-      },
-      orderBy: { brinco: "asc" },
-    }),
+    listarAnimaisPainel(hoje, propriedadeId, animalId),
     listarTentativasPainel(propriedadeId, animalId),
     prisma.avaliacaoReprodutiva.findMany({
       where: fatos,
@@ -1750,11 +1794,7 @@ export async function painelReproducao(
         idadeGestacionalDias: temporais.get(a.id)?.idadeGestacionalDias ?? null,
         retencaoPlacenta: estado.ultimoParto?.retencaoPlacenta ?? null,
         pendenciasContexto: temporais.get(a.id)?.pendencias ?? [],
-        // Sinal conservador para a triagem de crescimento: não declara aptidão.
-        // Preserva acompanhamento mesmo com categoria incompatível ou histórico em outro sítio.
-        temHistoricoReprodutivo: estado.partos > 0 || !!estado.ultimaTentativa || estado.avaliacoes.length > 0
-          || !!estado.resumoAcompanhamento.referencia || estado.restricoes.length > 0
-          || Object.values(a._count).some(total => total > 0),
+        temHistoricoReprodutivo: temHistorico(a, estado),
         situacao: estado.situacao, partos: estado.partos, tentativasCiclo: estado.tentativasCiclo, partosAntesDaEntrada: a.partosAntesDaEntrada,
         totalPartosHistorico: estado.partos + (declarados?.get("ADICIONAL") ?? 0),
         saldoSemDetalhe: Math.max(0, a.partosAntesDaEntrada - a._count.partos - (declarados?.get("INCLUIDO") ?? 0)),
