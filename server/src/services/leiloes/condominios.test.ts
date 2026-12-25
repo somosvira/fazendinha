@@ -63,7 +63,7 @@ const registro = (extra: Partial<CondominioCompleto> = {}): CondominioCompleto =
     lanceParcela: D("14000.00"), parcelas: 30, comissaoPct: D("0.00"), notaCheia: D("420000.00"),
     leiloeira: { id: "p-leil", nome: "Três Rios Leilões" }, vendedor: null,
     operacao: {
-      id: "op-1", numero: 98, status: "CONFIRMADA", valorTotal: D("210000.00"),
+      id: "op-1", numero: 98, status: "CONFIRMADA", valorTotal: D("210000.00"), _count: { itens: 0 },
       compromissos: [
         { id: "c1", valorOriginal: D("7000.00"), status: "LIQUIDADO", dataVencimento: dia("2026-06-12"), numeroParcela: 1, liquidacoes: [] },
         { id: "c2", valorOriginal: D("7000.00"), status: "PARCIAL", dataVencimento: dia("2026-07-12"), numeroParcela: 2, liquidacoes: [{ valor: D("2000.00") }] },
@@ -100,11 +100,26 @@ describe("montarCondominioDTO", () => {
     const comComissao = registro({
       animalId: "an-1", genitorExternoId: null, genitorExterno: null,
       animal: { id: "an-1", nome: "Aurora", brinco: "VC1", sexo: "F", observacao: "Registro informado no arremate: VCED 1287" },
-      arremate: { ...base.arremate!, comissaoPct: D("5.00"), operacao: { ...base.arremate!.operacao, compromissos: base.arremate!.operacao.compromissos.map((c) => ({ ...c, status: "PENDENTE", liquidacoes: [] })) } },
+      arremate: { ...base.arremate!, comissaoPct: D("5.00"), operacao: { ...base.arremate!.operacao, _count: { itens: 1 }, compromissos: base.arremate!.operacao.compromissos.map((c) => ({ ...c, status: "PENDENTE", liquidacoes: [] })) } },
     } as Partial<CondominioCompleto>);
     const dto = montarCondominioDTO(comComissao, true) as { animal: { registro: string | null }; proximasParcelas: { descricao: string }[] };
     expect(dto.animal.registro).toBe("VCED 1287");
     expect(dto.proximasParcelas.map((p) => p.descricao)).toEqual(["Comissão do leiloeiro", "Parcela 1 de 30", "Parcela 2 de 30"]);
+  });
+
+  it("não chama o primeiro lance de comissão quando a cota de comissão arredondou a zero", () => {
+    const base = registro();
+    const arremate = base.arremate!;
+    arremate.comissaoPct = D("1");
+    arremate.lanceParcela = D("1");
+    arremate.notaCheia = D("1.01");
+    arremate.parcelas = 1;
+    arremate.operacao.compromissos = [{
+      ...arremate.operacao.compromissos[0], status: "PENDENTE", valorOriginal: D("0.25"),
+    }];
+    expect(montarCondominioDTO(base, true)).toMatchObject({
+      proximasParcelas: [{ descricao: "Parcela 1 de 1", valor: "0.25" }],
+    });
   });
 
   it("sem verValores não entrega nenhum valor em R$, mas mantém os percentuais", () => {

@@ -54,8 +54,10 @@ export const includeCondominio = {
       operacao: {
         select: {
           id: true, numero: true, status: true, valorTotal: true,
+          // O segundo item só existe quando há comissão a pagar pela nossa cota.
+          _count: { select: { itens: { where: { ordem: 2 } } } },
           compromissos: {
-            orderBy: { dataVencimento: "asc" as const },
+            orderBy: [{ dataVencimento: "asc" as const }, { numeroParcela: "asc" as const }],
             select: {
               id: true, valorOriginal: true, status: true, dataVencimento: true, numeroParcela: true,
               liquidacoes: { where: { transacao: { status: "CONFIRMADA" as const } }, select: { valor: true } },
@@ -129,7 +131,7 @@ export function montarCondominioDTO(c: CondominioCompleto, verValores: boolean, 
     aPagar: compromissos.filter(emAberto).reduce((s, x) => s.plus(saldo(x)), new Prisma.Decimal(0)).toFixed(2),
     proximasParcelas: proximas.map((x) => ({
       numero: x.numeroParcela, total, vencimento: iso(x.dataVencimento), valor: saldo(x).toFixed(2),
-      descricao: descricaoParcela(x.numeroParcela, !!c.arremate && c.arremate.comissaoPct.gt(0), c.arremate?.parcelas ?? total),
+      descricao: descricaoParcela(x.numeroParcela, !!c.arremate?.operacao._count.itens, c.arremate?.parcelas ?? total),
     })),
   };
 }

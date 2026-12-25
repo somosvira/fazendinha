@@ -6,7 +6,10 @@ import { papeisDoParceiro, parceiroComercial } from "../financeiro/papeis.js";
 
 export async function opcoesLeiloes() {
   const [parceiros, centrosCusto, categorias] = await Promise.all([
-    prisma.parceiro.findMany({ where: { ativo: true, ...parceiroComercial }, orderBy: { nome: "asc" }, include: { papeis: true } }),
+    prisma.parceiro.findMany({
+      where: { ativo: true, ...parceiroComercial }, orderBy: { nome: "asc" },
+      select: { id: true, nome: true, tipo: true, papeis: { select: { papel: true } } },
+    }),
     prisma.centroCusto.findMany({ where: { ativo: true }, orderBy: { nome: "asc" }, select: { id: true, nome: true } }),
     prisma.categoria.findMany({ where: { ativo: true }, orderBy: { nome: "asc" }, select: { id: true, nome: true } }),
   ]);

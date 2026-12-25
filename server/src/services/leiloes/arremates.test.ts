@@ -146,6 +146,18 @@ beforeEach(() => {
 });
 
 describe("registrarArremateTx", () => {
+  it("não gera item nem parcela de comissão quando o centavo ficou com o outro sócio", async () => {
+    const { tx } = txFalso();
+    const entrada = base({
+      lance: { valorParcela: 1, parcelas: 1, comissaoPct: 1 },
+      cotas: [{ propria: true, percentual: "25" }, { parceiroId: JOAO, percentual: "75" }],
+    });
+    await registrarArremateTx(tx, { ...entrada, propriedadeId: 1 }, 7);
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op.itens).toHaveLength(1);
+    expect(op.financeiro.parcelas).toEqual([expect.objectContaining({ valor: 0.25 })]);
+  });
+
   it("recusa vendedor indisponível antes de confirmar a operação", async () => {
     const { tx } = txFalso();
     const entrada = base();
