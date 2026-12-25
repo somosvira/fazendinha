@@ -27,6 +27,23 @@ describe("Navegação entre condomínios", () => {
   const props = { podeLancar: true, verValores: true, podeVerFinanceiro: false, podeVerRebanho: false };
   const rota = "/leiloes/condominios";
 
+  it("bloqueia novos cliques durante a consulta de sócios e libera o ajuste depois de falha", async () => {
+    const id = "10000000-0000-4000-8000-000000000001";
+    window.history.replaceState(null, "", rota + "/" + id);
+    vi.spyOn(api, "buscarCondominio").mockResolvedValue(cond(id, "Aurora", "SITIO"));
+    let falhar!: (e: Error) => void;
+    const opcoes = vi.spyOn(api, "opcoesLeiloes").mockImplementation(() => new Promise((_, erro) => { falhar = erro; }));
+    render(<CondominiosModulo {...props} />);
+    const ajustar = await screen.findByRole<HTMLButtonElement>("button", { name: "Ajustar percentuais" });
+    fireEvent.click(ajustar);
+    expect(ajustar.disabled).toBe(true);
+    fireEvent.click(ajustar);
+    expect(opcoes).toHaveBeenCalledOnce();
+    await act(async () => { falhar(new Error("Falha nos cadastros")); });
+    expect(screen.getByRole("alert").textContent).toBe("Falha nos cadastros");
+    expect(ajustar.disabled).toBe(false);
+  });
+
   it("descarta a resposta antiga ao trocar o filtro", async () => {
     window.history.replaceState(null, "", rota);
     let concluir!: (itens: Condominio[]) => void;

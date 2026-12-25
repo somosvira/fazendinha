@@ -25,8 +25,10 @@
 .lei-socios td:nth-child(2) { width: 150px; }
 .lei-socios td:nth-child(3) { width: 160px; font-variant-numeric: tabular-nums; }
 .lei-socios td:last-child { width: 40px; }
-.lei-rolagem-parcelas { overflow-x: auto; }
+.lei-rolagem-parcelas { min-width: 0; max-width: 100%; overflow-x: auto; }
 .lei-rolagem-parcelas .lei-parcelas { min-width: 340px; overflow-wrap: normal; }
+.lei-painel .lei-rolagem-parcelas .lei-parcelas { min-width: 0; }
+.lei-parcelas .text-right { text-align: right; white-space: nowrap; }
 .lei-parcelas td { font-variant-numeric: tabular-nums; }
 .lei-parcelas .lei-total td { font-weight: 700; color: var(--fin-heading); border-top: 1px solid var(--campo-linha-media); }
 .lei-remover { width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font-size: 20px; line-height: 1; cursor: pointer; }
@@ -63,7 +65,7 @@
 .lei-local.fora { color: var(--campo-atencao); background: var(--campo-atencao-claro); }
 .lei-local.encerrado { color: var(--muted-foreground); background: var(--secondary); }
 
-.lei-painel { padding: 18px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.lei-painel { min-width: 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
 .lei-painel h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--fin-heading); }
 .lei-legenda { margin: 14px 0 0; padding: 0; list-style: none; font-size: 14px; }
 .lei-legenda li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }

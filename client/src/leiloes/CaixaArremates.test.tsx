@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../lib/controles.fixture";
 import type { PropostaResumo } from "./api";
+import * as api from "./api";
+import { ArrematesModulo } from "./LeiloesModulo";
 import { EnviarDocumento, NossosDocumentosDialog, ParaConferir } from "./CaixaArremates";
 
 afterEach(cleanup);
@@ -14,6 +16,62 @@ const resumo = (extra: Partial<PropostaResumo> = {}): PropostaResumo => ({
   compradores: 3, pendencias: 0, avisos: 0,
   documentos: [{ id: "d1", nome: "nota.pdf", tipo: "NOTA_LEILAO", origem: "UPLOAD" }],
   ...extra,
+});
+
+vi.mock("../api/propriedades", () => ({ usePropriedades: () => ({ data: [{ id: 1, nome: "Sede" }] }) }));
+
+describe("Carregamento dos arremates", () => {
+  const props = { podeLancar: true, verValores: true, podeVerFinanceiro: false };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("aguarda a caixa antes de exibir a lista vazia", async () => {
+    window.history.replaceState(null, "", "/leiloes/arremates");
+    vi.spyOn(api, "listarArremates").mockResolvedValue([]);
+    let concluir!: (propostas: PropostaResumo[]) => void;
+    vi.spyOn(api, "listarPropostas").mockImplementation(() => new Promise(ok => { concluir = ok; }));
+    render(<ArrematesModulo {...props} />);
+    expect(await screen.findByRole("status", { name: "Carregando propostas" })).toBeTruthy();
+    expect(screen.queryByText(/Nenhum arremate/)).toBeNull();
+    await act(async () => { concluir([resumo()]); });
+    expect(screen.getByRole("heading", { name: "Para conferir" })).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Carregando propostas" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Registrar arremate" })).toHaveLength(1);
+  });
+
+  it("mantém as propostas ao falhar a lista de registrados e permite repetir", async () => {
+    window.history.replaceState(null, "", "/leiloes/arremates");
+    vi.spyOn(api, "listarArremates").mockRejectedValueOnce(new Error("Falha")).mockResolvedValueOnce([]);
+    vi.spyOn(api, "listarPropostas").mockResolvedValue([resumo()]);
+    render(<ArrematesModulo {...props} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("carregar os arremates");
+    expect(screen.getByRole("heading", { name: "Para conferir" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("Nenhum arremate registrado.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("carrega a proposta e os cadastros em paralelo", async () => {
+    const id = "10000000-0000-4000-8000-000000000001";
+    window.history.replaceState(null, "", "/leiloes/arremates/conferir/" + id);
+    const cadastros = vi.spyOn(api, "opcoesLeiloes").mockImplementation(() => new Promise(() => {}));
+    const proposta = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ error: "Proposta indisponível" }, { status: 404 }));
+    render(<ArrematesModulo {...props} />);
+    expect(cadastros).toHaveBeenCalledOnce();
+    expect(proposta).toHaveBeenCalledWith("/api/leiloes/propostas/" + id, expect.anything());
+    expect((await screen.findByRole("alert")).textContent).toBe("Proposta indisponível");
+  });
+
+  it("não consulta cadastros pelo link de lançamento sem permissão", () => {
+    window.history.replaceState(null, "", "/leiloes/arremates/novo");
+    const cadastros = vi.spyOn(api, "opcoesLeiloes");
+    render(<ArrematesModulo {...props} podeLancar={false} />);
+    expect(screen.getByText(/Seu acesso não permite/)).toBeTruthy();
+    expect(cadastros).not.toHaveBeenCalled();
+  });
 });
 const limpo = (t: string | null | undefined) => t?.replace(/ /g, " ");
 

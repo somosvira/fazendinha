@@ -25,7 +25,7 @@ const mensagem = (e: unknown, padrao: string) => (e instanceof LeiloesApiError ?
 
 export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verValores, podeLancar, api = apiPadrao, onConcluir, onDescartado, onVoltar }: {
   id: string;
-  opcoes: OpcoesLeiloes;
+  opcoes: OpcoesLeiloes | null;
   sitioNome: (id: number) => string;
   verValores: boolean;
   podeLancar: boolean;
@@ -36,7 +36,12 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
 }) {
   const [proposta, setProposta] = useState<PropostaDetalhe | null>(null);
   const [campos, setCampos] = useState<CamposProposta | null>(null);
-  const [opcoes, setOpcoes] = useState(opcoesIniciais);
+  const [novos, setNovos] = useState<OpcoesLeiloes["parceiros"]>([]);
+  const opcoes = useMemo(() => opcoesIniciais && (!novos.length ? opcoesIniciais : {
+    ...opcoesIniciais,
+    parceiros: [...opcoesIniciais.parceiros, ...novos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+  }), [opcoesIniciais, novos]);
+  const [tentativa, repetir] = useState(0);
   const [revisados, setRevisados] = useState<Set<CampoProposta>>(new Set());
   const [avisoCadastro, setAvisoCadastro] = useState<string | null>(null);
   const [cadastrando, setCadastrando] = useState<string | null>(null);
@@ -52,10 +57,12 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
       if (ativo) { setProposta(p); setCampos(p.campos); }
     }).catch((e) => { if (ativo) setErro(mensagem(e, "Não foi possível abrir a proposta.")); });
     return () => { ativo = false; };
-  }, [id, api]);
+  }, [id, api, tentativa]);
 
   const estado = useMemo(() => (campos ? estadoDaProposta(campos) : null), [campos]);
-  if (!proposta || !campos || !estado) return <><ErrorBox erro={erro} />{!erro && <PaginaCarregando label="Abrindo a proposta" />}</>;
+  if (!proposta || !campos || !estado || !opcoes) return erro
+    ? <><ErrorBox erro={erro} /><Button secondary className="my-3" onClick={() => repetir(n => n + 1)}>Tentar novamente</Button></>
+    : <PaginaCarregando label={proposta ? "Carregando cadastros" : "Abrindo a proposta"} />;
 
   const resolvida = proposta.situacao === "REGISTRADA" || proposta.situacao === "DESCARTADA";
   const faltam = estado.pendencias.filter((p) => !revisados.has(p.campo)).length;
@@ -65,7 +72,7 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
     setErro(null); setCadastrando(c.nome);
     try {
       const novo = await api.criarParceiro({ nome: c.nome, papel: c.tipo === "LEILOEIRA" ? "FORNECEDOR" : "SOCIO_CONDOMINIO", documento: c.documento });
-      setOpcoes((o) => ({ ...o, parceiros: [...o.parceiros, novo].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) }));
+      setNovos(anteriores => [...anteriores, novo]);
       setCampos((atual) => atual && (c.tipo === "LEILOEIRA"
         ? { ...atual, leilao: { ...atual.leilao, leiloeiraId: novo.id } }
         : { ...atual, compradores: atual.compradores.map((x, i) => (i === c.indice ? { ...x, papel: "SOCIO" as const, parceiroId: novo.id } : x)) }));

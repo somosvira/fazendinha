@@ -27,12 +27,14 @@ const dataBR = (iso: string) => iso.split("-").reverse().join("/");
 
 export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
   const path = usePathname();
-  const { data: sitios } = usePropriedades();
+  const { data: sitios, erro: erroSitios, recarregar: recarregarSitios } = usePropriedades();
   const sitioNome = (id: number) => sitios.find(s => s.id === id)?.nome ?? `sítio ${id}`;
   const sitioManual = getPropriedadeAtiva() ?? (sitios.length === 1 ? sitios[0].id : null);
   const propostaId = parsePropostaId(path);
   const [arremates, setArremates] = useState<ArremateResumo[] | null>(null);
-  const [propostas, setPropostas] = useState<PropostaResumo[]>([]);
+  const [propostas, setPropostas] = useState<PropostaResumo[] | null>(null);
+  const [erroPropostas, setErroPropostas] = useState<string | null>(null);
+  const [tentativa, repetir] = useState(0);
   const [cadastros, setCadastros] = useState<{ path: string; dados: OpcoesLeiloes } | null>(null);
   const opcoes = cadastros?.path === path ? cadastros.dados : null;
   const [configurando, setConfigurando] = useState(false);
@@ -42,18 +44,23 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
     let ativo = true;
     const falhou = (e: Error) => { if (ativo) setErro(e.message); };
     setErro(null);
+    setErroPropostas(null);
     if (isNovoArremate(path) || propostaId) {
+      if (!propostaId && !podeLancar) return;
       // O cadastro de um sócio durante a conferência deve aparecer no próximo formulário.
       opcoesLeiloes().then((dados) => { if (ativo) setCadastros({ path, dados }); }).catch(falhou);
     } else {
       setCadastros(null);
       setArremates(null);
-      setPropostas([]);
-      listarArremates().then((dados) => { if (ativo) setArremates(dados); }).catch(falhou);
-      listarPropostas().then((dados) => { if (ativo) setPropostas(dados); }).catch(falhou);
+      setPropostas(null);
+      listarArremates().then((dados) => { if (ativo) setArremates(dados); })
+        .catch((e: Error) => { if (ativo) setErro("Não foi possível carregar os arremates. " + e.message); });
+      listarPropostas().then((dados) => { if (ativo) setPropostas(dados); })
+        .catch((e: Error) => { if (ativo) setErroPropostas("Não foi possível carregar as propostas. " + e.message); });
     }
     return () => { ativo = false; };
-  }, [path, propostaId]);
+  }, [path, propostaId, tentativa, podeLancar, verValores]);
+  const tentar = <Button secondary className="my-3" onClick={() => repetir(n => n + 1)}>Tentar novamente</Button>;
   const voltar = () => navegarPara("/leiloes/arremates");
   const concluir = (r: { condominioId: string | null }) => {
     setAviso(null);
@@ -65,10 +72,9 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       <PageHeader titulo="Conferir arremate" contexto={<button type="button" className="text-sm text-primary underline" onClick={voltar}>Arremates e vendas</button>} />
       {aviso && <p role="status" className="mb-3 rounded-lg bg-[var(--fin-positive-bg)] p-3 text-sm">{aviso}</p>}
       <ErrorBox erro={erro} />
-      {opcoes ? <ConferirProposta key={propostaId} id={propostaId} opcoes={opcoes} sitioNome={sitioNome} verValores={verValores} podeLancar={podeLancar}
+      {erro ? tentar : <ConferirProposta key={propostaId} id={propostaId} opcoes={opcoes} sitioNome={sitioNome} verValores={verValores} podeLancar={podeLancar}
         onVoltar={voltar} onDescartado={() => { setAviso(null); voltar(); }}
-        onConcluir={concluir} />
-        : !erro && <PaginaCarregando label="Carregando cadastros" />}
+        onConcluir={concluir} />}
     </PaginaFinanceira>;
   }
 
@@ -77,8 +83,10 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
     return <PaginaFinanceira>
       <PageHeader titulo="Registrar arremate" contexto={<button type="button" className="text-sm text-primary underline" onClick={() => navegarPara("/leiloes/arremates")}>Arremates e vendas</button>} />
       <ErrorBox erro={erro} />
+      {erro && tentar}
+      {erroSitios && <><ErrorBox erro={erroSitios} /><Button secondary onClick={recarregarSitios}>Recarregar sítios</Button></>}
       {opcoes ? <RegistrarArremate opcoes={opcoes} sitioNome={sitioManual == null ? "sítio selecionado" : sitioNome(sitioManual)}
-        bloqueio={sitioManual == null && sitios.length > 1 ? "Escolha um sítio no seletor de sítio antes de registrar." : null}
+        bloqueio={sitioManual == null ? "Escolha um sítio no seletor de sítio antes de registrar." : null}
         onCancelar={() => navegarPara("/leiloes/arremates")}
         onConcluir={concluir} />
         : !erro && <PaginaCarregando label="Carregando cadastros" />}
@@ -102,8 +110,10 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       <EnviarDocumento onEnviado={(r) => { setAviso(r.duplicado ? "Este arquivo já tinha sido enviado. Abrimos a proposta dele." : null); navegarPara(urlConferirProposta(r.propostaId)); }} />
       <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button>
     </span> : undefined} />
+    <ErrorBox erro={erroPropostas} />
     <ErrorBox erro={erro} />
-    {propostas.length > 0 && <section aria-labelledby="lei-para-conferir">
+    {(erro || erroPropostas) && tentar}
+    {propostas && propostas.length > 0 && <section aria-labelledby="lei-para-conferir">
       <div className="mb-2.5 flex flex-wrap items-baseline gap-2.5">
         <h2 id="lei-para-conferir" className="text-base font-semibold text-ink">Para conferir</h2>
         <span className="lei-contador">{propostas.length}</span>
@@ -113,11 +123,12 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       <h2 className="mb-2.5 text-base font-semibold text-ink">Registrados</h2>
     </section>}
     {configurando && <NossosDocumentosDialog onFechar={() => setConfigurando(false)} />}
+    {!propostas && !erroPropostas && (arremates || erro) && <PaginaCarregando label="Carregando propostas" />}
     {!arremates ? !erro && <PaginaCarregando label="Carregando arremates" />
       : arremates.length
         ? <TabelaFinanceira rotulo="Arremates" colunas={colunas} itens={arremates} chaveDe={(a) => a.id}
           podeAbrir={(a) => !!a.condominioId} onAbrir={(a) => a.condominioId && navegarPara(`/leiloes/condominios/${a.condominioId}`)} />
-        : <Empty acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>Nenhum arremate registrado. Registre a compra de um leilão para ver aqui a nota cheia e a nossa parte.</Empty>}
+        : (propostas || erroPropostas) && <Empty acao={podeLancar && !propostas?.length ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>Nenhum arremate registrado.</Empty>}
   </PaginaFinanceira>;
 }
 
@@ -182,7 +193,16 @@ function PaginaCondominio({ id, podeLancar, verValores, podeVerFinanceiro, podeV
     <ErrorBox erro={erro} />
     {aviso && <p role="status" className="mb-3 rounded-lg bg-[var(--fin-positive-bg)] p-3 text-sm">{aviso}</p>}
     {detalhe ? <CondominioDetalhe condominio={detalhe} verValores={verValores} podeLancar={podeLancar} podeVerFinanceiro={podeVerFinanceiro} podeVerRebanho={podeVerRebanho}
-      onAjustar={() => { setAviso(null); setErro(null); setAjustando(true); if (!opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }} />
+      carregandoSocios={ajustando && !opcoes}
+      onAjustar={() => {
+        setAviso(null);
+        setErro(null);
+        setAjustando(true);
+        if (!opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => {
+          setAjustando(false);
+          setErro(e.message);
+        });
+      }} />
       : !erro && <PaginaCarregando label="Carregando condomínio" />}
     {ajustando && detalhe && opcoes && <AjustarPercentuaisDialog condominio={detalhe} parceiros={opcoes.parceiros} onFechar={() => setAjustando(false)}
       onSalvo={(novo) => { setDetalhe(novo); setAjustando(false); setAviso("Nova composição salva. A anterior continua no histórico."); }} />}

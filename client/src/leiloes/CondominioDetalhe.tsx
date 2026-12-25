@@ -8,11 +8,12 @@ import { BarraComposicao, EtiquetaLocal } from "./Condominios";
 const dataBR = (iso: string | null | undefined) => (iso ? iso.split("-").reverse().join("/") : "—");
 const ORIGEM: Record<string, string> = { COMPRA_LEILAO: "Compra em leilão", COMPRA_PARTICULAR: "Compra particular", VENDA_COTA: "Venda de cota", COMPRA_COTA: "Compra de cota", AJUSTE: "Ajuste de percentuais" };
 
-export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeVerFinanceiro, podeVerRebanho, onAjustar }: {
+export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeVerFinanceiro, podeVerRebanho, onAjustar, carregandoSocios }: {
   condominio: Condominio; verValores: boolean; podeLancar: boolean; podeVerFinanceiro: boolean; podeVerRebanho: boolean; onAjustar: () => void;
+  carregandoSocios?: boolean;
 }) {
   const sub = [c.animal.sexo === "F" ? "Fêmea" : c.animal.sexo === "M" ? "Macho" : null, c.animal.brinco ? `Brinco ${c.animal.brinco}` : null, c.animal.registro ? `Registro ${c.animal.registro}` : null].filter(Boolean).join(" · ");
-  return <div className="grid gap-4">
+  return <div className="grid min-w-0 grid-cols-1 gap-4 [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold text-ink">{c.animal.nome}</h1>
@@ -21,11 +22,11 @@ export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeV
       </div>
       <div className="flex flex-wrap gap-2">
         {podeVerRebanho && c.animal.animalId && !c.encerradoEm && <Button secondary onClick={() => navegarPara(linkFichaAnimal(c.animal.animalId!))}>Ficha do animal</Button>}
-        {podeLancar && !c.encerradoEm && <Button secondary onClick={onAjustar}>Ajustar percentuais</Button>}
+        {podeLancar && !c.encerradoEm && <Button secondary carregando={carregandoSocios} onClick={onAjustar}>Ajustar percentuais</Button>}
       </div>
     </header>
 
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <section className="lei-painel" aria-labelledby="lei-comp">
         <h2 id="lei-comp">{c.encerradoEm ? "Última composição" : "Composição atual"} {c.vigenteDesde && <span className="font-normal text-ink-3">desde {dataBR(c.vigenteDesde)}</span>}</h2>
         {c.encerradoEm && <p className="mb-2 text-sm text-ink-3">Não temos mais parte neste animal.</p>}
@@ -39,10 +40,11 @@ export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeV
         <div className="mb-2 flex justify-between gap-2 text-sm"><span><strong>{c.pagas} de {c.totalParcelas}</strong> pagas</span>{verValores && (Number(c.aPagar ?? 0) > 0 ? <span><strong>{brl(c.aPagar ?? null)}</strong> a pagar</span> : <span className="font-semibold text-primary">Quitado</span>)}</div>
         <span className="lei-progresso" aria-hidden><span style={{ width: `${c.totalParcelas ? (c.pagas / c.totalParcelas) * 100 : 0}%` }} /></span>
         {!verValores && <p className="mt-2 text-sm text-ink-3">Os valores ficam ocultos pelo seu acesso.</p>}
-        {verValores && !!c.proximasParcelas?.length && <table className="lei-parcelas mt-3" aria-label="Próximas parcelas">
+        {verValores && !!c.proximasParcelas?.length && <div className="lei-rolagem-parcelas" tabIndex={0} role="region" aria-label="Parcelas a pagar">
+        <table className="lei-parcelas mt-3" aria-label="Próximas parcelas">
           <thead><tr><th>Próximas</th><th>Vencimento</th><th className="text-right">Nossa parte</th></tr></thead>
           <tbody>{c.proximasParcelas.map((p, i) => <tr key={i}><td>{p.descricao}</td><td>{dataBR(p.vencimento)}</td><td className="text-right">{brl(p.valor)}</td></tr>)}</tbody>
-        </table>}
+        </table></div>}
         </>}
         {podeVerFinanceiro && c.origem && <button type="button" className="mt-2 text-sm font-semibold text-primary underline" onClick={() => navegarPara(`/financeiro/operacoes/${c.origem!.operacao.id}`)}>Ver a compra #{c.origem.operacao.numero} no Financeiro</button>}
       </section>
