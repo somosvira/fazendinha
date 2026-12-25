@@ -325,15 +325,20 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
   });
 
   await verificar("Relatórios · API e banco · 1012, 1053 e 1034, lactações, pico, persistência e projeção", async () => {
+    // A seed tem lactações iniciadas até 700 dias antes da data de corte.
+    // No ano das ordenhas, só as lactações mais novas ficam sem pares pós-pico.
     const lactacoes = await prisma.lactacaoAnimal.findMany({
-      where: { propriedadeId, inicio: data }, orderBy: [{ inicio: "desc" }, { id: "asc" }],
+      where: { propriedadeId, inicio: { lte: data.lte } }, orderBy: [{ inicio: "desc" }, { id: "asc" }],
       select: { id: true, Animal: { select: { brinco: true } }, inicio: true, encerradaEm: true },
     });
-    const modelo = await ler(1012);
-    const persistencia = await ler(1053);
-    const controles = Map.groupBy(await ler("controles"), c => c.lactacaoId);
+    const historico = { inicio: dia(lactacoes.at(-1).inicio) };
+    const modelo = await ler(1012, historico);
+    const persistencia = await ler(1053, historico);
+    const controles = Map.groupBy(await ler("controles", historico), c => c.lactacaoId);
     assert.equal(modelo.length, lactacoes.length);
     assert.equal(persistencia.length, lactacoes.length);
+    assert.ok(persistencia.some(l => l.pares > 0), "A seed deve incluir controles comparáveis após o pico.");
+    assert.ok(persistencia.some(l => l.pares === 0), "A seed deve incluir lactações sem série suficiente.");
     for (const [i, l] of lactacoes.entries()) {
       const serie = (controles.get(l.id) ?? []).sort((a, b) => a.data.localeCompare(b.data));
       const pico = serie.length ? Math.max(...serie.map(c => c.litros)) : null;
@@ -346,6 +351,10 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       assert.equal(r.controles, serie.length);
       assert.equal(r.pico, pico);
       assert.equal(r.dataPico, serie[indice]?.data ?? null);
+      assert.equal(persistencia[i].animal, r.animal);
+      assert.equal(persistencia[i].inicio, r.inicio);
+      assert.equal(persistencia[i].controles, r.controles);
+      assert.equal(persistencia[i].pico, pico);
       const pares = [];
       if (new Set(serie.map(c => c.origem)).size === 1) {
         for (let j = indice + 1; j < serie.length; j++) {
@@ -365,7 +374,7 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       assert.ok(m.fim >= 0);
     }
     conferidos.leite = {
-      lactacoes: lactacoes.length, controles: modelo.reduce((n, l) => n + l.controles, 0),
+      inicio: historico.inicio, lactacoes: lactacoes.length, controles: modelo.reduce((n, l) => n + l.controles, 0),
       pares: persistencia.reduce((n, l) => n + l.pares, 0), mesesProjetados: meses.length,
     };
   });
