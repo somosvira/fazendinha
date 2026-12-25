@@ -168,9 +168,13 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
   });
 
   await verificar("Bezerreiro · vincular automaticamente pelo lote e iniciar fase publicada", async () => {
-    const perfil = await prisma.perfilBezerreiro.findFirstOrThrow({
-      where: { propriedadeId, ativo: true, lote: { ativo: true, propriedadeId } }, orderBy: { id: "asc" },
-    });
+    // O lote de crias do seed já tem consumo fechado. Uma entrada ali
+    // mudaria animal-dias de um período protegido pelo banco.
+    const lote = await preparar("/lotes", { nome: "Crias para conferência " + sufixo });
+    const perfil = await preparar("/bezerreiro/perfis", { chave: randomUUID(), loteId: lote.id });
+    assert.equal(perfil.loteId, lote.id);
+    assert.equal(perfil.propriedadeId, propriedadeId);
+    assert.equal(perfil.ativo, true);
     const fase = await prisma.faseBezerreiroVersao.findFirstOrThrow({ where: { propriedadeId, publicada: true }, orderBy: { criadoEm: "desc" } });
     const animal = await criarAnimal("cria", { dataNascimento: deslocar(hoje, -18), dataEntrada: hoje, loteId: perfil.loteId });
     const participacao = await prisma.participacaoBezerreiro.findFirstOrThrow({
