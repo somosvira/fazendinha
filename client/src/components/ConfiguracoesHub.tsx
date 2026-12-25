@@ -1,19 +1,21 @@
 import { ChevronRight, Wallet, Landmark, MapPin, Users, Settings, Tags, Contact } from "lucide-react";
 import { paginasConfiguracao, type PaginaConfiguracao } from "../financeiro/paginasConfiguracao";
 import { BuscaLista } from "./BuscaLista";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { CONFIG_FINANCEIRO, isSubrotaFinanceira, navegarPara } from "../router";
 import { LinkCadastro } from "./LinkCadastro";
 import { ConfiguracoesPecuaria } from "./ConfiguracoesPecuaria";
 import type { Tab } from "./Shell";
 import { SubTabs, type SubTab } from "./SubTabs";
 import { EmptyState } from "./EmptyState";
-import { Acessos } from "./Acessos";
+import { EsqueletoLinhas, EsqueletoPagina } from "./Esqueleto";
 import { PageHeader } from "../financeiro/financeiro-ui";
-import { Sitios } from "./configuracoes/Sitios";
 import { ConfiguracaoInicial } from "./configuracao-inicial/ConfiguracaoInicial";
 import { BannerConfiguracaoInicial, useStatusConfiguracaoInicial } from "./configuracao-inicial/BannerConfiguracaoInicial";
 import { ROTA_CONFIGURACAO_INICIAL } from "./configuracao-inicial/catalogo";
+
+const Acessos = lazy(() => import("./Acessos").then(m => ({ default: m.Acessos })));
+const Sitios = lazy(() => import("./configuracoes/Sitios").then(m => ({ default: m.Sitios })));
 
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
@@ -55,7 +57,8 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
     ...(pessoasHref || folhaHref || podeCadastros || podeCategorias ? [{ id: "financeiro" as const, label: "Financeiro", icon: Wallet }] : []),
     ...(isAdmin ? [{ id: "sitios" as const, label: "Sítios", icon: MapPin }, { id: "acessos" as const, label: "Acessos", icon: Users }] : []),
   ];
-  const statusInicial = useStatusConfiguracaoInicial();
+  const mostrarProgresso = /^\/(configuracoes(\/pecuaria)?|acessos|configuracoes\/sitios|financeiro\/configuracoes\/categorias)\/?$/.test(path);
+  const statusInicial = useStatusConfiguracaoInicial(mostrarProgresso && tabs.length > 0);
   // Configuração inicial (#412): página própria, sem as sub-abas.
   if (path.startsWith(ROTA_CONFIGURACAO_INICIAL)) {
     return <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracaoInicial onSelecionarSitio={onSelecionarSitio} /></div>;
@@ -98,7 +101,9 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
       <div className="configuracoes-navegacao px-[var(--gutter)] pt-2">
         <SubTabs tabs={tabs} active={atual} ariaLabel="Áreas de configurações" variant="financeiro" onSelect={(id) => id === "financeiro" ? navegarPara(CONFIG_FINANCEIRO) : id === "pecuaria" ? navegarPara("/configuracoes/pecuaria") : onNav(TAB_BY_SUB[id])} />
       </div>
-      {statusInicial?.pendente && /^\/(configuracoes(\/pecuaria)?|acessos|configuracoes\/sitios|financeiro\/configuracoes\/categorias)\/?$/.test(path) && <div className="px-[var(--gutter)] pt-4"><BannerConfiguracaoInicial status={statusInicial} /></div>}</>}
+      {statusInicial === undefined ? (
+        <EsqueletoLinhas linhas={1} label="Carregando progresso da configuração inicial" className="px-[var(--gutter)] pt-4" />
+      ) : statusInicial?.pendente && <div className="px-[var(--gutter)] pt-4"><BannerConfiguracaoInicial status={statusInicial} /></div>}</>}
       {atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
         <div className="pec-config-busca">
           <BuscaLista rotulo="Buscar configuração" placeholder="Buscar configuração" valor={busca} onChange={setBusca} />
@@ -112,8 +117,8 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
         {!grupos.length && <EmptyState titulo="Nenhuma configuração encontrada" descricao="Tente outro termo de busca." />}
       </div>}
       {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} statusInicial={statusInicial} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
-      {atual === "sitios" && isAdmin && <Sitios />}
-      {atual === "acessos" && isAdmin && <Acessos />}
+      {atual === "sitios" && isAdmin && <Suspense fallback={<EsqueletoPagina label="Carregando sítios" />}><Sitios /></Suspense>}
+      {atual === "acessos" && isAdmin && <Suspense fallback={<EsqueletoPagina label="Carregando acessos" />}><Acessos /></Suspense>}
     </>
   );
 }

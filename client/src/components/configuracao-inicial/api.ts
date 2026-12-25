@@ -23,7 +23,8 @@ async function pedir<T>(url: string, init: RequestInit = {}): Promise<T> {
   const corpo = resposta.status === 204 ? undefined : await resposta.json().catch(() => null);
   if (perfil !== perfilAtual()) throw new Error("O perfil mudou. Reabra a configuração inicial.");
   if (!resposta.ok) throw new Error(corpo?.error ?? `Erro HTTP ${resposta.status}`);
-  if (corpo === null) throw new Error("A resposta do servidor está incompleta. Tente novamente.");
+  if (corpo === null || (corpo === undefined && url !== "/api/configuracao-inicial/dispensar"))
+    throw new Error("A resposta do servidor está incompleta. Tente novamente.");
   return corpo as T;
 }
 
@@ -47,7 +48,10 @@ export function statusConfiguracaoInicial(recarregar = false) {
       if (cache === consulta && atual === perfilAtual()) ouvintes.forEach((f) => f(s));
       return s;
     }).catch((e) => {
-      if (cache === consulta) cache = null;
+      if (cache === consulta) {
+        cache = null;
+        carregando = false;
+      }
       throw e;
     }).finally(() => { if (cache === consulta) carregando = false; });
     cache = consulta;

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearSessao, setSessao } from "../../lib/auth";
 import {
-  esquecerStatusConfiguracaoInicial, marcarConfiguracaoInicial, ouvirStatus, publicarStatus,
+  dispensarConfiguracaoInicial, esquecerStatusConfiguracaoInicial, marcarConfiguracaoInicial, ouvirStatus, publicarStatus,
   statusConfiguracaoInicial, type StatusConfiguracaoInicial,
 } from "./api";
 
@@ -54,8 +54,13 @@ describe("Leitura compartilhada do assistente", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it("permite uma nova leitura após um retorno incompleto", async () => {
-    fetch.mockResolvedValueOnce(new Response("")).mockResolvedValueOnce(Response.json(status));
+  it("aceita a dispensa do assistente sem corpo na resposta", async () => {
+    fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(dispensarConfiguracaoInicial()).resolves.toBeUndefined();
+  });
+
+  it.each([200, 204])("permite uma nova leitura após um retorno incompleto com HTTP %s", async codigo => {
+    fetch.mockResolvedValueOnce(new Response(null, { status: codigo })).mockResolvedValueOnce(Response.json(status));
     await expect(statusConfiguracaoInicial()).rejects.toThrow(/incompleta/);
     expect(await statusConfiguracaoInicial()).toEqual(status);
   });

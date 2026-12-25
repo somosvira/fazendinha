@@ -7,16 +7,20 @@ import { ouvirStatus, statusConfiguracaoInicial, type StatusConfiguracaoInicial 
 import { EIXOS_TEXTO, ROTA_CONFIGURACAO_INICIAL, esquecerRetorno, lerRetorno } from "./catalogo";
 import "./configuracao-inicial.css";
 
-/** Status compartilhado; null enquanto carrega ou se a consulta falhar (o banner simplesmente não aparece). */
-export function useStatusConfiguracaoInicial() {
-  const [status, setStatus] = useState<StatusConfiguracaoInicial | null>(null);
+/** Undefined durante a leitura, null nas telas sem banner ou se a leitura opcional falhar. */
+export function useStatusConfiguracaoInicial(ativo: boolean) {
+  const [status, setStatus] = useState<StatusConfiguracaoInicial | null>();
   useEffect(() => {
+    if (!ativo) {
+      setStatus(undefined);
+      return;
+    }
     let vivo = true;
     const parar = ouvirStatus((s) => { if (vivo) setStatus(s); });
-    statusConfiguracaoInicial().then((s) => { if (vivo) setStatus(s); }).catch(() => undefined);
+    statusConfiguracaoInicial().then((s) => { if (vivo) setStatus(s); }).catch(() => { if (vivo) setStatus(null); });
     return () => { vivo = false; parar(); };
-  }, []);
-  return status;
+  }, [ativo]);
+  return ativo ? status : null;
 }
 
 export function BannerConfiguracaoInicial({ status }: { status: StatusConfiguracaoInicial | null }) {
