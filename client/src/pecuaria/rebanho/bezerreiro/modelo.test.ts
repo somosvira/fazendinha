@@ -47,3 +47,20 @@ describe('Vigência da fase e coleira histórica',()=>{
     expect(faseParticipacao({...participacao,ate:'2026-10-29'},'2026-11-02')?.id).toBe('atual');
   });
 });
+
+it.each([
+  ["4", "33.33", "66.67", 13.33, 26.67],
+  ["4", "50", "50", 20, 20],
+  ["0.001", "50", "50", 0, 0.01],
+] as const)("fecha o total de dez animais com %s L e percentuais %s e %s", (litrosDia, a, b, primeira, segunda) => {
+  const grupo: Previsao["grupos"][number] = {
+    coleiraId: null, nome: "Grupo", cor: "#fff", litrosDia: String(Number(litrosDia) * 10), fornecidoLitros: "0", restanteLitros: "0",
+    participantes: Array.from({ length: 10 }, (_, i) => ({
+      animalId: String(i), participacaoId: String(i), faseVersaoId: "fase", litrosDia,
+      ofertas: [{ id: "z", identidadeId: "manha", ordem: 0, percentual: a }, { id: "a", identidadeId: "tarde", ordem: 1, percentual: b }],
+    })),
+  };
+  expect(volumePrevisto(grupo, "manha")).toBe(primeira);
+  expect(volumePrevisto(grupo, "tarde")).toBe(segunda);
+  expect(primeira + segunda).toBeCloseTo(volumePrevisto(grupo, ""), 3);
+});

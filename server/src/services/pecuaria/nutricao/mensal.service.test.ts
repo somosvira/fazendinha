@@ -10,14 +10,17 @@ const mocks = vi.hoisted(() => ({
       count: vi.fn(),
     },
     consumoDiario: {
+      findMany: vi.fn(),
+      create: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       updateMany: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
     },
     requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() },
     localizacaoAnimal: { findMany: vi.fn() },
-    lote: { findFirst: vi.fn() },
-    vigenciaDietaLote: { findFirst: vi.fn() },
+    lote: { findFirst: vi.fn(), findMany: vi.fn() },
+    vigenciaDietaLote: { findFirst: vi.fn(), findMany: vi.fn() },
     itemConsumoDiario: {
       update: vi.fn(),
       upsert: vi.fn(),
@@ -50,6 +53,7 @@ vi.mock("../rebanho/regras.js", async (original) => ({
 }));
 import {
   confirmarMes,
+  processarPendentes,
   reconciliarMes,
   consultarMeses,
   configuracaoEfetiva,
@@ -128,6 +132,9 @@ function mes(modelo = "AUTOMATICO") {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.leite.mockResolvedValue(new Map());
+  mocks.tx.vigenciaDietaLote.findMany.mockResolvedValue([
+    { desde: new Date("2026-10-31"), ate: null, dieta: { itens: [] } },
+  ]);
   mocks.tx.mesNutricao.findFirst.mockResolvedValue(mes());
   mocks.tx.lote.findFirst.mockResolvedValue({
     id: "lote",
@@ -313,4 +320,76 @@ it("preserva versão documental da dieta e mascara custo individual", () => {
   expect(dto.custoConhecido).toBeNull();
   expect(dto.itens[0].custoConhecido).toBeNull();
   expect(dto.origem).toBe("DIARIO");
+});
+
+it("fecha o período aplicável mesmo quando a primeira dieta começa após a adoção", async () => {
+  mocks.tx.mesNutricao.findFirst.mockResolvedValue({ ...mes(), inicio: new Date("2026-10-01") });
+  await expect(confirmarMes("mes", 1, 1, pedido())).resolves.toEqual({ id: "mes" });
+});
+
+it("bloqueia a revisão se faltar um dia em que havia dieta mensal", async () => {
+  mocks.tx.mesNutricao.findFirst.mockResolvedValue({ ...mes(), inicio: new Date("2026-10-01") });
+  mocks.tx.vigenciaDietaLote.findMany.mockResolvedValue([
+    { desde: new Date("2026-10-30"), ate: null, dieta: { itens: [] } },
+  ]);
+  await expect(confirmarMes("mes", 1, 1, pedido())).rejects.toThrow("dias não processados");
+  expect(mocks.ajustar).not.toHaveBeenCalled();
+});
+
+describe("fila de consumo diário até 01/11", () => {
+  const vigencia = (desde: string, ate?: string, leite = false) => ({
+    desde: new Date(desde), ate: ate ? new Date(ate) : null,
+    dieta: { itens: leite ? [{ produtoId: "leite" }] : [] },
+  });
+  function preparar(intervalos: ReturnType<typeof vigencia>[]) {
+    const tx = mocks.tx;
+    tx.configuracaoNutricao.findMany.mockResolvedValue([
+      { id: "cfg", propriedadeId: 1, loteId: null, desde: new Date("2026-09-01"), modelo: "PROVISORIO" },
+    ]);
+    tx.lote.findMany.mockResolvedValue([{ id: "lote", propriedadeId: 1 }]);
+    tx.vigenciaDietaLote.findMany.mockResolvedValue(intervalos);
+    tx.mesNutricao.findMany.mockResolvedValue([]);
+    tx.mesNutricao.upsert.mockResolvedValue({ id: "mes", revisadoEm: null });
+    const dias = new Set<string>();
+    tx.consumoDiario.findMany.mockImplementation(async ({ where }) =>
+      where.OR ? [] : [...dias].map(d => ({ data: new Date(d) })));
+    tx.consumoDiario.create.mockImplementation(async ({ data }) => {
+      const dia = data.data.toISOString().slice(0, 10);
+      expect(dias.has(dia)).toBe(false);
+      dias.add(dia);
+      return { id: dia };
+    });
+    tx.consumoDiario.findUniqueOrThrow.mockResolvedValue({ mes: { configuracao: { modelo: "PROVISORIO" } } });
+    return dias;
+  }
+
+  it("salta mais de um mês sem dieta e não repete a primeira rodada", async () => {
+    const dias = preparar([vigencia("2026-10-10")]);
+    expect((await processarPendentes("lote", 1)).executados).toBe(23);
+    expect((await processarPendentes("lote", 1)).executados).toBe(0);
+    expect([...dias][0]).toBe("2026-10-10");
+    expect([...dias].at(-1)).toBe("2026-11-01");
+  });
+
+  it("limita uma rodada, continua na próxima e recupera uma lacuna retroativa", async () => {
+    const dias = preparar([vigencia("2026-09-01")]);
+    expect((await processarPendentes("lote", 1)).executados).toBe(31);
+    expect((await processarPendentes("lote", 1)).executados).toBe(31);
+    expect(dias.delete("2026-09-02")).toBe(true);
+    expect((await processarPendentes("lote", 1)).executados).toBe(1);
+    expect(dias.has("2026-09-02")).toBe(true);
+  });
+
+  it("respeita pausas, leite próprio e competências já revisadas", async () => {
+    mocks.leite.mockImplementation(async (_, ids: string[]) =>
+      new Map(ids.filter(id => id === "leite").map(id => [id, "DO_SITIO"])));
+    const dias = preparar([
+      vigencia("2026-09-01", "2026-10-02"),
+      vigencia("2026-10-03", "2026-10-30", true),
+      vigencia("2026-10-31"),
+    ]);
+    mocks.tx.mesNutricao.findMany.mockResolvedValue([{ competencia: new Date("2026-09-01"), revisadoEm: new Date() }]);
+    await processarPendentes("lote", 1);
+    expect([...dias]).toEqual(["2026-10-01", "2026-10-31", "2026-11-01"]);
+  });
 });
