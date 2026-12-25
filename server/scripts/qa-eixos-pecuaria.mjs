@@ -22,9 +22,15 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
   const sufixo = randomUUID().slice(0, 8);
   const ir = caminho => page.goto(base + "/pecuaria" + caminho, { waitUntil: "domcontentloaded" });
   const ficha = (id, hash = "geral") => ir(`/rebanho/animais/${id}#${hash}`);
+  const headers = { Authorization: `Bearer ${token}`, "X-Propriedade-Id": String(propriedadeId) };
   const enviar = (caminho, dados) => page.request.post(base + raiz + caminho, {
-    headers: { Authorization: `Bearer ${token}`, "X-Propriedade-Id": String(propriedadeId) }, data: { propriedadeId, ...dados },
+    headers, data: { propriedadeId, ...dados },
   });
+  const consultar = async (caminho, params) => {
+    const resposta = await page.request.get(base + raiz + caminho, { headers, params });
+    if (!resposta.ok()) throw new Error(`GET ${caminho} HTTP ${resposta.status()} · ${await resposta.text()}`);
+    return resposta.json();
+  };
   const preparar = async (caminho, dados) => {
     const resposta = await enviar(caminho, dados);
     if (!resposta.ok()) throw new Error(`Fixture ${caminho} HTTP ${resposta.status()} · ${await resposta.text()}`);
@@ -166,6 +172,90 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(afericoes[0].litros.toString(), "13.275");
     assert.equal(afericoes[0].lactacaoId, lactacao.id);
     assert.equal(afericoes[0].dataOperacional.toISOString().slice(0, 10), hoje);
+  });
+
+  await verificar("Ciclo da matriz · abrir lactação no parto e secar com a pesagem da data", async () => {
+    const animal = await criarAnimal("secagem");
+    const dataParto = deslocar(hoje, -6);
+    const parto = await preparar("/reproducao/partos", {
+      chave: randomUUID(), animalId: animal.id, data: dataParto, semTentativa: true, tipo: "NATIMORTO", crias: [],
+    });
+    const lactacoes = await prisma.lactacaoAnimal.findMany({ where: { animalId: animal.id } });
+    assert.equal(lactacoes.length, 1);
+    const [lactacao] = lactacoes;
+    assert.equal(lactacao.propriedadeId, propriedadeId);
+    assert.equal(lactacao.partoId, parto.id);
+    assert.equal(lactacao.origem, "PARTO_AUTOMATICO");
+    assert.equal(lactacao.inicio.toISOString().slice(0, 10), dataParto);
+    assert.equal(lactacao.encerradaEm, null);
+    await ficha(animal.id, "producao");
+    const situacao = page.locator("#lactacao-atual-animal");
+    const datas = botao(situacao, "Ver datas da lactação");
+    await datas.getByText("6", { exact: true }).waitFor();
+    await datas.click();
+    await botao(page, "Registrar secagem").click();
+    const motivo = "Secagem conferida na fazenda " + sufixo;
+    await page.locator("#secagem-motivo").fill(motivo);
+    await selecionar(page, page.locator("#peso-secagem-acao"), "REGISTRAR");
+    await page.locator("#peso-secagem-data").fill(hoje.split("-").reverse().join("/"));
+    await page.locator("#peso-secagem-pesoKg").fill("512.75");
+    await gravar(page.locator('button[form="form-encerrar-lactacao"]'), `/reproducao/lactacoes/${lactacao.id}/encerramento`);
+    const seca = await prisma.lactacaoAnimal.findUniqueOrThrow({
+      where: { id: lactacao.id },
+      include: { vinculosPesagemSecagem: { where: { revogadoEm: null }, include: { pesagem: true } } },
+    });
+    assert.equal(seca.encerramentoPropriedadeId, propriedadeId);
+    assert.equal(seca.encerradaEm.toISOString().slice(0, 10), hoje);
+    assert.equal(seca.motivoEncerramento, motivo);
+    assert.equal(seca.vinculosPesagemSecagem.length, 1);
+    const [{ pesagem }] = seca.vinculosPesagemSecagem;
+    assert.equal(pesagem.animalId, animal.id);
+    assert.equal(pesagem.propriedadeId, propriedadeId);
+    assert.equal(pesagem.pesoKg.toString(), "512.75");
+    assert.equal(pesagem.data.toISOString().slice(0, 10), hoje);
+    await botao(situacao, "Ver datas da secagem").waitFor();
+    await page.reload();
+    await botao(situacao, "Ver datas da secagem").getByText("0", { exact: true }).waitFor();
+    assert.equal(await prisma.lactacaoAnimal.count({ where: { animalId: animal.id, encerradaEm: null } }), 0);
+  });
+
+  await verificar("Custo da matriz e do leite · distinguir exame sem valor de procedimento não aplicável", async () => {
+    const animal = await criarAnimal("custo", { partosAntesDaEntrada: 1 });
+    await preparar("/reproducao/lactacoes", {
+      chave: randomUUID(), animalId: animal.id, inicio: deslocar(hoje, -30), motivo: "Lactação em curso na entrada",
+    });
+    const tipo = await preparar("/sanidade/tipos-exame", { nome: "Exame para custo " + sufixo, tipoResultado: "NUMERO", unidade: "kg" });
+    await preparar("/sanidade/exames/coletivos", { chave: randomUUID(), itens: [{
+      animalId: animal.id, propriedadeId, tipoExameId: tipo.id, data: hoje, resultadoNumero: 4.125,
+    }] });
+    const exame = await prisma.exameAnimal.findFirstOrThrow({ where: { animalId: animal.id, propriedadeId, tipoExameId: tipo.id, status: "VALIDO" } });
+    const periodo = { animalId: animal.id, inicio: hoje, fim: hoje };
+    const antes = await consultar("/custos", periodo);
+    assert.equal(antes.totalConhecido, null);
+    assert.equal(antes.componentesPendentes, 1);
+    assert.equal(antes.componentes[0].fonteId, exame.id);
+    await ficha(animal.id, "reproducao");
+    await botao(page.getByRole("navigation", { name: "Consultas da matriz" }), "Custos diretos").click();
+    await botao(page, "Ajustar custos").click();
+    const editor = page.locator(".custos-classificacao");
+    await selecionar(page, editor.getByRole("combobox").first(), "EXAME:" + exame.id);
+    await selecionar(page, editor.locator("label").filter({ hasText: "Finalidade gerencial" }).getByRole("combobox"), "REPRODUCAO");
+    await editor.getByRole("checkbox", { name: "Serviço/procedimento não aplicável" }).click();
+    await editor.getByLabel("Motivo da classificação").fill("Exame sem serviço cobrado " + sufixo);
+    await gravar(botao(page, "Salvar classificação"), "/custos/classificacao", "PUT");
+    const classe = await prisma.classificacaoCustoPecuaria.findUniqueOrThrow({ where: { exameId: exame.id } });
+    assert.equal(classe.finalidade, "REPRODUCAO");
+    assert.equal(classe.servicoNaoAplicavel, true);
+    const depois = await consultar("/custos", periodo);
+    assert.equal(depois.totalConhecido, "0.00");
+    assert.equal(depois.componentesPendentes, 0);
+    const leite = await consultar("/leite/custos", periodo);
+    assert.equal(leite.animais.length, 1);
+    assert.equal(leite.animais[0].animalId, animal.id);
+    assert.equal(leite.consolidado.custos.totalConhecido, depois.totalConhecido);
+    assert.equal(leite.consolidado.producao.litros, null);
+    assert.equal(leite.consolidado.custoPorLitro, null);
+    assert.equal(leite.consolidado.situacao, "NAO_APURADO");
   });
 
   await verificar("Visitas · criar uma visita veterinária e abrir a seleção livre", async () => {
