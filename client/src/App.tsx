@@ -602,10 +602,12 @@ export function App() {
   // pendente e a pessoa não tiver escolhido "continuar depois", abre o assistente no lugar da página inicial.
   useEffect(() => {
     if (!usuario || !(usuario.dono || (usuario.flags.includes("lancar") && usuario.abas.includes("cadastros")))) return;
-    const caminho = window.location.pathname;
-    if (modoAppAtivo() || (caminho !== "/" && caminho !== new URL(paginaInicialAutorizada(usuario), window.location.origin).pathname)) return;
     const chave = `terrano:configuracao-inicial:verificada:${usuario.id}`;
     try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, "1"); } catch { /* segue sem lembrar */ }
+    // O primeiro acesso por link direto também conta. Não interromper uma
+    // navegação posterior ao Financeiro para abrir o assistente de boas-vindas.
+    const caminho = window.location.pathname;
+    if (modoAppAtivo() || (caminho !== "/" && caminho !== new URL(paginaInicialAutorizada(usuario), window.location.origin).pathname)) return;
     const inicio = window.location.href;
     statusConfiguracaoInicial().then((s) => {
       if (getUsuario()?.id !== usuario.id || inicio !== window.location.href || modoAppAtivo()) return;

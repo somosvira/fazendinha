@@ -153,4 +153,6 @@ it.each([
   const topo = await screen.findByRole('button', { name: /Sítio ativo:/ });
   expect(topo.getAttribute("aria-label")).toContain(nome);
   expect(new Set(lista)).toEqual(new Set([esperado]));
+  expect(sessionStorage.getItem("terrano:configuracao-inicial:verificada:712")).toBe("1");
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === "/api/configuracao-inicial")).toBe(false);
 }, 30000);
