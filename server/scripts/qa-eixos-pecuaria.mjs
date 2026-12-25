@@ -629,7 +629,10 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       assert.equal(parto.CriaParto.length, 1);
       const [cria] = parto.CriaParto;
       assert.equal(cria.Animal.brinco, grupo[i].cria);
-      assert.equal(cria.Animal.maeId, matriz.id);
+      // O parto prova quem gestou a cria. Sem tentativa ou declaração de
+      // genética, a mãe genética precisa continuar desconhecida.
+      assert.deepEqual([parto.animalId, cria.partoId, cria.animalId], [matriz.id, parto.id, cria.Animal.id]);
+      assert.deepEqual([cria.Animal.maeId, cria.Animal.maeExternaId], [null, null]);
       assert.equal(cria.vinculosPesagem.length, 1);
       const [{ pesagem }] = cria.vinculosPesagem;
       assert.equal(pesagem.animalId, cria.animalId);
