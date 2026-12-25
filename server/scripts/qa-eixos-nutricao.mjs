@@ -75,6 +75,13 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
     assert.ok((await devolucao).ok());
     await justificativa.waitFor({ state: "hidden" });
     assert.equal((await consulta(rota)).status, "ESTORNADO");
+    await page.getByText(/excluído dos custos atuais/).waitFor();
+    const fechar = page.getByRole("dialog").getByRole("button", { name: "Fechar", exact: true });
+    await fechar.click();
+    await page.waitForURL(url => !url.searchParams.has("acao"));
+    await fechar.click();
+    await page.waitForURL(url => !url.searchParams.has("fechamentoId"));
+    assert.equal(await page.getByText("Descartar alterações?", { exact: true }).count(), 0);
     const lancamentos = await movimentos();
     assert.equal(lancamentos.length, 3);
     assert.equal(lancamentos.filter(m => Number(m.quantidade) === 2.8).length, 2);
