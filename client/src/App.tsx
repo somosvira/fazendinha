@@ -13,7 +13,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
  * são mascarados quando o perfil não tem a flag verValores.
  */
 
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
 import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
 import { Header } from "./components/Header";
@@ -36,7 +36,7 @@ import { EscopoSitioTopo } from "./components/FarmPicker";
 import { AvisoTrocaSitio } from "./components/AvisoTrocaSitio";
 import { EscolhaSitioGravacao } from "./components/EscolhaSitioGravacao";
 import { ProtecaoHistoricoManejo } from "./pecuaria/rebanho/manejo/HistoricoManejo";
-import { executarComGuardaNavegacao } from "./navegacaoGuardada";
+import { executarComGuardaNavegacao, instalarGuardaHistorico } from "./navegacaoGuardada";
 import { parseProdutoEstoqueId } from "./router";
 import { CommandPalette } from "./components/CommandPalette";
 const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ default: m.PaginaMetas })));
@@ -144,6 +144,8 @@ function fixarSitioNaUrlDoPainel(sitio: number | null) {
 }
 
 export function App() {
+  useLayoutEffect(instalarGuardaHistorico, []);
+
   // Atualiza o parser de rotas públicas após mudanças no histórico.
   const [locationRevision, setLocationRevision] = useState(0);
   const authRoute = useMemo(
