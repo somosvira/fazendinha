@@ -1,3 +1,4 @@
+import { eixoAvisos } from "./avisos/navegacao";
 import { ACESSO_IA_METAS_ATIVO } from "./featureFlags";
 import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
@@ -53,6 +54,14 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const dono = !!usuario.dono;
   // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
+  const eixo = eixoAvisos(tab);
+  if (eixo) {
+    if (usuario.id < 1 || usuario.status !== "ATIVO") return false;
+    if (eixo === "geral") return podeAcessarTab(usuario, "estoque-avisos") || podeAcessarTab(usuario, "financeiro-avisos") || podeAcessarTab(usuario, "pec-avisos");
+    if (eixo === "estoque") return podeAcessarTab(usuario, "estoque");
+    if (eixo === "pecuaria") return podeAcessarTab(usuario, "pec-rebanho");
+    return dono || (podeAcessarTab(usuario, "gastos") && usuario.flags.includes("verValores"));
+  }
   if ((tab === "recorrentes" || tab === "pessoas" || tab === "relatorios") && (usuario.id <= 0 || usuario.status !== "ATIVO")) return false;
   const admin = dono || usuario.flags.includes("gerenciarAcessos");
   const gestao = admin || !usuario.flags.includes("restringirGestao");
@@ -85,6 +94,11 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
 export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boolean {
   const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
+  if (tab && eixoAvisos(tab) && url.searchParams.has("filtro")) {
+    const filtro = url.searchParams.get("filtro");
+    const local = filtro === "pecuaria" ? "pec-avisos" : filtro === "financeiro" ? "financeiro-avisos" : filtro === "estoque" ? "estoque-avisos" : null;
+    if (!local || (tab !== "avisos" && tab !== local) || !podeAcessarTab(usuario, local)) return false;
+  }
   const tablet = /^\/pecuaria\/sanidade\/tablet(?:\/(aprovacao|templates))?\/?$/.exec(url.pathname);
   if (pecuariaSomenteLeitura(usuario) && (tablet || isNovoAnimalRebanho(url.pathname) || /^\/pecuaria\/visitas\/nova\/?$/.test(url.pathname))) return false;
   if (tablet) {

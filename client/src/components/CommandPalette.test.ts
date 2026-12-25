@@ -286,3 +286,17 @@ describe("busca só de animais (Ctrl/⌘ Shift K)", () => {
     await act(async()=>{await new Promise(r=>setTimeout(r,0));});
   });
 });
+
+it("oferece os quatro destinos de Avisos na busca respeitando os acessos", () => {
+  const { rerender } = render(h(CommandPalette, baseProps()));
+  fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: "avisos" } });
+  for (const pagina of ["Avisos gerais", "Avisos de estoque", "Avisos financeiros", "Avisos da pecuária"]) {
+    expect(screen.getByText(pagina)).toBeTruthy();
+  }
+  const props = baseProps({ podeVer: t => t === "avisos" || t === "estoque-avisos" });
+  rerender(h(CommandPalette, props));
+  expect(screen.queryByText("Avisos financeiros")).toBeNull();
+  expect(screen.queryByText("Avisos da pecuária")).toBeNull();
+  fireEvent.click(screen.getByText("Avisos de estoque"));
+  expect(props.onNav).toHaveBeenCalledWith("estoque-avisos", undefined, "/estoque/avisos");
+});

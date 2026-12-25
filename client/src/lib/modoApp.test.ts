@@ -92,3 +92,12 @@ describe("app do tablet da sanidade", () => {
     expect(document.head.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
   });
 });
+
+it("restringe os avisos no app a Estoque e Financeiro até para o proprietário", () => {
+  definirModoAppParaTeste(true);
+  for (const caminho of ["/avisos", "/estoque/avisos", "/financeiro/avisos"]) {
+    expect(podeAcessarCaminho(dono, caminho)).toBe(true);
+  }
+  expect(podeAcessarCaminho(dono, "/pecuaria/avisos")).toBe(false);
+  expect(podeAcessarCaminho(dono, "/avisos?filtro=pecuaria")).toBe(false);
+});

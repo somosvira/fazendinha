@@ -1,3 +1,4 @@
+import { caminhoEntreAvisos, eixoAvisos } from "./avisos/navegacao";
 import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/busca-contrato";
 import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
@@ -76,6 +77,7 @@ const CentralRelatorios = lazy(() => import("./relatorios/CentralRelatorios"));
 const RebanhoContent = lazy(() => import("./pecuaria/rebanho/RebanhoContent").then(m => ({ default: m.RebanhoContent })));
 const Sanidade = lazy(() => import("./pecuaria/rebanho/sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
 const BezerreiroModulo = lazy(() => import("./pecuaria/rebanho/bezerreiro/BezerreiroModulo").then(m => ({ default: m.BezerreiroModulo })));
+const Avisos = lazy(() => import("./avisos/Avisos").then(m => ({ default: m.Avisos })));
 const LeiteModulo = lazy(() => import("./pecuaria/rebanho/leite/LeiteModulo").then(m => ({ default: m.LeiteModulo })));
 const Nutricao = lazy(() => import("./pecuaria/rebanho/nutricao/Nutricao").then(m => ({ default: m.Nutricao })));
 const EstoqueContent = lazy(() => import("./estoque/EstoqueContent").then(m => ({ default: m.EstoqueContent })));
@@ -375,7 +377,8 @@ export function App() {
       const contextoGerencial = t === "gerencial" && propAtiva != null
         ? `?${new URLSearchParams({ propriedadeId: String(propAtiva) })}`
         : "";
-      const alvo = t === "recorrentes" ? caminhoFolha()
+      const alvo = eixoAvisos(t) && eixoAvisos(tab) ? caminhoEntreAvisos(t, window.location.search)
+        : t === "recorrentes" ? caminhoFolha()
         : t === "config" && (naCentralFinanceira() || tab === "recorrentes" || tab === "pessoas" || tab === "cadastros" || tab === "plano")
           ? caminhoFolha("central")
           : tabToPath(t) + contextoGerencial;
@@ -612,6 +615,7 @@ export function App() {
     return ABAS.flatMap((aba): NavTab[] => {
       if (aba.id === "gastos") {
         const itens: NavTab[] = [];
+        if (podeAcessarTab(usuario, "financeiro-avisos")) itens.push({ id: "financeiro-avisos", label: "Avisos" });
         if (podeAcessarTab(usuario, "gastos")) itens.push({ id: "gastos", label: "Compromissos" });
         if (podeAcessarTab(usuario, "recorrentes")) itens.push({ id: "recorrentes", label: "Folha de pagamento" });
         if (podeAcessarTab(usuario, "pessoas")) itens.push({ id: "pessoas", label: "Pessoas" });
@@ -754,8 +758,11 @@ export function App() {
   }); };
   const centralLegada = tab === "cadastros" && !paginaConfiguracaoAtual();
   const lancarPecuaria = !somenteConsulta() && podeLancarPecuaria(effectiveUser);
+  const eixoDeAvisos = eixoAvisos(tab);
   const conteudo = !podeAcessarCaminho(usuario, window.location.pathname + window.location.search)
     ? <GatedTab user={effectiveUser} abaLabel="esta área" />
+    : eixoDeAvisos
+    ? <Avisos key={eixoDeAvisos + ":" + (propAtiva ?? "todos")} eixo={eixoDeAvisos} />
     : tab === "metas"
     ? <PaginaMetas propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
     : tab === "assistente" && modoAppAtivo()
@@ -783,7 +790,7 @@ export function App() {
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
-    ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
+    ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent podeVerAvisos={canAccessTab("estoque-avisos")} />)
     : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores} podeAbrirOperacao={canAccessTab("lancar")} />
     : (tab === "recorrentes" || tab === "config" && isConfiguracaoFolha(window.location.pathname)) ? <GastosRecorrentesPage key={window.location.pathname + ":" + propAtiva + ":" + podeVerValores} propriedadeId={propAtiva} onNav={navegarTab} podeVerValores={podeVerValores} podeLancar={podeVerValores && podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
     : !centralLegada && (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
@@ -892,7 +899,7 @@ export function App() {
         modo={modoBusca}
         onFechar={() => setBuscaAberta(false)}
         onNav={(t, _entidadeId, caminho) => {
-          if (!caminho) { navegarTab(t); return; }
+          if (!caminho || (eixoAvisos(t) && caminho === tabToPath(t))) { navegarTab(t); return; }
           void executarComGuardaNavegacao(() => {
             if (!caminhoDisponivel(caminho)) return;
             const destino = new URL(caminho, window.location.origin);

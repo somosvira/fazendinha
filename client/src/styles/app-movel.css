@@ -126,6 +126,8 @@ html[data-modo-app] .app-movel-aba[aria-current="page"] { color: var(--app-movel
 
 /* ---------- folha "Mais" ---------- */
 html[data-modo-app] .app-movel-mais {
+  max-height: 90dvh;
+  overflow-y: auto;
   padding-bottom: env(safe-area-inset-bottom);
 }
 html[data-modo-app] .app-movel-mais-titulo {
