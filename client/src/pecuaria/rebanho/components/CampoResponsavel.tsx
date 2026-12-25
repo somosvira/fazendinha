@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CampoFormulario } from "../../../financeiro/PainelCadastro";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
+import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { getUsuario } from "../../../lib/auth";
 import { listarResponsaveis } from "./responsaveis-api";
@@ -37,14 +38,45 @@ export function comoResponsavel(valor: unknown): Responsavel {
 /** Ligado e incompleto: pessoa de fora sem nome. */
 export const responsavelIncompleto = (valor: Responsavel) => valor.tipo === "externo" && !valor.nome.trim();
 
-let cache: Promise<{ id: number; nome: string }[]> | null = null;
-/** A lista muda pouco: uma consulta por carregamento da página. */
-export function carregarPessoasResponsaveis() {
-  cache ??= Promise.resolve().then(() => listarResponsaveis()).then((r) => r?.itens ?? []).catch((e) => { cache = null; throw e; });
-  return cache;
+type Pessoa = { id: number; nome: string };
+let cache: { usuario?: number; promessa: Promise<Pessoa[]> } | null = null;
+const interessados = new Set<() => void>();
+
+// O cabeçalho e as linhas da aplicação coletiva compartilham a consulta e a
+// recuperação. A lista é da fazenda e não depende do sítio selecionado.
+export function esquecerPessoasResponsaveis() {
+  cache = null;
+  interessados.forEach(atualizar => atualizar());
 }
-/** Só para testes: esquece a lista carregada. */
-export function esquecerPessoasResponsaveis() { cache = null; }
+
+export function usePessoasResponsaveis(livre: boolean) {
+  const usuario = getUsuario()?.id;
+  const [resposta, setResposta] = useState<{ usuario?: number; pessoas?: Pessoa[]; erro?: boolean }>();
+  useEffect(() => {
+    if (!livre) return;
+    let geracao = 0;
+    function carregar() {
+      const tentativa = ++geracao;
+      setResposta(undefined);
+      if (!cache || cache.usuario !== usuario) {
+        const promessa = Promise.resolve().then(() => listarResponsaveis()).then(r => r.itens);
+        cache = { usuario, promessa };
+      }
+      const pedido = cache;
+      pedido.promessa.then(pessoas => {
+        if (tentativa === geracao) setResposta({ usuario, pessoas });
+      }).catch(() => {
+        if (tentativa === geracao) setResposta({ usuario, erro: true });
+        if (pedido === cache) cache = null;
+      });
+    }
+    interessados.add(carregar);
+    carregar();
+    return () => { geracao++; interessados.delete(carregar); };
+  }, [livre, usuario]);
+  const atual = livre && resposta?.usuario === usuario ? resposta : undefined;
+  return { pessoas: atual?.pessoas, erro: atual?.erro, carregando: livre && !atual };
+}
 
 /**
  * Quem pode escolher o responsável: o dono e quem gerencia acessos (admin). Os demais registram em nome
@@ -62,16 +94,9 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
   obrigatorio?: boolean;
   classeInput?: string;
 }) {
-  const [pessoas, setPessoas] = useState<{ id: number; nome: string }[] | null>(null);
-  const [erro, setErro] = useState(false);
   const campoNome = useRef<HTMLInputElement>(null);
   const livre = podeEscolherResponsavel();
-  useEffect(() => {
-    if (!livre) return;
-    let vivo = true;
-    carregarPessoasResponsaveis().then((lista) => { if (vivo) setPessoas(lista); }).catch(() => { if (vivo) setErro(true); });
-    return () => { vivo = false; };
-  }, [livre]);
+  const { pessoas, erro, carregando } = usePessoasResponsaveis(livre);
   if (!livre) {
     // Registro novo fica em nome de quem lança; na correção, o responsável gravado não muda.
     const nome = valor.tipo === "nenhum" ? getUsuario()?.nome ?? "" : nomeResponsavel(valor);
@@ -84,7 +109,7 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
   const ordenadas = [...(pessoas ?? [])].sort((a, b) => Number(b.id === eu) - Number(a.id === eu));
   const selecionado = valor.tipo === "usuario" ? String(valor.id) : valor.tipo === "externo" ? EXTERNO : "";
   // Pessoa que saiu da lista (desativada) continua aparecendo enquanto estiver escolhida.
-  const foraDaLista = valor.tipo === "usuario" && pessoas && !pessoas.some((p) => p.id === valor.id);
+  const foraDaLista = valor.tipo === "usuario" && !pessoas?.some((p) => p.id === valor.id);
 
   return <>
     <CampoFormulario id={id} rotulo={rotulo} obrigatorio={obrigatorio} ajuda="Pessoas ativas com acesso à Pecuária. Para quem não usa o sistema, escolha Pessoa de fora da fazenda.">
@@ -96,12 +121,16 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
         }}>
         <option value="">{obrigatorio ? "Escolha quem fez" : "Não informado"}</option>
         {ordenadas.map((pessoa) => <option key={pessoa.id} value={String(pessoa.id)}>{pessoa.id === eu ? `${pessoa.nome} (você)` : pessoa.nome}</option>)}
-        {foraDaLista && <option value={String(valor.id)}>{valor.nome || "Pessoa escolhida"} (inativa)</option>}
+        {foraDaLista && <option value={String(valor.id)}>{valor.nome || "Pessoa escolhida"}{pessoas && " (inativa)"}</option>}
         <option value={EXTERNO}>Pessoa de fora da fazenda…</option>
       </SelectCampo>}
     </CampoFormulario>
     {/* Falha ao carregar não invalida o campo: ainda dá para informar alguém de fora. */}
-    {erro && <p role="status" className="-mt-2 text-xs text-ink-3">Não foi possível carregar as pessoas da fazenda. Use Pessoa de fora da fazenda ou tente de novo mais tarde.</p>}
+    {carregando && <p role="status" aria-busy="true" className="text-xs text-muted-foreground">Carregando responsáveis…</p>}
+    {erro && <div role="alert" className="text-sm text-destructive">
+      Não foi possível carregar as pessoas da fazenda. Você ainda pode informar uma pessoa de fora.
+      <Button type="button" variant="link" onClick={esquecerPessoasResponsaveis}>Tentar novamente</Button>
+    </div>}
     {valor.tipo === "externo" && <CampoFormulario id={`${id}-externo`} rotulo="Nome do responsável" obrigatorio ajuda="Veterinário, técnico ou prestador que não usa o sistema.">
       {(p) => <Input {...p} ref={campoNome} className={classeInput} required maxLength={160} value={valor.nome} onChange={(e) => onChange({ tipo: "externo", nome: e.target.value })} />}
     </CampoFormulario>}

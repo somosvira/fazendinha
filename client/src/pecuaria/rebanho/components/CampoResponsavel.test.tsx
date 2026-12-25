@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listarResponsaveis } from "./responsaveis-api";
 import { useState } from "react";
 import "../../../lib/controles.fixture";
 import { CampoResponsavel, esquecerPessoasResponsaveis, RESPONSAVEL_VAZIO, responsavelIncompleto, responsavelParaPayload, type Responsavel } from "./CampoResponsavel";
@@ -19,6 +20,23 @@ function Exemplo({ inicial = RESPONSAVEL_VAZIO }: { inicial?: Responsavel }) {
 describe("CampoResponsavel (#404)", () => {
   beforeEach(() => { esquecerPessoasResponsaveis(); sessao.usuario = { id: 7, nome: "Rafael Toledo", dono: true, flags: [] }; });
   afterEach(cleanup);
+
+  it("compartilha a tentativa entre campos e conserva o nome externo durante uma falha", async () => {
+    const consulta = vi.mocked(listarResponsaveis).mockClear().mockRejectedValueOnce(new Error("Sem rede"));
+    render(<><Exemplo inicial={{ tipo: "externo", nome: "Ana" }} />
+      <CampoResponsavel id="outro" rotulo="Outro" valor={RESPONSAVEL_VAZIO} onChange={() => {}} /></>);
+    expect(screen.getAllByRole("status")).toHaveLength(2);
+    const tentar = await screen.findAllByRole("button", { name: "Tentar novamente" });
+    expect(tentar).toHaveLength(2);
+    expect(consulta).toHaveBeenCalledTimes(1);
+    fireEvent.click(tentar[0]);
+    await waitFor(() => expect(screen.queryAllByRole("status")).toHaveLength(0));
+    expect(consulta).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByDisplayValue("Ana")).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Outro" }));
+    expect(await screen.findByRole("option", { name: "Fellipe Martins" })).toBeTruthy();
+  });
 
   it("lista as pessoas da fazenda com você primeiro e a opção de pessoa de fora no fim", async () => {
     render(<Exemplo />);
