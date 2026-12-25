@@ -87,7 +87,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const [modo, setModo] = useState<ModoConferencia>("DIFERENCA");
   const [busca, setBusca] = useState("");
   const [entradas, setEntradas] = useState<Record<string, Entrada>>({});
-  const [previas, setPrevias] = useState<Record<string, { chave: string; previa: PreviaAjusteDTO }>>({});
+  const [previas, setPrevias] = useState<Record<string, { chave: string | null; previa: PreviaAjusteDTO }>>({});
   const [resultados, setResultados] = useState<Record<string, Resultado>>({});
   const [revisando, setRevisando] = useState(false);
   const [justificativa, setJustificativa] = useState(() => `Conferência ${hojeCurto()}${getUsuario()?.nome ? ` · ${getUsuario()!.nome}` : ""}`);
@@ -186,32 +186,59 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     const custo = custoPorBase(produto, entrada.custo);
     const dados = { produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca,
       ...(partidas ? { partidas } : {}), ...(custo != null ? { custoUnitario: custo } : {}) };
-    return [{ dados, chave: JSON.stringify(dados) }];
+    return [{ dados, chave: JSON.stringify([dados, entrada.lote]) }];
   });
   const chaves = new Map(consultas.map(c => [c.dados.produtoId, c.chave]));
-  const chavePrevias = JSON.stringify(consultas.map(c => c.chave));
+  // Uma edição afeta apenas a prévia daquele produto. Linhas ocultas pela
+  // busca continuam na conferência e conservam sua própria consulta.
+  const agendadas = useRef(new Map<string, { chave: string; cancelar: () => void }>());
   useEffect(() => {
-    if (!consultas.length) { setPrevias({}); return; }
-    const controle = new AbortController();
-    const temporizador = window.setTimeout(() => {
-      for (const { dados, chave } of consultas) {
-        const receber = (previa: PreviaAjusteDTO) => {
-          if (controle.signal.aborted) return;
-          const id = dados.produtoId;
-          setPrevias(atual => ({ ...atual, [id]: { chave, previa } }));
-          // Uma recarga disparada por outra linha não substitui a revisão desta quantidade.
-          if (previa.saldoMudou) setEntradas(atual => !atual[id] || atual[id].saldoEmRevisao === previa.saldoAnterior ? atual
-            : { ...atual, [id]: { ...atual[id], saldoEmRevisao: previa.saldoAnterior } });
-        };
+    const ativas = agendadas.current;
+    return () => {
+      for (const pedido of ativas.values()) pedido.cancelar();
+      ativas.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const ativas = agendadas.current;
+    const invalidadas = new Set<string>();
+    for (const [id, pedido] of ativas) {
+      if (chaves.get(id) === pedido.chave) continue;
+      pedido.cancelar();
+      ativas.delete(id);
+      if (previas[id]) invalidadas.add(id);
+    }
+    if (invalidadas.size) setPrevias(atual => {
+      const novas = { ...atual };
+      for (const id of invalidadas) {
+        // Mantém os campos de custo montados durante a edição. Voltar ao
+        // valor anterior ainda exige a nova resposta antes da confirmação.
+        if (chaves.has(id) && novas[id]?.previa.semBase) novas[id] = { ...novas[id], chave: null };
+        else delete novas[id];
+      }
+      return novas;
+    });
+    for (const { dados, chave } of consultas) {
+      const id = dados.produtoId;
+      if (ativas.has(id)) continue;
+      const controle = new AbortController();
+      const receber = (previa: PreviaAjusteDTO) => {
+        if (controle.signal.aborted || !mesmoEscopo()) return;
+        setPrevias(atual => ({ ...atual, [id]: { chave, previa } }));
+        // Uma recarga disparada por outra linha não substitui a revisão desta quantidade.
+        if (previa.saldoMudou) setEntradas(atual => !atual[id] || atual[id].saldoEmRevisao === previa.saldoAnterior ? atual
+          : { ...atual, [id]: { ...atual[id], saldoEmRevisao: previa.saldoAnterior } });
+      };
+      const temporizador = window.setTimeout(() => {
+        if (!mesmoEscopo()) return;
         previaAjusteEstoque(dados, controle.signal)
           .then(receber)
           .catch(falha => receber({ saldoAnterior: dados.saldoEsperado, saldoNovo: dados.saldoEsperado + dados.diferenca, diferenca: dados.diferenca,
             saldoMudou: false, semBase: false, estimado: false, valorTotal: null, custoUnitario: null, impedimento: falha instanceof Error ? falha.message : String(falha) }));
-      }
-    }, 300);
-    return () => { controle.abort(); window.clearTimeout(temporizador); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chavePrevias]);
+      }, 300);
+      ativas.set(id, { chave, cancelar() { window.clearTimeout(temporizador); controle.abort(); } });
+    }
+  }, [chaves, consultas, mesmoEscopo, previas]);
 
   // Não liberar uma linha com a prévia de outro lote ou quantidade durante a espera.
   const previaPronta = (id: string) => entradas[id]?.reenvio?.previa
@@ -412,9 +439,10 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     return !nome || /^lote\b/i.test(nome) ? nome : `Lote ${nome}`;
   };
 
+  const alteradasPorId = new Map(alteradas.map(linha => [linha.produto.produtoId, linha]));
   const classeLinha = (produto: SaldoDTO) => {
     const id = produto.produtoId;
-    const linha = alteradas.find(l => l.produto.produtoId === id);
+    const linha = alteradasPorId.get(id);
     if (resultados[id] && !resultados[id].ok) return "conferencia-linha erro";
     if (linha && pendenciaDaLinha(linha) && previaPronta(id)) return "conferencia-linha pendente";
     return linha ? "conferencia-linha alterada" : "conferencia-linha";

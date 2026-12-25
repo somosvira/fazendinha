@@ -50,6 +50,91 @@ describe("conferência rápida do estoque", () => {
     expect(screen.getByText("1 produto alterado")).toBeTruthy();
   });
 
+  it("consulta uma vez cada produto e recalcula só a quantidade alterada", async () => {
+    const produtos = Array.from({ length: 10 }, (_, i) => saldo({ produtoId: "id-" + i, nome: "Produto " + i }));
+    render(<ConferenciaEstoque saldos={produtos} onConfirmado={vi.fn()} autoFoco={false} />);
+    const campo = (nome: string) => screen.getByLabelText("Somar ou retirar de " + nome);
+    for (const produto of produtos) {
+      fireEvent.change(campo(produto.nome), { target: { value: "1" } });
+      await aguardarPrevia();
+    }
+    expect(vi.mocked(previaAjusteEstoque).mock.calls.map(([dados]) => dados.produtoId)).toEqual(produtos.map(p => p.produtoId));
+    fireEvent.change(campo("Produto 6"), { target: { value: "3" } });
+    await aguardarPrevia();
+    expect(previaAjusteEstoque).toHaveBeenCalledTimes(11);
+    expect(previaAjusteEstoque).toHaveBeenLastCalledWith({ produtoId: "id-6", diferenca: 3, saldoEsperado: 2 }, expect.any(AbortSignal));
+  });
+
+  it("mantém a prévia da outra linha em curso e descarta uma resposta atrasada da linha reeditada", async () => {
+    let concluirA!: (p: PreviaAjusteDTO) => void;
+    let concluirB!: (p: PreviaAjusteDTO) => void;
+    vi.mocked(previaAjusteEstoque)
+      .mockReturnValueOnce(new Promise(resolve => { concluirA = resolve; }))
+      .mockReturnValueOnce(new Promise(resolve => { concluirB = resolve; }));
+    render(<ConferenciaEstoque saldos={[saldo({}), saldo({ produtoId: "p2", nome: "Banamine" })]} onConfirmado={vi.fn()} />);
+    const somar = (nome: string) => fireEvent.click(screen.getByRole("button", { name: "Aumentar " + nome }));
+    somar("Azium");
+    somar("Banamine");
+    await aguardarPrevia();
+    const [[, sinalA], [, sinalB]] = vi.mocked(previaAjusteEstoque).mock.calls;
+    somar("Azium");
+    expect(sinalA?.aborted).toBe(true);
+    expect(sinalB?.aborted).toBe(false);
+    await aguardarPrevia();
+    await act(async () => {
+      concluirB(previa({ valorTotal: 11.75 }));
+      concluirA(previa({ saldoMudou: true, saldoAnterior: 20, valorTotal: 999 }));
+    });
+    expect(previaAjusteEstoque).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText(/O saldo mudou para/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 2 ajustes" });
+    expect(within(modal).getByText("+R$ 11,75")).toBeTruthy();
+    expect(within(modal).getByText("+R$ 55,00")).toBeTruthy();
+  });
+
+  it("não envia a prévia agendada nem aceita resposta do sítio anterior depois da troca", async () => {
+    let concluir!: (p: PreviaAjusteDTO) => void;
+    vi.mocked(previaAjusteEstoque).mockReturnValueOnce(new Promise(resolve => { concluir = resolve; }));
+    setPropriedadeAtiva(3);
+    try {
+      const { unmount } = render(<ConferenciaEstoque saldos={[saldo({}), saldo({ produtoId: "p2", nome: "Banamine" })]} onConfirmado={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Aumentar Azium" }));
+      await aguardarPrevia();
+      fireEvent.click(screen.getByRole("button", { name: "Aumentar Banamine" }));
+      setPropriedadeAtiva(4);
+      await aguardarPrevia();
+      await act(async () => concluir(previa({})));
+      expect(previaAjusteEstoque).toHaveBeenCalledOnce();
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: "Revisar e confirmar" }).disabled).toBe(true);
+      unmount();
+      expect(vi.mocked(previaAjusteEstoque).mock.calls[0][1]?.aborted).toBe(true);
+    } finally {
+      setPropriedadeAtiva(null);
+    }
+  });
+
+  it("mantém o foco no custo e não libera a prévia antiga ao voltar ao valor inicial", async () => {
+    vi.mocked(previaAjusteEstoque).mockImplementation(async dados => previa({ semBase: true, valorTotal: dados.custoUnitario ?? null }));
+    render(<ConferenciaEstoque saldos={[saldo({ custoMedio: null, saldo: 0 })]} onConfirmado={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar Azium" }));
+    await aguardarPrevia();
+    const custo = screen.getByLabelText(/Valor por .* de Azium/);
+    const revisar = screen.getByRole<HTMLButtonElement>("button", { name: "Revisar e confirmar" });
+    fireEvent.change(screen.getByLabelText("Origem do valor de Azium"), { target: { value: "Nota 123" } });
+    custo.focus();
+    fireEvent.change(custo, { target: { value: "2" } });
+    await aguardarPrevia();
+    expect(revisar.disabled).toBe(false);
+    fireEvent.change(custo, { target: { value: "3" } });
+    fireEvent.change(custo, { target: { value: "2" } });
+    expect(document.activeElement).toBe(custo);
+    expect(revisar.disabled).toBe(true);
+    await aguardarPrevia();
+    expect(revisar.disabled).toBe(false);
+    expect(previaAjusteEstoque).toHaveBeenCalledTimes(3);
+  });
+
   it("corrige um saldo divergente sem recarregar a página nem liberar outra quantidade pendente", async () => {
     const recarregar = vi.fn();
     const tela = (quantidade: number) => <ConferenciaEstoque saldos={[

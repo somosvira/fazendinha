@@ -221,20 +221,33 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await concluir();
 
     await abrir("/estoque?conferir=1");
-    await quantidade(a).fill("1");
-    await quantidade(b).fill("3");
-    await page.getByRole("combobox", { name: "Lote de " + b.nome, exact: true }).click();
-    await page.getByRole("option", { name: "Lote novo", exact: true }).click();
-    const validade = page.getByLabel("Validade do lote novo de " + b.nome);
-    await validade.fill("2099-06-30");
-    await documentar(b, "8");
-    await continuarConferencia("Voltar ao Estoque", b, "3", "8");
-    assert.equal(await quantidade(a).inputValue(), "1");
-    assert.equal(await validade.inputValue(), "2099-06-30");
-    const { pedidos, recibo } = await interromper("/estoque/ajustes", async () => {
-      await confirmar();
-      await page.getByText(/2 precisam de nova conferência/).waitFor();
-    });
+    const previaA = await gravar("/estoque/ajustes/previa", () => quantidade(a).fill("1"));
+    assert.deepEqual([previaA.saldoAnterior, previaA.saldoNovo, previaA.valorTotal], [2, 3, 6]);
+    const recalculadas = [];
+    const acompanharPrevia = pedido => {
+      if (pedido.method() === "POST" && new URL(pedido.url()).pathname === "/api/estoque/ajustes/previa") {
+        recalculadas.push(pedido.postDataJSON().produtoId);
+      }
+    };
+    page.on("request", acompanharPrevia);
+    let interrupcao;
+    try {
+      await quantidade(b).fill("3");
+      await page.getByRole("combobox", { name: "Lote de " + b.nome, exact: true }).click();
+      await page.getByRole("option", { name: "Lote novo", exact: true }).click();
+      const validade = page.getByLabel("Validade do lote novo de " + b.nome);
+      await validade.fill("2099-06-30");
+      await documentar(b, "8");
+      await continuarConferencia("Voltar ao Estoque", b, "3", "8");
+      assert.equal(await quantidade(a).inputValue(), "1");
+      assert.equal(await validade.inputValue(), "2099-06-30");
+      interrupcao = await interromper("/estoque/ajustes", async () => {
+        await confirmar();
+        await page.getByText(/2 precisam de nova conferência/).waitFor();
+      });
+    } finally { page.off("request", acompanharPrevia); }
+    assert.deepEqual([...new Set(recalculadas)], [b.id], "A edição do lote deve recalcular somente o respectivo produto");
+    const { pedidos, recibo } = interrupcao;
     assert.deepEqual(pedidos.map(p => [p.produtoId, p.saldoEsperado, p.diferenca]), [[a.id, 2, 1], [b.id, 20, 3]]);
     assert.ok(pedidos.every(p => p.chave));
     assert.notEqual(pedidos[0].chave, pedidos[1].chave);
