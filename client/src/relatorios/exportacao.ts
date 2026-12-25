@@ -1,12 +1,25 @@
-import { baixar, type Catalogo, type Resultado } from "./dados";
+import { textoCSV, type Catalogo, type Resultado } from "./dados";
 
 export type FormatoArquivo = "pdf" | "xlsx" | "csv";
 export type PedidoArquivo = { catalogo: Catalogo; resultado: Resultado; formato: Exclude<FormatoArquivo, "csv"> };
 export type RespostaArquivo = { bytes: Uint8Array } | { erro: string };
 const tipos = {
+  csv: "text/csv;charset=utf-8",
   pdf: "application/pdf",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
+
+function baixarArquivo(r: Resultado, formato: FormatoArquivo, conteudo: BlobPart) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipos[formato] }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Terrano - " + r.definicao.nome.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-") + "." + formato;
+  try {
+    a.click();
+  } finally {
+    setTimeout(URL.revokeObjectURL.bind(URL, url), 30000);
+  }
+}
 
 function validarEmissao(c: Catalogo, r: Resultado) {
   if (!c.podeExportar || !c.propriedadeId || c.sitios.length !== 1 || c.sitios[0].id !== c.propriedadeId)
@@ -26,7 +39,7 @@ function validarEmissao(c: Catalogo, r: Resultado) {
 export async function baixarEmissao(c: Catalogo, r: Resultado, formato: FormatoArquivo, signal: AbortSignal) {
   signal.throwIfAborted();
   validarEmissao(c, r);
-  if (formato === "csv") return baixar(c, r);
+  if (formato === "csv") return baixarArquivo(r, formato, textoCSV(c, r));
   const fontes = new Set(r.definicao.secoes.flatMap((s) => [s.fonte, ...s.colunas.map((x) => x.fonte)]));
   const catalogo: Catalogo = {
     ...c,
@@ -52,15 +65,7 @@ export async function baixarEmissao(c: Catalogo, r: Resultado, formato: FormatoA
       worker.postMessage({ catalogo, resultado: r, formato } satisfies PedidoArquivo);
     });
     signal.throwIfAborted();
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: tipos[formato] }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "Terrano - " + r.definicao.nome.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-") + "." + formato;
-    try {
-      a.click();
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    }
+    baixarArquivo(r, formato, bytes as BlobPart);
   } finally {
     signal.removeEventListener("abort", cancelar);
     worker.terminate();

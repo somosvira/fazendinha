@@ -17,7 +17,6 @@ import {
   Trash2,
   CalendarDays,
   MapPin,
-  Printer,
   Maximize2,
   Pencil,
   FileCheck2,
@@ -29,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { baixarEmissao, type FormatoArquivo } from "./exportacao";
 import { usadaEmGrafico } from "./graficos";
 import { Estrela } from "./Biblioteca";
+import { OpcoesExportacao } from "./OpcoesExportacao";
 import { Campos } from "./Campos";
 import { Janelas, type Janela } from "./Janelas";
 import { Tabelas, Impressao } from "./Tabelas";
@@ -475,29 +475,11 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
         <div className={gravada ? "cr-acoes cr-downloads" : "cr-acoes"}>
           {gravada ? (
             c.podeExportar && (
-              <>
-                {(
-                  [
-                    ["xlsx", "Excel"],
-                    ["pdf", "PDF"],
-                    ["csv", "CSV"],
-                  ] as const
-                ).map(([id, nome]) => (
-                  <Button
-                    key={id}
-                    variant="outline"
-                    disabled={!emitida || ocupado}
-                    onClick={() => agir(() => arquivo(id))}
-                  >
-                    <Download />
-                    Baixar {nome}
-                  </Button>
-                ))}
-                <Button disabled={!emitida || ocupado} onClick={() => agir(() => arquivo("imprimir"))}>
-                  <Printer />
-                  Imprimir
-                </Button>
-              </>
+              <OpcoesExportacao
+                modo="baixar"
+                bloqueado={!emitida || ocupado}
+                escolher={(id) => agir(() => arquivo(id))}
+              />
             )
           ) : editando ? (
             <>

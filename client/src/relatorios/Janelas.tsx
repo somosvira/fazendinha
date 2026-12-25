@@ -10,9 +10,6 @@ import {
   ArrowUp,
   ArrowDown,
   FileCheck2,
-  FileSpreadsheet,
-  FileText,
-  Table2,
   PanelsTopLeft,
   Rows3,
   Info,
@@ -38,6 +35,7 @@ import {
   type Secao,
 } from "./dados";
 
+import { OpcoesExportacao } from "./OpcoesExportacao";
 import { FiltrosRelatorio } from "./FiltrosRelatorio";
 import { ConfigurarGrafico } from "./ConfigurarGrafico";
 import { usadaEmGrafico } from "./graficos";
@@ -195,23 +193,7 @@ export function Janelas({
             {abrangencia} · {contextoPeriodo(c, d)}
           </p>
           <p>Escolha um formato para baixar. O relatório completo ficará salvo em Emissões.</p>
-          <div className="cr-formatos">
-            {(
-              [
-                ["xlsx", "Excel editável", "Tabelas e gráficos editáveis (.xlsx)", FileSpreadsheet],
-                ["pdf", "PDF", "Relatório pronto para imprimir (.pdf)", FileText],
-                ["csv", "CSV", "Somente os dados das tabelas (.csv)", Table2],
-              ] as const
-            ).map(([id, nome, descricao, Icone]) => (
-              <button key={id} className="cr-opcao" disabled={ocupado} onClick={() => emitir(id)}>
-                <Icone />
-                <span>
-                  <b>{nome}</b>
-                  <small>{descricao}</small>
-                </span>
-              </button>
-            ))}
-          </div>
+          <OpcoesExportacao modo="emitir" bloqueado={ocupado} escolher={emitir} />
         </>,
         "Guardar em Emissões",
         () => emitir(),

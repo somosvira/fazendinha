@@ -447,11 +447,3 @@ export function textoCSV(c: Catalogo, r: Resultado) {
       .join("\r\n")
   );
 }
-export function baixar(c: Catalogo, r: Resultado) {
-  const url = URL.createObjectURL(new Blob([textoCSV(c, r)], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "Terrano - " + r.definicao.nome.replace(/[/\\]/g, "-") + ".csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}

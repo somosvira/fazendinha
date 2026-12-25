@@ -55,10 +55,27 @@ function preparar() {
   return { c, r, terminate, postMessage, workers, create, downloads, ctl: new AbortController() };
 }
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 describe("Download de emissões", () => {
+  it("baixa o CSV sem worker, com nome compatível e liberação da URL temporária", async () => {
+    vi.useFakeTimers();
+    const { c, r, workers, create, downloads, ctl } = preparar();
+    c.fontes.push({
+      id: "ordenhas", nome: "Ordenhas", eixo: "Leite", linha: "Ordenha", porAnimal: false,
+      temData: true, campos: [{ id: "litros", nome: "Litros", tipo: "numero" }], padrao: ["litros"],
+    });
+    r.definicao.nome = "Leite: dezembro/2026?";
+    await baixarEmissao(c, r, "csv", ctl.signal);
+    expect(downloads).toEqual(["Terrano - Leite- dezembro-2026-.csv"]);
+    expect(workers).toHaveLength(0);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: "text/csv;charset=utf-8" }));
+    vi.runAllTimers();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:teste");
+  });
+
   it.each([
     ["pdf", "application/pdf"],
     ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
