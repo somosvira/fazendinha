@@ -13,7 +13,7 @@ vi.mock("./parcelas-api", () => ({ consultarParcelas: vi.fn(), contextoParcelas:
 const escopo = vi.hoisted(() => ({ sitio: 1 as number | null, pedirTrocaSitio: (_id: number | null) => {} }));
 vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: () => escopo.sitio, EVENTO_SITIO_TROCADO: "terrano:sitio-trocado", pedirTrocaSitio: (id: number | null) => escopo.pedirTrocaSitio(id) }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn(async () => []) }));
-vi.mock("@/components/DatePicker", () => ({ DatePicker: ({ onChange, ...props }: { onChange: (v: string) => void }) => <input type="date" {...props} onChange={e => onChange(e.target.value)} /> }));
+vi.mock("@/components/DatePicker", () => ({ DatePicker: ({ onChange, somenteIcone: _somenteIcone, ...props }: { somenteIcone?: boolean; onChange: (v: string) => void }) => <input type="date" {...props} onChange={e => onChange(e.target.value)} /> }));
 const contexto: ContextoParcelas = {
   configuracao: { id: "c", propriedadeId: 1, vigenteDesde: "2026-10-01", inicial: false, fonteProducao: "GERAL", ordenhas: [{ posicaoId: "manha", nome: "Manhã", ordem: 1 }] },
   sessoes: [{ id: null, posicaoId: "manha", nome: "Manhã", ordem: 1 }], medicoes: [], tanques: [], animais: [], origensAutomaticas: [],

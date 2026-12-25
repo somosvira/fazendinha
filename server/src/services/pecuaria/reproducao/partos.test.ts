@@ -10,6 +10,15 @@ const base = { chave: id, animalId: id, propriedadeId: 1, data: "2026-01-01", ti
 const parto = (extra = {}) => ({ id, animalId: id, propriedadeId: 1, data: new Date("2026-01-01"), tipo: "NORMAL", desfecho: "NASCIMENTO", dificuldade: false, retencaoPlacenta: null, ocorridoEm: null, horarioEstimado: false, ...extra } as Prisma.PartoAnimalGetPayload<Record<string, never>>);
 const tx = (extra = {}) => ({ ocorrenciaSanitaria: { count: vi.fn().mockResolvedValue(0) }, ...extra } as unknown as Prisma.TransactionClient);
 describe("contrato e precisão do parto", () => {
+  it("preserva entrada legada e valida a decisão da lactação anterior com identidade e versão", () => {
+    const referencia = { id, versaoEsperada: 2 };
+    const secagem = { ...referencia, decisao: "SECAGEM_REAL", data: "2025-12-10", horario: "16:00", motivo: "Secagem registrada", propriedadeId: 2 };
+    for (const lactacaoAnterior of [null, secagem, { ...referencia, decisao: "DATA_DESCONHECIDA" }, { ...referencia, decisao: "SEM_PERIODO_SECO", motivo: "Não houve período seco" }])
+      expect(partoAmpliadoSchema.parse({ ...base, lactacaoAnterior }).lactacaoAnterior).toEqual(lactacaoAnterior);
+    for (const lactacaoAnterior of [{ ...secagem, versaoEsperada: undefined }, { ...secagem, horario: "25:00" }, { ...secagem, data: undefined },
+      { ...referencia, decisao: "SEM_PERIODO_SECO" }, { ...referencia, decisao: "DATA_DESCONHECIDA", data: "2025-12-10" }])
+      expect(partoAmpliadoSchema.safeParse({ ...base, lactacaoAnterior }).success).toBe(false);
+  });
   it("aceita entrada antiga e mantém desconhecidos sem inventar indução ou horário", () => {
     const input = partoAmpliadoSchema.parse(base);
     expect(normalizarDetalhesParto(input, input.data)).toMatchObject({ tipo: "ABORTO", desfecho: "ABORTO", induzido: null, dificuldade: null, ocorridoEm: null, retencaoPlacenta: null });

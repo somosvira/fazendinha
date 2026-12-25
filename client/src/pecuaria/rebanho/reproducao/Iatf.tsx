@@ -336,13 +336,16 @@ export function Iatf({
     return { id, brinco: animal?.brinco ?? "Animal selecionado", nome: animal?.nome ?? null };
   }) : [];
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  const grupoInicial = useRef<string[]>([]);
   const [retirados, setRetirados] = useState<string[]>([]);
   const [ciencias, setCiencias] = useState<AvisoProgramacao[]>([]);
   const receberCiencias = useCallback((avisos: AvisoProgramacao[]) => setCiencias(avisos), []);
   useEffect(() => { setRetirados([]); setMarcados([]); setPasso(0); setErroIdentificacao(null); }, [sitioEfetivo, contexto, novo]);
   useEffect(() => { setPassoLiberado(0); }, [contexto, novo, protocoloId, inicio]);
   const [diagnosticosIndividuais,setDiagnosticosIndividuais]=useState<Record<string,string>>({});
-  programacaoAlterada.current = !!(nome || protocoloId || inicio || selecionados.length || Object.keys(diagnosticosIndividuais).length);
+  // Receber um grupo da consulta não é uma edição do rascunho.
+  const grupoEditado = selecionados.length !== grupoInicial.current.length || selecionados.some((id, i) => id !== grupoInicial.current[i]);
+  programacaoAlterada.current = !!(nome || protocoloId || inicio || grupoEditado || Object.keys(diagnosticosIndividuais).length);
   useEffect(()=>setDiagnosticosIndividuais({}),[contexto,novo]);
   const modeloInicioId = novo === "participantes" ? detalhe?.protocolo.id ?? "" : novo ? protocoloId : "";
   const modeloInicio = useAcoesInicioProtocolo(modeloInicioId, sitioEfetivo ?? undefined);
@@ -406,7 +409,7 @@ export function Iatf({
     try {
       const [protocolos, programacoes] = await Promise.all([
         modo === "cadastros" ? listarCadastrosProtocolos("REPRODUTIVO", paginaProtocolos, buscaProtocolos, situacaoProtocolos) : Promise.resolve({ itens: [] as CadastroProtocoloMeta[], total: 0, pagina: 1, porPagina: 10 }),
-        modo === "cadastros" || programacaoId ? Promise.resolve({ itens: [] as CabecalhoProtocolo[], total: 0, pagina: 1, porPagina: 10 }) : reqProtocolo<{ itens: CabecalhoProtocolo[]; total: number; pagina: number; porPagina: number }>(`/programacoes${consultaProtocolo({ tipo: "REPRODUTIVO", busca: buscaProgramacao, status: criterios.status || undefined, ordem: criterios.ordem === "RECENTES" ? undefined : criterios.ordem, pagina: paginaProgramacoes })}`, sitioEfetivo ?? undefined),
+        modo === "cadastros" || programacaoId || paginaProgramacao ? Promise.resolve({ itens: [] as CabecalhoProtocolo[], total: 0, pagina: 1, porPagina: 10 }) : reqProtocolo<{ itens: CabecalhoProtocolo[]; total: number; pagina: number; porPagina: number }>(`/programacoes${consultaProtocolo({ tipo: "REPRODUTIVO", busca: buscaProgramacao, status: criterios.status || undefined, ordem: criterios.ordem === "RECENTES" ? undefined : criterios.ordem, pagina: paginaProgramacoes })}`, sitioEfetivo ?? undefined),
       ]);
       if (atual()) {
         setConsulta({ contexto, protocolos: protocolos.itens, protocolosTotal: protocolos.total, protocolosPagina: protocolos.pagina, programacoes: programacoes.itens, total: programacoes.total, pagina: programacoes.pagina });
@@ -421,7 +424,7 @@ export function Iatf({
           erro: e instanceof Error ? e.message : String(e),
         });
     }
-  }, [contexto, modo, reqIatf, programacaoId, buscaProgramacao, criterios, paginaProgramacoes, sitioEfetivo, paginaProtocolos, buscaProtocolos, situacaoProtocolos]);
+  }, [contexto, modo, reqIatf, programacaoId, paginaProgramacao, buscaProgramacao, criterios, paginaProgramacoes, sitioEfetivo, paginaProtocolos, buscaProtocolos, situacaoProtocolos]);
   useEffect(() => {
     setDetalheCarregado(null);
     setLeituraDetalhe(null);
@@ -430,6 +433,7 @@ export function Iatf({
     setErro(null);
     setOcupado(false);
     setProtocoloId("");
+    grupoInicial.current = [];
     setSelecionados([]);
     setInicio("");
     setNome("");
@@ -500,18 +504,21 @@ export function Iatf({
   const pedidoIndicacao = animaisIndicadosInicialmente ? `props:${chaveIndicacao}` : new URLSearchParams(window.location.search).get("pedidoPreparacao") ?? `url:${chaveIndicacao}`;
   const indicacaoAberta = useRef<string | null>(null);
   useEffect(() => {
-    if (!indicacaoIds.length || indicacaoAberta.current === pedidoIndicacao || !podeLancar || !sitioEfetivo) return;
+    // A leitura inicial zera o rascunho. Aguarde também a remontagem do StrictMode
+    // antes de consumir uma única vez os participantes da URL.
+    if (carregando || erroConsulta || !indicacaoIds.length || indicacaoAberta.current === pedidoIndicacao || !podeLancar || !sitioEfetivo) return;
     indicacaoAberta.current = pedidoIndicacao;
     const url = new URL(window.location.href);
     if (url.searchParams.get("acao") === "prepararIatf") { url.searchParams.delete("acao"); url.searchParams.delete("animalIndicado"); url.searchParams.delete("pedidoPreparacao"); window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
-    setSelecionados([...new Set(indicacaoIds)]);
+    grupoInicial.current = [...new Set(indicacaoIds)];
+    setSelecionados(grupoInicial.current);
     setNome("");
     setInicio("");
     setProtocoloId("");
     setCienciaSanitaria(false);
     setChaveProgramacao(crypto.randomUUID());
     setNovo("programacao");
-  }, [chaveIndicacao, pedidoIndicacao, podeLancar, sitioEfetivo]);
+  }, [chaveIndicacao, pedidoIndicacao, podeLancar, sitioEfetivo, carregando, erroConsulta]);
   const prop = () => {
     const p = propriedadeId ?? getPropriedadeAtiva();
     if (!p) throw new Error("Selecione um sítio.");
@@ -758,6 +765,7 @@ export function Iatf({
           pagina={programacaoGuiada}
           passo={passo}
           passoLiberado={passoLiberado}
+          participantes={selecionados.length}
           onPasso={mudarPasso}
           assunto={nome}
           modelo={modeloEscolhido ? `${modeloEscolhido.nome} · versão ${modeloEscolhido.versao}` : "Modelo a selecionar"}
@@ -1160,10 +1168,11 @@ export function OrientacaoTemporalEtapa({etapa,onChange}:{etapa:EtapaIatf;onChan
 
 const passosProgramacao = ["Protocolo", "Animais", "Insumos", "Conferência"];
 
-function SuperficieProgramacao({ pagina, passo, passoLiberado, onPasso, assunto, modelo, resumo, ...props }: ComponentProps<typeof PainelCadastro> & {
+function SuperficieProgramacao({ pagina, passo, passoLiberado, participantes, onPasso, assunto, modelo, resumo, ...props }: ComponentProps<typeof PainelCadastro> & {
   pagina: boolean;
   passo: number;
   passoLiberado: number;
+  participantes: number;
   onPasso: (passo: number) => void;
   assunto: string;
   modelo: string;
@@ -1183,11 +1192,14 @@ function SuperficieProgramacao({ pagina, passo, passoLiberado, onPasso, assunto,
         <ol className="programacao-passos">
           {passosProgramacao.map((nome, indice) => {
             const atual = passo === indice;
-            const concluido = !atual && indice <= passoLiberado;
-            return <li key={nome} data-concluido={concluido || undefined}>
+            const comGrupo = indice === 1 && participantes > 0;
+            const concluido = !atual && indice <= passoLiberado && (indice !== 1 || comGrupo);
+            return <li key={nome} data-concluido={concluido || undefined} data-preenchido={(comGrupo && !atual && !concluido) || undefined}>
               <button type="button" className="programacao-passo" aria-current={atual ? "step" : undefined}
+                aria-label={comGrupo ? nome : undefined}
+                aria-description={comGrupo ? (participantes === 1 ? "1 animal selecionado" : `${participantes} animais selecionados`) : undefined}
                 disabled={props.bloqueado || indice > passoLiberado} onClick={() => onPasso(indice)}>
-                <span aria-hidden="true">{concluido ? <Check size={14} /> : indice + 1}</span>{nome}
+                <span aria-hidden="true">{concluido ? <Check size={14} /> : indice + 1}</span>{comGrupo ? `Animais (${participantes})` : nome}
               </button>
             </li>;
           })}

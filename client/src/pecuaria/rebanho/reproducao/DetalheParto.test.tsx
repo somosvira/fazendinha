@@ -26,6 +26,23 @@ it("consulta somente o parto solicitado e apresenta dados clínicos sem chaves t
  expect(screen.getAllByText("0").length).toBeGreaterThan(0);
  expect(vi.mocked(reqV4).mock.calls.every(c=>c[2]==="GET")).toBe(true);
 });
+it("ordena as pesagens do parto numericamente antes da paginação", async () => {
+  vi.mocked(reqV4).mockResolvedValue({ ...parto, pesosMatriz: [
+    ...Array.from({length: 10}, (_, i) => ({ id: `w${i}`, data: "2026-10-07", pesoKg: String(i + 2) })),
+    { id: "maior", data: "2026-10-08", pesoKg: "100.5" },
+  ] });
+  render(<DetalheParto id="p" propriedadeId={1}/>);
+  const tabela = within(await screen.findByRole("table", { name: "Pesos do parto" }));
+  expect(tabela.queryByText("100,5 kg")).toBeNull();
+  fireEvent.click(tabela.getByRole("columnheader", { name: "Peso" }));
+  expect(tabela.getAllByRole("row")[1].textContent).toContain("2 kg");
+  fireEvent.click(tabela.getByRole("columnheader", { name: "Peso" }));
+  expect(tabela.getAllByRole("row")[1].textContent).toContain("100,5 kg");
+  expect(tabela.getByRole("columnheader", { name: "Peso" }).getAttribute("aria-sort")).toBe("descending");
+  const escores = within(screen.getByRole("table", { name: "Escores da matriz" }));
+  expect(escores.getByRole("columnheader", { name: "Valor" }).hasAttribute("data-ordenavel")).toBe(false);
+});
+
 it("resposta antiga não substitui o contexto do sítio atual",async()=>{
  let resolver:(v:PartoOperacional)=>void=()=>{};
  vi.mocked(reqV4).mockReturnValueOnce(new Promise(resolve=>{resolver=resolve;})).mockResolvedValueOnce({...parto,propriedadeId:2,matriz:{...parto.matriz,brinco:"Destino"}});

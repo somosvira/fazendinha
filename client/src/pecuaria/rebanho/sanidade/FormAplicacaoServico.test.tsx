@@ -7,14 +7,15 @@ import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FormAplicacaoServico } from "./FormAplicacaoServico";
-import { listarComprasDiretas, listarServicos, reqSanidade } from "./api";
+import { listarComprasDiretas, listarServicos, listarTiposAplicacao, reqSanidade, SanidadeApiError } from "./api";
 import { buscarPaginaProdutos, listarCategorias, listarProdutos } from "../../../estoque/api";
 import { listarPartidasNutricionais } from "../nutricao/api";
 import { buscarFichaAnimal } from "../api";
 import { getPropriedadeAtiva, setPropriedadeAtiva } from "../../../propriedadeScope";
 
 vi.mock("../protocolos/api",async original=>({...await original<typeof import("../protocolos/api")>(),reqProtocolo:vi.fn()}));
-vi.mock("./api", () => ({
+vi.mock("./api", async original => ({
+  ...await original<typeof import("./api")>(),
   listarServicos: vi.fn().mockResolvedValue([{ id: "servico", numero: 12, descricao: "Atendimento" }]),
   listarTiposAplicacao: vi.fn().mockResolvedValue([{ id: "tipo", nome: "Tratamento personalizado", ativo: true }, { id: "inativo", nome: "Inativo", ativo: false }]),
   listarComprasDiretas: vi.fn().mockResolvedValue([]), reqSanidade: vi.fn().mockResolvedValue([]), registrarAplicacao: vi.fn(),
@@ -32,7 +33,7 @@ vi.mock("../../../estoque/api", () => ({
 }));
 vi.mock("../nutricao/api", () => ({ listarPartidasNutricionais: vi.fn().mockResolvedValue([]) }));
 vi.mock("../api", () => ({ buscarFichaAnimal: vi.fn().mockResolvedValue({ sexo: "F", aptidao: "LEITE" }) }));
-vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, popoverClassName, ...p }: { value: string; onChange: (v: string) => void; popoverClassName?: string }) => <input {...p} data-calendario={popoverClassName} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
+vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, popoverClassName, abrirNoCampo: _abrir, ...p }: { value: string; onChange: (v: string) => void; popoverClassName?: string; abrirNoCampo?: boolean }) => <input {...p} data-calendario={popoverClassName} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
 afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(reqSanidade).mockResolvedValue([]); });
 
@@ -56,6 +57,159 @@ async function preencher() {
 }
 function submeter() { fireEvent.submit(document.getElementById("form-aplicacao-sanitaria")!); }
 function cargaAplicacao() { return JSON.parse(vi.mocked(reqSanidade).mock.calls.find(([path]) => path === "/aplicacoes/coletivas")![1]!.body as string); }
+
+describe("aplicações na planilha de Sanidade", () => {
+  const animais = [
+    { id: "animal-a", brinco: "A", nome: "Aurora", propriedadeId: 1 },
+    { id: "animal-b", brinco: "B", nome: "Brisa", propriedadeId: 1 },
+  ];
+  const linha = (brinco: string) => within(screen.getByRole("rowgroup", { name: brinco }));
+  const comuns = () => within(document.querySelector<HTMLFieldSetElement>("fieldset.san-aplicacao-comum")!);
+  const clicar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const colar = (texto: string) => fireEvent.paste(linha("A").getByLabelText(/^Quantidade/), { clipboardData: { getData: () => texto } });
+  async function abrir({ tipoDoPerfil = false } = {}) {
+    const onSalvo = vi.fn(), onRetirar = vi.fn(), onFechar = vi.fn();
+    const tela = (grupo: typeof animais) => <FormAplicacaoServico animais={grupo} animalId={grupo[0].id}
+      propriedadeId={1} contextoColetivo="Fazenda Teste" onSalvo={onSalvo} onRetirar={onRetirar} onFechar={onFechar} />;
+    const { rerender } = render(tela(animais));
+    await comuns().findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+    if (!tipoDoPerfil) await alterarControle(comuns().getByLabelText("Tipo de aplicação"), { target: { value: "tipo" } });
+    await escolherEstoque();
+    await alterarControle(comuns().getByLabelText("Hora"), { target: { value: "10:00" } });
+    await alterarControle(comuns().getByLabelText("Quantidade comum"), { target: { value: "2" } });
+    fireEvent.change(comuns().getByLabelText("Via de aplicação (opcional)"), { target: { value: "IM" } });
+    return { onSalvo, onRetirar, manterSegunda: () => rerender(tela(animais.slice(1))) };
+  }
+
+  it("permite completar as aplicações na grade e remove os erros do topo quando todos os animais estão prontos", async () => {
+    render(<FormAplicacaoServico animais={animais} animalId={animais[0].id}
+      propriedadeId={1} contextoColetivo="Fazenda Teste" onSalvo={vi.fn()} onFechar={vi.fn()} />);
+    await comuns().findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+    clicar("Revisar aplicações");
+    expect(comuns().getByText("Informe a hora da aplicação.")).toBeTruthy();
+    const colarCampo = (campo: string, texto: string) => fireEvent.paste(linha("A").getByLabelText(campo),
+      { clipboardData: { getData: () => texto } });
+    colarCampo("Medicamento", "Medicamento teste\t2\tSC\nMedicamento teste\t3\tIV");
+    colarCampo("Tipo de aplicação", "Tratamento personalizado\nTratamento personalizado");
+    colarCampo("Hora", "11:00\n12:05");
+    expect(comuns().queryAllByRole("alert")).toHaveLength(0);
+    expect(comuns().getByLabelText("Quantidade comum")).toHaveProperty("value", "");
+    clicar("Revisar aplicações");
+    expect(screen.getByLabelText("A · Aurora", { selector: "summary" }).textContent).toContain("2 mL · SC");
+    expect(screen.getByLabelText("B · Brisa", { selector: "summary" }).textContent).toContain("3 mL · IV");
+    expect(reqSanidade).not.toHaveBeenCalled();
+  });
+
+  it("revisa e envia os dados de cada animal quando só o segundo usa outro medicamento", async () => {
+    vi.mocked(listarTiposAplicacao).mockResolvedValueOnce([
+      { id: "tipo", nome: "Tratamento personalizado", ativo: true },
+      { id: "outro-tipo", nome: "Outro procedimento", ativo: true },
+    ]);
+    vi.mocked(listarProdutos).mockResolvedValueOnce([
+      { id: "produto", nome: "Medicamento teste", unidade: "ML", ativo: true, usoSanitario: true,
+        perfilSanitario: { tipoAplicacaoId: "tipo", viaPadrao: "IM", carenciaLeiteHoras: 0, carenciaCarneHoras: 48, referenciaTecnica: null } },
+      { id: "outro", nome: "Produto alternativo", unidade: "G", ativo: true, usoSanitario: true,
+        perfilSanitario: { tipoAplicacaoId: "tipo", viaPadrao: "Externa", carenciaLeiteHoras: 24, carenciaCarneHoras: 72, referenciaTecnica: null } },
+    ]);
+    const { onSalvo } = await abrir({ tipoDoPerfil: true });
+    expect(comuns().getByLabelText("Tipo de aplicação").textContent).toContain("Tratamento personalizado");
+    const celulaB = (campo: string) => screen.getByRole("rowgroup", { name: "B" })
+      .querySelector<HTMLElement>(`td[data-campo="${campo}"] :is(button[role="combobox"], select:not([aria-hidden]), input:not([type="hidden"]))`)!;
+    fireEvent.paste(celulaB("medicamento"), { clipboardData: { getData: () => "Produto alternativo" } });
+    expect(celulaB("dose")).toHaveProperty("value", "");
+    expect(celulaB("via")).toHaveProperty("value", "Externa");
+    expect(celulaB("unidade")).toHaveProperty("value", "G");
+    fireEvent.change(celulaB("dose"), { target: { value: "1,5" } });
+    fireEvent.change(celulaB("data"), { target: { value: "2026-09-09" } });
+    fireEvent.change(celulaB("hora"), { target: { value: "08:15" } });
+    fireEvent.paste(celulaB("tipoId"), { clipboardData: { getData: () => "Outro procedimento" } });
+
+    fireEvent.change(comuns().getByLabelText("Data"), { target: { value: "2026-09-10" } });
+    fireEvent.change(comuns().getByLabelText("Hora"), { target: { value: "12:30" } });
+    fireEvent.change(comuns().getByLabelText("Quantidade comum"), { target: { value: "3" } });
+    fireEvent.change(comuns().getByLabelText("Via de aplicação (opcional)"), { target: { value: "SC" } });
+    clicar("Revisar aplicações");
+    expect(screen.getByLabelText("A · Aurora", { selector: "summary" }).textContent).toContain("Medicamento teste · 3 mL · SC");
+    const segunda = screen.getByLabelText("B · Brisa", { selector: "summary" });
+    expect(segunda.textContent).toContain("Produto alternativo · 1,5 g · Externa");
+    fireEvent.click(segunda);
+    const detalhes = within(segunda.closest("details")!);
+    for (const valor of ["Outro procedimento", "09/09/2026", "08:15", "24 h", "72 h"]) expect(detalhes.getByText(valor)).toBeTruthy();
+    expect(reqSanidade).not.toHaveBeenCalled();
+    vi.mocked(reqSanidade).mockImplementation(async caminho => caminho === "/aplicacoes/coletivas"
+      ? { aplicacoes: animais.map(a => ({ id: "registro-" + a.id, animalId: a.id })) }
+      : { exigeConfirmacao: false });
+    clicar("Salvar 2 aplicações");
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1));
+    expect(cargaAplicacao().itens).toMatchObject([
+      { animalId: "animal-a", produtoId: "produto", nomeProdutoAplicado: "Medicamento teste", dose: "3", unidadeDose: "ML", via: "SC",
+        tipoAplicacaoId: "tipo", data: "2026-09-10", aplicadaEm: "2026-09-10T15:30:00.000Z", carenciaLeiteHoras: 0, carenciaCarneHoras: 48 },
+      { animalId: "animal-b", produtoId: "outro", nomeProdutoAplicado: "Produto alternativo", dose: "1.5", unidadeDose: "G", via: "Externa",
+        tipoAplicacaoId: "outro-tipo", data: "2026-09-09", aplicadaEm: "2026-09-09T11:15:00.000Z", carenciaLeiteHoras: 24, carenciaCarneHoras: 72 },
+    ]);
+  });
+
+  it("limpa só os ajustes da linha inválida e confere as quantidades efetivas com origem e carências", async () => {
+    await abrir();
+    colar("0\tSC\n1,5\tIV");
+    clicar("Revisar aplicações");
+    expect(screen.getByText(/Confira os campos indicados/)).toBeTruthy();
+    expect(screen.queryByLabelText("A · Aurora", { selector: "summary" })).toBeNull();
+    clicar("Limpar A");
+    expect(linha("A").getByLabelText(/^Quantidade/)).toHaveProperty("value", "2");
+    expect(linha("A").getByLabelText("Via de aplicação")).toHaveProperty("value", "IM");
+    clicar("Revisar aplicações");
+    const primeira = screen.getByLabelText("A · Aurora", { selector: "summary" });
+    const segunda = screen.getByLabelText("B · Brisa", { selector: "summary" });
+    expect(primeira.textContent).toContain("Medicamento teste · 2 mL · IM");
+    expect(segunda.textContent).toContain("Medicamento teste · 1,5 mL · IV");
+    fireEvent.click(segunda);
+    const detalhes = within(segunda.closest("details")!);
+    for (const campo of ["Estoque", "Tratamento personalizado", "10:00", "0 h", "48 h"]) expect(detalhes.getByText(campo)).toBeTruthy();
+    expect(reqSanidade).not.toHaveBeenCalled();
+  });
+
+  it("destaca a via da linha recusada e preserva os dados das duas aplicações", async () => {
+    await abrir();
+    colar("1\tSC\n1,5\tIV");
+    clicar("Revisar aplicações");
+    vi.mocked(reqSanidade).mockImplementation(async caminho => {
+      if (caminho === "/aplicacoes/coletivas") throw new SanidadeApiError("Via incompatível", "VALIDACAO", "itens.1.via", undefined, 422);
+      return { exigeConfirmacao: false };
+    });
+    clicar("Salvar 2 aplicações");
+    await waitFor(() => expect(linha("B").getByRole("button", { name: /Pendência/, description: /Via incompatível/ })).toBeTruthy());
+    expect(linha("A").getByLabelText("Via de aplicação")).toHaveProperty("value", "SC");
+    expect(linha("B").getByLabelText("Via de aplicação")).toHaveProperty("value", "IV");
+  });
+
+  it("retira o primeiro animal, mantém ajustes do segundo e pede o impacto só dele depois da revisão", async () => {
+    const { onSalvo, onRetirar, manterSegunda } = await abrir();
+    colar("1\tSC\n1,5\tIV");
+    clicar("Retirar A da seleção");
+    clicar("Retirar animal");
+    expect(onRetirar).toHaveBeenCalledWith("animal-a");
+    manterSegunda();
+    expect(linha("B").getByLabelText("Via de aplicação")).toHaveProperty("value", "IV");
+    clicar("Revisar aplicações");
+    expect(screen.getByLabelText("B · Brisa", { selector: "summary" }).closest("details")?.open).toBe(true);
+    vi.mocked(reqSanidade).mockImplementation(async (path, init) => path === "/impactos-protocolares/previa"
+      ? previaImpactosTeste(JSON.parse(String(init?.body))) : { aplicacoes: [{ id: "registro", animalId: "animal-b" }] });
+    clicar("Salvar 1 aplicação");
+    await screen.findByText("Preparo autorizado · v2");
+    expect(onSalvo).not.toHaveBeenCalled();
+    expect(reqSanidade).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(vi.mocked(reqSanidade).mock.calls[0][1]?.body))).toMatchObject({ animalId: "animal-b" });
+    fireEvent.change(screen.getByLabelText("Motivo da confirmação"), { target: { value: "Procedimento conferido" } });
+    fireEvent.click(screen.getByLabelText(/Conferi as participações/));
+    clicar("Confirmar dados e impactos");
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1));
+    expect(cargaAplicacao().itens).toMatchObject([{
+      animalId: "animal-b", dose: "1.5", via: "IV", unidadeDose: "ML", origemInsumo: "BAIXA_ESTOQUE",
+      impacto: { revisao: "a".repeat(64), motivo: "Procedimento conferido" },
+    }]);
+  });
+});
 
 describe("aplicação sanitária V3", () => {
   it("envia o sítio histórico A no envelope e no fato com o sítio atual B ativo", async () => {

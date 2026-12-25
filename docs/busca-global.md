@@ -183,3 +183,11 @@ A busca pelo brinco ou nome leva à ficha do animal. Em **Produção**, a pessoa
 ### Indicadores da Reprodução ocultos
 
 A aba Indicadores saiu temporariamente da página de Reprodução, e a entrada **Indicadores reprodutivos** saiu da busca. O endereço `?rotina=indicadores` abre a Visão geral. Os indicadores reprodutivos continuam acessíveis em **Relatórios da Pecuária**, cuja entrada na busca já reconhece "indicadores".
+
+### Animais e acompanhamentos da Reprodução
+
+A entrada de Reprodução abre Animais e acompanhamentos, com a seleção livre de fêmeas ativas. A busca oferece destinos para essa consulta, Visão geral, Histórico reprodutivo e Filas de manejo. O comando **Histórico reprodutivo** abre a aba Histórico em `/pecuaria/reproducao?rotina=historico`, respeitando o sítio e a permissão de leitura da Reprodução. Na lista, **Parto** e **Começar protocolo** exigem seleção explícita de animais, sítio escolhido e permissão de lançamento. A busca leva à consulta. O grupo selecionado, os avisos de data e o rascunho pertencem à sessão de edição. **Ver parto** abre o registro existente pelo identificador no sítio da matriz. As Filas de manejo continuam acessíveis pela busca e pelos endereços existentes. Os links anteriores de tentativas com `visao=historico` e `tentativaId` abrem o detalhe na mesma aba.
+
+## Manejos coletivos de Leite e Sanidade
+
+Com permissão de lançamento, **Medições e secagem em grupo** abre o Controle individual de Ordenhas e **Manejo sanitário em grupo** abre **Sanidade → Animais** em `/pecuaria/sanidade?aba=animais`. A busca conserva o sítio. Na aba Animais de Sanidade, a seleção libera **Aplicação**, **Coleta** e **Iniciar protocolo**. Em **Rebanho → Animais**, as ações coletivas são pesagem e movimentação. Seleções, rascunhos de planilha e revisões por animal ficam fora do índice de registros.

@@ -1,8 +1,9 @@
 import {acionarMenuRelatorio} from "../../relatorios/consulta-relatorio.fixture";
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor,act } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor,act, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { RelatorioPartos, type SnapshotRelatorioPartos } from "./RelatorioPartos";
+import { RelatorioPartos, type PartoRelatorio, type SnapshotRelatorioPartos } from "./RelatorioPartos";
+import { PartosVisual } from "../../relatorios/PartosVisual";
 import { reqV4 } from "./api";
 vi.mock("./api", () => ({ reqV4: vi.fn() }));
 const snapshot:SnapshotRelatorioPartos={versao:1,emitidoEm:'2026-10-14T12:00:00Z',propriedadeId:7,periodo:{inicio:'2026-09-01',fim:'2026-09-30'},totalPartos:0,partos:[]};
@@ -22,4 +23,17 @@ it('autoriza impressão e CSV sem exigir permissão para lançar',async()=>{
   fireEvent.keyDown(screen.getByRole('button',{name:'Exportar e gerenciar relatório'}),{key:'ArrowDown'});
   expect(await screen.findByRole('menuitem',{name:'Exportar CSV'})).toBeTruthy();
   expect(screen.queryByRole('menuitem',{name:'Preservar emissão'})).toBeNull();
+});
+
+it("ordena a consulta visual inteira sem reordenar o snapshot emitido", () => {
+  const p: PartoRelatorio = { id: "p", versao: 1, matriz: { id: "a", brinco: "001", nome: null }, data: "2026-09-01", ocorridoEm: null, horarioEstimado: false, desfecho: "NASCIMENTO", tipo: "NORMAL", induzido: null, dificuldade: null, assistenciaDescricao: null, retencaoPlacenta: null, responsavel: null, observacao: null, lancador: null, criadoEm: "2026-09-01", ocorrenciasRetencaoPlacenta: [], pesosMatriz: [], escoresMatriz: [], crias: [] };
+  const partos = Array.from({ length: 9 }, (_, i) => ({ ...p, id: `p${i}`, data: `2026-09-0${i + 1}`, matriz: { ...p.matriz, brinco: `Vaca ${i + 1}` } }));
+  const ids = partos.map(p => p.id);
+  render(<PartosVisual snapshot={{ ...snapshot, totalPartos: partos.length, partos }} />);
+  const tabela = within(screen.getByRole("table", { name: "Partos do período" }));
+  expect(tabela.queryByText("Vaca 1")).toBeNull();
+  fireEvent.click(tabela.getByRole("columnheader", { name: "Matriz" }));
+  expect(tabela.getAllByRole("row")[1].textContent).toContain("Vaca 1");
+  expect(tabela.getByRole("columnheader", { name: "Matriz" }).getAttribute("aria-sort")).toBe("ascending");
+  expect(partos.map(p => p.id)).toEqual(ids);
 });

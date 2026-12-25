@@ -2,7 +2,7 @@ import { isListaAnimaisRebanho } from "../../../router";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ReactNode } from "react";
 import { useTelaPequena } from "@/financeiro/useTelaPequena";
-import { OrdenarConsulta } from "@/financeiro/OrdenarConsulta";
+import { OrdenarConsulta, type ControleOrdenacao } from "@/financeiro/OrdenarConsulta";
 import { Settings2 } from "lucide-react";
 import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
 import { DatePicker } from "@/components/DatePicker";
@@ -21,8 +21,8 @@ import { MultiSelect } from "../../../components/MultiSelect";
 // afetado.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FormColetivoSanitario } from "../sanidade/FormColetivoSanitario";
-import { FormAplicacaoServico } from "../sanidade/FormAplicacaoServico";
+import { useToast } from "@/components/Toast";
+import { FormColetivoSanitario, type AcaoSanitariaColetiva } from "../sanidade/FormColetivoSanitario";
 import { PesagemColetiva } from "../manejo/ManejoAnimal";
 import { ArrowRightLeft, ChevronRight, Pencil, Plus, Search } from "lucide-react";
 import { listarAnimais, buscarFichaAnimal, listarCategorias, obterCatalogos, RebanhoApiError } from "../api";
@@ -73,8 +73,7 @@ function acharOrdenacao(ordenar: string | null, direcao: string | null): string 
 }
 
 /** Lê os filtros iniciais da query string (deep-link vindo da Visão geral, de Cadastros etc.). */
-function lerFiltrosDaUrl() {
-  const params = new URLSearchParams(window.location.search);
+function lerFiltrosDaUrl(params = new URLSearchParams(window.location.search)) {
   const semCategoria = params.get("semCategoria") === "true";
   const categoriaOrigemManual = params.get("categoriaOrigem") === "MANUAL";
   return {
@@ -114,13 +113,25 @@ function AjudaCelula({ texto, children }: { texto: string; children: ReactNode }
   </PopoverTrigger><PopoverContent className="w-auto max-w-xs rounded-lg text-sm" aria-label={texto} onClick={e => e.stopPropagation()}>{texto}</PopoverContent></Popover>;
 }
 
-export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, variante = "rebanho" }: { onAbrirAnimal: (id: string) => void; onNovoAnimal: () => void; podeLancar?: boolean; variante?: "rebanho" | "pesagem" }) {
+export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, onSalvoSanidade, podeLancar = true, variante = "rebanho" }: {
+  onAbrirAnimal: (id: string) => void;
+  onNovoAnimal?: () => void;
+  cabecalhoSanidade?: ReactNode;
+  onSalvoSanidade?: () => void;
+  podeLancar?: boolean;
+  variante?: "rebanho" | "pesagem" | "sanidade";
+}) {
+  const sanidade = variante === "sanidade";
+  const toast = useToast();
   const pesagem = variante === "pesagem";
   const listaCompacta = useTelaPequena(900) && !pesagem;
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [mostrarColunasAdicionais, setMostrarColunasAdicionais] = useState(false);
   const sitioGlobal = useMemo(() => getPropriedadeAtiva(), []);
-  const filtrosUrl = useMemo(() => lerFiltrosDaUrl(), []);
+  const filtrosUrl = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return lerFiltrosDaUrl(sanidade && params.get("aba") !== "animais" ? new URLSearchParams() : params);
+  }, [sanidade]);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [categorias, setCategorias] = useState<CategoriaDTO[]>([]);
   const [itens, setItens] = useState<AnimalResumo[]>([]);
@@ -174,8 +185,20 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
 
   const [selecionados, setSelecionados] = useState<Map<string, AnimalResumo>>(new Map());
   const [pesando, setPesando] = useState(false);
-  const [coletivoSanitario, setColetivoSanitario] = useState<"exame" | "protocolo" | null>(null);
-  const [aplicando, setAplicando] = useState(false);
+  const [coletivoSanitario, setColetivoSanitario] = useState<{ tipo: AcaoSanitariaColetiva; animais: AnimalResumo[] } | null>(null);
+  const botoesSanidade = useRef<Partial<Record<AcaoSanitariaColetiva, HTMLButtonElement | null>>>({});
+  function abrirColetivo(tipo: AcaoSanitariaColetiva) {
+    if (!podeLancar || !selecionados.size) return;
+    const visiveis = itens.filter(a => selecionados.has(a.id));
+    const idsVisiveis = new Set(visiveis.map(a => a.id));
+    const demais = [...selecionados.values()].filter(a => !idsVisiveis.has(a.id));
+    setColetivoSanitario({ tipo, animais: [...visiveis, ...demais] });
+  }
+  function voltarDoColetivo() {
+    const tipo = coletivoSanitario?.tipo;
+    setColetivoSanitario(null);
+    if (tipo) requestAnimationFrame(() => botoesSanidade.current[tipo]?.focus());
+  }
   const [editando, setEditando] = useState<AnimalFicha | null>(null);
   const [carregandoEdicaoId, setCarregandoEdicaoId] = useState<string | null>(null);
   const [movimentando, setMovimentando] = useState<{ animais: AnimalResumo[]; propriedadeId?: number | null; loteId?: string | null } | null>(null);
@@ -183,6 +206,21 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
   // Situação inclui baixados: libera os filtros de tipo e período da baixa.
   const mostrarBaixa = multiplos.situacoes.length ? multiplos.situacoes.includes("BAIXADO") : situacao === "BAIXADO" || situacao === "TODOS";
   const opcaoOrdenacao = OPCOES_ORDENACAO.find((o) => o.valor === ordenacao) ?? OPCOES_ORDENACAO[0];
+  const controleOrdenacao: ControleOrdenacao = {
+    campo: opcaoOrdenacao.ordenar, direcao: opcaoOrdenacao.direcao,
+    campos: [{ chave: "brinco", rotulo: "Brinco", tipo: "texto" }, { chave: "ultimoPeso", rotulo: "Último peso", tipo: "numero" }, { chave: "gmd", rotulo: "GMD", tipo: "numero" }, { chave: "nascimento", rotulo: "Nascimento", tipo: "data" }, { chave: "entrada", rotulo: "Data de entrada", tipo: "data" }],
+    mudar: v => { setOrdenacao(acharOrdenacao(v.campo, v.direcao)); setPagina(1); setSelecionados(new Map()); },
+    restaurar: () => { setOrdenacao(ORDENACAO_PADRAO); setPagina(1); setSelecionados(new Map()); },
+  };
+  // A idade atual cresce à medida que a data de nascimento diminui.
+  // Para animais baixados, a idade usa a data da baixa e exige outra ordenação de servidor.
+  const ordemCabecalho: ControleOrdenacao = {
+    ...controleOrdenacao,
+    campo: opcaoOrdenacao.ordenar === "ultimoPeso" ? "peso" : opcaoOrdenacao.ordenar === "nascimento" && !mostrarBaixa ? "idade" : opcaoOrdenacao.ordenar,
+    direcao: opcaoOrdenacao.ordenar === "nascimento" ? (opcaoOrdenacao.direcao === "asc" ? "desc" : "asc") : opcaoOrdenacao.direcao,
+    campos: controleOrdenacao.campos.map(c => c.chave === "ultimoPeso" ? { ...c, chave: "peso" } : c.chave === "nascimento" && !mostrarBaixa ? { chave: "idade", rotulo: "Idade", tipo: "numero" } : c),
+    mudar: v => controleOrdenacao.mudar(v.campo === "idade" ? { campo: "nascimento", direcao: v.direcao === "asc" ? "desc" : "asc" } : v.campo === "peso" ? { ...v, campo: "ultimoPeso" } : v),
+  };
 
   useEffect(() => { obterCatalogos().then(setCatalogos).catch((e) => setErro(e instanceof Error ? e.message : String(e))); }, []);
   useEffect(() => { listarCategorias().then((r) => setCategorias(r.itens)).catch(() => undefined); }, []);
@@ -373,6 +411,8 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
     {chave:"idade",ativo:!!idadeMinMeses||!!idadeMaxMeses,limpar:()=>{editarFiltro("idadeMinMeses","");editarFiltro("idadeMaxMeses","");},conteudo:rascunho&&<GrupoCamposFiltro titulo="Idade em meses"><CampoFiltro rotulo="Mínima"><input aria-label="Idade mínima (meses)" type="number" min={0} placeholder="Mínima" value={rascunho.idadeMinMeses} onChange={e=>editarFiltro("idadeMinMeses",e.target.value)}/></CampoFiltro><CampoFiltro rotulo="Máxima"><input aria-label="Idade máxima (meses)" type="number" min={0} placeholder="Máxima" value={rascunho.idadeMaxMeses} onChange={e=>editarFiltro("idadeMaxMeses",e.target.value)}/></CampoFiltro></GrupoCamposFiltro>},
   ];
   const filtrosColunas = filtrosDasColunas(camposColunas,{iniciar:iniciarFiltros,aplicar:aplicarFiltros,limpar:limparRascunho});
+  const temSelecao = podeLancar && selecionados.size > 0;
+  const mostrarSelecaoPagina = podeLancar && (pesagem || listaCompacta) && itensSelecionaveis.length > 0;
   const selecionarTodos = <input className="animal-checkbox" type="checkbox" aria-label="Selecionar todos os animais desta página"
     ref={el => { if (el) el.indeterminate = !todosDaPaginaSelecionados && itensSelecionaveis.some(item => selecionados.has(item.id)); }}
     checked={todosDaPaginaSelecionados} onChange={alternarSelecaoTodos} />;
@@ -425,13 +465,36 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
   const principais = pesagem ? ["selecionar", "brinco", ...comSitio, "lote", "categoria", "situacao"] : ["selecionar", "brinco", "categoria", ...comSitio, "lote", "situacao", "acoes"];
   const colunasVisiveis = mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave));
   const exibirSituacao = mostrarColunasAdicionais || situacao !== "ATIVO" || multiplos.situacoes.some(s => s !== "ATIVO") || itens.some(item => item.situacao !== "ATIVO");
-  const colunasContexto = colunasVisiveis.filter(c => c.chave !== "situacao" || exibirSituacao);
+  const colunasContexto = colunasVisiveis.filter(c => (!sanidade || c.chave !== "acoes") && (c.chave !== "situacao" || exibirSituacao));
   const COLUNAS = podeLancar ? colunasContexto : colunasContexto.filter((c) => c.chave !== "selecionar" && c.chave !== "acoes");
 
 
-  return <PaginaFinanceira><div className={pesagem ? undefined : "animais-pagina-refinada"}>
-    <PageHeader titulo={pesagem ? "Pesagem e manejo" : "Rebanho"} acao={!pesagem && podeLancar ? <Button onClick={onNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
-    {!pesagem && <NavRebanho ativa="animais" comIcones />}
+  if (sanidade && podeLancar && coletivoSanitario) {
+    const retirar = (id: string) => {
+      const animais = coletivoSanitario.animais.filter(a => a.id !== id);
+      setSelecionados(antes => {
+        const restantes = new Map(antes);
+        restantes.delete(id);
+        return restantes;
+      });
+      if (animais.length) setColetivoSanitario({ ...coletivoSanitario, animais });
+      else voltarDoColetivo();
+    };
+    return <PaginaFinanceira><FormColetivoSanitario {...coletivoSanitario} onRetirar={retirar} onFechar={voltarDoColetivo} onSalvo={() => {
+      const total = coletivoSanitario.animais.length;
+      const acao = { aplicacao: "Aplicação registrada", exame: "Coleta registrada", protocolo: "Ciclo iniciado" }[coletivoSanitario.tipo];
+      toast.success(acao + " para " + total + (total === 1 ? " animal" : " animais"));
+      setColetivoSanitario(null);
+      setSelecionados(new Map());
+      onSalvoSanidade?.();
+      void recarregar();
+    }} /></PaginaFinanceira>;
+  }
+  return <PaginaFinanceira><div className={sanidade ? "sanidade-pagina animais-pagina-refinada" : pesagem ? undefined : "animais-pagina-refinada"}>
+    {sanidade
+      ? cabecalhoSanidade
+      : <PageHeader titulo={pesagem ? "Pesagem e manejo" : "Rebanho"} acao={!pesagem && podeLancar && onNovoAnimal ? <Button onClick={onNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />}
+    {!pesagem && !sanidade && <NavRebanho ativa="animais" comIcones />}
     <ErrorBox erro={erro} />
 
 
@@ -439,7 +502,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
       <div className="rebanho-filtros-principais"><BarraConsulta>
         <label className="relative w-full min-w-0 flex-[1_1_240px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" /><input aria-label="Buscar por brinco ou nome" value={textoBusca} onChange={(e) => setTextoBusca(e.target.value)} placeholder="Buscar por brinco ou nome" className="h-[42px] w-full rounded-lg border border-border bg-card py-2.5 pl-9 pr-3 text-sm" /></label>
         <Button secondary className="consulta-mais-filtros" onClick={abrirFiltros}><Settings2 size={16} /> Filtros</Button>
-        <OrdenarConsulta controle={{ campo: opcaoOrdenacao.ordenar, direcao: opcaoOrdenacao.direcao, campos: [{ chave: "brinco", rotulo: "Brinco", tipo: "texto" }, { chave: "ultimoPeso", rotulo: "Último peso", tipo: "numero" }, { chave: "gmd", rotulo: "GMD", tipo: "numero" }, { chave: "nascimento", rotulo: "Nascimento", tipo: "data" }, { chave: "entrada", rotulo: "Data de entrada", tipo: "data" }], mudar: v => { setOrdenacao(acharOrdenacao(v.campo, v.direcao)); setPagina(1); setSelecionados(new Map()); }, restaurar: () => { setOrdenacao(ORDENACAO_PADRAO); setPagina(1); setSelecionados(new Map()); } }} />
+        <OrdenarConsulta controle={controleOrdenacao} />
       </BarraConsulta>
       <div className="flex flex-wrap gap-2 px-4 py-4" aria-label="Filtros selecionados">{(Object.keys(FAMILIAS) as Familia[]).flatMap(f => multiplos[f].map(v => {
         const nomes: Record<Familia,string> = { propriedadeIds:"Sítio",loteIds:"Lote",categoriaIds:"Categoria",aptidoes:"Finalidade",papeisReprodutivos:"Papel",situacoes:"Situação",sexos:"Sexo",origens:"Origem",racaIds:"Raça" };
@@ -447,13 +510,28 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
         return <button key={f+v} type="button" className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm" aria-label={`Remover filtro: ${nomes[f]}: ${nome}`} onClick={()=>{if(f==="propriedadeIds"){setLoteId("");setSelecionados(new Map());}setMultiplos(m=>({...m,[f]:m[f].filter(x=>x!==v),...(f==="propriedadeIds"?{loteIds:[]}: {})}));setPagina(1);}}>{nomes[f]}: {nome} ×</button>;
       }))}{filtrosAtivos.map(f => <button key={f.rotulo} type="button" onClick={f.limpar} aria-label={`Remover filtro: ${f.rotulo}`} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-ink-2">{f.rotulo} <span aria-hidden="true">×</span></button>)}</div>
       </div>
-      {podeLancar && itensSelecionaveis.length > 0 && (pesagem || selecionados.size > 0) && <div className="animais-acoes-coletivas flex flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-4 py-2.5 text-sm">
-        {selecionados.size > 0 && <><Button secondary={!pesagem} onClick={() => setPesando(true)}>Pesagem coletiva</Button>{!pesagem && <><Button secondary onClick={() => setAplicando(true)}>Aplicação sanitária coletiva</Button><Button secondary onClick={() => setColetivoSanitario("exame")}>Coleta coletiva</Button><Button secondary onClick={() => setColetivoSanitario("protocolo")}>Protocolos coletivos</Button></>}</>}
-        {pesagem && <label className="flex items-center gap-2 font-medium">{selecionarTodos} Selecionar todos</label>}
-        {selecionados.size > 0 && <><span className="text-ink-3">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</span><Button secondary onClick={() => setSelecionados(new Map())}>Limpar seleção</Button>{!pesagem && <Button onClick={() => setMovimentando({ animais: [...selecionados.values()] })}>Movimentar {selecionados.size} {selecionados.size === 1 ? "animal" : "animais"}</Button>}</>}
-      </div>}
-      {!pesagem && <div className="consulta-visual-barra"><span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}</span>
-        {listaCompacta && podeLancar && itensSelecionaveis.length > 0 && <label className="animais-selecionar-todos">{selecionarTodos} Selecionar todos</label>}
+      {(!pesagem || mostrarSelecaoPagina || temSelecao) && <div className={temSelecao || pesagem
+        ? "animais-acoes-coletivas flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-sm sm:px-4"
+        : "consulta-visual-barra"}>
+        {temSelecao
+          ? <strong role="status" className="mr-auto">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</strong>
+          : !pesagem && <span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}</span>}
+        {mostrarSelecaoPagina && <label className="animais-selecionar-todos">
+          {selecionarTodos} {listaCompacta && temSelecao ? "Todos" : "Selecionar todos"}
+        </label>}
+        {temSelecao && <>
+          <Button secondary onClick={() => setSelecionados(new Map())} className="max-sm:px-2" aria-label="Limpar seleção">{listaCompacta ? "Limpar" : "Limpar seleção"}</Button>
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>button]:grow max-sm:[&>button]:px-2">
+            {sanidade ? <>
+              <Button ref={el => { botoesSanidade.current.protocolo = el; }} secondary onClick={() => abrirColetivo("protocolo")}>Iniciar protocolo</Button>
+              <Button ref={el => { botoesSanidade.current.exame = el; }} secondary onClick={() => abrirColetivo("exame")}>Coleta</Button>
+              <Button ref={el => { botoesSanidade.current.aplicacao = el; }} onClick={() => abrirColetivo("aplicacao")}>Aplicação</Button>
+            </> : <>
+              <Button secondary={!pesagem} onClick={() => setPesando(true)}>Pesagem coletiva</Button>
+              {variante === "rebanho" && <Button onClick={() => setMovimentando({ animais: [...selecionados.values()] })}>Movimentar {selecionados.size} {selecionados.size === 1 ? "animal" : "animais"}</Button>}
+            </>}
+          </div>
+        </>}
       </div>}
       {carregando ? <p role="status" className="p-5 text-sm text-ink-3">Atualizando animais…</p> : erro && !itens.length ? <Empty>Não foi possível carregar os animais.</Empty> : itens.length ? <>
         {listaCompacta ? <ul aria-label="Animais" className="animais-lista-compacta">
@@ -474,7 +552,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
             </button>
           </li>)}
         </ul> : <TabelaFinanceira icone={ICONES_TABELA.animal} compacta={!pesagem}
-          ordenacao={{ campo: opcaoOrdenacao.ordenar === "ultimoPeso" ? "peso" : opcaoOrdenacao.ordenar, direcao: opcaoOrdenacao.direcao }}
+          ordenacao={ordemCabecalho}
           filtrosColunas={filtrosColunas} rotulo="Animais" itens={itens} colunas={COLUNAS} chaveDe={item => item.id}
           onAbrir={item => onAbrirAnimal(item.id)} />}
         <Paginacao paginaAtual={pagina} totalPaginas={totalPaginas} totalItens={total} itensPorPagina={porPagina} onItensPorPaginaChange={valor => { setPorPagina(valor); setPagina(1); }} onPaginaChange={setPagina} rotulo="animais" idSelect="pagina-animais" />
@@ -514,8 +592,6 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
       </div>
     </PainelFiltros>}
     {editando && <FormDadosAnimal animal={editando} onFechar={() => setEditando(null)} onSalvo={async () => { setEditando(null); await recarregar(); }} />}
-    {coletivoSanitario && <FormColetivoSanitario tipo={coletivoSanitario} animais={[...selecionados.values()]} onFechar={() => setColetivoSanitario(null)} onSalvo={() => { setColetivoSanitario(null); setSelecionados(new Map()); void recarregar(); }} />}
-    {aplicando && [...selecionados.values()][0]?.propriedade?.id != null && <FormAplicacaoServico animalId={[...selecionados.values()][0].id} propriedadeId={[...selecionados.values()][0].propriedade!.id} animais={[...selecionados.values()].map((a) => ({ id: a.id, brinco: a.brinco, propriedadeId: a.propriedade?.id ?? null }))} onFechar={() => setAplicando(false)} onSalvo={() => { setAplicando(false); setSelecionados(new Map()); void recarregar(); }} />}
     {pesando && <PesagemColetiva animais={[...selecionados.values()]} onFechar={() => setPesando(false)} onSalvo={() => { setPesando(false); setSelecionados(new Map()); void recarregar(); }} />}
     {movimentando && catalogos && <FormMovimentar animais={movimentando.animais} propriedades={catalogos.propriedades} lotes={catalogos.lotes} propriedadeInicial={movimentando.propriedadeId} loteInicial={movimentando.loteId} onFechar={() => setMovimentando(null)} onSalvo={async (resultado) => { setMovimentando(null); setSelecionados(new Map()); await aoMovimentar(resultado); }} />}
   </div></PaginaFinanceira>;

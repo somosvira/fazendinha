@@ -1,0 +1,105 @@
+.san-coletivo .pm-edicao > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.san-coletivo fieldset { min-width: 0; }
+.san-coletivo.pm-pagina .san-dados-comuns {
+  display: grid;
+  gap: 10px 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+}
+.san-coletivo .san-dados-comuns > * { min-width: 0; }
+.san-coletivo .san-dados-comuns .campo-formulario-rotulo { font-size: 14px; }
+.san-coletivo.pm-pagina .san-aplicacao-comum {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 0;
+  padding-top: 2px;
+}
+@container (max-width: 960px) {
+  .san-coletivo.pm-pagina .san-aplicacao-comum {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+}
+/* Os pares do formulário individual passam a usar as mesmas colunas no coletivo. */
+.san-aplicacao-comum > div:has(> div > .campo-formulario-rotulo),
+.san-carencia-aplicacao > div { display: contents; }
+@container (340px <= width < 476px) {
+  .san-aplicacao-comum > div.grid:has(#san-data, #san-dose) {
+    display: grid;
+    grid-template-columns: minmax(162px, 1fr) minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    align-self: stretch;
+    gap: 0 12px;
+  }
+}
+
+/* Rótulo, controle, aviso e erro têm trilhas próprias, mesmo com texto em mais de uma linha. */
+.san-aplicacao-comum > div:has(> .campo-formulario-rotulo),
+.san-aplicacao-comum > div > div:has(> .campo-formulario-rotulo),
+.san-carencia-aplicacao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  align-items: start;
+  align-self: stretch;
+  margin-top: 10px;
+  min-width: 0;
+}
+.san-aplicacao-comum .campo-formulario-rotulo {
+  grid-row: 1;
+  align-self: end;
+}
+.san-aplicacao-comum .campo-formulario-rotulo + * {
+  grid-row: 2;
+  margin-top: 4px;
+  min-width: 0;
+}
+.san-coletivo .san-aplicacao-comum [aria-invalid="true"]:is(input, textarea, [data-slot="select-trigger"]) {
+  border-color: var(--destructive);
+}
+.san-aplicacao-comum #san-produto {
+  min-height: var(--campo-altura);
+  height: var(--campo-altura);
+  font-size: 16px;
+  border-color: var(--campo-linha-media);
+}
+.san-aplicacao-comum #san-produto[aria-invalid="true"] { border-color: var(--destructive); }
+.san-aplicacao-comum #san-produto > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.san-carencia-aplicacao:has(> div + div) {
+  grid-template-columns: minmax(0, 1fr) 74px;
+  column-gap: 8px;
+}
+.san-carencia-aplicacao input[type="number"] { padding-inline: 7px; }
+.san-carencia-aplicacao [role="alert"],
+.san-aplicacao-comum > div:has(> div > .campo-formulario-rotulo) > p,
+.san-aplicacao-comum > div:has(> #san-motivo-carne) {
+  grid-column: 1 / -1;
+}
+.san-aplicacao-comum > :is(p, section:not(.san-carencia-aplicacao), div:has([role="switch"])) {
+  grid-row: span 4;
+  margin-top: 10px;
+  align-self: center;
+}
+.san-coletivo .pm-edicao:not(:has(.pm-planilha)) + footer {
+  border-top: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .san-coletivo > footer button { flex: 1 1 auto; white-space: normal; height: auto; min-height: 44px; }
+  .san-coletivo.pm-pagina .san-dados-comuns { padding: 10px; }
+  .san-coletivo.pm-pagina .san-aplicacao-comum { padding-top: 0; }
+}

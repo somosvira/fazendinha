@@ -2,13 +2,13 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exigeArea } from "../../middleware/permissao.js";
 import { uid } from "../../lib/uid.fixture.js";
-const mocks = vi.hoisted(() => ({ listar: vi.fn(), politicas: vi.fn(), criarPolitica: vi.fn(), previa: vi.fn(), adotar: vi.fn(), perda: vi.fn(), parto: vi.fn(), corrigirParto: vi.fn(), leitura: vi.fn(), escrita: vi.fn() }));
+const mocks = vi.hoisted(() => ({ listar: vi.fn(), politicas: vi.fn(), criarPolitica: vi.fn(), previa: vi.fn(), adotar: vi.fn(), perda: vi.fn(), parto: vi.fn(), vinculoParto: vi.fn(), corrigirParto: vi.fn(), leitura: vi.fn(), escrita: vi.fn() }));
 vi.mock("../../services/pecuaria/reproducao/acompanhamento.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/acompanhamento.js")>(), listarAcompanhamentosPaginados: async (sitio: number, entrada: unknown) => {
   const { consultaAcompanhamentoSchema } = await import("../../services/pecuaria/reproducao/acompanhamento.schemas.js");
   consultaAcompanhamentoSchema.parse(entrada);
   return mocks.listar(sitio, entrada);
 }, listarPoliticasAcompanhamento: mocks.politicas, criarPoliticaAcompanhamento: mocks.criarPolitica, previaAdocaoAcompanhamento: mocks.previa, adotarAcompanhamento: mocks.adotar }));
-vi.mock("../../services/pecuaria/reproducao/registros.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/registros.js")>(), registrarPerda: mocks.perda, criarParto: mocks.parto, corrigirParto: mocks.corrigirParto }));
+vi.mock("../../services/pecuaria/reproducao/registros.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/registros.js")>(), registrarPerda: mocks.perda, criarParto: mocks.parto, consultarVinculoParto: mocks.vinculoParto, corrigirParto: mocks.corrigirParto }));
 vi.mock("../../services/propriedade.js", async original => ({ ...await original<typeof import("../../services/propriedade.js")>(), resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
 import { rebanhoRouter } from "./rebanho.js";
 import { RebanhoError } from "../../services/pecuaria/rebanho/regras.js";
@@ -78,6 +78,29 @@ describe("acompanhamento — autorização e contratos HTTP independentes", () =
   });
   it.each([undefined, "", "  "])("novo aborto exige observação do contexto %#", async observacao => {
     expect((await app().request("/reproducao/partos", body({ ...base(), tipo: "ABORTO", observacao }))).status).toBe(422); expect(mocks.parto).not.toHaveBeenCalled();
+  });
+  it("contexto do parto conserva a lactação conferida para quem consulta o sítio", async () => {
+    const contexto = { gestacao: null, tentativas: [], lactacaoAnterior: { id: uid(9), versao: 3, inicio: "2025-06-01", inicioHorario: null } };
+    mocks.vinculoParto.mockResolvedValue(contexto);
+    const rota = `/reproducao/partos/contexto?animalId=${uid(2)}&data=2026-01-20`;
+    const resposta = await app(perfil(["pecuaria"], [])).request(rota);
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual(contexto);
+    expect(mocks.vinculoParto).toHaveBeenCalledWith(uid(2), 1, "2026-01-20");
+    expect(mocks.parto).not.toHaveBeenCalled();
+  });
+  it("exige lançamento para secagem e parto juntos, e resolve o sítio explícito de ambos", async () => {
+    const input = { ...base(), tipo: "NATIMORTO", semTentativa: true, lactacaoAnterior: {
+      id: uid(9), versaoEsperada: 3, decisao: "SECAGEM_REAL", motivo: "Secagem conferida", data: "2025-12-12", propriedadeId: 2,
+    } };
+    const rota = "/reproducao/partos";
+    expect((await app(perfil(["pecuaria"], [])).request(rota, body(input))).status).toBe(403);
+    expect(mocks.parto).not.toHaveBeenCalled();
+    mocks.escrita.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    expect((await app().request(rota, body(input))).status).toBe(201);
+    expect(mocks.escrita).toHaveBeenNthCalledWith(1, expect.anything(), 2);
+    expect(mocks.escrita).toHaveBeenNthCalledWith(2, expect.anything(), 1);
+    expect(mocks.parto).toHaveBeenCalledWith(expect.objectContaining(input), 17);
   });
   it("novo aborto explicado usa o mesmo registro de parto, sem registrar PERDA paralela", async () => {
     expect((await app().request("/reproducao/partos", body({ ...base(), tipo: "ABORTO", observacao: "Observada expulsão fetal durante atendimento" }))).status).toBe(201);

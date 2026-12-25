@@ -76,7 +76,7 @@ Pesagem com origem histórica exige reconciliação da fonte para corrigir ou ex
 
 ## Onde consultar
 
-Em Rebanho → Animais, procure pelo brinco ou nome e abra a ficha pela linha. Para manejo coletivo, marque os animais pela caixa de seleção. Na ficha, Geral reúne Identificação, Filiação e composição racial, Peso e Histórico e auditoria. As outras abas abrem assuntos específicos conforme o animal. Em Lotes, consulte os animais, baixas, movimentos, sanidade, nutrição e alterações daquele grupo.
+Em **Rebanho → Animais**, marque os animais para pesagem ou movimentação coletiva. Para aplicações, coletas e protocolos coletivos, selecione o grupo em **Sanidade → Animais**. Para abrir uma ficha, procure pelo brinco ou nome e clique na linha. Na ficha, Geral reúne Identificação, Filiação e composição racial, Peso e Histórico e auditoria. As outras abas abrem assuntos específicos conforme o animal. Em Lotes, consulte os animais, baixas, movimentos, sanidade, nutrição e alterações daquele grupo.
 
 Para interpretar os totais, confira os filtros e a cobertura da consulta. A lista de uma página pode mostrar só parte do rebanho.
 
