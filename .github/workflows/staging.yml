@@ -310,7 +310,11 @@ jobs:
       - run: printf 'DATABASE_URL=%s\nDIRECT_URL=%s\n' "$DATABASE_URL" "$DIRECT_URL" > server/.env
       - run: pnpm --filter rionovo-server exec prisma migrate deploy
       - run: pnpm --filter rionovo-server run seed
+      # Apenas o bundle do navegador usa o modo de entrega. Em NODE_ENV=test
+      # o React remonta efeitos no StrictMode, duplicando leituras na medição.
       - run: pnpm --filter rionovo-client exec vite build
+        env:
+          NODE_ENV: production
       - name: Homologar fluxos com API e banco descartável
         id: navegador
         env:
