@@ -17,7 +17,7 @@ import "./conferencia-estoque.css";
 export type ModoConferencia = "DIFERENCA" | "CONTAGEM";
 /** lote: id do lote, NOVO_LOTE para uma entrada em lote novo, vazio = ainda não escolhido. */
 type Tentativa = { dados: AjusteConferenciaInput; produto: SaldoDTO; previa: PreviaAjusteDTO; lote: string };
-type Entrada = { valor: string; custo: string; origem: string; lote: string; validade: string; reenvio?: Tentativa };
+type Entrada = { valor: string; custo: string; origem: string; lote: string; validade: string; saldoEmRevisao?: number; reenvio?: Tentativa };
 type LotesProduto = LoteProdutoDTO[] | "carregando" | { erro: string };
 type Resultado = { ok: true; operacaoNumero?: number; saldoNovo: number } | { ok: false; erro: string };
 
@@ -68,12 +68,12 @@ const hojeCurto = () => new Date().toLocaleDateString("pt-BR", { day: "2-digit",
  * com o novo saldo e o valor de cada ajuste à vista, e confirmar tudo de uma vez.
  * Cada produto vira um POST /estoque/ajustes próprio: um conflito não desfaz os demais.
  */
-export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConfirmado, produtoIds, autoFoco = true }: {
+export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConfirmado: recarregarSaldos, produtoIds, autoFoco = true }: {
   saldos: SaldoDTO[];
   carregando?: boolean;
   erro?: string | null;
   sitioNome?: string | null;
-  /** Chamado depois de cada lote confirmado, para recarregar os saldos. */
+  /** Recarrega saldos depois do envio ou da correção de uma linha com saldo divergente. */
   onConfirmado: () => void;
   /** Restringe a conferência a estes produtos (ficha do produto). */
   produtoIds?: string[];
@@ -93,6 +93,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   const emCurso = useRef(false);
   const [escopo] = useState(() => ({ usuario: getUsuario()?.id, sitio: getPropriedadeAtiva() }));
+  const mesmoEscopo = () => getUsuario()?.id === escopo.usuario && getPropriedadeAtiva() === escopo.sitio;
   const campos = useRef(new Map<string, HTMLInputElement>());
   // Um produto só (vindo da ficha): o campo já abre pronto para digitar.
   const unico = produtoIds?.length === 1 ? produtoIds[0] : null;
@@ -116,13 +117,16 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
 
   // Produto com lotes: carrega os lotes do sítio quando a linha muda pela primeira vez.
   const comLotes = alteradas.filter(l => l.produto.rastrearPartidas && !l.entrada.reenvio).map(l => l.produto.produtoId).join(",");
+  function carregarLotes(id: string) {
+    setLotes(atual => ({ ...atual, [id]: "carregando" }));
+    listarPartidasProduto(id)
+      .then(lista => setLotes(atual => ({ ...atual, [id]: lista })))
+      .catch(falha => setLotes(atual => ({ ...atual, [id]: { erro: falha instanceof Error ? falha.message : String(falha) } })));
+  }
   useEffect(() => {
     for (const id of comLotes ? comLotes.split(",") : []) {
       if (lotes[id] && !(typeof lotes[id] === "object" && "erro" in (lotes[id] as object))) continue;
-      setLotes(atual => ({ ...atual, [id]: "carregando" }));
-      listarPartidasProduto(id)
-        .then(lista => setLotes(atual => ({ ...atual, [id]: lista })))
-        .catch(falha => setLotes(atual => ({ ...atual, [id]: { erro: falha instanceof Error ? falha.message : String(falha) } })));
+      carregarLotes(id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comLotes]);
@@ -162,7 +166,12 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     const temporizador = window.setTimeout(() => {
       for (const { dados, chave } of consultas) {
         const receber = (previa: PreviaAjusteDTO) => {
-          if (!controle.signal.aborted) setPrevias(atual => ({ ...atual, [dados.produtoId]: { chave, previa } }));
+          if (controle.signal.aborted) return;
+          const id = dados.produtoId;
+          setPrevias(atual => ({ ...atual, [id]: { chave, previa } }));
+          // Uma recarga disparada por outra linha não substitui a revisão desta quantidade.
+          if (previa.saldoMudou) setEntradas(atual => !atual[id] || atual[id].saldoEmRevisao === previa.saldoAnterior ? atual
+            : { ...atual, [id]: { ...atual[id], saldoEmRevisao: previa.saldoAnterior } });
         };
         previaAjusteEstoque(dados, controle.signal)
           .then(receber)
@@ -191,7 +200,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       if (escolhido && linha.diferenca < 0 && Number(escolhido.saldo) + linha.diferenca < -1e-9) return `O lote ${nomeLoteProduto(escolhido)} tem só ${quantidadePrincipal(linha.produto, Number(escolhido.saldo))}.`;
     }
     if (previa?.impedimento) return previa.impedimento;
-    if (previa?.saldoMudou) return "O saldo mudou.";
+    if (previa?.saldoMudou || linha.entrada.saldoEmRevisao != null) return "O saldo mudou.";
     if (previa?.semBase && (custoPorBase(linha.produto, linha.entrada.custo) == null || linha.entrada.origem.trim().length < 5)) return "Informe o valor e de onde ele vem.";
     if (!previa) return "Calculando…";
     return null;
@@ -202,9 +211,14 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
 
   const editar = (id: string, patch: Partial<Entrada>) => {
     const mudaLote = patch.lote != null || patch.validade != null;
+    if (patch.valor != null && entradas[id]?.saldoEmRevisao != null && mesmoEscopo()) {
+      recarregarSaldos();
+      if (porId.get(id)?.rastrearPartidas) carregarLotes(id);
+    }
     if (mudaLote) setPrevias(atual => { const { [id]: _, ...resto } = atual; return resto; });
     setEntradas(atual => ({ ...atual, [id]: { ...(atual[id] ?? ENTRADA_VAZIA),
-      ...(mudaLote ? { custo: "", origem: "" } : {}), reenvio: undefined, ...patch } }));
+      ...(mudaLote ? { custo: "", origem: "" } : {}), ...(patch.valor != null ? { saldoEmRevisao: undefined } : {}),
+      reenvio: undefined, ...patch } }));
     setResultados(atual => { if (!atual[id] || atual[id].ok) return atual; const { [id]: _, ...resto } = atual; return resto; });
   };
   const passo = (produto: SaldoDTO, direcao: 1 | -1) => {
@@ -243,7 +257,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     // Um de cada vez: os ajustes do mesmo sítio disputam o mesmo controle de valorização.
     for (const { produto, entrada, diferenca } of prontas) {
       const id = produto.produtoId;
-      if (getUsuario()?.id !== escopo.usuario || getPropriedadeAtiva() !== escopo.sitio) {
+      if (!mesmoEscopo()) {
         novos[id] = { ok: false, erro: "A sessão ou o sítio mudou. Confira o estoque antes de continuar." };
         if (entrada.reenvio) pendentes[id] = entrada.reenvio;
         continue;
@@ -274,7 +288,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     setLotes(atual => Object.fromEntries(Object.entries(atual).filter(([id]) => !novos[id]?.ok)));
     emCurso.current = false;
     setEnviando(false); setRevisando(false);
-    if (getUsuario()?.id === escopo.usuario && getPropriedadeAtiva() === escopo.sitio) onConfirmado();
+    if (mesmoEscopo()) recarregarSaldos();
   }
 
   const registrados = Object.entries(resultados).filter(([, r]) => r.ok).length;
@@ -352,7 +366,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       {alterada && saldoConferido(produto) + diferencaDaLinha(produto, modo, entrada.valor)! < 0
         ? <p role="alert" className="conferencia-erro">{retiradaDemais(produto)}</p>
         : alterada && previa?.impedimento && <p role="alert" className="conferencia-erro">{previa.impedimento}</p>}
-      {alterada && previa?.saldoMudou && <p role="alert" className="conferencia-erro">O saldo mudou para {quantidadePrincipal(produto, previa.saldoAnterior)} enquanto você conferia. Confira a quantidade antes de confirmar.</p>}
+      {alterada && entrada.saldoEmRevisao != null && <p role="alert" className="conferencia-erro">O saldo mudou para {quantidadePrincipal(produto, previa?.saldoAnterior ?? entrada.saldoEmRevisao)} enquanto você conferia. Informe a quantidade novamente antes de confirmar.</p>}
       {resultado && !resultado.ok && <p role="alert" className="conferencia-erro">{resultado.erro}</p>}
       {resultado?.ok && !alterada && <p className="conferencia-ok">Registrado · {quantidadePrincipal(produto, resultado.saldoNovo)}</p>}
     </>;

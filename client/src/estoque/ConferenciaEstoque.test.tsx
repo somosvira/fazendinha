@@ -48,6 +48,34 @@ describe("conferência rápida do estoque", () => {
     expect(screen.getByText("1 produto alterado")).toBeTruthy();
   });
 
+  it("corrige um saldo divergente sem recarregar a página nem liberar outra quantidade pendente", async () => {
+    const recarregar = vi.fn();
+    const tela = (quantidade: number) => <ConferenciaEstoque saldos={[
+      saldo({ saldo: quantidade }), saldo({ produtoId: "p2", nome: "Banamine", saldo: quantidade }),
+    ]} onConfirmado={recarregar} autoFoco={false} />;
+    vi.mocked(previaAjusteEstoque).mockImplementation(async dados => previa({
+      saldoAnterior: 3, saldoNovo: 3 + dados.diferenca!, saldoMudou: dados.saldoEsperado !== 3,
+    }));
+    const { rerender } = render(tela(2));
+    const editar = (nome: string, valor: string) => fireEvent.change(screen.getByLabelText("Somar ou retirar de " + nome), { target: { value: valor } });
+    editar("Azium", "4");
+    editar("Banamine", "2");
+    await aguardarPrevia();
+    expect(screen.getAllByText(/O saldo mudou para/)).toHaveLength(2);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Revisar e confirmar" }).disabled).toBe(true);
+    editar("Azium", "3");
+    expect(recarregar).toHaveBeenCalledOnce();
+    rerender(tela(3));
+    await aguardarPrevia();
+    expect(previaAjusteEstoque).toHaveBeenCalledWith({ produtoId: "p1", saldoEsperado: 3, diferenca: 3 }, expect.any(AbortSignal));
+    expect(screen.getByLabelText<HTMLInputElement>("Somar ou retirar de Banamine").value).toBe("2");
+    expect(screen.getAllByText(/O saldo mudou para/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 1 ajuste" });
+    expect(within(modal).getByText("Azium")).toBeTruthy();
+    expect(within(modal).queryByText("Banamine")).toBeNull();
+  });
+
   it("revisa e confirma cada produto com a justificativa do lote, e Enter confirma", async () => {
     vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 2, quantidadeContada: 6, diferenca: 4, valorTotal: 110, custoUnitario: 27.5 });
     const onConfirmado = vi.fn();
