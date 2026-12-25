@@ -175,9 +175,12 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
     modo: grupo[0].modo, eixo: grupo[0].eixo, ...resumir(grupo),
   }));
   console.log("RELATORIOS_CATALOGO", JSON.stringify(resumo));
+  const valores = lerPrincipal
+    ? await conferirValores(prisma, verificar, sitio.id, periodo, casosPrincipais, lerPrincipal)
+    : {};
+  console.log("RELATORIOS_VALORES", JSON.stringify(valores));
   await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "relatorios-catalogo.json"),
-    JSON.stringify({ periodo, resumo, eixos, consultas, reproducao }, null, 2));
-  if (lerPrincipal) await conferirValores(prisma, verificar, sitio.id, periodo, casosPrincipais, lerPrincipal);
+    JSON.stringify({ periodo, resumo, eixos, consultas, reproducao, valores }, null, 2));
 
   // Abrir cada modelo do sistema e suas variações no navegador. Nos eixos
   // sem modelos, abrir uma fonte pelo mesmo link usado pelas telas de origem.
@@ -205,6 +208,8 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
 // Verificações sobre a seed V5 antes de alterar centros, modelos e arremates.
 // Ler também as páginas seguintes. A matriz acima só pede a primeira prévia.
 async function conferirValores(prisma, verificar, propriedadeId, periodo, casos, pedir) {
+  // Guardar nos artefatos só os totais que passaram nas respectivas comparações.
+  const conferidos = {};
   const data = { gte: new Date(periodo.inicio), lte: new Date(periodo.fim) };
   const dia = d => d?.toISOString().slice(0, 10) ?? null;
   const dias = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
@@ -253,6 +258,7 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       perto(r.acumulado, percentual(acumulado));
     }
     assert.equal(acumulado, total);
+    conferidos.compras = { operacoes: operacoes.length, itens: compras.length, totalCentavos: total, gruposABC: curva.length };
   });
 
   await verificar("Relatórios · API e banco · 1004, 60, 64 e 1050, animais, peso e arrobas", async () => {
@@ -280,6 +286,10 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       assert.equal(elegiveis.reduce((s, f) => s + f.cabecas, 0), pesos.length);
       perto(elegiveis.reduce((s, f) => s + f.arrobas, 0), pesos.reduce((s, p) => s + p.pesoKg.toNumber(), 0) / 30);
     }
+    conferidos.rebanho = {
+      ativos: ativos.length, femeas: femeas.length, comPeso: animais.filter(a => a.peso != null).length,
+      comPesoRecente: faixas.filter(f => f.arrobas != null).reduce((n, f) => n + f.cabecas, 0),
+    };
   });
 
   await verificar("Relatórios · API e banco · 1012, 1053 e 1034, lactações, pico, persistência e projeção", async () => {
@@ -322,6 +332,10 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       assert.equal(m.fim, m.inicio + m.entradas - m.secagens);
       assert.ok(m.fim >= 0);
     }
+    conferidos.leite = {
+      lactacoes: lactacoes.length, controles: modelo.reduce((n, l) => n + l.controles, 0),
+      pares: persistencia.reduce((n, l) => n + l.pares, 0), mesesProjetados: meses.length,
+    };
   });
 
   await verificar("Relatórios · API · 62, produção e desfrute com e sem área", async () => {
@@ -337,6 +351,7 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       assert.equal(outra.area, 32);
       perto(outra.porHa, produzido == null ? null : produzido / 32);
     }
+    conferidos.arrobas = { categorias: base.length, comProducao: base.filter(r => r.producao != null).length };
   });
 
   await verificar("Relatórios · API · 1030 e 1063, custos identificados e pendentes", async () => {
@@ -347,7 +362,9 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
       else assert.equal(r.custo, null);
     }
     for (const id of [1030, 1063]) assert.deepEqual(resumo(await ler(id)), resumo(fonte));
+    conferidos.consumos = { itens: fonte.length, comCusto: fonte.filter(r => r.custo != null).length };
   });
+  return conferidos;
 }
 
 export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto, acompanhar, token }) {
