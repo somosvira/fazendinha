@@ -1,9 +1,9 @@
 import { AjudaCampo } from "@/components/Dica";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Empty, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { formatarDataBR } from "../lib/rotulos";
-import { consultarVisaoNutricional, listarFechamentos, type Fechamento, type ResumoNutricional } from "./api";
+import { consultarVisaoNutricional, listarFechamentosParaAlertas, type FechamentoAlerta, type ResumoNutricional } from "./api";
 import { useConsulta } from "./consulta";
 import { LinkNutricional, rotaNutricao } from "./componentes";
 import { rotaFechamento, rotaOperacaoNutricional } from "./navegacao";
@@ -19,9 +19,9 @@ type Falta = ReturnType<typeof ingredientesEmFalta>[number];
 /** Diferença entre conferido e previsto acima da qual o fechamento merece revisão. */
 export const LIMITE_DIVERGENCIA = 0.2;
 
-type Revisao = { fechamento: Fechamento; motivos: string[] };
+type Revisao = { fechamento: FechamentoAlerta; motivos: string[] };
 /** Fechamentos confirmados com consumo muito diferente do previsto ou sem custo apurado. */
-export function fechamentosParaRevisar(fechamentos: Fechamento[]): Revisao[] {
+export function fechamentosParaRevisar(fechamentos: FechamentoAlerta[]): Revisao[] {
   return fechamentos.filter(f => f.status === "CONFIRMADO").map(f => {
     const motivos = (f.itens ?? []).flatMap(i => {
       const previsto = Number(i.quantidadePrevista), conferido = Number(i.quantidadeConfirmada);
@@ -36,18 +36,25 @@ export function fechamentosParaRevisar(fechamentos: Fechamento[]): Revisao[] {
 
 /** Alertas da nutrição: usados pela aba Alertas e pelo contador da aba. */
 export async function carregarAlertasNutricao() {
-    const [situacoes, visao, recentes] = await Promise.all([consultarSituacaoFechamentos(), consultarVisaoNutricional(), listarFechamentos(undefined, 1, "CONFIRMADO")]);
+    const [situacoes, visao, recentes] = await Promise.all([consultarSituacaoFechamentos(), consultarVisaoNutricional(), listarFechamentosParaAlertas()]);
     // Estoque é complemento: se a consulta falhar, os demais alertas continuam.
     const cobertura = await consultarCobertura(visao.lotes).catch(() => null);
     return { aFechar: situacoes.filter(s => s.dias > 0), aProcessar: situacoes.filter(s => (s.diarios?.dias ?? 0) > 0), semDieta: visao.lotes.filter(l => !l.vigente && l.lote.ativo !== false), revisar: fechamentosParaRevisar(recentes.itens), estoque: cobertura ? ingredientesEmFalta(cobertura, visao.lotes) : [], estoqueIndisponivel: !cobertura };
 }
 
-export function AlertasNutricao({ podeLancar }: { podeLancar: boolean }) {
+export function totalAlertasNutricao(d: Awaited<ReturnType<typeof carregarAlertasNutricao>>) {
+  return d.aFechar.length + d.aProcessar.length + d.semDieta.length + d.revisar.length + d.estoque.length;
+}
+
+export function AlertasNutricao({ podeLancar, onTotal }: { podeLancar: boolean; onTotal?: (total: number) => void }) {
   const consulta = useConsulta(useCallback(carregarAlertasNutricao, []));
+  useEffect(() => {
+    if (!consulta.carregando) onTotal?.(consulta.dados ? totalAlertasNutricao(consulta.dados) : 0);
+  }, [consulta.carregando, consulta.dados, onTotal]);
   if (consulta.carregando) return <EsqueletoTabela label="Carregando alertas da nutrição" colunas={3} linhas={4} />;
   if (consulta.erro) return <p role="alert" className="nutricao-aviso">{consulta.erro}</p>;
   const d = consulta.dados!;
-  const nada = !d.estoqueIndisponivel && !d.aFechar.length && !d.aProcessar.length && !d.semDieta.length && !d.revisar.length && !d.estoque.length;
+  const nada = !d.estoqueIndisponivel && !totalAlertasNutricao(d);
   return <div className="nutricao-alertas">
     <div className="nutricao-alertas-controles">
     </div>

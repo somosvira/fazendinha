@@ -110,8 +110,12 @@ export const nutricaoRouter = new Hono()
     catch (e) { return falha(c, e); }
   })
   .get("/consumo/fechamentos", validarQuery(consultaFechamentosSchema), async (c) => {
-    try { const { loteId, status, de, ate, ...pagina } = c.req.valid("query");
-      return c.json(await consumo.listarFechamentos(loteId, await resolverEscopoLeitura(c), pagina, verValores(c), undefined, status, {de,ate}, verReferencias(c))); }
+    try {
+      const consulta = c.req.valid("query");
+      const propriedadeId = await resolverEscopoLeitura(c);
+      if (consulta.formato === "alertas") return c.json(await consumo.listarFechamentosParaAlertas(propriedadeId, verValores(c), consulta));
+      const { loteId, status, de, ate, pagina, limite } = consulta;
+      return c.json(await consumo.listarFechamentos(loteId, propriedadeId, {pagina, limite}, verValores(c), undefined, status, {de,ate}, verReferencias(c))); }
     catch (e) { return falha(c, e); }
   })
   .get("/consumo/ultimos", async (c) => {

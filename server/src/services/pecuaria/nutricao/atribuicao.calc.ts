@@ -17,6 +17,12 @@ function distribuir(total: Prisma.Decimal, participacoes: Participacao[], animal
   return parcelas.map((p) => p.div(fator).toFixed(casas));
 }
 
+/** Valor apurado mesmo com cobertura parcial. Ausência de base é diferente de zero. */
+export function somarCustosConhecidos(itens: Pick<Item, "custoConhecido">[]) {
+  if (!itens.some(i => i.custoConhecido != null)) return null;
+  return itens.reduce((s, i) => s.plus(i.custoConhecido ?? 0), new Prisma.Decimal(0)).toFixed(2);
+}
+
 /** `resumida` pula os valores por dia de cada animal, que só as telas de detalhe usam. */
 export function calcularAtribuicao(participacoes: Participacao[], animalDias: number, itens: Item[], { resumida = false }: { resumida?: boolean } = {}) {
   if (animalDias <= 0 || participacoes.some((p) => !Number.isInteger(p.dias) || p.dias <= 0)
@@ -28,9 +34,10 @@ export function calcularAtribuicao(participacoes: Participacao[], animalDias: nu
     custos: item.custoConhecido == null ? null : distribuir(new Prisma.Decimal(item.custoConhecido), ordenadas, animalDias, 2),
   }));
   const coberturaCustoCompleta = itens.every((i) => i.custoConhecido != null);
-  const temCustoConhecido = itens.some((i) => i.custoConhecido != null);
+  const custoConhecido = somarCustosConhecidos(itens);
+  const temCustoConhecido = custoConhecido != null;
   return {
-    custoConhecido: temCustoConhecido ? itens.reduce((s, i) => s.plus(i.custoConhecido ?? 0), new Prisma.Decimal(0)).toFixed(2) : null,
+    custoConhecido,
     coberturaCustoCompleta,
     participacoes: ordenadas.map((p, indice) => ({ ...p, coberturaCustoCompleta,
       custoConhecido: temCustoConhecido ? parcelas.reduce((s, i) => s.plus(i.custos?.[indice] ?? 0), new Prisma.Decimal(0)).toFixed(2) : null,

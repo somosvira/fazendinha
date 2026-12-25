@@ -5,7 +5,7 @@ import { AlertasNutricao, fechamentosParaRevisar } from "./AlertasNutricao";
 import type { Fechamento } from "./api";
 
 const mocks = vi.hoisted(() => ({ visao: vi.fn(), ultimo: vi.fn(), listar: vi.fn(), status: vi.fn(), configs: vi.fn(), dietas: vi.fn(), saldos: vi.fn(), partidas: vi.fn() }));
-vi.mock("./api", () => ({ consultarVisaoNutricional: mocks.visao, ultimoFechamentoConfirmado: mocks.ultimo, ultimosFechamentos: async () => Object.fromEntries(await Promise.all((await mocks.visao()).lotes.map(async (r: { lote: { id: string } }) => [r.lote.id, (await mocks.ultimo(r.lote.id))?.fim ?? null]))), compartilhada: (_: string, ler: () => Promise<unknown>) => ler(), listarFechamentos: mocks.listar, listarDietas: mocks.dietas, listarPartidasNutricionais: async () => [], listarPartidasPorProduto: mocks.partidas }));
+vi.mock("./api", () => ({ consultarVisaoNutricional: mocks.visao, ultimoFechamentoConfirmado: mocks.ultimo, ultimosFechamentos: async () => Object.fromEntries(await Promise.all((await mocks.visao()).lotes.map(async (r: { lote: { id: string } }) => [r.lote.id, (await mocks.ultimo(r.lote.id))?.fim ?? null]))), compartilhada: (_: string, ler: () => Promise<unknown>) => ler(), listarFechamentosParaAlertas: mocks.listar, listarDietas: mocks.dietas, listarPartidasNutricionais: async () => [], listarPartidasPorProduto: mocks.partidas }));
 vi.mock("../../../estoque/api", () => ({ listarSaldos: mocks.saldos, obterConfiguracaoEstoque: async () => ({ modo: "POR_SITIO" }) }));
 vi.mock("./mensal-api", () => ({ statusMensal: mocks.status, configuracoesMensais: mocks.configs, mesesNutricionais: async () => ({ itens: [], total: 0 }), reprocessarMensal: vi.fn(), processadosMensais: async () => ({}) }));
 vi.mock("../lib/diaOperacional", () => ({ hojeOperacional: () => "2026-11-04" }));
@@ -29,12 +29,14 @@ describe("Alertas da nutrição", () => {
     mocks.visao.mockResolvedValue({ verValores: true, lotes: [resumo("a", "Lactantes"), resumo("s", "Secas", false)] });
     mocks.ultimo.mockResolvedValue({ fim: "2026-10-25" });
     mocks.listar.mockResolvedValue({ itens: [fechamento([["Leite", "32", "60"]])], total: 1, pagina: 1, limite: 25 });
-    render(<AlertasNutricao podeLancar />);
+    const onTotal = vi.fn();
+    render(<AlertasNutricao podeLancar onTotal={onTotal} />);
     expect(await screen.findByRole("heading", { name: "Consumo a fechar" })).toBeTruthy();
     expect(screen.getAllByText("26/10/2026 a 03/11/2026").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Lotes sem dieta vigente" })).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Atribuir dieta" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Fechamentos para revisar" })).toBeTruthy();
+    expect(onTotal).toHaveBeenLastCalledWith(3);
     expect(screen.getAllByText(/\+88%/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/processamento automático/)).toBeNull();
   });

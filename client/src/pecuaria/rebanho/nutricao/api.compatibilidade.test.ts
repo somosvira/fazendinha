@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { type Fechamento, type ResumoReferenciaLeite, consultarVisaoNutricional, limparLeiturasCompartilhadas, consultarResumoNutricional, listarDietas, listarFechamentos, obterVigencia } from "./api";
+import { setSessao } from "../../../lib/auth";
+import { compartilhada, listarFechamentosParaAlertas, type Fechamento, type ResumoReferenciaLeite, consultarVisaoNutricional, limparLeiturasCompartilhadas, consultarResumoNutricional, listarDietas, listarFechamentos, obterVigencia } from "./api";
 const lote = { id: "l1", nome: "Matrizes", ativo: true, propriedadeId: 1, propriedade: { id: 1, nome: "Principal" }, animaisAtivos: 3 };
 const dieta = { id: "d1", nome: "Matrizes", versao: 1 };
 const vigente = { id: "v1", desde: "2026-01-01", ate: null, dieta };
@@ -88,4 +89,44 @@ describe("consultas da Nutrição na API V3 existente", () => {
     expect((await obterVigencia("v2", "l1")).id).toBe("v2");
     await expect(obterVigencia("inexistente", "l1")).rejects.toThrow("Vigência não encontrada");
   });
+});
+
+it("consulta os desvios recentes sem buscar a lista de lotes ou o detalhe de consumo", async () => {
+  const dados = await listarFechamentosParaAlertas();
+  expect(dados.itens.map(i => i.id)).toEqual(["f1", "f2"]);
+  expect(chamadas).toHaveLength(1);
+  expect(chamadas[0]).toContain("formato=alertas");
+  expect(chamadas[0]).toContain("status=CONFIRMADO");
+});
+
+it("não busca o catálogo de lotes quando o fechamento já identifica o sítio", async () => {
+  for (const f of fechamentos) Object.assign(f, { propriedade: lote.propriedade });
+  expect((await listarFechamentos()).itens[0].propriedade.nome).toBe("Principal");
+  expect(chamadas).toHaveLength(1);
+});
+
+it("separa as leituras por usuário e permissões no mesmo sítio", async () => {
+  const u = { id: 1, nome: "Consulta", email: "qa@example.test", status: "ATIVO", papel: "consulta", areas: ["pecuaria"], abas: [], flags: [], dono: true };
+  setSessao("qa", u);
+  const ler = vi.fn(async () => 1);
+  await compartilhada("resumo", ler);
+  await compartilhada("resumo", ler);
+  expect(ler).toHaveBeenCalledTimes(1);
+  setSessao("qa", { ...u, dono: false });
+  await compartilhada("resumo", ler);
+  setSessao("qa2", { ...u, id: 2, dono: false });
+  await compartilhada("resumo", ler);
+  expect(ler).toHaveBeenCalledTimes(3);
+});
+
+it("uma falha atrasada não invalida a leitura iniciada depois de uma escrita", async () => {
+  let falhar!: (erro: Error) => void;
+  const antiga = compartilhada("resumo", () => new Promise((_, reject) => { falhar = reject; }));
+  limparLeiturasCompartilhadas();
+  const nova = vi.fn(async () => 1);
+  await compartilhada("resumo", nova);
+  falhar(new Error("timeout"));
+  await expect(antiga).rejects.toThrow("timeout");
+  await compartilhada("resumo", nova);
+  expect(nova).toHaveBeenCalledTimes(1);
 });

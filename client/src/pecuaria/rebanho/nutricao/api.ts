@@ -1,3 +1,4 @@
+import { getUsuario } from "../../../lib/auth";
 import type { Lote } from "../types";
 import { buscarLote, listarLotes } from "../api";
 import { comPropriedade, getPropriedadeAtiva } from "../../../propriedadeScope";
@@ -37,11 +38,13 @@ const leituras = new Map<string, { em: number; valor: Promise<unknown> }>();
 /** Esquece as leituras guardadas (troca de usuário, testes). */
 export const limparLeiturasCompartilhadas = () => leituras.clear();
 export function compartilhada<T>(chave: string, ler: () => Promise<T>, ms = 4000): Promise<T> {
-  const k = `${getPropriedadeAtiva() ?? "todos"}:${chave}`, atual = leituras.get(k);
+  const u = getUsuario();
+  const k = JSON.stringify([u?.id, u?.dono, u?.areas, u?.flags, getPropriedadeAtiva(), chave]);
+  const atual = leituras.get(k);
   if (atual && Date.now() - atual.em < ms) return atual.valor as Promise<T>;
   const valor = ler();
   leituras.set(k, { em: Date.now(), valor });
-  valor.catch(() => leituras.delete(k));
+  valor.catch(() => { if (leituras.get(k)?.valor === valor) leituras.delete(k); });
   return valor;
 }
 export async function req<T>(path: string, init?: RequestInit, consolidado = false, propriedadeId?: number): Promise<T> {
@@ -49,9 +52,11 @@ export async function req<T>(path: string, init?: RequestInit, consolidado = fal
   if (consolidado) delete headers["X-Propriedade-Id"];
   else if (propriedadeId) headers["X-Propriedade-Id"] = String(propriedadeId);
   // Qualquer escrita invalida as leituras compartilhadas, para a tela não mostrar dado antigo.
-  if (init?.method && init.method !== "GET") leituras.clear();
+  const escrevendo = init?.method && init.method !== "GET";
+  if (escrevendo) leituras.clear();
   const r = await fetch(`/api${path}`, { ...init, headers });
   const data = await r.json().catch(() => ({}));
+  if (escrevendo) leituras.clear(); // descarta também consultas feitas durante a gravação
   if (!r.ok) throw new Error(data.error ?? `Erro HTTP ${r.status}`);
   return data as T;
 }
@@ -88,13 +93,18 @@ export const confirmarConsumo = (body: { chave?: string; loteId: string; proprie
     partidas?: Array<{ partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }> }> }) =>
   post<Pick<Fechamento, "id" | "inicio" | "fim" | "animalDias" | "status">>("/pecuaria/rebanho/nutricao/consumo/confirmacao", body);
 const paginaFechamentos = async (loteId?: string, pagina = 1, status?: Fechamento["status"], periodo?: {de?:string;ate?:string}, limite?: number): Promise<Pagina<Fechamento>> => {
-  const [resultado, lotes] = await Promise.all([
-    req<Pagina<Fechamento>>(`/pecuaria/rebanho/nutricao/consumo/fechamentos?${loteId ? `loteId=${encodeURIComponent(loteId)}&` : ""}pagina=${pagina}${limite ? `&limite=${limite}` : ""}${status ? `&status=${status}` : ""}${periodo?.de ? `&de=${encodeURIComponent(periodo.de)}` : ""}${periodo?.ate ? `&ate=${encodeURIComponent(periodo.ate)}` : ""}`),
-    listarLotes({ incluirInativos: true }),
-  ]);
+  const resultado = await req<Pagina<Fechamento>>(`/pecuaria/rebanho/nutricao/consumo/fechamentos?${loteId ? `loteId=${encodeURIComponent(loteId)}&` : ""}pagina=${pagina}${limite ? `&limite=${limite}` : ""}${status ? `&status=${status}` : ""}${periodo?.de ? `&de=${encodeURIComponent(periodo.de)}` : ""}${periodo?.ate ? `&ate=${encodeURIComponent(periodo.ate)}` : ""}`);
+  if (resultado.itens.every(f => f.propriedade)) return resultado;
+  const lotes = await listarLotes({ incluirInativos: true });
   return { ...resultado, itens: resultado.itens.map((f) => ({ ...f, propriedade: f.propriedade ?? lotes.find((l) => l.id === f.lote.id)?.propriedade ?? { id: f.propriedadeId, nome: "Sítio do registro" } })) };
 };
 export const listarFechamentos = paginaFechamentos;
+export type FechamentoAlerta = Pick<Fechamento, "id" | "inicio" | "fim" | "status" | "verValores" | "custoConhecido"> & {
+  lote: { nome: string };
+  itens: Pick<Fechamento["itens"][number], "produto" | "unidade" | "quantidadeConfirmada" | "quantidadePrevista">[];
+};
+export const listarFechamentosParaAlertas = () => compartilhada("alertas-fechamentos", () =>
+  req<{ itens: FechamentoAlerta[] }>("/pecuaria/rebanho/nutricao/consumo/fechamentos?formato=alertas&pagina=1&status=CONFIRMADO"));
 /** Último fechamento confirmado do lote (a lista vem do mais recente para o mais antigo). */
 /** Último dia fechado de cada lote do escopo, numa chamada só. */
 export const ultimosFechamentos = () => compartilhada("ultimos", () => req<Record<string, string | null>>("/pecuaria/rebanho/nutricao/consumo/ultimos"));

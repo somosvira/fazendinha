@@ -13,8 +13,8 @@ import { planejarSaidaTx, previaRetroatividadeTx, registrarSaidaValorizadaTx, tr
 import { prepararPartidasTx, type SelecaoPartida } from "../../estoque/partidas.js";
 import { exigirPeriodoAberto } from "../../financeiro/regras.js";
 import { converterQuantidade } from "../../estoque/unidades.js";
-import { calcularAtribuicao } from "./atribuicao.calc.js";
-import type { PaginaNutricao } from "./schemas.js";
+import { calcularAtribuicao, somarCustosConhecidos } from "./atribuicao.calc.js";
+import type { ConsultaFechamentos, PaginaNutricao } from "./schemas.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { ofertasSobrepostasTx, travarAlimentacaoLeiteTx } from "../bezerreiro/alimentacao-compartilhada.js";
 
@@ -245,17 +245,24 @@ type Detalhe = Prisma.FechamentoConsumoGetPayload<{ include: typeof detalheInclu
 
 /** Só a base CONHECIDO representa valor apurado; zero sem base não é gratuidade. */
 type ResumoLeite = Awaited<ReturnType<typeof consultarFornecimentosNutricionaisTx>>;
+type ItemCusto = Pick<Detalhe["itens"][number], "id" | "quantidadeConfirmada" | "situacaoCusto"> & {
+  movimentoEstoque?: { valorTotal: Prisma.Decimal | null } | null;
+};
+function custoItemFechamento(i: ItemCusto, leites: ResumoLeite) {
+  return i.quantidadeConfirmada.isZero() ? "0" : leites.has(i.id) ? leites.get(i.id)!.custoProducao : i.situacaoCusto === "CONHECIDO" ? i.movimentoEstoque?.valorTotal ?? null : null;
+}
 export function apresentarFechamento(f: Detalhe, verValores: boolean, leites: ResumoLeite = new Map(), verReferenciasComerciais = verValores) {
   const atribuicao = calcularAtribuicao(f.participacoes, f.animalDias, f.itens.map((i) => ({ produtoId: i.produtoId, unidade: i.unidade,
     quantidadeConfirmada: i.quantidadeConfirmada,
-    custoConhecido: i.quantidadeConfirmada.isZero() ? "0" : leites.has(i.id) ? leites.get(i.id)!.custoProducao : i.situacaoCusto === "CONHECIDO" ? i.movimentoEstoque?.valorTotal ?? null : null,
+    custoConhecido: custoItemFechamento(i, leites),
   })));
+  const porAnimal = new Map(f.participacoes.map(p => [p.animalId, p]));
   return { ...f, verValores, verReferenciasComerciais, custoConhecido: verValores ? atribuicao.custoConhecido : null, coberturaCustoCompleta: atribuicao.coberturaCustoCompleta,
     itens: f.itens.map((i) => ({ ...i, leite: leites.get(i.id) ?? null, movimentoEstoque: i.movimentoEstoque ? { ...i.movimentoEstoque,
       alocacaoPartidaEstoques: i.movimentoEstoque.alocacaoPartidaEstoques.map((a) => ({ ...a, partida: { ...a.partida, nome: a.partida.lotePrincipal?.nome ?? a.partida.nome, lotePrincipalId: a.partida.lotePrincipalId ?? a.partidaId } })),
       valorTotal: verValores && i.situacaoCusto === "CONHECIDO" ? i.movimentoEstoque.valorTotal : null,
       custoUnitario: verValores && i.situacaoCusto === "CONHECIDO" ? i.movimentoEstoque.custoUnitario : null } : null })),
-    participacoes: atribuicao.participacoes.map((p) => ({ ...p, id: f.participacoes.find((a) => a.animalId === p.animalId)!.id, animal: f.participacoes.find((a) => a.animalId === p.animalId)!.animal,
+    participacoes: atribuicao.participacoes.map((p) => ({ ...p, id: porAnimal.get(p.animalId)!.id, animal: porAnimal.get(p.animalId)!.animal,
       custoConhecido: verValores ? p.custoConhecido : null,
       custoConhecidoPorDia: verValores ? p.custoConhecidoPorDia : null,
       itens: p.itens.map((i) => ({ ...i, custoConhecido: verValores ? i.custoConhecido : null })),
@@ -263,11 +270,49 @@ export function apresentarFechamento(f: Detalhe, verValores: boolean, leites: Re
   };
 }
 
+function filtrarFechamentos(propriedadeId: number | null, { loteId, status, de, ate }: Partial<ConsultaFechamentos>, animalId?: string): Prisma.FechamentoConsumoWhereInput {
+  return {
+    ...(de ? { fim: { gte: dia(de) } } : {}),
+    ...(ate ? { inicio: { lte: dia(ate) } } : {}),
+    ...(loteId ? { loteId } : {}),
+    ...(status ? { status } : {}),
+    ...(propriedadeId == null ? {} : { propriedadeId }),
+    ...(animalId ? { participacoes: { some: { animalId } } } : {}),
+  };
+}
+
+function paginaFechamentos({ pagina, limite }: PaginaNutricao) {
+  return { orderBy: [{ inicio: "desc" as const }, { id: "asc" as const }], skip: (pagina - 1) * limite, take: limite };
+}
+
+/** O contador e a aba usam só os desvios dos fechamentos recentes. Sem rateio por animal. */
+export async function listarFechamentosParaAlertas(propriedadeId: number | null, verValores: boolean, consulta: ConsultaFechamentos) {
+  return prisma.$transaction(async tx => {
+    const recentes = await tx.fechamentoConsumo.findMany({
+      where: filtrarFechamentos(propriedadeId, consulta),
+      ...paginaFechamentos(consulta),
+      select: {
+        id: true, inicio: true, fim: true, status: true, lote: { select: { nome: true } },
+        itens: { select: {
+          id: true, unidade: true, quantidadeConfirmada: true, quantidadePrevista: true, produto: { select: { nome: true } },
+          situacaoCusto: true, movimentoEstoque: verValores ? { select: { valorTotal: true } } : false,
+        } },
+      },
+    });
+    const leites = verValores ? await consultarFornecimentosNutricionaisTx(tx, recentes.flatMap(f => f.itens.map(i => i.id)), true, false) : null;
+    return { itens: recentes.map(({ itens, ...f }) => ({
+      ...f, verValores,
+      custoConhecido: leites ? somarCustosConhecidos(itens.map(i => ({ custoConhecido: custoItemFechamento(i, leites) }))) : null,
+      itens: itens.map(({ produto, unidade, quantidadeConfirmada, quantidadePrevista }) => ({ produto, unidade, quantidadeConfirmada, quantidadePrevista })),
+    })) };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
 export async function listarFechamentos(loteId: string | undefined, propriedadeId: number | null, pagina: PaginaNutricao = { pagina: 1, limite: 25 }, verValores = false, animalId?: string, status?: "CONFIRMADO" | "ESTORNADO", periodo: {de?:string;ate?:string} = {}, verReferenciasComerciais = verValores) {
-  const where: Prisma.FechamentoConsumoWhereInput = { ...(periodo.de ? {fim:{gte:dia(periodo.de)}} : {}), ...(periodo.ate ? {inicio:{lte:dia(periodo.ate)}} : {}), ...(loteId ? { loteId } : {}), ...(status ? { status } : {}), ...(propriedadeId == null ? {} : { propriedadeId }), ...(animalId ? { participacoes: { some: { animalId } } } : {}) };
+  const where = filtrarFechamentos(propriedadeId, { ...periodo, loteId, status }, animalId);
   return prisma.$transaction(async (tx) => {
     const [fechamentos, total] = await Promise.all([
-      tx.fechamentoConsumo.findMany({ where, include: detalheInclude, orderBy: [{ inicio: "desc" }, { id: "asc" }], skip: (pagina.pagina - 1) * pagina.limite, take: pagina.limite }),
+      tx.fechamentoConsumo.findMany({ where, include: { ...detalheInclude, propriedade: { select: { id: true, nome: true } } }, ...paginaFechamentos(pagina) }),
       tx.fechamentoConsumo.count({ where }),
     ]);
     const leites = await consultarFornecimentosNutricionaisTx(tx, fechamentos.flatMap(f => f.itens.map(i => i.id)), verValores, verReferenciasComerciais);

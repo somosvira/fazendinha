@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Nutricao } from "./Nutricao";
+const alertas = vi.hoisted(() => vi.fn(async () => ({ aFechar: [], aProcessar: [], semDieta: [], revisar: [], estoque: [] })));
+vi.mock("./AlertasNutricao", () => ({ carregarAlertasNutricao: alertas, totalAlertasNutricao: () => 0, AlertasNutricao: () => <p>Consulta dos alertas</p> }));
 vi.mock("./VisaoGeralNutricao", () => ({ VisaoGeralNutricao: () => <p>Visão geral de todos os lotes</p> }));
 vi.mock("./ReceitasDieta", () => ({ ReceitasDieta: () => <p>Gestão compartilhada de receitas</p> }));
 vi.mock("./NutricaoLote", () => ({ NutricaoLote: () => <p>Nutrição específica do lote</p> }));
@@ -61,4 +63,11 @@ describe("navegação da Nutrição", () => {
     expect(screen.queryByText("Formulário próprio")).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("permissão");
   });
+});
+
+it.each(["aba=alertas", "aba=lotes&loteId=l", "aba=receitas&formReceita=nova", "aba=fechamentos&fechamentoId=f"])("não repete o pedido de alertas na aba ou em detalhe sem contador %s", consulta => {
+  alertas.mockClear();
+  window.history.replaceState(null, "", "/pecuaria/nutricao?" + consulta);
+  render(<Nutricao podeLancar />);
+  expect(alertas).not.toHaveBeenCalled();
 });
