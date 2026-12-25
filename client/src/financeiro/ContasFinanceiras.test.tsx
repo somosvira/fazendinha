@@ -221,8 +221,8 @@ it("confirma a transferência pelo rodapé associado ao formulário", async () =
   render(<ContasFinanceiras onNav={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "Transferir" }));
   const dialogo = screen.getByRole("dialog", { name: "Nova transferência" });
-  await alterarControle(within(dialogo).getByLabelText("Conta de origem"), { target: { value: uid(1) } });
-  await alterarControle(within(dialogo).getByLabelText("Conta de destino"), { target: { value: uid(2) } });
+  await alterarControle(within(dialogo).getByRole("combobox", { name: "Conta de origem", exact: true }), { target: { value: uid(1) } });
+  await alterarControle(within(dialogo).getByRole("combobox", { name: "Conta de destino", exact: true }), { target: { value: uid(2) } });
   fireEvent.change(within(dialogo).getByLabelText("Valor"), { target: { value: "25" } });
   fireEvent.change(within(dialogo).getByLabelText("Data da transferência"), { target: { value: "2026-09-10" } });
   fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar transferência" }));

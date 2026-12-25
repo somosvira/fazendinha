@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 export async function executar({ page, prisma, verificar, base, sitio, usuario }) {
   const destino = new URL(process.env.DATABASE_URL);
   assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.ok(["postgresql:", "postgres:"].includes(destino.protocol));
   assert.equal(destino.hostname, "127.0.0.1");
   assert.equal(destino.pathname, "/fazendinha_seedatev3");
   assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
@@ -28,7 +29,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
   }
 
   async function selecionar(modal, rotulo, nome) {
-    await modal.getByLabel(rotulo, { exact: true }).click();
+    await modal.getByRole("combobox", { name: rotulo, exact: true }).click();
     await page.getByRole("option").filter({ hasText: nome }).click();
   }
 
