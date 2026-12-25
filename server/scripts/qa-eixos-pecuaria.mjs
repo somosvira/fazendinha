@@ -109,4 +109,87 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(ocorrencias[0].inicio.toISOString().slice(0, 10), hoje);
     assert.equal(ocorrencias[0].fim, null);
   });
+
+  await verificar("Reprodução · revisar e registrar restrição temporária", async () => {
+    const animal = await criarAnimal("reproducao");
+    const motivo = "Aguardar nova avaliação da matriz " + sufixo;
+    await ficha(animal.id, "reproducao");
+    await page.getByRole("navigation", { name: "Consultas da matriz" }).waitFor();
+    await page.locator("#acoes-animal-trigger").click();
+    await botao(page.locator("#acoes-secundarias-animal"), "Registrar restrição").click();
+    await page.locator("#rep-motivo").fill(motivo);
+    await botao(dialogo(page), "Revisar registro").click();
+    await gravar(botao(dialogo(page), "Confirmar registro"), "/reproducao/restricoes");
+    const registros = await prisma.restricaoReprodutiva.findMany({ where: { animalId: animal.id, propriedadeId, status: "VALIDO" } });
+    assert.equal(registros.length, 1);
+    assert.equal(registros[0].data.toISOString().slice(0, 10), hoje);
+    assert.equal(registros[0].tipo, "TEMPORARIA");
+    assert.equal(registros[0].motivo, motivo);
+    assert.deepEqual(registros[0].acoes.sort(), ["COBERTURA", "IA", "IATF", "TE"]);
+  });
+
+  await verificar("Nutrição · criar receita com um ingrediente sem publicar ou consumir estoque", async () => {
+    const nome = "Dieta em conferência " + sufixo;
+    await ir("/nutricao?aba=receitas&formReceita=nova");
+    await page.getByLabel("Nome da dieta").fill(nome);
+    await botao(page, "Ingrediente 1").click();
+    const produto = page.getByRole("radiogroup", { name: "Produtos encontrados" }).locator("label").first();
+    const nomeProduto = (await produto.locator("strong").innerText()).trim();
+    assert.ok(nomeProduto, "O seed precisa de um ingrediente nutricional ativo");
+    await produto.getByRole("radio").check();
+    await botao(page, "Confirmar seleção").click();
+    await page.locator('.nutricao-ingrediente-form input[type="number"]').fill("2.375");
+    await gravar(botao(page, "Criar rascunho"), "/nutricao/dietas");
+    const dietas = await prisma.dieta.findMany({ where: { nome }, include: { itens: { include: { produto: true } }, vigencias: true } });
+    assert.equal(dietas.length, 1);
+    const [dieta] = dietas;
+    assert.equal(dieta.publicadaEm, null);
+    assert.equal(dieta.vigencias.length, 0);
+    assert.equal(dieta.itens.length, 1);
+    assert.equal(dieta.itens[0].produto.nome, nomeProduto);
+    assert.equal(dieta.itens[0].quantidadeCabecaDia.toString(), "2.375");
+  });
+
+  await verificar("Leite · registrar aferição de referência vinculada à lactação da ficha", async () => {
+    const animal = await criarAnimal("leite", { partosAntesDaEntrada: 1 });
+    await preparar("/reproducao/lactacoes", {
+      chave: randomUUID(), animalId: animal.id, inicio: deslocar(hoje, -30), motivo: "Lactação em andamento na aquisição",
+    });
+    const lactacao = await prisma.lactacaoAnimal.findFirstOrThrow({ where: { animalId: animal.id, propriedadeId, encerradaEm: null } });
+    await ficha(animal.id, "producao");
+    await botao(page.locator("#lactacao-atual-animal"), "Registrar aferição").click();
+    await page.getByPlaceholder("Informe os litros").fill("13,275");
+    await gravar(botao(page, "Salvar aferição"), `/leite/animais/${animal.id}/afericoes`);
+    const afericoes = await prisma.afericaoReferenciaLeite.findMany({ where: { animalId: animal.id, propriedadeId } });
+    assert.equal(afericoes.length, 1);
+    assert.equal(afericoes[0].litros.toString(), "13.275");
+    assert.equal(afericoes[0].lactacaoId, lactacao.id);
+    assert.equal(afericoes[0].dataOperacional.toISOString().slice(0, 10), hoje);
+  });
+
+  await verificar("Bezerreiro · vincular automaticamente pelo lote e iniciar fase publicada", async () => {
+    const perfil = await prisma.perfilBezerreiro.findFirstOrThrow({
+      where: { propriedadeId, ativo: true, lote: { ativo: true, propriedadeId } }, orderBy: { id: "asc" },
+    });
+    const fase = await prisma.faseBezerreiroVersao.findFirstOrThrow({ where: { propriedadeId, publicada: true }, orderBy: { criadoEm: "desc" } });
+    const animal = await criarAnimal("cria", { dataNascimento: deslocar(hoje, -18), dataEntrada: hoje, loteId: perfil.loteId });
+    const participacao = await prisma.participacaoBezerreiro.findFirstOrThrow({
+      where: { animalId: animal.id, perfilId: perfil.id, ate: null }, include: { fases: true },
+    });
+    assert.equal(participacao.fases.length, 0);
+    await ficha(animal.id, "bezerreiro");
+    await botao(page, "Alterar fase").click();
+    const formulario = page.locator("#alterar-participacao");
+    await selecionar(page, formulario.getByRole("combobox"), fase.id);
+    const motivo = "Programação individual de alimentação " + sufixo;
+    await formulario.locator("textarea").fill(motivo);
+    await gravar(page.locator('button[form="alterar-participacao"]'), `/bezerreiro/participantes/${participacao.id}/fase`);
+    const salvo = await prisma.participacaoBezerreiro.findUniqueOrThrow({ where: { id: participacao.id }, include: { fases: true } });
+    assert.equal(salvo.versao, participacao.versao + 1);
+    assert.equal(salvo.fases.length, 1);
+    assert.equal(salvo.fases[0].faseVersaoId, fase.id);
+    assert.equal(salvo.fases[0].motivo, motivo);
+    assert.equal(salvo.fases[0].desde.toISOString().slice(0, 10), hoje);
+    assert.equal(salvo.fases[0].ate, null);
+  });
 }
