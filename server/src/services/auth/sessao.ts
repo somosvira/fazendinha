@@ -27,24 +27,57 @@ export async function criarSessao(usuarioId: number, userAgent?: string): Promis
   return raw;
 }
 
+// A abertura dispara várias chamadas no mesmo segundo. Autorização e expiração
+// são lidas a cada uma. Só o registro de atividade pode esperar até 30 segundos.
+const INTERVALO_ATIVIDADE_MS = 30_000;
+
+type SessaoAtual = UsuarioContexto & {
+  sessaoId: string;
+  expiraEm: Date;
+  ultimoUso: Date;
+  ultimoAcesso: Date | null;
+};
+
+async function lerSessao(hash: string): Promise<SessaoAtual | undefined> {
+  // O include do Prisma fazia duas idas ao Neon e carregava inclusive senhaHash.
+  const [sessao] = await prisma.$queryRaw<SessaoAtual[]>`
+    SELECT s.id AS "sessaoId", s."expiraEm", s."ultimoUso",
+           u.id, u.nome, u.email, u.papel, u.abas, u.areas, u.flags,
+           u.status::text AS status, u.dono, u."ultimoAcesso"
+    FROM public."Sessao" s JOIN public."Usuario" u ON u.id = s."usuarioId"
+    WHERE s."tokenHash" = ${hash}`;
+  return sessao;
+}
+
 export async function resolverSessao(rawToken: string): Promise<UsuarioContexto | null> {
   const hash = hashToken(rawToken);
-  const s = await prisma.sessao.findUnique({ where: { tokenHash: hash }, include: { usuario: true } });
+  let s = await lerSessao(hash);
   if (!s) return null;
-  if (tokenExpirado(s.expiraEm)) {
-    await prisma.sessao.delete({ where: { id: s.id } }).catch(() => {});
+  const agora = new Date();
+  if (tokenExpirado(s.expiraEm, agora)) {
+    await prisma.sessao.deleteMany({ where: { id: s.sessaoId, expiraEm: { lte: agora } } }).catch(() => {});
     return null;
   }
-  if (s.usuario.status !== "ATIVO") return null;
-  const agora = new Date();
-  const renovacao = await prisma.sessao.updateMany({
-    where: { id: s.id, expiraEm: { gt: agora }, usuario: { status: "ATIVO" } },
-    data: { ultimoUso: agora, expiraEm: expiraSessao(agora) },
-  });
-  if (renovacao.count !== 1) return null;
-  await prisma.usuario.update({ where: { id: s.usuarioId }, data: { ultimoAcesso: agora } });
-  const u = s.usuario;
-  return { id: u.id, nome: u.nome, email: u.email, papel: u.papel, abas: u.abas, areas: normalizarAreas(u.areas), flags: u.flags, status: u.status, dono: u.dono };
+  if (s.status !== "ATIVO") return null;
+  const limite = agora.getTime() - INTERVALO_ATIVIDADE_MS;
+  if (s.ultimoUso.getTime() <= limite || !s.ultimoAcesso || s.ultimoAcesso.getTime() <= limite
+    || s.expiraEm.getTime() <= agora.getTime() + INTERVALO_ATIVIDADE_MS) {
+    const renovacao = await prisma.sessao.updateMany({
+      where: { id: s.sessaoId, ultimoUso: s.ultimoUso, expiraEm: { gt: agora }, usuario: { status: "ATIVO" } },
+      data: { ultimoUso: agora, expiraEm: expiraSessao(agora) },
+    });
+    if (renovacao.count === 1) {
+      await prisma.usuario.updateMany({
+        where: { id: s.id, status: "ATIVO", OR: [{ ultimoAcesso: null }, { ultimoAcesso: { lt: agora } }] },
+        data: { ultimoAcesso: agora },
+      });
+    } else {
+      // Outra chamada renovou, ou a sessão foi revogada enquanto a requisição esperava.
+      s = await lerSessao(hash);
+      if (!s || s.status !== "ATIVO" || tokenExpirado(s.expiraEm)) return null;
+    }
+  }
+  return { id: s.id, nome: s.nome, email: s.email, papel: s.papel, abas: s.abas, areas: normalizarAreas(s.areas), flags: s.flags, status: s.status, dono: s.dono };
 }
 
 export async function revogarSessao(rawToken: string): Promise<void> {

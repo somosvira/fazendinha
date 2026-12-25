@@ -35,6 +35,32 @@ afterEach(async () => {
 });
 
 describeComBanco("recuperação de senha com Postgres", () => {
+  it("renova atividade concorrente sem repetir gravações na rajada e revalida permissões", async () => {
+    const u = await criarUsuarioAtivo();
+    const token = await criarSessao(u.id);
+    const usuarioId = u.id;
+    const antiga = new Date(Date.now() - 90_000);
+    await prisma.sessao.updateMany({ where: { usuarioId }, data: { ultimoUso: antiga } });
+    const acessos = await Promise.all(Array.from({ length: 6 }, () => resolverSessao(token)));
+    for (const acesso of acessos) {
+      expect(acesso?.id).toBe(usuarioId);
+      expect(acesso?.flags).toEqual(["verValores"]);
+      expect(acesso).not.toHaveProperty("senhaHash");
+    }
+    const atividade = () => prisma.sessao.findFirstOrThrow({
+      where: { usuarioId }, select: { ultimoUso: true, expiraEm: true, usuario: { select: { ultimoAcesso: true } } },
+    });
+    const antes = await atividade();
+    expect(antes.ultimoUso.getTime()).toBeGreaterThan(antiga.getTime());
+    expect(antes.usuario.ultimoAcesso).not.toBeNull();
+    await prisma.usuario.update({ where: { id: usuarioId }, data: { flags: [] } });
+    expect((await resolverSessao(token))?.flags).toEqual([]);
+    expect(await atividade()).toEqual(antes);
+    await prisma.sessao.updateMany({ where: { usuarioId }, data: { expiraEm: antiga } });
+    expect(await resolverSessao(token)).toBeNull();
+    expect(await prisma.sessao.count({ where: { usuarioId } })).toBe(0);
+  });
+
   it("solicita, consome uma única vez e revoga sessões anteriores", async () => {
     const usuario = await criarUsuarioAtivo();
     const sessaoAnterior = await criarSessao(usuario.id, "vitest");
