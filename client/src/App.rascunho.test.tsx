@@ -100,7 +100,7 @@ describe("App — trabalho ativo", () => {
     // Mantém o clique durante a importação fria para cobrir a corrida da URL.
     // Aguarda a transformação real do módulo, sem confundir seu tempo com o
     // prazo de atualização do formulário e sem ampliar o timeout do findBy.
-    await act(async () => { await import("./financeiro/FinanceiroContent"); });
+    await act(async () => { await import("./financeiro/OperacoesFinanceiras"); });
     expect(await screen.findByRole("heading", { name: "Nova operação" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Rascunho em edição: Compra de ração" })).toBeTruthy();
   });
@@ -190,7 +190,7 @@ it.each([false, true])("Voltar preserva uma alteração isolada de tipo até con
   history.replaceState(null, "", consulta);
   // Com dois sítios em "Todos os sítios", a Nova operação pede o sítio antes do formulário.
   entrarComo({ ...usuarioBase, flags: ["lancar"] }, 1);
-  await act(async () => { await import("./financeiro/FinanceiroContent"); });
+  await act(async () => { await import("./financeiro/OperacoesFinanceiras"); });
   fireEvent.click(await screen.findByRole("button", { name: "Nova operação" }));
   await screen.findByRole("heading", { name: "Nova operação" });
 

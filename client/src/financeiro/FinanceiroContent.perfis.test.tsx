@@ -13,8 +13,9 @@ it.each(["dashboard", "gastos", "caixinha", "relatorio"] as const)("não monta c
   expect(screen.getByText("Valores financeiros restritos")).toBeTruthy();
   for (const fn of Object.values(chamadas)) expect(fn).not.toHaveBeenCalled();
 });
-it("mantém consulta financeira para perfil autorizado sem permissão de escrita", () => {
+it("mantém consulta financeira para perfil autorizado sem permissão de escrita", async () => {
   render(<FinanceiroContent tab="dashboard" onNav={vi.fn()} podeVerValores podeLancar={false} />);
+  await screen.findByText("Dashboard carregado");
   expect(chamadas.dashboard).toHaveBeenCalledOnce();
 });
 it("não monta os PDFs financeiros como alternativa à central unificada", () => {

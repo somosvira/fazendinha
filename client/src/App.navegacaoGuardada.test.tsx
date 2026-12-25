@@ -106,14 +106,16 @@ it("não duplica o histórico ao restaurar fragmentos dentro do Rebanho", async 
 it("busca mantém destino e sítio anteriores se a guarda recusar", async () => {
   render(<App />); await screen.findByText("Tela da visita aberta");
     await waitFor(() => expect(mocks.visitaPronta).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole("button", { name: "Selecionar animal pela busca" }));
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar animal pela busca" }));
   await waitFor(() => expect(mocks.guarda).toHaveBeenCalledOnce());
   expect(location.pathname).toBe("/pecuaria/visitas/v1"); expect(screen.getByText("Sítio ativo: 1")).toBeTruthy();
 });
 it("busca abre caminho completo e sítio do registro após a guarda aceitar", async () => {
   mocks.guarda.mockResolvedValue(true); render(<App />); await screen.findByText("Tela da visita aberta");
     await waitFor(() => expect(mocks.visitaPronta).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole("button", { name: "Selecionar animal pela busca" }));
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar animal pela busca" }));
   await screen.findByText("Lista de animais · página 1");
   expect(location.pathname).toBe("/pecuaria/rebanho/animais/00000000-0000-4000-8000-000000000184"); expect(location.search).toBe("?propriedadeId=2&sitio=2");
   expect(screen.getByText("Sítio ativo: 2")).toBeTruthy(); expect(mocks.guarda).toHaveBeenCalledOnce();
@@ -146,7 +148,8 @@ it("ação Novo animal da busca conserva o retorno filtrado do Rebanho", async (
   window.history.replaceState(null, "", retorno);
   render(<App />);
   await screen.findByText("Lista de animais · página 1");
-  fireEvent.click(screen.getByRole("button", { name: "Novo animal pela busca" }));
+  fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Novo animal pela busca" }));
   await waitFor(() => expect(location.pathname).toBe("/pecuaria/rebanho/animais/novo"));
   expect(new URLSearchParams(location.search).get("retorno")).toBe(retorno);
   expect(history.state.cadastroAnimalOrigem).toBe(retorno);

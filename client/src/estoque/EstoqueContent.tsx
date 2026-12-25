@@ -22,7 +22,7 @@ import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColuna
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
@@ -46,18 +46,19 @@ import {
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
 import { ConferenciaEstoque } from "./ConferenciaEstoque";
 import { Dica } from "@/components/Dica";
-import { AjusteOperacaoEstoque } from "./AjusteOperacaoEstoque";
 import { useConsultaEstoque } from "./useConsultaEstoque";
 import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
-import { EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
+import { EsqueletoPagina, EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 import { somenteConsulta } from "../lib/modoApp";
 
 const qtd = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const CAMPO = "h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 py-2 text-sm";
+
+const AjusteOperacaoEstoque = lazy(() => import("./AjusteOperacaoEstoque").then(m => ({ default: m.AjusteOperacaoEstoque })));
 
 const TIPO_MOV: Record<MovimentoDTO["tipo"], { rotulo: string; tom: "green" | "amber" | "blue" }> = {
   ENTRADA: { rotulo: "Entrada", tom: "green" }, SAIDA: { rotulo: "Saída", tom: "amber" }, AJUSTE: { rotulo: "Ajuste", tom: "blue" },
@@ -441,7 +442,9 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   ];
   if (ajustando) {
     const retorno = urlEstoque.get("returnTo");
-    return <AjusteOperacaoEstoque produtoId={urlEstoque.get("produto") ?? undefined} retorno={retorno?.startsWith("/estoque") ? retorno : "/estoque"} />;
+    return <Suspense fallback={<EsqueletoPagina label="Carregando ajuste do estoque" />}>
+      <AjusteOperacaoEstoque produtoId={urlEstoque.get("produto") ?? undefined} retorno={retorno?.startsWith("/estoque") ? retorno : "/estoque"} />
+    </Suspense>;
   }
   if (conferindo) {
     const produtoConferido = urlEstoque.get("produto");

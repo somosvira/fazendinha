@@ -71,13 +71,16 @@ export function useCoberturaFinanceira(usuario: string | null, tentativa: number
     const voltou = () => {
       if (document.visibilityState !== "hidden" && !controle) carregar();
     };
+    // pageshow também ocorre na primeira carga, quando fontes ou imagens acabam
+    // de baixar. Só uma página restaurada do histórico precisa revalidar aqui.
+    const restaurou = (e: PageTransitionEvent) => { if (e.persisted) voltou(); };
     const mudouSitio = () => carregar();
     carregar();
     window.addEventListener(EVENTO_CONFIGURACAO_GASTOS, mudou);
     window.addEventListener("storage", outraAba);
     window.addEventListener("terrano:propriedades-mudaram", mudouSitio);
     window.addEventListener("focus", voltou);
-    window.addEventListener("pageshow", voltou);
+    window.addEventListener("pageshow", restaurou);
     document.addEventListener("visibilitychange", voltou);
     return () => {
       controle?.abort();
@@ -85,7 +88,7 @@ export function useCoberturaFinanceira(usuario: string | null, tentativa: number
       window.removeEventListener("storage", outraAba);
       window.removeEventListener("terrano:propriedades-mudaram", mudouSitio);
       window.removeEventListener("focus", voltou);
-      window.removeEventListener("pageshow", voltou);
+      window.removeEventListener("pageshow", restaurou);
       document.removeEventListener("visibilitychange", voltou);
     };
   }, [usuario, tentativa]);

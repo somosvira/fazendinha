@@ -1,14 +1,16 @@
 import type { CoberturaModosFinanceiros } from "./novo-api";
 import "./financeiro-theme.css";
 import type { Tab } from "../components/Shell";
-import Balanco from "./Balanco";
-import { CompromissosFinanceiros } from "./CompromissosFinanceiros";
-import { ConfiguracoesFinanceiras } from "./ConfiguracoesFinanceiras";
-import { ContasFinanceiras } from "./ContasFinanceiras";
-import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
-import { RelatoriosFinanceiros } from "./RelatoriosFinanceiros";
-import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
 import { PageHeader, PaginaFinanceira, PaginaSemDados } from "./financeiro-ui";
+import { lazy } from "react";
+
+const Balanco = lazy(() => import("./Balanco"));
+const CompromissosFinanceiros = lazy(() => import("./CompromissosFinanceiros").then(m => ({ default: m.CompromissosFinanceiros })));
+const ConfiguracoesFinanceiras = lazy(() => import("./ConfiguracoesFinanceiras").then(m => ({ default: m.ConfiguracoesFinanceiras })));
+const ContasFinanceiras = lazy(() => import("./ContasFinanceiras").then(m => ({ default: m.ContasFinanceiras })));
+const OperacoesFinanceiras = lazy(() => import("./OperacoesFinanceiras").then(m => ({ default: m.OperacoesFinanceiras })));
+const RelatoriosFinanceiros = lazy(() => import("./RelatoriosFinanceiros").then(m => ({ default: m.RelatoriosFinanceiros })));
+const VisaoGeralFinanceira = lazy(() => import("./VisaoGeralFinanceira").then(m => ({ default: m.VisaoGeralFinanceira })));
 
 type Props = {
   tab: Tab;

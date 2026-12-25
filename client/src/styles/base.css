@@ -990,11 +990,11 @@ body.no-scroll { overflow: hidden; }
 :is(button:not(:disabled), a[href], summary, [role="button"]:not([aria-disabled="true"]), [role="tab"], [role="menuitem"], [data-slot="select-trigger"]:not([data-disabled])) { cursor: pointer; }
 
 /* ============================================================
-   LOADING — dialeto único (Loader, BootSplash, Skeleton)
+   LOADING — dialeto único (Loader e Skeleton)
    Componentes em components/Loading.tsx. Cores só via tokens.
    ============================================================ */
 
-/* ---- Trator SVG (compartilhado por Loader e BootSplash) ---- */
+/* ---- Trator SVG (Loader) ---- */
 .tractor { display: block; width: 100%; height: 100%; overflow: visible; }
 .tractor .t-chassis { fill: var(--cafe); }
 .tractor .t-cabin   { fill: var(--leite); }
@@ -1114,58 +1114,13 @@ body.no-scroll { overflow: hidden; }
   padding: 24px;
 }
 
-/* ---- BootSplash (abertura do app) ---- */
-.boot-splash {
-  position: fixed; inset: 0; z-index: 2000;
-  background: var(--bg);
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 22px;
-  transition: opacity 0.45s ease, visibility 0.45s ease;
-}
-.boot-splash.is-leaving { opacity: 0; visibility: hidden; }
-.boot-header { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.boot-eyebrow {
-  font-family: var(--sans); text-transform: uppercase;
-  letter-spacing: 0.14em; font-size: 11px; font-weight: 600;
-  color: var(--ink-mute);
-}
-.boot-brand { font-family: var(--serif); font-size: 26px; font-weight: 500; color: var(--ink); }
-.boot-field {
-  position: relative; width: min(340px, 74vw); height: 120px; overflow: hidden;
-}
-.boot-ground {
-  position: absolute; left: 0; right: 0; bottom: 14px;
-  border-bottom: 2px dashed var(--rule);
-}
-.boot-drive {
-  position: absolute; left: 0; bottom: 12px;
-  width: 104px; aspect-ratio: 132 / 100;
-  animation: boot-drive 3.4s linear infinite;
-}
-/* colheita não atravessa a tela — cresce parada, centralizada */
-.boot-drive--static {
-  left: 50%; bottom: 0;
-  width: 168px;
-  transform: translateX(-50%);
-  animation: none;
-}
-@keyframes boot-drive {
-  0%   { transform: translateX(-24%); }
-  100% { transform: translateX(min(340px, 74vw)); }
-}
-.boot-msg { font-family: var(--serif); font-style: italic; color: var(--ink-3); font-size: 18px; }
-.boot-track {
-  width: min(240px, 60vw); height: 4px; border-radius: 99px;
-  background: var(--rule-soft); overflow: hidden;
-}
-.boot-bar {
-  display: block; height: 100%; width: 34%; border-radius: 99px;
-  background: linear-gradient(90deg, var(--leite), var(--leite-2));
-  animation: boot-bar 1.35s ease-in-out infinite;
-}
-@keyframes boot-bar {
-  0%   { transform: translateX(-120%); }
-  100% { transform: translateX(400%); }
+/* Até o primeiro render do React. Sem duração mínima quando a página já chegou. */
+.abertura {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  color: var(--ink-3);
+  font: 500 1rem/1.5 system-ui, sans-serif;
 }
 
 /* ---- Skeleton (shimmer) ---- */

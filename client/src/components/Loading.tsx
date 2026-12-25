@@ -1,8 +1,7 @@
 /* Sistema de loading do Rio Novo — um único dialeto, coerente com o design.
  *
- * Três peças:
+ * Duas peças:
  *   - <Loader>            → estado inline/seção (substitui LoadingShell / .rb-sub / .caption)
- *   - <BootSplash>        → splash de abertura do app (trator temático, tela cheia)
  *   - <Skeleton> + <DashboardSkeleton> → placeholders com shimmer para áreas de dados
  *
  * O trator é uma ilustração SVG inline; os gráficos de dados ficam a cargo do Recharts.
@@ -162,28 +161,6 @@ export function Loader({
         <Figure motif={motif} />
       </div>
       {label && <span className="loader-label">{label}</span>}
-    </div>
-  );
-}
-
-/** Splash de abertura — tela cheia, figura cruzando a lavoura. `leaving` inicia o fade-out. */
-export function BootSplash({ leaving = false, motif = "coffee" }: { leaving?: boolean; motif?: LoadingMotif }) {
-  return (
-    <div className={`boot-splash${leaving ? " is-leaving" : ""}`} role="status" aria-live="polite">
-      <div className="boot-header">
-        <span className="boot-eyebrow">Gestão da Fazenda</span>
-        <span className="boot-brand">Terrano</span>
-      </div>
-      <div className="boot-field">
-        {motif === "tractor" && <div className="boot-ground" />}
-        <div className={`boot-drive${motif !== "tractor" ? " boot-drive--static" : ""}`}>
-          <Figure motif={motif} />
-        </div>
-      </div>
-      <p className="boot-msg">Preparando a fazenda…</p>
-      <div className="boot-track">
-        <span className="boot-bar" />
-      </div>
     </div>
   );
 }

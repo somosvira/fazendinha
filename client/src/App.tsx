@@ -39,7 +39,7 @@ import { EscolhaSitioGravacao } from "./components/EscolhaSitioGravacao";
 import { executarComGuardaNavegacao, instalarGuardaHistorico } from "./navegacaoGuardada";
 import { ProtecaoHistoricoManejo } from "./pecuaria/rebanho/manejo/HistoricoManejo";
 import { parseProdutoEstoqueId } from "./router";
-import { CommandPalette } from "./components/CommandPalette";
+const CommandPalette = lazy(() => import("./components/CommandPalette").then(m => ({ default: m.CommandPalette })));
 const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ default: m.PaginaMetas })));
 const PaginaAssistenteApp = lazy(() => import("./assistente/PaginaAssistenteApp").then(m => ({ default: m.PaginaAssistenteApp })));
 const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
@@ -60,7 +60,6 @@ import { fetchMe, logout } from "./api/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, returnToInterna, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
 import { areaDaTab, areasDaBarraLateral, podeLancarPecuaria, temAcessoArea, TODAS_AREAS } from "./lib/areas";
-import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
 import { EsqueletoPagina } from "./components/Esqueleto";
@@ -89,12 +88,7 @@ const RelatoriosPecuaria = lazy(() => import("./pecuaria/rebanho/reproducao/Rela
 const Visitas = lazy(() => import("./pecuaria/rebanho/reproducao/Visitas").then(m => ({ default: m.Visitas })));
 const PainelGerencial = lazy(() => import("./gerencial/PainelGerencial").then(m => ({ default: m.PainelGerencial })));
 
-// Abertura Terrano (marca grande + música no centro, some pro canto).
-//   "always"  → toca em todo load do dashboard (bom pra testar)
-//   "session" → uma vez por sessão do navegador (usar antes do push)
-//   "once"    → uma vez por dispositivo (localStorage)
-// ⚠️ TROCAR PARA "session" ANTES DO PUSH.
-const INTRO_MODE: "always" | "session" | "once" = "session";
+// Abertura na primeira visita ao painel por sessão do navegador.
 const INTRO_SEEN_KEY = "terrano:intro:seen";
 
 // Intervalo mínimo entre recargas do rascunho ao voltar para a aba do navegador.
@@ -102,19 +96,17 @@ const INTERVALO_MIN_RECARGA_RASCUNHO = 30_000;
 
 function deveTocarIntro(tabInicial: Tab): boolean {
   if (tabInicial !== "dashboard" || modoAppAtivo()) return false;
-  if (INTRO_MODE === "always") return true;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
   try {
-    const store = INTRO_MODE === "session" ? sessionStorage : localStorage;
-    return !store.getItem(INTRO_SEEN_KEY);
+    return !sessionStorage.getItem(INTRO_SEEN_KEY);
   } catch {
     return true;
   }
 }
 
 function marcarIntroVista() {
-  if (INTRO_MODE === "always") return;
   try {
-    (INTRO_MODE === "session" ? sessionStorage : localStorage).setItem(INTRO_SEEN_KEY, "1");
+    sessionStorage.setItem(INTRO_SEEN_KEY, "1");
   } catch {
     /* storage indisponível — ignora */
   }
@@ -206,7 +198,8 @@ export function App() {
       : deveTocarIntro(pathToTab(window.location.pathname) ?? DEFAULT_TAB),
   );
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [buscaAberta, setBuscaAberta] = useState(false);
+  // Após o primeiro uso preservamos o diálogo e a restauração de foco ao fechar.
+  const [buscaAberta, setBuscaAberta] = useState<boolean | null>(null);
   const [modoBusca, setModoBusca] = useState<"tudo" | "animais">("tudo");
   // Colapso manual da sidebar (trilho ícone-only) — persistido entre sessões.
   const [preferenciaColapso, setPreferenciaColapso] = useState<boolean>(() => {
@@ -396,26 +389,10 @@ export function App() {
     });
   };
 
-  // Splash de abertura — cobre o primeiro paint até as fontes (Newsreader/DM Sans)
-  // resolverem, com um tempo mínimo pra não piscar. Some com fade-out.
-  const [booting, setBooting] = useState(true);
-  const [bootLeaving, setBootLeaving] = useState(false);
-  useEffect(() => {
-    let vivo = true;
-    const minTempo = new Promise<void>((r) => window.setTimeout(r, 750));
-    const fontes = (document as unknown as { fonts?: { ready: Promise<unknown> } }).fonts?.ready ?? Promise.resolve();
-    Promise.all([minTempo, fontes]).then(() => {
-      if (!vivo) return;
-      setBootLeaving(true);
-      window.setTimeout(() => { if (vivo) setBooting(false); }, 480);
-    });
-    return () => { vivo = false; };
-  }, []);
-
   // atalhos globais: ⌘K / Ctrl+K busca em tudo; ⌘⇧K / Ctrl+Shift+K busca só animais.
   // Repetir o atalho do modo aberto fecha; o outro atalho troca de modo (Esc é tratado dentro dela).
   const buscaRef = useRef({ aberta: false, modo: "tudo" as "tudo" | "animais" });
-  buscaRef.current = { aberta: buscaAberta, modo: modoBusca };
+  buscaRef.current = { aberta: !!buscaAberta, modo: modoBusca };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === "k" || e.code === "KeyK")) {
@@ -625,6 +602,8 @@ export function App() {
   // pendente e a pessoa não tiver escolhido "continuar depois", abre o assistente no lugar da página inicial.
   useEffect(() => {
     if (!usuario || !(usuario.dono || (usuario.flags.includes("lancar") && usuario.abas.includes("cadastros")))) return;
+    const caminho = window.location.pathname;
+    if (modoAppAtivo() || (caminho !== "/" && caminho !== new URL(paginaInicialAutorizada(usuario), window.location.origin).pathname)) return;
     const chave = `terrano:configuracao-inicial:verificada:${usuario.id}`;
     try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, "1"); } catch { /* segue sem lembrar */ }
     const inicio = window.location.href;
@@ -657,7 +636,7 @@ export function App() {
   const rascunhoAtivo = useRascunhoAtivo();
   const rascunhoRelatorioAtivo = useRascunhoRelatorioAtivo();
   const podeVerValores = !!effectiveUser?.dono || !!effectiveUser?.flags.includes("verValores");
-  const podeVerRascunho = podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
+  const podeVerRascunho = !somenteConsulta() && podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
   const podeVerRascunhoRelatorio = canAccessTab("relatorio") && !somenteConsulta() && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
   const usuarioId = usuario?.id ?? null;
   useEffect(() => {
@@ -741,9 +720,7 @@ export function App() {
       />
     );
   }
-  // Sem sessão válida (token + usuário), só a tela de login. `entrar` recebe o
-  // gesto do clique e transiciona em estado — a intro monta no MESMO documento,
-  // liberando o play() da música da abertura.
+  // A autenticação preserva o destino solicitado no mesmo documento.
   if (authRoute?.kind === "signin" || !token || !usuario || !effectiveUser) {
     const returnTo = authRoute?.kind === "signin" ? authRoute.returnTo : null;
     return (
@@ -822,9 +799,6 @@ export function App() {
 
   return (
     <ColunasProvider key={usuario.id}>
-      {/* Sem BootSplash quando a abertura Terrano vai rodar — o overlay dela já
-          cobre o app (fundo desfocado) e evita dois splashes empilhados. */}
-      {booting && !showIntro && <BootSplash leaving={bootLeaving} />}
       {showIntro && (
         <TerranoIntro
           onDone={() => {
@@ -893,6 +867,8 @@ export function App() {
       <AvisoTrocaSitio />
       <EscolhaSitioGravacao />
       {modoAppAtivo() && <AbasApp atual={tab} podeVer={tabDisponivel} onNav={navegarTab} />}
+      {buscaAberta !== null && <LimiteCarregamentoArea contexto="busca">
+      <Suspense fallback={<div role="status" className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-card px-4 py-2 shadow">Abrindo busca…</div>}>
       <CommandPalette
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}
         escopo={propAtiva == null ? "Todos os sítios" : "Sítio selecionado"}
@@ -917,6 +893,8 @@ export function App() {
         }}
         podeVer={tabDisponivel}
       />
+      </Suspense>
+      </LimiteCarregamentoArea>}
     </div>
     </PrivacidadeFinanceiraContexto.Provider>
     </UsuarioBuscaContexto.Provider>
