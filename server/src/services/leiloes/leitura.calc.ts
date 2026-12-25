@@ -3,7 +3,7 @@
 // executa instruções vindas do documento. Ver docs/pecuaria/planos/leiloes-caixa-arremates.md.
 import { z } from "zod";
 
-const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dataIso = z.string().date();
 const textoOuNulo = z.string().trim().max(200).nullable();
 
 export const CAMPOS_EVIDENCIA = [
@@ -73,9 +73,10 @@ const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curren
 
 function acharParceiro(parceiros: ParceiroRef[], nome: string | null, documento: string | null): ParceiroRef | undefined {
   const doc = somenteDigitos(documento);
-  if (doc) { const porDoc = parceiros.find((p) => somenteDigitos(p.documento) === doc); if (porDoc) return porDoc; }
+  if (doc) return parceiros.find((p) => somenteDigitos(p.documento) === doc);
   const n = normalizarNome(nome);
-  return n ? parceiros.find((p) => normalizarNome(p.nome) === n) : undefined;
+  const porNome = n ? parceiros.filter((p) => normalizarNome(p.nome) === n) : [];
+  return porNome.length === 1 ? porNome[0] : undefined;
 }
 
 /** Junta as leituras de documentos do mesmo arremate. O campo vem do documento com maior confiança. */
@@ -105,7 +106,7 @@ export function consolidarProposta(extracoes: ExtracaoDocumento[], ctx: { docume
     nome: escolher("leilao.nome", (e) => e.leilao.nome), data: leilaoData, lote: escolher("leilao.lote", (e) => e.leilao.lote),
     leiloeiraNome, leiloeiraDocumento, vendedorNome, numeroNota: escolher("leilao.numeroNota", (e) => e.leilao.numeroNota),
   };
-  const leiloeira = acharParceiro(ctx.parceiros, leiloeiraNome, leiloeiraDocumento);
+  const leiloeira = acharParceiro(ctx.parceiros.filter(p => p.papeis.includes("FORNECEDOR")), leiloeiraNome, leiloeiraDocumento);
   if (leiloeira) leilao.leiloeiraId = leiloeira.id;
   const vendedor = acharParceiro(ctx.parceiros, vendedorNome, null);
   if (vendedor) leilao.vendedorId = vendedor.id;

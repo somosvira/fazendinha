@@ -7,7 +7,11 @@ vi.mock("../services/leiloes/caixa.js", () => ({ receberDocumento: mocks.receber
 vi.mock("../services/leiloes/arremates.js", () => ({ registrarArremate: mocks.registrar }));
 vi.mock("../services/leiloes/condominios.js", () => ({ listarCondominios: mocks.listarCond, detalheCondominio: mocks.detalhe, ajustarComposicao: mocks.ajustar, listarArremates: mocks.listarArr }));
 vi.mock("../services/leiloes/opcoes.js", () => ({ opcoesLeiloes: mocks.opcoes, criarParceiroLeilao: mocks.criarParceiro }));
-vi.mock("../services/propriedade.js", () => ({ resolverEscopoEscrita: mocks.escrita, resolverEscopoLeitura: mocks.leitura }));
+vi.mock("../services/propriedade.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../services/propriedade.js")>(),
+  resolverEscopoEscrita: mocks.escrita, resolverEscopoLeitura: mocks.leitura,
+}));
+import { PropriedadeError } from "../services/propriedade.js";
 import { leiloesRouter } from "./leiloes.js";
 
 function app(usuario: { areas: string[]; flags: string[] } | null) {
@@ -54,7 +58,16 @@ describe("POST /leiloes/arremates", () => {
   it("registra no sítio do escopo com o autor da sessão", async () => {
     const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/arremates", { method: "POST", headers, body: corpo(cotasOk) });
     expect(r.status).toBe(201);
+    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), undefined, "ATIVO");
     expect(mocks.registrar).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 3 }), 7);
+  });
+
+  it("orienta a escolha do sítio ao tentar gravar no consolidado", async () => {
+    mocks.escrita.mockRejectedValueOnce(new PropriedadeError("ESCOPO_INVALIDO", "Escolha um sítio antes de registrar."));
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/arremates", { method: "POST", headers, body: corpo(cotasOk) });
+    expect(r.status).toBe(422);
+    expect(await r.json()).toMatchObject({ error: "Escolha um sítio antes de registrar.", campo: "propriedadeId" });
+    expect(mocks.registrar).not.toHaveBeenCalled();
   });
 });
 
@@ -91,7 +104,7 @@ describe("condomínios", () => {
     const corpo = { propriedadeId: 5, vigenteDesde: "2026-12-01", motivo: "Acerto entre sócios", cotas: [{ propria: true, percentual: "50" }, { parceiroId: uid(2), percentual: "50" }] };
     const r = await app({ areas: ["leiloes"], flags: ["lancar", "verValores"] }).request(`/leiloes/condominios/${uid(5)}/composicoes`, { method: "POST", headers, body: JSON.stringify(corpo) });
     expect(r.status).toBe(201);
-    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 5);
+    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 5, "ATIVO");
     expect(mocks.ajustar).toHaveBeenCalledWith(uid(5), expect.objectContaining({ motivo: "Acerto entre sócios" }), 7, 5);
   });
 });
@@ -115,7 +128,7 @@ describe("caixa de arremates", () => {
     mocks.receber.mockResolvedValue({ propostaId: uid(5), situacao: "PARA_CONFERIR", duplicado: false });
     const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/documentos", { method: "POST", body: form(pdf, { propriedadeId: "3" }) });
     expect(r.status).toBe(201);
-    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 3);
+    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 3, "ATIVO");
     const [entrada] = mocks.receber.mock.calls[0];
     expect(entrada).toMatchObject({ propriedadeId: 3, usuarioId: 7, nome: "nota.pdf", origem: "UPLOAD" });
     expect(Buffer.isBuffer(entrada.buffer)).toBe(true);
@@ -131,6 +144,12 @@ describe("caixa de arremates", () => {
     const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/documentos", { method: "POST", body: form(null) });
     expect(r.status).toBe(422);
     expect((await r.json()).error).toBe("Envie o PDF ou a foto do documento");
+  });
+
+  it("recusa sítio inválido no anexo sem substituir pelo sítio da sessão", async () => {
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/documentos", { method: "POST", body: form(pdf, { propriedadeId: "0" }) });
+    expect(r.status).toBe(422);
+    expect(mocks.receber).not.toHaveBeenCalled();
   });
 
   it("lista e detalha propostas com valores só para verValores", async () => {

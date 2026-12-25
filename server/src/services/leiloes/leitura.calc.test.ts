@@ -50,6 +50,21 @@ describe("consolidarProposta", () => {
     expect(c.avisos).toEqual([]);
   });
 
+  it("não vincula homônimos nem seleciona leiloeira sem papel de fornecedor", () => {
+    const [leiloeira, socio, vendedor] = ctx.parceiros;
+    const c = consolidarProposta([nota()], {
+      ...ctx,
+      parceiros: [
+        { ...leiloeira, papeis: ["CLIENTE"] },
+        { ...socio, documento: "98765432100" },
+        vendedor, { ...vendedor, id: "outro" },
+      ],
+    });
+    expect(c.leilao.leiloeiraId).toBeUndefined();
+    expect(c.leilao.vendedorId).toBeUndefined();
+    expect(c.compradores[1].papel).toBe("NOVO");
+  });
+
   it("documentos que divergem marcam o campo para conferir e explicam", () => {
     const confirmacao = nota({ tipoDocumento: "CONFIRMACAO", valores: { lanceParcela: 19000, parcelas: 30, comissaoPct: 8, total: null } });
     const c = consolidarProposta([nota(), confirmacao], ctx);

@@ -40,7 +40,7 @@ function montar(p = proposta(), extra: Partial<Parameters<typeof ConferirPropost
     registrar: vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: "c" }),
   };
   const onConcluir = vi.fn(); const onDescartado = vi.fn();
-  render(<ConferirProposta id="prop-1" opcoes={opcoes} sitioNome="Sítio Boa Vista" verValores podeLancar api={api} onConcluir={onConcluir} onDescartado={onDescartado} onVoltar={vi.fn()} {...extra} />);
+  render(<ConferirProposta id="prop-1" opcoes={opcoes} sitioNome={id => id === 3 ? "Sítio Boa Vista" : "Sítio Principal"} verValores podeLancar api={api} onConcluir={onConcluir} onDescartado={onDescartado} onVoltar={vi.fn()} {...extra} />);
   return { api, onConcluir, onDescartado };
 }
 const registrarBotao = () => screen.getByRole("button", { name: "Registrar arremate" }) as HTMLButtonElement;
@@ -67,10 +67,12 @@ describe("ConferirProposta", () => {
   it("sócio novo do documento é cadastrado com o CPF/CNPJ lido e entra no condomínio", async () => {
     const { api } = montar();
     await screen.findByDisplayValue("Leilão Elite");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Brinco/ }), { target: { value: "VC1" } });
     fireEvent.click(screen.getByRole("button", { name: /Cadastrar Serra Azul Ltda/ }));
     await waitFor(() => expect(api.criarParceiro).toHaveBeenCalledWith({ nome: "Serra Azul Ltda", papel: "SOCIO_CONDOMINIO", documento: "22333444000155" }));
     expect(await screen.findByText("Serra Azul Ltda cadastrado.")).toBeTruthy();
-    expect((screen.getByLabelText("Sócio 2") as HTMLSelectElement).value).toBe("serra");
+    await waitFor(() => expect((screen.getByLabelText("Sócio 2") as HTMLSelectElement).value).toBe("serra"));
+    expect(screen.getByDisplayValue("VC1")).toBeTruthy();
   });
 
   it("descartar pede o motivo e avisa quem chamou", async () => {
@@ -86,13 +88,15 @@ describe("ConferirProposta", () => {
   });
 
   it("registra no sítio da proposta, não no escopo da sessão (visão consolidada)", async () => {
-    const p = proposta({ campos: { ...proposta().campos, compradores: [], origens: {}, avisos: [] } });
+    const p = proposta({ campos: { ...proposta().campos, leilao: { ...proposta().campos.leilao, numeroNota: "004812" }, compradores: [], origens: {}, avisos: [] } });
     const { api } = montar(p);
     await screen.findByDisplayValue("Leilão Elite");
+    expect(screen.getByText("1 animal entra no Sítio Boa Vista")).toBeTruthy();
+    expect(screen.getByDisplayValue("004812")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: /^Brinco/ }), { target: { value: "VC1" } });
     await alterarControle(screen.getByRole("combobox", { name: "Centro de custo" }), { target: { value: "cc" } });
     fireEvent.click(registrarBotao());
-    await waitFor(() => expect(api.registrar).toHaveBeenCalledWith(expect.objectContaining({ propostaId: "prop-1", propriedadeId: 3 })));
+    await waitFor(() => expect(api.registrar).toHaveBeenCalledWith(expect.objectContaining({ propostaId: "prop-1", propriedadeId: 3, leilao: expect.objectContaining({ numeroNota: "004812" }) })));
   });
 
   it("documento ilegível: explica e deixa registrar à mão", async () => {
@@ -105,6 +109,8 @@ describe("ConferirProposta", () => {
   it("proposta já registrada não reabre o formulário", async () => {
     montar(proposta({ situacao: "REGISTRADA", arremateId: "a" }));
     expect(await screen.findByText("Esta proposta já foi registrada.")).toBeTruthy();
+    expect(screen.getByText(/Sítio Boa Vista · Recebido em/)).toBeTruthy();
+    expect(screen.queryByText(/Nada foi registrado ainda/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Registrar arremate" })).toBeNull();
   });
 

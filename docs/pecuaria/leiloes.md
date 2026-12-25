@@ -59,15 +59,15 @@ A área **Leilões** aparece na barra lateral para quem tem o acesso "Leilões",
 
 **Registrar arremate** (Leilões → Arremates e vendas → Registrar arremate):
 
-1. Informe o leilão, a data, o lote, a leiloeira (o fornecedor da compra) e, se quiser, o vendedor.
+1. Se houver mais de um sítio ativo, selecione o sítio da compra antes de iniciar o registro manual. Informe o leilão, a data, o lote, a leiloeira (o fornecedor da compra) e, se quiser, o vendedor.
 2. Informe o animal. Se ele vier para o nosso sítio, preencha brinco, sexo e nascimento: ele entra no rebanho como comprado, e uma fêmea entra como doadora quando nada for informado. Lote, peso e composição racial se completam depois na ficha.
-3. Informe o valor como o leilão anuncia: lance por parcela, número de parcelas e comissão (%). A tela calcula a nota cheia.
+3. Informe o lance por parcela em reais, a quantidade de parcelas (de 1 a 120) e a comissão percentual. O lance e a comissão aceitam até duas casas decimais. A tela calcula a nota cheia.
 4. Em **Quem comprou**, escolha "Só nós" ou "Condomínio com outros sócios". No condomínio:
    - informe os sócios e os percentuais, ou use **Dividir igualmente**;
    - a soma precisa fechar 100%;
    - indique onde o animal vai ficar: no nosso sítio ou com um sócio ou terceiro. Com sócio ou terceiro, ele não entra no rebanho.
 5. Em **Pagamento**, informe o vencimento da comissão e o centro de custo. As parcelas podem ser:
-   - **iguais e periódicas**: informe a 1ª parcela e a frequência;
+   - Em **iguais e periódicas**, informe a 1ª parcela e a frequência. Se um mês não tiver o dia escolhido, o vencimento cai no último dia daquele mês.
    - **em grupos**, como os leilões anunciam (ex.: 2 à vista + 2 em 30 dias + … + 20 mensais). O botão **Usar padrão 2+2+2+2+2+N** monta esse plano a partir da data do leilão, e cada grupo pode ser editado. Os grupos precisam somar o número de parcelas do lance.
 
 Ao registrar, o Financeiro recebe uma **compra de animais só com a nossa parte**: o item do animal ou da cota, o item da comissão e uma conta a pagar por parcela. Cada parcela da nota é dividida pelos percentuais, e o centavo que sobra não cai sempre no mesmo sócio. A nota cheia fica guardada no arremate.
@@ -78,6 +78,7 @@ Ao registrar, o Financeiro recebe uma **compra de animais só com a nossa parte*
 
 - Documentos do mesmo arremate (mesma leiloeira, data e lote) se juntam na mesma proposta. Enviar o mesmo arquivo de novo abre a proposta que já existe.
 - Na conferência, o documento fica ao lado do formulário já preenchido. Cada campo mostra se foi **lido do documento**, se precisa **conferir** (leitura duvidosa ou documentos que divergem) ou se está **faltando**. Os campos marcados precisam ser revisados antes de registrar.
+- Ao abrir uma proposta em **Todos os sítios**, confira o sítio da proposta junto à data de recebimento. É nele que a compra será registrada. Se a leitura identificar o número da nota, confira esse número no formulário.
 - Arrematantes e leiloeira que ainda não estão cadastrados aparecem com o botão **Cadastrar**. Quem é "nós" entre os arrematantes é reconhecido pelos CPF/CNPJ de **Nossos CPF/CNPJ**.
 - Ao registrar, os documentos ficam anexados à compra no Financeiro. **Descartar…** pede um motivo e mantém o documento guardado.
 - Sem a leitura automática configurada (chave da OpenAI), o documento é guardado e a proposta aparece como "não foi possível ler": registre à mão olhando o documento.

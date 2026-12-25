@@ -205,4 +205,9 @@ it("consulta da Pecuária mantém relatórios financeiros e recusa atalhos de la
 it("abre arremates para uma conta restrita a Leilões", () => {
   const usuario = { ...usuarioPecuaria, areas: ["leiloes"], flags: ["restringirGestao"] } satisfies UsuarioSessao;
   expect(destinoDepoisDoLogin("/financeiro/operacoes", usuario)).toBe("/leiloes/arremates");
+  const novo = "/leiloes/arremates/novo";
+  expect(destinoDepoisDoLogin(novo, usuario)).toBe("/leiloes/arremates");
+  expect(podeAcessarCaminho(usuario, novo)).toBe(false);
+  expect(podeAcessarCaminho({ ...usuario, flags: ["lancar"] }, novo)).toBe(true);
+  expect(podeAcessarCaminho({ ...usuarioFinanceiro, flags: ["lancar"] }, novo)).toBe(false);
 });

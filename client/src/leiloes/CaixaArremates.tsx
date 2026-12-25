@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { CAMPO } from "../financeiro/CamposOperacao";
 import { brl, Button, ErrorBox } from "../financeiro/financeiro-ui";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
+import { comissaoEmCentavos } from "./lib/rateio";
 import { enviarDocumento, LeiloesApiError, lerConfiguracaoLeiloes, salvarConfiguracaoLeiloes, type PropostaResumo, type SituacaoProposta } from "./api";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -14,8 +15,8 @@ const extensao = (nome: string) => (nome.split(".").pop() ?? "").toUpperCase().r
 
 function notaCheia(v: PropostaResumo["valores"]) {
   if (!v?.lanceParcela || !v.parcelas) return null;
-  const lance = v.lanceParcela * v.parcelas;
-  return lance + (lance * (v.comissaoPct ?? 0)) / 100;
+  const lance = Math.round(v.lanceParcela * 100);
+  return (lance * v.parcelas + comissaoEmCentavos(lance, v.parcelas, v.comissaoPct ?? 0)) / 100;
 }
 
 export function ParaConferir({ propostas, verValores, onAbrir }: { propostas: PropostaResumo[]; verValores: boolean; onAbrir: (id: string) => void }) {
@@ -98,7 +99,7 @@ export function NossosDocumentosDialog({ ler = lerConfiguracaoLeiloes, salvar = 
       </div>)}
       {invalido && <p role="alert" className="text-sm text-destructive">Use CPF (11 dígitos) ou CNPJ (14 dígitos).</p>}
       <div className="flex flex-wrap justify-between gap-2">
-        <Button secondary onClick={() => setLinhas([...(linhas ?? []), ""])}>+ Adicionar CPF ou CNPJ</Button>
+        <Button secondary disabled={!linhas || linhas.length >= 20 || salvando} onClick={() => linhas && setLinhas([...linhas, ""])}>+ Adicionar CPF ou CNPJ</Button>
         <span className="flex gap-2">
           <Button secondary onClick={onFechar}>Cancelar</Button>
           <Button disabled={!linhas || invalido || salvando} onClick={() => void confirmar()}>{salvando ? "Salvando…" : "Salvar"}</Button>

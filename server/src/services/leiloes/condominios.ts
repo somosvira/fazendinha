@@ -6,6 +6,7 @@ import { percentualEmUnidades, unidadesEmPercentual } from "./rateio.calc.js";
 import { LeiloesError, type AjustarComposicaoInput, type CotaInput } from "./schemas.js";
 
 import { FinanceiroError } from "../financeiro/regras.js";
+import { parceiroComercial } from "../financeiro/papeis.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
 
 const dataUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -186,7 +187,7 @@ export async function ajustarComposicao(id: string, input: Omit<AjustarComposica
       throw new LeiloesError("VALIDACAO", `A nova composição precisa valer a partir de ${iso(vigente.vigenteDesde).split("-").reverse().join("/")} ou depois`, "vigenteDesde");
     }
     const socios = input.cotas.flatMap((q) => ("parceiroId" in q ? [q.parceiroId] : []));
-    const ativos = await tx.parceiro.count({ where: { id: { in: socios }, ativo: true } });
+    const ativos = await tx.parceiro.count({ where: { id: { in: socios }, ativo: true, ...parceiroComercial } });
     if (ativos !== socios.length) throw new LeiloesError("VALIDACAO", "Selecione sócios cadastrados e ativos", "cotas");
     await tx.composicaoCondominio.update({ where: { id: vigente.id }, data: { vigenteAte: dataUtc(input.vigenteDesde) } });
     const nova = await tx.composicaoCondominio.create({ data: { condominioId: c.id, vigenteDesde: dataUtc(input.vigenteDesde), origem: "AJUSTE", motivo: input.motivo, criadoPorId: usuarioId } });

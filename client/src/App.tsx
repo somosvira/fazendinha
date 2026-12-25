@@ -800,7 +800,7 @@ export function App() {
     : tab === "lei-arremates"
     ? <ArrematesModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
     : tab === "lei-condominios"
-    ? <CondominiosModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
+    ? <CondominiosModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} podeVerRebanho={canAccessTab("pec-rebanho")} />
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"

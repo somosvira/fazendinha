@@ -9,6 +9,12 @@ export class RateioError extends Error {
 
 export type CotaRateio = { percentual: string; propria: boolean };
 
+/** O lance já está em centavos. A comissão aceita centésimos de ponto percentual. */
+export function comissaoEmCentavos(lanceCentavos: number, parcelas: number, percentual: number) {
+  const pontos = Math.round(percentual * 100);
+  return Math.round((lanceCentavos * parcelas * pontos) / 10_000);
+}
+
 const CASAS = 10;
 const ESCALA = 10n ** BigInt(CASAS);
 /** 100% em unidades de 1e-10 ponto percentual. */

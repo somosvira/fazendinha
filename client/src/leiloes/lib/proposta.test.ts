@@ -22,7 +22,7 @@ const campos = (extra: Partial<CamposProposta> = {}): CamposProposta => ({
 describe("estadoDaProposta", () => {
   it("preenche o formulário com leilão, animal, lance, sócios e plano em grupos", () => {
     const { inicial } = estadoDaProposta(campos());
-    expect(inicial.leilao).toEqual({ nome: "Leilão Elite", data: "2026-11-28", lote: "12", leiloeiraId: "p-leil" });
+    expect(inicial.leilao).toEqual({ nome: "Leilão Elite", data: "2026-11-28", lote: "12", leiloeiraId: "p-leil", numeroNota: "004812" });
     expect(inicial.animal).toEqual({ nome: "Aurora FIV do Cedro", sexo: "F", registro: "VCED 1287" });
     expect(inicial.lance).toEqual({ valorParcela: "18000", parcelas: "30", comissaoPct: "8" });
     expect(inicial.nossaParte).toBe("50");

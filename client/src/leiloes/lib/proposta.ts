@@ -26,7 +26,7 @@ export function estadoDaProposta(campos: CamposProposta): { inicial: EstadoInici
   const nos = campos.compradores.find((c) => c.papel === "NOS");
   const outros = campos.compradores.filter((c) => c.papel !== "NOS");
   const inicial: EstadoInicialArremate = {};
-  const l = limpo({ nome: leilao.nome, data: leilao.data, lote: leilao.lote, leiloeiraId: leilao.leiloeiraId, vendedorId: leilao.vendedorId });
+  const l = limpo({ nome: leilao.nome, data: leilao.data, lote: leilao.lote, leiloeiraId: leilao.leiloeiraId, vendedorId: leilao.vendedorId, numeroNota: leilao.numeroNota });
   if (l) inicial.leilao = l;
   const a = limpo({ nome: animal.nome, sexo: animal.sexo, dataNascimento: animal.nascimento, registro: animal.registro });
   if (a) inicial.animal = a as EstadoInicialArremate["animal"];

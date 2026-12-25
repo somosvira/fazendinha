@@ -6,7 +6,7 @@ import type { Prisma, TipoDocumentoFinanceiro } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
 import { getStorage } from "../../lib/storage.js";
-import { papeisDoParceiro } from "../financeiro/papeis.js";
+import { papeisDoParceiro, parceiroComercial } from "../financeiro/papeis.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
 import { transacaoPecuaria } from "../pecuaria/transacao.js";
 import { extrairDocumento, type ArquivoLeitura } from "./leitura.js";
@@ -30,7 +30,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 async function contextoConsolidacao(db: Db) {
   const [config, parceiros] = await Promise.all([
     db.configuracaoLeiloes.findUnique({ where: { id: 1 } }),
-    db.parceiro.findMany({ where: { ativo: true }, include: { papeis: true } }),
+    db.parceiro.findMany({ where: { ativo: true, ...parceiroComercial }, include: { papeis: true } }),
   ]);
   return {
     documentosNos: config?.documentosComprador ?? [],
