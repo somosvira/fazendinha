@@ -46,6 +46,8 @@ Ao conferir o cadastro, diferencie a finalidade do animal da aptidão para inici
 4. Confira os animais selecionados e confirme a movimentação.
 5. Consulte o histórico. Desfazer é um ato rastreável, não exclusão do movimento anterior.
 
+Ao desfazer uma localização ou finalidade, confira o registro exibido na ficha. Se outra pessoa já tiver alterado a sequência, atualize a ficha antes de decidir sobre o novo registro vigente.
+
 Os períodos usam início incluído e fim excluído. No dia da transferência, a participação nutricional conta no destino. Aplicação ou tentativa passada continua pertencendo ao sítio onde ocorreu. A condição reprodutiva pode acompanhar o animal transferido, sem conceder acesso aos valores de outro sítio.
 
 ## Baixa e descarte
@@ -53,6 +55,8 @@ Os períodos usam início incluído e fim excluído. No dia da transferência, a
 Baixa registra a saída efetiva: venda, abate, morte, doação ou extravio. Cadastro indevido é fluxo interno de correção que exige conferir os fatos já registrados. Motivo precisa ser compatível com o tipo; venda/abate/doação distinguem descarte voluntário/involuntário, morte tem sua classe própria.
 
 Marcar uma matriz para descarte reprodutivo é uma decisão de não fazer novas intervenções reprodutivas. Ela continua ativa até ocorrer uma baixa real e pode continuar lactante. Essa decisão não vende o animal, não encerra lactação e não cria receita. Desfazer a decisão é explícito e auditado.
+
+Antes de lançar uma baixa retroativa, confira também as coberturas naturais do touro e as aplicações anuladas com consumo mantido. A administração confirmada ou em revisão preserva o vínculo com a data do fato. O descarte sem administração não representa uma dose recebida pelo animal.
 
 Baixa não apaga dados. O contexto da data deve ser revalidado, inclusive carências e ciência exigida. A ordenha admite uma exceção comprovada para a produção no próprio dia da baixa, usando o vínculo à finalidade que a baixa fechou; não é uma liberação genérica após a saída.
 

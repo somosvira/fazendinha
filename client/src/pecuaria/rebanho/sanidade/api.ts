@@ -13,6 +13,7 @@ export type AplicacaoSanitaria = {
   ocorrencia?: { id: string; doencaNomeSnapshot: string | null } | null;
   tarefa?: { execucaoId: string } | null;
   consumoMantido?: boolean;
+  consumoOriginalId?: string | null;
   administracaoMantida?: boolean | null;
   operacaoServicoId: string | null; status: "VALIDO" | "ANULADO";
   loteNome?: string | null; partidaCodigoSnapshot: string | null; partidaValidadeSnapshot: string | null; justificativaSemOrigem: string | null;

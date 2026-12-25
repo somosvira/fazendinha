@@ -1106,7 +1106,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           ) : detalheConteudo == null ? (
             <SkeletonSanitario estrutura="detalhe" label="Carregando detalhe sanitário…" />
           ) : (
-            <DetalheSanitario tipo={detalhe.tipo} valor={detalheConteudo} abrir={abrirDetalhe} />
+            <DetalheSanitario tipo={detalhe.tipo} valor={detalheConteudo} abrir={abrirDetalhe} podeLancar={podeLancar}
+              onAtualizado={() => { setRevisao(v => v + 1); setRecarregarDetalhe(v => v + 1); }} />
           )}
         </PainelDetalheSanitario>
       )}

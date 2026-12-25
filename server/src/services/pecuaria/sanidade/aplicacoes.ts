@@ -1,3 +1,4 @@
+import { reabrirRevisaoAvulsaTx } from "./regularizacao-avulsa.js";
 import { comEvidenciaAdministracao } from "./evidencia.js";
 import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { conferirImpactosTx, aplicarImpactosTx, type ConfirmacaoImpacto } from "../reproducao/impactos.js";
@@ -314,6 +315,7 @@ export async function reconciliarOrigem(id: string, propriedadeId: number, input
     await travarValorizacaoTx(tx, input.produtoId ? [input.produtoId] : []);
     const antes = await tx.aplicacaoProduto.findFirst({ where: { id, propriedadeId, status: "VALIDO", origemInsumo: "SEM_ORIGEM_JUSTIFICADA" } });
     if (!antes) throw new RebanhoError("CONFLITO", "Somente aplicação válida com origem pendente pode ser reconciliada");
+    if (antes.consumoOriginalId) throw new RebanhoError("CONFLITO", "O consumo desta aplicação foi mantido no documento original.");
     await conferirAnimalNoFato(tx, antes.animalId, propriedadeId, antes.data);
     if ((input.motivo?.trim().length ?? 0) < 5) erro("Explique como a origem foi conferida", "motivo");
     if (input.origemInsumo === "SEM_ORIGEM_JUSTIFICADA") erro("Selecione a origem localizada", "origemInsumo");
@@ -342,7 +344,7 @@ export async function reconciliarOrigem(id: string, propriedadeId: number, input
 }
 
 function filtroAplicacoes(animalId: string | undefined, propriedadeId: number | null, filtro?: ConsultaSanitaria) {
-  return { ...filtrosFatos(filtro), ...(filtro?.situacao === "ORIGEM_PENDENTE" ? { origemInsumo: "SEM_ORIGEM_JUSTIFICADA" as const } : {}), ...(animalId ? { animalId } : {}), ...(propriedadeId == null ? {} : { propriedadeId }) };
+  return { ...filtrosFatos(filtro), ...(filtro?.situacao === "ORIGEM_PENDENTE" ? { origemInsumo: "SEM_ORIGEM_JUSTIFICADA" as const, consumoOriginalId: null } : {}), ...(animalId ? { animalId } : {}), ...(propriedadeId == null ? {} : { propriedadeId }) };
 }
 
 export async function listarAplicacoes(animalId: string | undefined, propriedadeId: number | null, filtro?: ConsultaSanitaria) {
@@ -452,11 +454,13 @@ export async function obterCarenciaAnimalTx(tx: Prisma.TransactionClient, animal
   return { aplicacoes, carencias: carenciasDasDoses(animal, aplicacoes) };
 }
 
-export async function anularAplicacao(id: string, propriedadeId: number, motivo: string, usuarioId: number | null, destinoConsumo?: "DEVOLVER_ESTOQUE" | "MANTER_CONSUMO", administracaoMantida?: boolean | null) {
+type DestinoAnulacao = "DEVOLVER_ESTOQUE" | "MANTER_CONSUMO" | "SOMENTE_EVIDENCIA";
+
+export async function anularAplicacao(id: string, propriedadeId: number, motivo: string, usuarioId: number | null, destinoConsumo?: DestinoAnulacao, administracaoMantida?: boolean | null) {
   return transacaoPecuaria(tx => anularAplicacaoTx(tx, id, propriedadeId, motivo, usuarioId, destinoConsumo, administracaoMantida));
 }
 
-export async function anularAplicacaoTx(tx: Prisma.TransactionClient, id: string, propriedadeId: number, motivo: string, usuarioId: number | null, destinoConsumo?: "DEVOLVER_ESTOQUE" | "MANTER_CONSUMO", administracaoMantida?: boolean | null) {
+export async function anularAplicacaoTx(tx: Prisma.TransactionClient, id: string, propriedadeId: number, motivo: string, usuarioId: number | null, destinoConsumo?: DestinoAnulacao, administracaoMantida?: boolean | null) {
     const existente = await tx.aplicacaoProduto.findFirst({ where: { id, propriedadeId, status: "VALIDO" } });
     if (!existente) throw new RebanhoError("NAO_ENCONTRADO", "Aplicação não encontrada ou já anulada");
     await travarAnimais(tx, [existente.animalId]);
@@ -465,15 +469,19 @@ export async function anularAplicacaoTx(tx: Prisma.TransactionClient, id: string
     const ligadaRotina = await tx.vinculoTarefaProtocolo.count({ where: { aplicacaoId: id, estado: "ATUAL" } }) || await tx.participanteVisita.count({ where: { fatoTipo: "AplicacaoProduto", fatoId: id } });
     if (ligadaRotina && !destinoConsumo) throw new RebanhoError("VALIDACAO", "Informe se o material foi utilizado/descartado ou se pode ser devolvido", "destinoConsumo");
     const destino = destinoConsumo ?? "DEVOLVER_ESTOQUE";
+    if (!!atual.consumoOriginalId !== (destino === "SOMENTE_EVIDENCIA"))
+      throw new RebanhoError("CONFLITO", "O vínculo de consumo mudou. Atualize o histórico antes de confirmar a anulação.");
+    if (destino !== "MANTER_CONSUMO" && administracaoMantida != null)
+      throw new RebanhoError("VALIDACAO", "Informe a administração apenas ao manter o consumo físico.", "administracaoMantida");
+    if (atual.consumoOriginalId) await reabrirRevisaoAvulsaTx(tx, atual, motivo, usuarioId);
     if (existente.operacaoServicoId) await tx.$queryRaw`SELECT id FROM "public"."Operacao" WHERE id = ${existente.operacaoServicoId} FOR UPDATE`;
     if (existente.movimentoEstoqueId || existente.operacaoServicoId || existente.itemCompraDiretaId) await exigirPeriodoAberto(tx, propriedadeId, existente.data);
     if (existente.movimentoEstoqueId && destino === "DEVOLVER_ESTOQUE") await estornarMovimentoTx(tx, existente.movimentoEstoqueId, { usuarioId, observacao: motivo, data: existente.data, propriedadeId });
-    if (destino === "DEVOLVER_ESTOQUE" && administracaoMantida != null) throw new RebanhoError("VALIDACAO", "Devolução exige material não utilizado; não mantenha administração", "administracaoMantida");
-    const salva = await tx.aplicacaoProduto.update({ where: { id }, data: { status: "ANULADO", motivoAnulacao: motivo, anuladoEm: new Date(), consumoMantido: destino === "MANTER_CONSUMO", administracaoMantida: destino === "MANTER_CONSUMO" ? administracaoMantida ?? null : null } });
+    const salva = await tx.aplicacaoProduto.update({ where: { id }, data: { status: "ANULADO", ...(atual.consumoOriginalId ? { consumoOriginalId: null } : {}), motivoAnulacao: motivo, anuladoEm: new Date(), consumoMantido: destino === "MANTER_CONSUMO", administracaoMantida: destino === "MANTER_CONSUMO" ? administracaoMantida ?? null : null } });
     await revisarAplicacaoAnuladaTx(tx, id, motivo, usuarioId);
-    await marcarRegularizacaoFatoTx(tx, { fatoTipo: "APLICACAO", fatoId: id, destinoConsumo: destino, motivo, usuarioId });
+    await marcarRegularizacaoFatoTx(tx, { fatoTipo: "APLICACAO", fatoId: id, destinoConsumo: destino === "SOMENTE_EVIDENCIA" ? null : destino, motivo, usuarioId });
     await auditar(tx, { entidade: "AplicacaoProduto", entidadeId: id, animalId: existente.animalId, acao: "ANULACAO", usuarioId,
-      antes: existente, depois: { status: salva.status, motivo, destinoConsumo: destino, consumoMantido: salva.consumoMantido, administracaoMantida: salva.administracaoMantida } });
+      antes: existente, depois: { status: salva.status, motivo, destinoConsumo: atual.consumoOriginalId ? null : destino, consumoMantido: salva.consumoMantido, administracaoMantida: salva.administracaoMantida } });
     await reconciliarAlertasReprodutivosAnimalTx(tx,existente.animalId,usuarioId);
     return salva;
 }

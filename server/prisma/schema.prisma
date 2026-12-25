@@ -2183,6 +2183,11 @@ model TipoAplicacaoSanitaria {
 }
 
 model AplicacaoProduto {
+  // Uma substituta clínica avulsa aponta para o documento que já consumiu o material.
+  consumoOriginalId String? @unique
+  consumoOriginal AplicacaoProduto? @relation("ConsumoAplicacaoAvulsa", fields: [consumoOriginalId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  substitutaAvulsa AplicacaoProduto? @relation("ConsumoAplicacaoAvulsa")
+
   insercaoDispositivoSnapshot Json?
   retiradasDispositivo ManejoAnimal[] @relation("InsercaoDispositivo")
   destinosPreparoCusto VinculoPreparoTentativa[]
