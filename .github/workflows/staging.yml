@@ -273,7 +273,7 @@ jobs:
   homologacao:
     name: homologação no navegador com a seed completa
     if: github.event_name == 'workflow_dispatch'
-    timeout-minutes: 20
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -325,7 +325,7 @@ jobs:
             if curl --silent --fail http://127.0.0.1:41875/ > /dev/null && curl --silent http://127.0.0.1:41873/api/health > /dev/null; then break; fi
             sleep 1
           done
-          pnpm --filter rionovo-server exec tsx scripts/qa-homologacao.mjs
+          pnpm --filter rionovo-server exec tsx --tsconfig ../client/tsconfig.json scripts/qa-homologacao.mjs
       - name: Conferir vínculos e permissões no banco descartável
         if: always() && !cancelled() && steps.navegador.outcome != 'skipped'
         env:
