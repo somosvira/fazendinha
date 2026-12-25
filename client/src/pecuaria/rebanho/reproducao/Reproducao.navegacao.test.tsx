@@ -8,7 +8,7 @@ import { Iatf } from "./Iatf";
 import { ElegibilidadeAnimal } from "./ElegibilidadeAnimal";
 vi.mock("./IndicadoresReprodutivos", () => ({ IndicadoresReprodutivos: ({ propriedadeId }: { propriedadeId: number }) => <p>Indicadores do sítio {propriedadeId}</p> }));
 vi.mock("./ConfiguracaoReprodutiva", () => ({ ConfiguracaoReprodutiva: ({ propriedadeId }: { propriedadeId: number }) => <p>Política do sítio {propriedadeId}</p> }));
-vi.mock("./PartosPosParto", () => ({ PartosPosParto: ({ propriedadeId, podeLancar }: { propriedadeId: number; podeLancar: boolean }) => <p>Partos do sítio {propriedadeId}</p> }));
+vi.mock("./PartosPosParto", () => ({ PartosPosParto: ({ propriedadeId }: { propriedadeId: number; podeLancar: boolean }) => <p>Partos do sítio {propriedadeId}</p> }));
 vi.mock("./ResumoPoliticaReprodutiva", () => ({ ResumoPoliticaReprodutiva: () => null }));
 vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Escola" }, { id: 8, nome: "Destino" }]) }));
 vi.mock("./ElegibilidadeAnimal", () => ({ ElegibilidadeAnimal: vi.fn(({ propriedadeId }: { propriedadeId: number }) => <p>Elegibilidade no sítio {propriedadeId}</p>) }));
