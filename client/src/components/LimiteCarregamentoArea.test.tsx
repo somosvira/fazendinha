@@ -13,3 +13,20 @@ it("contém falha da área e permite navegar para outra sem recarregar o shell",
   expect(screen.getByRole("heading", { name: "Estoque" })).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("mostra a falha da busca no próprio diálogo, sem substituir o formulário aberto", () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  function Falha(): never { throw new Error("Falha ao abrir busca"); }
+  const conteudo = (aberta: boolean) => <>
+    <input aria-label="Nome do produto" defaultValue="Ração" />
+    <LimiteCarregamentoArea contexto="busca" aviso={aberta && <div role="alert">Busca indisponível</div>}>
+      <Falha />
+    </LimiteCarregamentoArea>
+  </>;
+  const r = render(conteudo(true));
+  expect(screen.getByRole("alert").textContent).toBe("Busca indisponível");
+  expect(screen.queryByText("Recarregar página")).toBeNull();
+  r.rerender(conteudo(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByDisplayValue("Ração")).toBeTruthy();
+});

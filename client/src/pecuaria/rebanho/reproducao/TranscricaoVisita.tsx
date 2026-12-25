@@ -1219,7 +1219,7 @@ export function Transcricao({
           animalId: p.animalId, brinco: p.snapshot.brinco ?? p.animalId, nome: p.snapshot.nome ?? null,
         }))}
           animaisIndicadosInicialmente={indicadosIatf.map(p => p.animalId)} propriedadeId={visita.propriedadeId}
-          painel={painel} podeLancar={podeLancar} onMudou={onMudou} />
+          podeLancar={podeLancar} onMudou={onMudou} />
       </PainelCadastro>}
       {carregandoTarefa && <PainelCadastro icon={Syringe} aberto camada="sobreDetalhe" titulo="Preparar procedimento" onFechar={() => setPreparar(null)}>
         <EsqueletoFormulario label="Carregando os parâmetros desta tarefa" />

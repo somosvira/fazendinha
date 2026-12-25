@@ -1,3 +1,5 @@
+import { Search } from "lucide-react";
+import { ModalTerrano } from "./components/ModalTerrano";
 import { ColunasProvider } from "./components/colunas/ColunasProvider";
 import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/busca-contrato";
 import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
@@ -863,14 +865,18 @@ export function App() {
         {...(mobileOpen ? { inert: "" } : {})}>
         <div key={areaMontada.revisao} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
           <FaixaRetornoConfiguracaoInicial />
-          <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}><ProtecaoHistoricoManejo>{conteudo}</ProtecaoHistoricoManejo></Suspense></LimiteCarregamentoArea>
+          <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}:${localizacaoRenderizada}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}><ProtecaoHistoricoManejo>{conteudo}</ProtecaoHistoricoManejo></Suspense></LimiteCarregamentoArea>
         </div>
       </main>
       <AvisoTrocaSitio />
       <EscolhaSitioGravacao />
       {modoAppAtivo() && <AbasApp atual={tab} podeVer={tabDisponivel} onNav={navegarTab} />}
-      {buscaAberta !== null && <LimiteCarregamentoArea contexto="busca">
-      <Suspense fallback={<div role="status" className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-card px-4 py-2 shadow">Abrindo busca…</div>}>
+      {buscaAberta !== null && <LimiteCarregamentoArea contexto={modoBusca} aviso={buscaAberta && (
+        <ModalTerrano icone={Search} titulo="Busca indisponível" largura="compacta" onFechar={() => setBuscaAberta(null)}>
+          <p role="alert">Não foi possível abrir a busca. Confira sua conexão e recarregue a página depois de salvar seu trabalho.</p>
+        </ModalTerrano>
+      )}>
+      <Suspense fallback={buscaAberta && <div role="status" className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-card px-4 py-2 shadow">Abrindo busca…</div>}>
       <CommandPalette
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}
         escopo={propAtiva == null ? "Todos os sítios" : "Sítio selecionado"}
