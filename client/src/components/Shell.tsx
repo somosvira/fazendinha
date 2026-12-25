@@ -1,51 +1,7 @@
-/* Rio Novo — report header shell (a navegação mora no AppSidebar) */
-
-import { ReactNode } from "react";
-import { DateRangePicker, DateRange } from "./DateRangePicker";
-
 export type Tab =
   | "relatorios"
-  | "pessoas" | "recorrentes" | "metas" | "assistente" | "gerencial" | "dashboard" | "gastos" | "lancar" | "caixinha" | "balanco" | "plano" | "ia" | "relatorio" | "acessos" | "config" | "sitios" | "cadastros" | "estoque"
+  | "pessoas" | "recorrentes" | "metas" | "assistente" | "gerencial" | "dashboard" | "gastos" | "lancar" | "caixinha" | "balanco" | "plano" | "relatorio" | "acessos" | "config" | "sitios" | "cadastros" | "estoque"
   | "pec-alertas" | "pec-bezerreiro" | "pec-rebanho" | "pec-sanidade" | "pec-nutricao" | "pec-reproducao" | "pec-visitas" | "pec-relatorios" | "pec-leite"
   | "lei-arremates" | "lei-condominios";
 
 export type NavTab = { id: Tab; label: string };
-
-export function ReportHeader({
-  subtitle,
-  eyebrow = "Visão executiva",
-  range,
-  onRangeChange,
-  updatedAt,
-  rightExtra,
-}: {
-  subtitle: string;
-  /** Eyebrow contextual (ex.: "Financeiro · Contas a pagar"). Diz ONDE se está,
-   *  em vez do genérico "Visão executiva". */
-  eyebrow?: ReactNode;
-  range?: DateRange | null;
-  onRangeChange?: (r: DateRange) => void;
-  updatedAt?: string;
-  rightExtra?: ReactNode;
-}) {
-  return (
-    <div
-      data-slot="report-header"
-      className="grid grid-cols-[1fr_auto] items-end gap-6 border-b border-border pt-7 pb-[22px] max-[640px]:grid-cols-1 max-[640px]:items-start max-[640px]:gap-3"
-    >
-      <div className="flex flex-col gap-2">
-        <span className="eyebrow">{eyebrow}</span>
-        <h1 className="h1 text-balance">{subtitle}</h1>
-      </div>
-      <div className="flex flex-col gap-1 text-right max-[640px]:text-left">
-        {range && onRangeChange && <DateRangePicker value={range} onChange={onRangeChange} anchor="right" />}
-        {updatedAt && (
-          <span className="caption" style={{ marginTop: 8 }}>
-            Atualizado {updatedAt}
-          </span>
-        )}
-        {rightExtra}
-      </div>
-    </div>
-  );
-}

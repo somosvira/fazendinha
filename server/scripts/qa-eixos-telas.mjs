@@ -5,7 +5,7 @@ import { tabToPath } from "../../client/src/router.ts";
 // A lista complementar garante que links guardados que saíram da busca
 // ainda funcionem. IA e Metas seguem suspensas por decisão do produto.
 const caminhos = new Set([
-  ...COMANDOS.filter(c => !["assistente", "metas", "ia"].includes(c.tab)).map(c => c.caminho),
+  ...COMANDOS.filter(c => !["assistente", "metas"].includes(c.tab)).map(c => c.caminho),
   ...["plano", "pec-relatorios", "pec-alertas", "lei-condominios"].map(tabToPath),
   "/configuracoes/financeiro", "/configuracoes/inicial", "/configuracoes/pecuaria",
 ]);

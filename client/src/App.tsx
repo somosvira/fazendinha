@@ -43,7 +43,6 @@ import { CommandPalette } from "./components/CommandPalette";
 const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ default: m.PaginaMetas })));
 const PaginaAssistenteApp = lazy(() => import("./assistente/PaginaAssistenteApp").then(m => ({ default: m.PaginaAssistenteApp })));
 const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
-import { ASSISTENTE_ATIVO } from "./featureFlags";
 import { modoAppAtivo, somenteConsulta } from "./lib/modoApp";
 
 /** Lança quem é dono ou tem a flag; no app do celular ninguém lança. */
@@ -72,7 +71,6 @@ import { ROTA_CONFIGURACAO_INICIAL } from "./components/configuracao-inicial/cat
 // Declarações estáveis: mudar sítio/rota conserva os mesmos contratos de montagem.
 // O shell e os tokens ficam disponíveis enquanto o domínio é baixado.
 const ConfiguracoesHub = lazy(() => import("./components/ConfiguracoesHub").then(m => ({ default: m.ConfiguracoesHub })));
-const IA = lazy(() => import("./components/IA").then(m => ({ default: m.IA })));
 const PessoasPage = lazy(() => import("./pessoas/PessoasPage").then(m => ({ default: m.PessoasPage })));
 const GastosRecorrentesPage = lazy(() => import("./financeiro/GastosRecorrentesPage").then(m => ({ default: m.GastosRecorrentesPage })));
 const FinanceiroContent = lazy(() => import("./financeiro/FinanceiroContent").then(m => ({ default: m.FinanceiroContent })));
@@ -101,8 +99,6 @@ const INTRO_SEEN_KEY = "terrano:intro:seen";
 
 // Intervalo mínimo entre recargas do rascunho ao voltar para a aba do navegador.
 const INTERVALO_MIN_RECARGA_RASCUNHO = 30_000;
-
-// Se a IA legada voltar explicitamente, não sobrepor o novo chat ao composer.
 
 function deveTocarIntro(tabInicial: Tab): boolean {
   if (tabInicial !== "dashboard" || modoAppAtivo()) return false;
@@ -711,8 +707,6 @@ export function App() {
     if (tipo === "relatorio" && isNovoRelatorioFinanceiro(origem)) navegarPara("/financeiro/relatorios");
   };
 
-  const canSee = (id: Tab) => visibleTabs.some((t) => t.id === id);
-
   // App do celular: as tabelas do conteúdo viram cartões (ver lib/tabelasEmCartoes.ts).
   const sessaoUsuarioId = token && usuario ? usuario.id : null;
   useEffect(() => {
@@ -809,27 +803,22 @@ export function App() {
     : (tab === "recorrentes" || tab === "config" && isConfiguracaoFolha(window.location.pathname)) ? <GastosRecorrentesPage key={window.location.pathname + ":" + propAtiva + ":" + podeVerValores} propriedadeId={propAtiva} onNav={navegarTab} podeVerValores={podeVerValores} podeLancar={podeVerValores && podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
     : !centralLegada && (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
     ? <FinanceiroContent tab={tab} onNav={navegarTab} centralFinanceira={canAccessTab("config")} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
-    : (
-      <>
-        {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
-        {(centralLegada || tab === "config" || tab === "acessos" || tab === "sitios") && (
-          <ConfiguracoesHub
-            tab={tab}
-            onNav={navegarTab}
-            isAdmin={isAdmin && canAccessTab("config")}
-            podeCategorias={canAccessTab("plano")}
-            podeCadastros={canAccessTab("cadastros")}
-            mostraContas={mostraContas}
-            pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
-            folhaHref={canAccessTab("config") && podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
-            podePecuaria={canAccessTab("config") && canAccessTab("pec-rebanho")}
-            podeLancarPecuaria={lancarPecuaria}
-            podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
-            onSelecionarSitio={trocarPropriedade}
-          />
-        )}
-      </>
-    );
+    : (centralLegada || tab === "config" || tab === "acessos" || tab === "sitios")
+      ? <ConfiguracoesHub
+          tab={tab}
+          onNav={navegarTab}
+          isAdmin={isAdmin && canAccessTab("config")}
+          podeCategorias={canAccessTab("plano")}
+          podeCadastros={canAccessTab("cadastros")}
+          mostraContas={mostraContas}
+          pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
+          folhaHref={canAccessTab("config") && podeVerValores && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
+          podePecuaria={canAccessTab("config") && canAccessTab("pec-rebanho")}
+          podeLancarPecuaria={lancarPecuaria}
+          podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
+          onSelecionarSitio={trocarPropriedade}
+        />
+      : null;
 
   return (
     <ColunasProvider key={usuario.id}>

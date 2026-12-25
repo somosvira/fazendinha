@@ -216,7 +216,7 @@ describe("subrotas do Rebanho v1", () => {
   });
 });
 
-it("redireciona a rota do assistente enquanto a feature está inativa", () => {
+it("preserva a entrada pelo link antigo da demonstração de IA", () => {
   expect(pathToTab("/ia")).toBe("dashboard");
 });
 
