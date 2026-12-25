@@ -241,6 +241,16 @@ describe("conferência rápida", () => {
     expect(await ok.json()).toMatchObject({ valorTotal: 35 });
   });
 
+  it("exige ver valores para informar o custo por embalagem na prévia e na gravação", async () => {
+    const dados = corpo({ custoEmbalagem: { valor: 12.98, fator: "1000", unidade: "ML" },
+      evidenciaValor: "Nota 123", referenciaValor: "NF 123", observacao: "Conferência" });
+    for (const rota of ["/estoque/ajustes/previa", "/estoque/ajustes"]) {
+      expect((await appCom(comLancar).request(rota, dados)).status).toBe(403);
+    }
+    expect(mocks.previaAjuste).not.toHaveBeenCalled();
+    expect(mocks.ajustarContagem).not.toHaveBeenCalled();
+  });
+
   it("resposta do ajuste oculta o valor sem verValores", async () => {
     mocks.ajustarContagem.mockResolvedValue({ id: uid(1), operacaoId: uid(2), valorTotal: 110, custoUnitario: 27.5 });
     const res = await appCom(comLancar).request("/estoque/ajustes", corpo({ observacao: "Conferência 21/12" }));

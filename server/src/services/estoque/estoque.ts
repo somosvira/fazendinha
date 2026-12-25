@@ -34,6 +34,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const statusSaldoEstoque: Prisma.EnumStatusMovimentoEstoqueFilter = { in: ["CONFIRMADO", "REVERTIDO"] };
 const naoFutura = dataFisicaSchema.refine(data => data <= hojeFazenda(), "A data não pode ser futura.");
 
+const custoInformadoSchema = z.number().finite().refine(valor => custoEstoqueRepresentavel(new Prisma.Decimal(valor)), "Informe um custo no limite do estoque, com até quatro casas decimais.");
 const quantidadeAjusteSchema = (permiteNegativo: boolean, permiteZero: boolean) => z.number().finite()
   .refine(valor => quantidadeEstoqueRepresentavel(new Prisma.Decimal(valor), { permiteNegativo, permiteZero }), mensagemQuantidadeEstoque);
 const distribuicaoPartidasSchema = z.array(z.object({
@@ -53,7 +54,7 @@ export const movimentoSchema = z
     tipo: z.literal("AJUSTE"),
     data: naoFutura,
     quantidade: quantidadeAjusteSchema(true, false),
-    custoUnitario: z.number().finite().refine(valor => custoEstoqueRepresentavel(new Prisma.Decimal(valor)), "Informe um custo no limite do estoque, com até quatro casas decimais.").optional(),
+    custoUnitario: custoInformadoSchema.optional(),
     referenciaValor: z.string().trim().min(2).max(200).optional(),
     evidenciaValor: z.string().trim().min(5).max(2000).optional(),
     observacao: z.string().min(5, "justificativa é obrigatória").max(200),
@@ -63,16 +64,24 @@ export const movimentoSchema = z
   })
   .superRefine(refinarProdutoOuCatalogo({ obrigatorio: true, campoCategoriaAdocao: "categoriaId" }));
 export type MovimentoInput = z.infer<typeof movimentoSchema>;
-type MovimentoTxInput = Omit<MovimentoInput, "produtoId" | "produtoCatalogoId" | "categoriaId" | "data"> & { produtoId: string; data: Date };
+const custoEmbalagemSchema = z.object({
+  valor: custoInformadoSchema,
+  unidade: z.nativeEnum(UnidadeMedida),
+  fator: conteudoEmbalagemSchema,
+}).strict();
+type CustoInformado = { custoUnitario?: number; custoEmbalagem?: z.infer<typeof custoEmbalagemSchema> };
+type MovimentoTxInput = CustoInformado & Omit<MovimentoInput, "produtoId" | "produtoCatalogoId" | "categoriaId" | "data"> & { produtoId: string; data: Date };
 
 const custoPrimeiraEntrada = {
   // Só para produto sem base de valor: valor documentado da primeira entrada.
-  custoUnitario: z.number().finite().refine(valor => custoEstoqueRepresentavel(new Prisma.Decimal(valor)), "Informe um custo no limite do estoque, com até quatro casas decimais.").optional(),
+  custoUnitario: custoInformadoSchema.optional(),
+  custoEmbalagem: custoEmbalagemSchema.optional(),
   referenciaValor: z.string().trim().min(2).max(200).optional(),
   evidenciaValor: z.string().trim().min(5).max(2000).optional(),
 };
 /** Conferência rápida: a quantidade contada OU a diferença a somar/retirar, nunca as duas. */
-function umaQuantidade(v: { quantidadeContada?: number; diferenca?: number; contagemEmbalagem?: unknown }, ctx: z.RefinementCtx) {
+function validarAjuste(v: CustoInformado & { quantidadeContada?: number; diferenca?: number; contagemEmbalagem?: unknown }, ctx: z.RefinementCtx) {
+  if (v.custoUnitario != null && v.custoEmbalagem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["custoEmbalagem"], message: "Informe o custo por unidade ou por embalagem, não os dois." });
   if ((v.quantidadeContada == null) === (v.diferenca == null)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["quantidadeContada"], message: "Informe a quantidade contada ou a diferença, uma das duas." });
   if (v.diferenca != null && v.contagemEmbalagem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["contagemEmbalagem"], message: "A contagem em embalagens vale só para a quantidade contada." });
 }
@@ -84,9 +93,10 @@ export const previaAjusteSchema = z.object({
   data: naoFutura.optional(),
   propriedadeId: z.number().int().positive().optional(),
   custoUnitario: custoPrimeiraEntrada.custoUnitario,
+  custoEmbalagem: custoPrimeiraEntrada.custoEmbalagem,
   // A conferência rápida escolhe um lote por produto. Sem escolha, o valor é estimado.
   partidas: distribuicaoPartidasSchema.unwrap().max(1).optional(),
-}).superRefine(umaQuantidade);
+}).superRefine(validarAjuste);
 export const ajusteContagemSchema = z.object({
   chave: z.string().uuid().optional(),
   produtoId: z.string().uuid(),
@@ -105,8 +115,8 @@ export const ajusteContagemSchema = z.object({
   propriedadeId: z.number().int().positive().optional(),
   centroCustoId: z.string().uuid().nullable().optional(),
 }).superRefine((v, ctx) => {
-  umaQuantidade(v, ctx);
-  if (v.custoUnitario != null && (!v.referenciaValor || !v.evidenciaValor)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["referenciaValor"], message: "Informe de onde vem o valor da primeira entrada." });
+  validarAjuste(v, ctx);
+  if ((v.custoUnitario != null || v.custoEmbalagem) && (!v.referenciaValor || !v.evidenciaValor)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["referenciaValor"], message: "Informe de onde vem o valor da primeira entrada." });
 });
 
 type DbCusto = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -615,6 +625,28 @@ export async function registrarMovimento(input: MovimentoInput & { usuarioId?: n
   }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }
 
+type ProdutoEmbalagem = Parameters<typeof resolverEmbalagemRetirada>[0];
+
+function conferirFator(produto: ProdutoEmbalagem, medida: { unidade: UnidadeMedida; fator: string }, campo: "contagemEmbalagem" | "custoEmbalagem") {
+  const fator = resolverEmbalagemRetirada(produto)?.fator ?? resolverEmbalagemProduto(produto)?.conteudoEstoque;
+  if (medida.unidade !== produto.unidade || !fator?.eq(medida.fator)) {
+    throw new EstoqueError("CONFLITO", "A unidade ou o conteúdo da embalagem mudou. Atualize o cadastro e confira a contagem.", campo);
+  }
+  return fator;
+}
+
+/** A base de valor vem da nota. Arredondar o custo por mL antes da
+ * multiplicação alteraria o total da embalagem. */
+function valorInformado(produto: ProdutoEmbalagem, quantidade: Prisma.Decimal, input: CustoInformado) {
+  if (!input.custoEmbalagem) return input.custoUnitario == null ? null : quantidade.mul(input.custoUnitario).toDecimalPlaces(2);
+  const fator = conferirFator(produto, input.custoEmbalagem, "custoEmbalagem");
+  const total = quantidade.mul(input.custoEmbalagem.valor).div(fator).toDecimalPlaces(2);
+  if (!valorEstoqueRepresentavel(total) || !custoEstoqueRepresentavel(total.div(quantidade).toDecimalPlaces(4))) {
+    throw new EstoqueError("VALIDACAO", "O valor do ajuste excede o limite do estoque.", "custoEmbalagem");
+  }
+  return total;
+}
+
 async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: MovimentoTxInput, propriedadeId: number, usuarioId?: number | null) {
     await travarValorizacaoTx(tx, [input.produtoId]);
     const produto = await tx.produto.findUnique({ where: { id: input.produtoId }, include: {
@@ -647,12 +679,13 @@ async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: Movimen
     if (plano) valorTotal = plano.valorTotal.negated();
     else {
       const bases = await saldosBasesTx(tx, produto.id, propriedadeId, data);
+      const documentado = valorInformado(produto, quantidadeBaseAjuste, input);
       const basesAplicaveis = produto.rastrearPartidas ? bases.filter(b => distribuicao.some(p => p.partidaId === b.partidaId)) : bases;
       const quantidadeBase = basesAplicaveis.reduce((q,b) => q.plus(b.quantidade), new Prisma.Decimal(0));
       if (!quantidadeBase.gt(0)) {
-        if (input.custoUnitario == null) throw new ValorizacaoError("SEM_LASTRO", "Registre uma entrada com valor documentado ou regularize a valorização na ficha do produto.");
+        if (documentado == null) throw new ValorizacaoError("SEM_LASTRO", "Registre uma entrada com valor documentado ou regularize a valorização na ficha do produto.");
         if (!input.referenciaValor || !input.evidenciaValor) throw new ValorizacaoError("VALIDACAO", "Inventário inicial exige referência e evidência explícitas do valor");
-        valorTotal = new Prisma.Decimal(input.quantidade).mul(input.custoUnitario).toDecimalPlaces(2);
+        valorTotal = documentado;
       } else if (produto.rastrearPartidas) {
         valorTotal = new Prisma.Decimal(0);
         const parcelasEntrada: import("./valorizacao.calc.js").ParcelaSaida[] = [];
@@ -665,7 +698,7 @@ async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: Movimen
         }
         planoEntrada = { metodo: "MEDIA_SALDO_V1", parcelas: parcelasEntrada, valorTotal, custoUnitario: valorTotal.div(input.quantidade).toDecimalPlaces(4) };
       } else valorTotal = bases.reduce((v,b) => v.plus(b.valor), new Prisma.Decimal(0)).mul(input.quantidade).div(quantidadeBase).toDecimalPlaces(2);
-      if (quantidadeBase.gt(0) && input.custoUnitario != null && !valorTotal.eq(new Prisma.Decimal(input.quantidade).mul(input.custoUnitario).toDecimalPlaces(2))) throw new ValorizacaoError("VALIDACAO", "O ajuste conserva o valor da base existente; o custo informado é diferente");
+      if (quantidadeBase.gt(0) && documentado != null && !valorTotal.eq(documentado)) throw new ValorizacaoError("VALIDACAO", "O ajuste conserva o valor da base existente; o custo informado é diferente");
     }
     const custo = valorTotal.div(quantidadeBaseAjuste).toDecimalPlaces(4);
     if (!valorEstoqueRepresentavel(valorTotal.abs()) || !custoEstoqueRepresentavel(custo)) {
@@ -686,7 +719,7 @@ async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: Movimen
         quantidade: input.quantidade,
         custoUnitario: custo,
         valorTotal,
-        ...(input.referenciaValor && input.evidenciaValor ? { evidenciaValor: { referencia: input.referenciaValor, evidencia: input.evidenciaValor, usuarioId: usuarioId ?? null, valorTotal: valorTotal.toFixed(2) } } : {}),
+        ...(input.referenciaValor && input.evidenciaValor ? { evidenciaValor: { referencia: input.referenciaValor, evidencia: input.evidenciaValor, usuarioId: usuarioId ?? null, valorTotal: valorTotal.toFixed(2), ...(input.custoEmbalagem ? { custoEmbalagem: input.custoEmbalagem } : {}) } } : {}),
         operacaoId: operacao.id,
         itemOperacaoId: operacao.itens[0]?.id,
         propriedadeId,
@@ -703,18 +736,13 @@ async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: Movimen
 }
 
 function conferirContagem(
-  produto: Parameters<typeof resolverEmbalagemRetirada>[0],
+  produto: ProdutoEmbalagem,
   input: z.infer<typeof ajusteContagemSchema>,
 ) {
   const quantidade = new Prisma.Decimal(input.quantidadeContada!);
   const embalagem = input.contagemEmbalagem;
   if (embalagem) {
-    // O formulário usa a embalagem de retirada quando ela existe e a
-    // apresentação comercial compatível nas demais contagens.
-    const fatorAtual = resolverEmbalagemRetirada(produto)?.fator ?? resolverEmbalagemProduto(produto)?.conteudoEstoque;
-    if (embalagem.unidade !== produto.unidade || !fatorAtual?.eq(embalagem.fator)) {
-      throw new EstoqueError("CONFLITO", "A unidade ou o conteúdo da embalagem mudou. Atualize o cadastro e confira a contagem.", "contagemEmbalagem");
-    }
+    const fatorAtual = conferirFator(produto, embalagem, "contagemEmbalagem");
     const digitada = new Prisma.Decimal(embalagem.quantidade);
     if (!digitada.isInteger() || digitada.lt(0) || !digitada.mul(fatorAtual).eq(quantidade)) {
       throw new EstoqueError("VALIDACAO", "Confira a contagem em embalagens e a quantidade correspondente na unidade de estoque.", "contagemEmbalagem");
@@ -743,7 +771,11 @@ export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & {
   const data = resolverDataFisica(input.data);
   if (!data) throw new EstoqueError("VALIDACAO", "Informe uma data válida até hoje.", "data");
   return prisma.$transaction(async tx => {
-    const produto = await tx.produto.findFirst({ where: { id: input.produtoId, ativo: true }, select: { id: true, rastrearPartidas: true } });
+    const produto = await tx.produto.findFirst({ where: { id: input.produtoId, ativo: true }, select: {
+      id: true, rastrearPartidas: true, unidade: true, unidadePrincipal: true, unidadeContagem: true, controlePorCaixa: true,
+      servico: true, apresentacao: true, conteudoEmbalagem: true, unidadeConteudoEmbalagem: true, rotuloEmbalagem: true,
+      produtoCatalogo: input.custoEmbalagem ? { select: selecionarEmbalagemCatalogo } : false,
+    } });
     if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto ativo não encontrado");
     const saldo = await saldoAjusteTx(tx, produto.id, input.propriedadeId, data);
     const delta = input.diferenca != null ? new Prisma.Decimal(input.diferenca) : new Prisma.Decimal(input.quantidadeContada!).minus(saldo);
@@ -774,9 +806,10 @@ export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & {
         const quantidadeBase = bases.reduce((q, b) => q.plus(b.quantidade), new Prisma.Decimal(0));
         if (!quantidadeBase.gt(0)) {
           if (delta.isNegative()) return { ...resposta, impedimento: "Este produto não tem valor registrado para dar saída." };
-          if (input.custoUnitario == null) return { ...resposta, semBase: true };
-          valor = delta.mul(input.custoUnitario).toDecimalPlaces(2);
-          return { ...resposta, semBase: true, estimado: false, valorTotal: valor.toNumber(), custoUnitario: input.custoUnitario };
+          const documentado = valorInformado(produto, delta, input);
+          if (documentado == null) return { ...resposta, semBase: true };
+          return { ...resposta, semBase: true, estimado: false, valorTotal: documentado.toNumber(),
+            custoUnitario: input.custoUnitario ?? documentado.div(delta).toDecimalPlaces(4).toNumber() };
         }
         valor = bases.reduce((v, b) => v.plus(b.valor), new Prisma.Decimal(0)).mul(delta).div(quantidadeBase).toDecimalPlaces(2);
       }
@@ -818,12 +851,13 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
       if (delta.isZero()) throw new EstoqueError("VALIDACAO", "A quantidade contada já corresponde ao estoque. Nenhum ajuste é necessário.");
       if (!quantidadeEstoqueRepresentavel(delta, { permiteNegativo: true })) throw new EstoqueError("VALIDACAO", "A diferença excede o limite permitido para um ajuste.", "quantidadeContada");
       const resultado = await registrarMovimentoTx(tx, { produtoId: input.produtoId, tipo: "AJUSTE", quantidade: delta.toNumber(), data, observacao: input.observacao, centroCustoId: input.centroCustoId, partidas: input.partidas,
-        custoUnitario: input.custoUnitario, referenciaValor: input.referenciaValor, evidenciaValor: input.evidenciaValor }, propriedadeId, input.usuarioId);
+        custoUnitario: input.custoUnitario, custoEmbalagem: input.custoEmbalagem, referenciaValor: input.referenciaValor, evidenciaValor: input.evidenciaValor }, propriedadeId, input.usuarioId);
       const recibo = { ...resultado, saldoAnterior: saldo.toNumber(), quantidadeContada: contada.toNumber(), diferenca: delta.toNumber() };
       await auditar(tx, { entidade: "Operacao", entidadeId: resultado.operacaoId, acao: "AJUSTE_CONTAGEM", usuarioId: input.usuarioId, motivo: input.observacao,
         antes: { produtoId: produto.id, propriedadeId, quantidade: saldo.toNumber() },
         depois: { quantidade: contada.toNumber(), diferenca: delta.toNumber(), movimentoId: resultado.id, valorTotal: resultado.valorTotal,
           ...(confirmacao ? { ...confirmacao.identidade, recibo } : {}),
+          ...(input.custoEmbalagem ? { custoEmbalagem: input.custoEmbalagem } : {}),
           ...(input.contagemEmbalagem ? { contagemEmbalagem: input.contagemEmbalagem } : {}) } });
       return recibo;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });

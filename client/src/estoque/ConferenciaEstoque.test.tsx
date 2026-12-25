@@ -305,6 +305,40 @@ describe("conferência rápida do estoque", () => {
     }
   });
 
+  it("conserva o preço do frasco entre prévia, confirmação e nova leitura do saldo", async () => {
+    const custoEmbalagem = { unidade: "ML", fator: "1000", valor: 12.98 };
+    const frasco = saldo({ unidade: "ML", unidadeContagem: null, unidadePrincipal: "EMBALAGEM", fatorCaixa: "1000",
+      rotuloRetirada: "Frasco", custoMedio: null, valor: 0, saldo: 0 });
+    vi.mocked(previaAjusteEstoque).mockImplementation(async dados => previa({ saldoAnterior: 0, saldoNovo: 1000, diferenca: 1000,
+      semBase: true, valorTotal: dados.custoEmbalagem?.valor ?? null }));
+    vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 0, quantidadeContada: 1000, diferenca: 1000, valorTotal: 12.98, custoUnitario: 0.013 });
+    const tela = (produto: SaldoDTO) => <ConferenciaEstoque saldos={[produto]} onConfirmado={vi.fn()} />;
+    const { rerender } = render(tela(frasco));
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar Azium" }));
+    await aguardarPrevia();
+    const custo = screen.getByLabelText(/Valor por .* de Azium/);
+    custo.focus();
+    vi.mocked(previaAjusteEstoque).mockRejectedValueOnce(new Error("Informe até quatro casas decimais."));
+    fireEvent.change(custo, { target: { value: "12,98001" } });
+    await aguardarPrevia();
+    expect(screen.getByText("Informe até quatro casas decimais.")).toBeTruthy();
+    expect(document.activeElement).toBe(custo);
+    fireEvent.change(custo, { target: { value: "12,98" } });
+    fireEvent.change(screen.getByLabelText("Origem do valor de Azium"), { target: { value: "Nota 123" } });
+    await aguardarPrevia();
+    const dados = { produtoId: "p1", saldoEsperado: 0, diferenca: 1000, custoEmbalagem };
+    expect(previaAjusteEstoque).toHaveBeenLastCalledWith(dados, expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 1 ajuste" });
+    const ajustes = within(modal).getByRole("table", { name: "Ajustes a confirmar" });
+    expect(within(ajustes).getAllByText("+R$ 12,98")).toHaveLength(2); // Efeito da linha e total da revisão.
+    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar 1 ajuste" }));
+    await waitFor(() => expect(confirmarAjusteConferencia).toHaveBeenCalledWith(expect.objectContaining(dados)));
+    expect(vi.mocked(confirmarAjusteConferencia).mock.calls[0][0]).not.toHaveProperty("custoUnitario");
+    rerender(tela({ ...frasco, saldo: 1000, custoMedio: 0.013, valor: 12.98 }));
+    expect(within(screen.getByRole("table", { name: "Produtos para conferir" })).getByText("R$ 12,98")).toBeTruthy();
+  });
+
   it("produto sem valor registrado pede o valor e a origem antes de liberar", async () => {
     vi.mocked(previaAjusteEstoque).mockImplementation(async input => previa({ semBase: true, valorTotal: input.custoUnitario != null ? input.diferenca! * input.custoUnitario : null, custoUnitario: input.custoUnitario ?? null }));
     vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 0, quantidadeContada: 100, diferenca: 100, valorTotal: 35, custoUnitario: 0.35 });

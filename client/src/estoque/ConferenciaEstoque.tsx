@@ -14,7 +14,7 @@ import { getUsuario } from "../lib/auth";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { ApiError, type AjusteConferenciaInput, confirmarAjusteConferencia, listarPartidasProduto, previaAjusteEstoque, type LoteProdutoDTO, type PreviaAjusteDTO, type SaldoDTO } from "./api";
 import { nomeLoteProduto } from "./SelecaoPartidas";
-import { exigeContagemInteira, fatorEmbalagem, nomeEmbalagem, nomeUnidadeBase, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
+import { custoMedioPrincipal, exigeContagemInteira, fatorEmbalagem, nomeEmbalagem, nomeUnidadeBase, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
 import "./conferencia-estoque.css";
 
 export type ModoConferencia = "DIFERENCA" | "CONTAGEM";
@@ -56,10 +56,11 @@ export function diferencaDaLinha(produto: SaldoDTO, modo: ModoConferencia, valor
   return delta === 0 ? null : delta / MILESIMOS;
 }
 
-function custoPorBase(produto: SaldoDTO, custoTexto: string): number | null {
+function custoInformado(produto: SaldoDTO, custoTexto: string) {
   const custo = lerNumero(custoTexto);
   if (custo == null || custo < 0) return null;
-  return Math.round((custo / passoBase(produto)) * 10000) / 10000;
+  if (usaEmbalagemPrincipal(produto)) return { custoEmbalagem: { valor: custo, unidade: produto.unidade, fator: String(fatorEmbalagem(produto)) } };
+  return { custoUnitario: Math.round(custo * 10000) / 10000 };
 }
 
 function sinal(numero: number) { return numero > 0 ? `+${formato.format(numero)}` : formato.format(numero); }
@@ -183,9 +184,9 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     if (entrada.reenvio || saldoConferido(produto) + diferenca < 0) return [];
     const partidas = partidasDaLinha(produto, entrada, diferenca);
     if (produto.rastrearPartidas && !partidas) return [];
-    const custo = custoPorBase(produto, entrada.custo);
+    const custo = custoInformado(produto, entrada.custo);
     const dados = { produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca,
-      ...(partidas ? { partidas } : {}), ...(custo != null ? { custoUnitario: custo } : {}) };
+      ...(partidas ? { partidas } : {}), ...custo };
     return [{ dados, chave: JSON.stringify([dados, entrada.lote]) }];
   });
   const chaves = new Map(consultas.map(c => [c.dados.produtoId, c.chave]));
@@ -224,6 +225,10 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       const controle = new AbortController();
       const receber = (previa: PreviaAjusteDTO) => {
         if (controle.signal.aborted || !mesmoEscopo()) return;
+        // Um erro ao validar o preço precisa deixar esse mesmo campo editável.
+        if (previa.impedimento && (dados.custoEmbalagem != null || dados.custoUnitario != null)) {
+          previa = { ...previa, semBase: true };
+        }
         setPrevias(atual => ({ ...atual, [id]: { chave, previa } }));
         // Uma recarga disparada por outra linha não substitui a revisão desta quantidade.
         if (previa.saldoMudou) setEntradas(atual => !atual[id] || atual[id].saldoEmRevisao === previa.saldoAnterior ? atual
@@ -258,7 +263,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     }
     if (previa?.impedimento) return previa.impedimento;
     if (previa?.saldoMudou || linha.entrada.saldoEmRevisao != null) return "O saldo mudou.";
-    if (previa?.semBase && (custoPorBase(linha.produto, linha.entrada.custo) == null || linha.entrada.origem.trim().length < 5)) return "Informe o valor e de onde ele vem.";
+    if (previa?.semBase && (custoInformado(linha.produto, linha.entrada.custo) == null || linha.entrada.origem.trim().length < 5)) return "Informe o valor e de onde ele vem.";
     if (!previa) return "Calculando…";
     return null;
   };
@@ -322,13 +327,13 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
         continue;
       }
       const previa = previaPronta(id)!;
-      const custo = custoPorBase(produto, entrada.custo);
+      const custo = custoInformado(produto, entrada.custo);
       const partidas = partidasDaLinha(produto, entrada, diferenca);
       const tentativa = entrada.reenvio ?? {
         produto, previa, lote: rotuloLote(produto, entrada, diferenca),
         dados: { chave: crypto.randomUUID(), produtoId: id, saldoEsperado: saldoConferido(produto), diferenca, observacao: justificativa.trim(),
           ...(partidas ? { partidas } : {}),
-          ...(previa.semBase && custo != null ? { custoUnitario: custo, referenciaValor: entrada.origem.trim().slice(0, 200), evidenciaValor: entrada.origem.trim() } : {}) },
+          ...(previa.semBase && custo != null ? { ...custo, referenciaValor: entrada.origem.trim().slice(0, 200), evidenciaValor: entrada.origem.trim() } : {}) },
       };
       try {
         const r = await confirmarAjusteConferencia(tentativa.dados);
@@ -447,7 +452,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     if (linha && pendenciaDaLinha(linha) && previaPronta(id)) return "conferencia-linha pendente";
     return linha ? "conferencia-linha alterada" : "conferencia-linha";
   };
-  const custoTexto = (produto: SaldoDTO) => produto.custoMedio == null ? "sem valor registrado" : `${brl(produto.custoMedio * passoBase(produto))} por ${nomePasso(produto, 1)}`;
+  const custoTexto = (produto: SaldoDTO) => produto.custoMedio == null ? "sem valor registrado" : `${brl(custoMedioPrincipal(produto))} por ${nomePasso(produto, 1)}`;
 
   const lista = celular
     ? <ul className="conferencia-cartoes" aria-label="Produtos para conferir">{produtos.map((produto, i) => <li key={produto.produtoId} className={classeLinha(produto)}>
@@ -461,7 +466,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
         <tbody>{produtos.map((produto, i) => <tr key={produto.produtoId} className={classeLinha(produto)}>
           <td><strong>{produto.nome}</strong>{detalhesLinha(produto)}</td>
           <td className="num">{quantidadePrincipal(produto, saldoConferido(produto))}</td>
-          {verValores && <td className="num">{produto.custoMedio == null ? <span className="conferencia-sem-alteracao">sem valor</span> : brl(produto.custoMedio * passoBase(produto))}</td>}
+          {verValores && <td className="num">{produto.custoMedio == null ? <span className="conferencia-sem-alteracao">sem valor</span> : brl(custoMedioPrincipal(produto))}</td>}
           <td>{controleQuantidade(produto, i)}</td>
           <td className="num">{previaLinha(produto)}</td>
         </tr>)}</tbody>

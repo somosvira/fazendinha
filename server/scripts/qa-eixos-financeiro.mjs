@@ -285,6 +285,32 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     }
   });
 
+  await verificar("Estoque · manter o preço por frasco na conferência, no saldo e na ficha", async () => {
+    const nome = "Solução " + id;
+    const frasco = await prisma.produto.create({ data: {
+      nome, categoria: { create: { nome } }, unidade: "ML", rastrearPartidas: false,
+      controlePorCaixa: true, unidadePrincipal: "EMBALAGEM", permiteFracionamento: true,
+      conteudoEmbalagem: 1000, unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+    } });
+    await abrir("/estoque?conferir=1&produto=" + frasco.id);
+    await quantidade(frasco).fill("1");
+    await documentar(frasco, "12,98");
+    const tabela = page.getByRole("table", { name: "Produtos para conferir" });
+    await tabela.getByText("+R$ 12,98", { exact: true }).waitFor();
+    await botao("Revisar e confirmar").click();
+    const modal = page.getByRole("dialog", { name: "Revisar 1 ajuste", exact: true });
+    await modal.getByRole("row", { name: /Efeito no estoque/ }).getByText("+R$ 12,98", { exact: true }).waitFor();
+    const salvo = await gravar("/estoque/ajustes", () => botao("Confirmar 1 ajuste", modal).click());
+    assert.deepEqual([salvo.quantidadeContada, salvo.valorTotal, salvo.custoUnitario], [1000, 12.98, 0.013]);
+    const movimentos = await prisma.movimentoEstoque.findMany({ where: { produtoId: frasco.id }, include: { operacao: true } });
+    assert.equal(movimentos.length, 1);
+    assert.equal(movimentos[0].operacao.valorTotal.toFixed(2), "12.98");
+    assert.deepEqual(movimentos[0].evidenciaValor.custoEmbalagem, { fator: "1000", unidade: "ML", valor: 12.98 });
+    await conferirSaldo(frasco, movimentos, await consultar("/estoque/saldos"));
+    await abrir("/estoque?conferir=1&produto=" + frasco.id);
+    await tabela.getByText("R$ 12,98", { exact: true }).waitFor();
+  });
+
   await verificar("Estoque · consultar histórico sob demanda, repetir uma leitura interrompida e abrir o ajuste pelo teclado", async () => {
     const movimentos = url => url.pathname === "/api/estoque/movimentos";
     const entradas = url => movimentos(url) && url.searchParams.get("tipo") === "ENTRADA";

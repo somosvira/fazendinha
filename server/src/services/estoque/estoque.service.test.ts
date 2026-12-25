@@ -212,6 +212,74 @@ describe("ajustarContagem — conferência rápida", () => {
     expect(r.valorTotal).toBe(35);
     expect(mocks.movCreate.mock.calls[0][0].data).toMatchObject({ evidenciaValor: expect.objectContaining({ referencia: "NF 4512", valorTotal: "35.00" }) });
   });
+  const dadosFrasco = { produtoId: produto.id, saldoEsperado: 0, diferenca: 1000, propriedadeId: 1,
+    custoEmbalagem: { unidade: "ML" as const, fator: "1000", valor: 12.98 },
+    referenciaValor: "NF 123", evidenciaValor: "Nota 123", observacao: "Conferência da nota", chave: uid(76) };
+  function prepararFrasco(fator = "1000") {
+    const frasco = { ...produto, unidade: "ML", unidadePrincipal: "EMBALAGEM", unidadeConteudoEmbalagem: "ML",
+      conteudoEmbalagem: new Prisma.Decimal(fator) };
+    mocks.produtoFindUnique.mockResolvedValue(frasco);
+    mocks.produtoFindFirst.mockResolvedValue(frasco);
+    mocks.movFindMany.mockResolvedValue([]);
+    mocks.saldosValor.mockResolvedValue([]);
+  }
+
+  it.each([
+    ["1000", 12.98, 1000, "12.98", "0.0130"],
+    ["500", 35.26, 1000, "70.52", "0.0705"],
+    ["10000", 4.50, 10000, "4.50", "0.0005"],
+    ["1000", 12.99, 500, "6.50", "0.0130"],
+    ["1000", 0, 1000, "0.00", "0.0000"],
+  ] as const)("conserva o total na prévia e na gravação com fator %s, valor %s e quantidade %s", async (fator, valor, diferenca, total, unitario) => {
+    prepararFrasco(fator);
+    const custoEmbalagem = { ...dadosFrasco.custoEmbalagem, fator, valor };
+    const dados = { ...dadosFrasco, custoEmbalagem, diferenca };
+    const previsto = { valorTotal: Number(total), custoUnitario: Number(unitario) };
+    await expect(previaAjuste({ ...previaAjusteSchema.parse(dados), propriedadeId: 1 })).resolves.toMatchObject({ ...previsto, semBase: true });
+    const entrada = { ...ajusteContagemSchema.parse(dados), propriedadeId: 1, usuarioId: 7 };
+    const recibo = await ajustarContagem(entrada);
+    expect(recibo).toMatchObject(previsto);
+    expect(mocks.opCreate.mock.calls[0][0].data.valorTotal.toFixed(2)).toBe(total);
+    const movimento = mocks.movCreate.mock.calls[0][0].data;
+    expect(movimento.valorTotal.toFixed(2)).toBe(total);
+    expect(movimento.evidenciaValor).toMatchObject({ valorTotal: total, custoEmbalagem });
+    mocks.auditFindFirst.mockResolvedValue(mocks.auditCreate.mock.calls[0][0].data);
+    await expect(ajustarContagem(entrada)).resolves.toEqual(recibo);
+    for (const alterado of [{ valor: valor + 1 }, { fator: "20" }, { unidade: "KG" as const }]) {
+      await expect(ajustarContagem({ ...entrada, custoEmbalagem: { ...custoEmbalagem, ...alterado } })).rejects.toMatchObject({ code: "CONFLITO" });
+    }
+    expect(mocks.movCreate).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ fator: "10" }, { unidade: "KG" as const }])("recusa medida desatualizada na prévia e antes de gravar %o", async alterada => {
+    prepararFrasco();
+    const dados = { ...dadosFrasco, custoEmbalagem: { ...dadosFrasco.custoEmbalagem, ...alterada } };
+    await expect(previaAjuste(dados)).resolves.toMatchObject({ impedimento: expect.stringContaining("embalagem mudou") });
+    await expect(ajustarContagem(dados)).rejects.toMatchObject({ code: "CONFLITO", campo: "custoEmbalagem" });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+  });
+
+  it("reconhece o recibo anterior por unidade e não o confunde com um preço por embalagem", async () => {
+    prepararFrasco();
+    const { custoEmbalagem, ...antigo } = dadosFrasco;
+    const dados = { ...antigo, custoUnitario: 0.013, usuarioId: 7 };
+    const recibo = await ajustarContagem(dados);
+    mocks.auditFindFirst.mockResolvedValue(mocks.auditCreate.mock.calls[0][0].data);
+    const repetido = { ...ajusteContagemSchema.parse(dados), usuarioId: 7 };
+    await expect(ajustarContagem(repetido)).resolves.toEqual(recibo);
+    await expect(ajustarContagem({ ...antigo, custoEmbalagem: { ...custoEmbalagem, valor: 13 }, usuarioId: 7 })).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.movCreate).toHaveBeenCalledOnce();
+  });
+
+  it("exige um só custo e comprovação do valor da embalagem e mantém o formato por unidade", () => {
+    expect(ajusteContagemSchema.safeParse({ ...dadosFrasco, referenciaValor: undefined }).success).toBe(false);
+    for (const esquema of [ajusteContagemSchema, previaAjusteSchema]) {
+      expect(esquema.safeParse({ ...dadosFrasco, custoUnitario: 0.013 }).success).toBe(false);
+      expect(esquema.safeParse({ ...dadosFrasco, custoEmbalagem: { ...dadosFrasco.custoEmbalagem, valor: -1 } }).success).toBe(false);
+      expect(esquema.parse({ ...dadosFrasco, custoEmbalagem: undefined, custoUnitario: 0.013 })).toMatchObject({ custoUnitario: 0.013 });
+    }
+  });
+
   it("schema exige exatamente uma forma de quantidade e a origem do valor junto do custo", () => {
     const base = { produtoId: uid(3), saldoEsperado: 1, observacao: "Conferência" };
     expect(ajusteContagemSchema.safeParse({ ...base }).success).toBe(false);
