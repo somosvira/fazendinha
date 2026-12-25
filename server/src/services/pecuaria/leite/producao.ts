@@ -1,5 +1,6 @@
 import { consultarAplicacoesTabletPendentes } from "../sanidade/tablet-pendencias.js";
 import { Prisma } from "@prisma/client";
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
 import { auditar, hojeFazendaDate, RebanhoError, travarAnimais, type DbPecuaria } from "../rebanho/regras.js";
 import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
 import { transacaoPecuaria } from "../transacao.js";
@@ -49,25 +50,38 @@ export function folhaLeiteDTO(dia: Dia): FolhaLeiteDTO {
   });
   return comporFolha(dia.propriedadeId, dataTexto(dia.dataOperacional), configuracao, animais, dia);
 }
-async function carregarAnimaisTx(tx: DbPecuaria, propriedadeId: number, data: Date, explicitos: string[] = []) {
-  return tx.animal.findMany({ where: { OR: [
+function recorteAnimais(propriedadeId: number, data: Date, explicitos: string[] = []): Prisma.AnimalWhereInput {
+  return { OR: [
     { sexo: "F", localizacoes: { some: { propriedadeId, desde: { lte: data }, OR: [{ ate: null }, { ate: { gt: data } },
       { baixasQueFecharam: { some: { data, estornadaEm: null } } }] } } },
     ...(explicitos.length ? [{ id: { in: explicitos } }] : []),
-  ] }, include: { destinos: true, localizacoes: true, baixas: { where: { estornadaEm: null } } }, orderBy: [{ brinco: "asc" }, { id: "asc" }] });
+  ] };
 }
-async function lactacoesPorAnimalTx(tx: DbPecuaria, animais: AnimalContextoLeite[]) {
-  const grupos = new Map<string, LactacaoContextoLeite[]>();
-  for (const l of await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animais.map(a => a.id) } } })) {
-    const lista = grupos.get(l.animalId) ?? [];
-    lista.push(l);
-    grupos.set(l.animalId, lista);
-  }
-  return grupos;
+
+function carregarAnimaisTx(tx: DbPecuaria, where: Prisma.AnimalWhereInput, data: Date) {
+  // Inclui a extremidade da baixa. Os vínculos que terminam no dia são
+  // conferidos contra os IDs da baixa ativa em contextoAnimalLeite.
+  const periodo = { desde: { lte: data }, OR: [{ ate: null }, { ate: { gte: data } }] };
+  return tx.animal.findMany({ where, orderBy: [{ brinco: "asc" }, { id: "asc" }], select: {
+    id: true, sexo: true, brinco: true, nome: true, dataEntrada: true, dataNascimento: true,
+    destinos: { where: periodo, select: { id: true, aptidao: true, desde: true, ate: true } },
+    localizacoes: { where: periodo, select: { id: true, propriedadeId: true, desde: true, ate: true } },
+    baixas: { where: { estornadaEm: null, data: { lte: data } },
+      select: { id: true, data: true, destinoFechadoId: true, localizacaoFechadaId: true } },
+  } });
+}
+
+async function carregarLactacoesTx(tx: DbPecuaria, animais: AnimalContextoLeite[], data: Date) {
+  if (!animais.length) return [];
+  // Também precisamos das encerradas para distinguir seca de histórico ausente.
+  return tx.lactacaoAnimal.findMany({
+    where: { animalId: { in: animais.map(a => a.id) }, inicio: { lte: data } },
+    select: { id: true, animalId: true, inicio: true, encerradaEm: true, inicioHorario: true, encerramentoHorario: true },
+  });
 }
 async function populacaoTx(tx: DbPecuaria, animais: AnimalContextoLeite[], propriedadeId: number, data: Date, explicitos: string[] = [],
   cache?: Map<string, LactacaoContextoLeite[]>, horario?: string | null) {
-  const grupos = cache ?? await lactacoesPorAnimalTx(tx, animais);
+  const grupos = cache ?? agruparPorAnimal(await carregarLactacoesTx(tx, animais, data));
   const obrigatorios = new Set(explicitos);
   const populacao: ContextoParticipante[] = [];
   for (const animal of animais) {
@@ -85,8 +99,8 @@ async function populacaoTx(tx: DbPecuaria, animais: AnimalContextoLeite[], propr
   return populacao;
 }
 export async function consultarOrigensAutomaticasGeraisTx(tx: DbPecuaria, propriedadeId: number, data: Date) {
-  const animais = await carregarAnimaisTx(tx, propriedadeId, data);
-  const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animais.map(a => a.id) } } });
+  const animais = await carregarAnimaisTx(tx, recorteAnimais(propriedadeId, data), data);
+  const lactacoes = await carregarLactacoesTx(tx, animais, data);
   return preSelecionarOrigensGerais(animais, lactacoes, propriedadeId, data);
 }
 function medicaoPendente(posicaoId: string): MedicaoLeiteDTO {
@@ -107,13 +121,13 @@ export async function consultarFolha(propriedadeId: number, dataOperacional: str
     const dia = await tx.diaProducaoLeite.findUnique({ where: { propriedadeId_dataOperacional: { propriedadeId, dataOperacional: data } }, include: incluirDia });
     if (dia && (dia.participantes.length || dia.configuracao.fonteProducao !== "GERAL")) return sinalizarAplicacoesTablet(tx, data, folhaLeiteDTO(dia));
     const configuracao = configuracaoDTO(await buscarConfiguracaoLeiteTx(tx, propriedadeId, data), propriedadeId);
-    const populacao = await populacaoTx(tx, await carregarAnimaisTx(tx, propriedadeId, data), propriedadeId, data);
+    const candidatos = await carregarAnimaisTx(tx, recorteAnimais(propriedadeId, data), data);
+    const populacao = await populacaoTx(tx, candidatos, propriedadeId, data);
     const animais = populacao.map(p => {
       const medicoes = configuracao.ordenhas.map(o => medicaoPendente(o.posicaoId));
       return { ...p, finalidade: evidenciaFinalidadeLeite(p, dataOperacional), participanteId: null, excluidoEm: null, motivoExclusao: null, medicoes, totais: resumirProducao(medicoes) };
     });
     const folha = comporFolha(propriedadeId, dataOperacional, configuracao, animais, dia ?? undefined);
-    const candidatos = await carregarAnimaisTx(tx, propriedadeId, data);
     folha.impedimentos = candidatos.flatMap(a => {
       const f = resolverFinalidadeLeite(a.destinos, data, a.baixas);
       return f.elegivel ? [] : [{ animalId: a.id, brinco: a.brinco, nome: a.nome, codigo: f.codigo, motivo: f.motivo }];
@@ -126,13 +140,13 @@ export async function listarCandidatos(propriedadeId: number, dataOperacional: s
     await conferirSitioLeiteTx(tx, propriedadeId);
     const data = new Date(`${dataOperacional}T00:00:00Z`);
     const filtro = busca.toLocaleLowerCase("pt-BR");
-    const animais = (await carregarAnimaisTx(tx, propriedadeId, data)).filter(a => !filtro ||
+    const animais = (await carregarAnimaisTx(tx, recorteAnimais(propriedadeId, data), data)).filter(a => !filtro ||
       a.brinco.toLocaleLowerCase("pt-BR").includes(filtro) || a.nome?.toLocaleLowerCase("pt-BR").includes(filtro));
-    const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animais.map(a => a.id) } } });
+    const lactacoes = agruparPorAnimal(await carregarLactacoesTx(tx, animais, data));
     const elegiveis: ContextoParticipante[] = [];
     const impedimentos: { animalId: string; brinco: string; nome: string | null; codigo: string; motivo: string }[] = [];
     for (const animal of animais) {
-      try { elegiveis.push(contextoAnimalLeite(animal, lactacoes, propriedadeId, data)); }
+      try { elegiveis.push(contextoAnimalLeite(animal, lactacoes.get(animal.id) ?? [], propriedadeId, data)); }
       catch (erro) {
         if (!(erro instanceof RebanhoError)) throw erro;
         impedimentos.push({ animalId: animal.id, brinco: animal.brinco, nome: animal.nome, codigo: resolverFinalidadeLeite(animal.destinos, data, animal.baixas).codigo ?? "CONTEXTO_INCOMPATIVEL", motivo: erro.message });
@@ -173,15 +187,16 @@ export async function salvarFolhaTx(tx: Prisma.TransactionClient, input: SalvarF
   const identidadeDia = { propriedadeId: input.propriedadeId, dataOperacional: data };
   const referencia = await tx.diaProducaoLeite.findUnique({ where: { propriedadeId_dataOperacional: identidadeDia }, include: incluirDia });
   const explicitos = [...new Set([...input.animaisAdicionar, ...input.medicoes.map(m => m.animalId), ...(referencia?.participantes.map(p => p.animalId) ?? [])])];
-  let candidatos = await carregarAnimaisTx(tx, input.propriedadeId, data, explicitos);
-  await travarAnimais(tx, candidatos.map(a => a.id));
-  candidatos = await carregarAnimaisTx(tx, input.propriedadeId, data, explicitos);
+  const where = recorteAnimais(input.propriedadeId, data, explicitos);
+  const identidades = await tx.animal.findMany({ where, select: { id: true } });
+  await travarAnimais(tx, identidades.map(a => a.id));
+  const candidatos = await carregarAnimaisTx(tx, where, data);
   await travarRotinaLeiteTx(tx, input.propriedadeId);
   await conferirSitioLeiteTx(tx, input.propriedadeId, true);
     let dia = await tx.diaProducaoLeite.findUnique({ where: { propriedadeId_dataOperacional: identidadeDia }, include: incluirDia });
     if ((dia?.versao ?? 0) !== input.versaoEsperada) throw new RebanhoError("CONFLITO", "A folha mudou; recarregue antes de guardar", "versaoEsperada");
     const nova = dia === null;
-    const grupos = await lactacoesPorAnimalTx(tx, candidatos);
+    const grupos = agruparPorAnimal(await carregarLactacoesTx(tx, candidatos, data));
     const porId = new Map(candidatos.map(a => [a.id,a]));
     const antes = dia ? folhaLeiteDTO(dia) : null;
     const alteradas = new Set<string>();
@@ -293,8 +308,8 @@ export async function salvarFolha(input: SalvarFolhaInput, usuarioId: number | n
 
 /** Identifica origens sem atribuir litros individuais a uma aferição geral. */
 export async function conferirAnimaisOrigemGeralTx(tx: Prisma.TransactionClient, propriedadeId: number, data: Date, ids: string[], horario: string | null = null) {
-  const candidatos = await carregarAnimaisTx(tx, propriedadeId, data, ids);
-  const escolhidos = candidatos.filter(a => ids.includes(a.id));
+  if (!ids.length) return [];
+  const escolhidos = await carregarAnimaisTx(tx, { id: { in: ids } }, data);
   if (escolhidos.length !== ids.length) throw new RebanhoError("VALIDACAO", "Confira os animais de origem neste sítio e data");
   return populacaoTx(tx, escolhidos, propriedadeId, data, ids, undefined, horario);
 }
