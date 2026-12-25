@@ -6,19 +6,18 @@ import { Button } from "../ui/button";
 import { ConfirmacaoCiencia } from "../ConfirmacaoCiencia";
 import { navegarPara } from "../../router";
 import { SelectCampo } from "../../financeiro/SelectCampo";
-import { dispensarConfiguracaoInicial, marcarConfiguracaoInicial, publicarStatus, statusConfiguracaoInicial, type EixoStatus, type ItemStatus, type StatusConfiguracaoInicial } from "./api";
+import { dispensarConfiguracaoInicial, marcarConfiguracaoInicial, publicarStatus, statusConfiguracaoInicial, type EixoStatus, type ItemStatus, type Marcacao, type StatusConfiguracaoInicial } from "./api";
 import { EIXOS_TEXTO, ITENS_TEXTO, esquecerRetorno, lembrarRetorno } from "./catalogo";
-import { SituacaoTag, resumoEixo } from "./SituacaoTag";
+import { ItensConfiguracao } from "./ItensConfiguracao";
+import { resumoEixo } from "./SituacaoTag";
 import "./configuracao-inicial.css";
-
-const formatarData = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
 export function ConfiguracaoInicial({ onSelecionarSitio }: { onSelecionarSitio?: (id: number | null) => void }) {
   const [status, setStatus] = useState<StatusConfiguracaoInicial | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [eixoId, setEixoId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("eixo"));
   const [sitioId, setSitioId] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get("sitio")) || null);
-  const [salvando, setSalvando] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
     esquecerRetorno();
@@ -38,19 +37,30 @@ export function ConfiguracaoInicial({ onSelecionarSitio }: { onSelecionarSitio?:
   useEffect(() => { document.querySelector<HTMLElement>(".ci-passo.atual")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [eixo?.id]);
   const [essenciais, opcionais] = useMemo(() => [escopo?.itens.filter((i) => i.essencial) ?? [], escopo?.itens.filter((i) => !i.essencial) ?? []], [escopo]);
 
-  if (erro) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p role="alert" className="ci-erro">Não foi possível carregar a configuração inicial. {erro}</p></div>;
+  if (erro && !status) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p role="alert" className="ci-erro">Não foi possível carregar a configuração inicial. {erro}</p></div>;
   if (!status) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p role="status" className="ci-sub">Carregando…</p></div>;
   if (!status.podeConfigurar || !eixo || !escopo) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p className="ci-sub">Seu perfil não pode alterar as configurações da fazenda. Quem administra a fazenda conclui esta etapa.</p></div>;
 
-  const irPara = (id: string) => { setEixoId(id); setSitioId(null); const url = new URL(window.location.href); url.searchParams.set("eixo", id); url.searchParams.delete("sitio"); window.history.replaceState(window.history.state, "", url.pathname + url.search); };
-  const escolherSitio = (id: number) => { setSitioId(id); const url = new URL(window.location.href); url.searchParams.set("eixo", eixo.id); url.searchParams.set("sitio", String(id)); window.history.replaceState(window.history.state, "", url.pathname + url.search); };
+  const irPara = (id: string, propriedadeId: number | null = null) => {
+    setErro(null);
+    setEixoId(id);
+    setSitioId(propriedadeId);
+    const url = new URL(window.location.href);
+    url.searchParams.set("eixo", id);
+    if (propriedadeId != null) url.searchParams.set("sitio", String(propriedadeId));
+    else url.searchParams.delete("sitio");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  };
+  const escolherSitio = (id: number) => irPara(eixo.id, id);
   const sitio = escopo.sitio?.id ?? null;
 
-  async function marcar(chave: string, m: Parameters<typeof marcarConfiguracaoInicial>[0]) {
-    setSalvando(chave); setErro(null);
+  async function marcar(m: Marcacao) {
+    // Fixe o contexto antes que a resposta troque o primeiro eixo ou sítio pendente.
+    irPara(eixo!.id, sitio);
+    setSalvando(true);
     try { const s = await marcarConfiguracaoInicial(m); publicarStatus(s); setStatus(s); }
     catch (e) { setErro((e as Error).message); }
-    finally { setSalvando(null); }
+    finally { setSalvando(false); }
   }
   function abrir(item: ItemStatus) {
     const texto = ITENS_TEXTO[item.id];
@@ -59,36 +69,12 @@ export function ConfiguracaoInicial({ onSelecionarSitio }: { onSelecionarSitio?:
     navegarPara(texto.href(sitio));
   }
   async function sair() {
-    try { await dispensarConfiguracaoInicial(); } catch { /* sair não depende de gravar a dispensa */ }
-    publicarStatus({ ...status!, dispensado: true });
+    try {
+      await dispensarConfiguracaoInicial();
+      publicarStatus({ ...status!, dispensado: true });
+    } catch { /* Permita sair, mas preserve o status gravado no servidor. */ }
     navegarPara("/configuracoes");
   }
-
-  const linha = (item: ItemStatus) => {
-    const texto = ITENS_TEXTO[item.id];
-    if (!texto) return null;
-    const conferivel = item.situacao === "conferir" || item.situacao === "conferido";
-    const destaque = item.situacao === "pendente";
-    return <tr key={item.id}>
-      <td>
-        <div className="ci-item-nome">{texto.nome}</div>
-        <div className="ci-item-porque">{texto.porque}</div>
-        {texto.usadoEm && <div className="ci-item-usado">Usado em {texto.usadoEm.map((u, i) => <span key={u}>{i > 0 && (i === texto.usadoEm!.length - 1 ? " e " : ", ")}<b>{u}</b></span>)}.</div>}
-      </td>
-      <td className="ci-col-situacao">
-        <SituacaoTag situacao={item.situacao} />
-        {item.detalhe && <div className="ci-nota">{item.detalhe}</div>}
-        {item.situacao === "conferido" && item.conferidoEm && <div className="ci-nota">Conferido{item.conferidoPor ? ` por ${item.conferidoPor}` : ""} em {formatarData(item.conferidoEm)}</div>}
-      </td>
-      <td className="ci-col-acoes">
-        {item.situacao !== "nao_se_aplica" && <Button variant={destaque ? "default" : "secondary"} size="sm" onClick={() => abrir(item)}>{item.situacao === "configurado" || item.situacao === "conferido" ? "Revisar" : texto.acao}</Button>}
-        {conferivel && <Button variant="ghost" size="sm" className="ci-acao-leve" disabled={salvando === item.id}
-          onClick={() => void marcar(item.id, { tipo: "CONFERIDO", item: item.id, propriedadeId: sitio, marcado: item.situacao === "conferir" })}>
-          {item.situacao === "conferir" ? "Marcar como conferido" : "Desfazer conferência"}
-        </Button>}
-      </td>
-    </tr>;
-  };
 
   return <div className="ci-pagina">
     <h1 className="ci-titulo">Configuração inicial</h1>
@@ -126,19 +112,19 @@ export function ConfiguracaoInicial({ onSelecionarSitio }: { onSelecionarSitio?:
         <div className="ci-corpo">
           {erro && <p role="alert" className="ci-erro">{erro}</p>}
           {eixo.podeNaoSeAplicar && escopo.sitio && <div className="ci-aplica">
-            <ConfirmacaoCiencia id={`ci-aplica-${eixo.id}-${sitio}`} checked={!escopo.naoSeAplica} disabled={salvando === "aplica"} centralizado
+            <ConfirmacaoCiencia id={`ci-aplica-${eixo.id}-${sitio}`} checked={!escopo.naoSeAplica} disabled={salvando} centralizado
               descricao="Desligue para sítios só de recria ou corte. O eixo deixa de cobrar itens deste sítio."
-              onChange={(produz) => void marcar("aplica", { tipo: "NAO_SE_APLICA", item: eixo.id, propriedadeId: sitio, marcado: !produz })}>
+              onChange={(produz) => void marcar({ tipo: "NAO_SE_APLICA", item: eixo.id, propriedadeId: sitio, marcado: !produz })}>
               <strong>{escopo.sitio.nome} produz leite</strong>
             </ConfirmacaoCiencia>
           </div>}
           {!escopo.naoSeAplica && <>
-            {essenciais.length > 0 && <table className="ci-tabela"><thead><tr><th>O que configurar</th><th>Situação</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>{essenciais.map(linha)}</tbody></table>}
-            {opcionais.length > 0 && <><h3 className="ci-secao">Opcional — pode deixar para depois</h3><table className="ci-tabela"><tbody>{opcionais.map(linha)}</tbody></table></>}
+            <ItensConfiguracao itens={essenciais} {...{ sitio, salvando, abrir, marcar }} />
+            <ItensConfiguracao itens={opcionais} opcionais {...{ sitio, salvando, abrir, marcar }} />
           </>}
         </div>
         <footer className="ci-rodape">
-          <Button variant="ghost" className="ci-acao-leve" onClick={() => void sair()}>Sair e continuar depois</Button>
+          <Button variant="ghost" className="ci-acao-leve" disabled={salvando} onClick={() => void sair()}>Sair e continuar depois</Button>
           <div className="ci-rodape-dir">
             {anterior && <Button variant="secondary" onClick={() => irPara(anterior.id)}>Voltar</Button>}
             {proximo ? <Button onClick={() => irPara(proximo.id)}>Próximo eixo: {EIXOS_TEXTO[proximo.id].nome}</Button> : <Button onClick={() => navegarPara("/configuracoes")}>Concluir</Button>}

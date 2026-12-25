@@ -13,7 +13,7 @@ vi.mock("../../router", () => ({ navegarPara: navegar }));
 
 import { ConfiguracaoInicial } from "./ConfiguracaoInicial";
 import { BannerConfiguracaoInicial, FaixaRetornoConfiguracaoInicial } from "./BannerConfiguracaoInicial";
-import { esquecerStatusConfiguracaoInicial } from "./api";
+import { esquecerStatusConfiguracaoInicial, ouvirStatus } from "./api";
 import { lembrarRetorno } from "./catalogo";
 
 const status = (sobre: Partial<StatusConfiguracaoInicial> = {}): StatusConfiguracaoInicial => ({
@@ -57,6 +57,46 @@ describe("Configuração inicial (#412)", () => {
     await waitFor(() => expect(api.marcar).toHaveBeenCalledWith({ tipo: "CONFERIDO", item: "leite.ordenhas", propriedadeId: 1, marcado: true }));
     fireEvent.click(screen.getByRole("switch", { name: /Rio Novo produz leite/ }));
     await waitFor(() => expect(api.marcar).toHaveBeenLastCalledWith({ tipo: "NAO_SE_APLICA", item: "leite", propriedadeId: 1, marcado: true }));
+  });
+
+  it("mantém o eixo e o sítio atuais ao concluir o último item pendente", async () => {
+    api.consultar.mockResolvedValue(status());
+    const atualizado = status();
+    atualizado.eixos[1].concluido = true;
+    atualizado.eixos[1].escopos[0].concluido = true;
+    atualizado.eixos[1].escopos[0].naoSeAplica = true;
+    api.marcar.mockResolvedValue(atualizado);
+    render(<ConfiguracaoInicial />);
+    const produz = await screen.findByRole<HTMLInputElement>("switch", { name: /Rio Novo produz leite/ });
+    fireEvent.click(produz);
+    await waitFor(() => expect(produz.checked).toBe(false));
+    expect(screen.getByRole("heading", { name: "Produção de leite" })).toBeTruthy();
+    expect(window.location.search).toBe("?eixo=leite&sitio=1");
+    expect(screen.queryByText("Ordenhas e fonte da produção")).toBeNull();
+  });
+
+  it("evita marcações concorrentes e mantém os controles disponíveis para repetir após uma falha", async () => {
+    api.consultar.mockResolvedValue(status());
+    api.marcar.mockRejectedValueOnce(new Error("Falha ao salvar.")).mockResolvedValueOnce(status());
+    render(<ConfiguracaoInicial />);
+    const conferir = await screen.findByRole("button", { name: "Marcar como conferido" });
+    fireEvent.click(conferir);
+    expect(screen.getByRole<HTMLInputElement>("switch").disabled).toBe(true);
+    expect((await screen.findByRole("alert")).textContent).toBe("Falha ao salvar.");
+    fireEvent.click(screen.getByRole("button", { name: "Marcar como conferido" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(api.marcar).toHaveBeenCalledTimes(2);
+  });
+
+  it("permite sair sem divulgar uma dispensa que o servidor recusou", async () => {
+    api.consultar.mockResolvedValue(status());
+    api.dispensar.mockRejectedValueOnce(new Error("Falha ao salvar."));
+    const publicou = vi.fn();
+    ouvirStatus(publicou);
+    render(<ConfiguracaoInicial />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair e continuar depois" }));
+    await waitFor(() => expect(navegar).toHaveBeenCalledWith("/configuracoes"));
+    expect(publicou).not.toHaveBeenCalled();
   });
 
   it("abre a tela do item no sítio escolhido e lembra o caminho de volta", async () => {
