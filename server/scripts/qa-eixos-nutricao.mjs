@@ -64,9 +64,10 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
     assert.equal((await movimentos()).length, 2);
     await page.goto(base + "/pecuaria/nutricao?aba=fechamentos&fechamentoId=" + recebido.id);
     await page.getByText("Estornar fechamento", { exact: true }).click();
-    const justificativa = page.getByLabel("Motivo do estorno", { exact: true });
+    const justificativa = page.getByRole("textbox", { name: "Motivo do estorno", exact: true });
     const estornar = page.getByRole("button", { name: "Confirmar estorno com motivo" });
     await justificativa.fill("x");
+    await page.getByText("Informe pelo menos 5 caracteres.").waitFor();
     assert.ok(await estornar.isDisabled());
     await justificativa.fill("Refazer após conferência do cocho");
     const devolucao = page.waitForResponse(r => new URL(r.url()).pathname === "/api" + rota + "/estorno");
