@@ -117,6 +117,7 @@ export async function executar({ contexto, acompanhar, base, prisma, usuario, to
       const destino = lista.itens.find(item => item.id === legado.id).url;
       assert.equal(destino, "/financeiro?propriedadeId=" + sitio.id);
       await tela.goto(base + "/app", { waitUntil: "networkidle" });
+      assert.equal(await tela.evaluate(chave => localStorage.getItem(chave), chave), String(outro.id));
       await tela.locator(".app-movel-sininho").click();
       await tela.getByRole("dialog", { name: "Notificações" }).getByText(titulo, { exact: true }).click();
       await tela.waitForURL(u => u.pathname === "/financeiro");
