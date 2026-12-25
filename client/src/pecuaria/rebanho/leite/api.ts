@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import { comPropriedade } from "../../../propriedadeScope";
 import { RebanhoApiError } from "../api";
 import type {
@@ -19,7 +20,7 @@ async function req<T>(
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const dados = await resposta.json().catch(() => ({}));
+  const dados = await lerRespostaJson(resposta, body ? "POST" : "GET");
   if (!resposta.ok)
     throw new RebanhoApiError(
       dados.error ?? `Erro HTTP ${resposta.status}`,

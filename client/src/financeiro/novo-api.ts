@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../lib/respostaJson";
 import { comPropriedade } from "../propriedadeScope";
 import { mensagemErroHttp } from "../lib/erroHttp";
 import type { RelatorioGerencialDTO } from "../components/relatorio-gerencial/types";
@@ -211,7 +212,10 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
     if (erro instanceof Error && erro.name === "AbortError") throw erro;
     throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
   });
-  const corpo = await resposta.json().catch(() => ({}));
+  const corpo = await lerRespostaJson(resposta, init?.method).catch((erro: unknown) => {
+    if (erro instanceof Error && erro.name !== "AbortError") throw new ApiError(erro.message, 0);
+    throw erro;
+  });
   if (!resposta.ok) throw new ApiError(typeof corpo.error === "string" ? corpo.error : mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes, corpo.saldos);
   return corpo as T;
 }

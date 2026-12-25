@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import { getUsuario } from "../../../lib/auth";
 import { comPropriedade } from "../../../propriedadeScope";
 export class LeiteApiError extends Error {
@@ -25,7 +26,7 @@ async function requisitar<T>(
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const dados = await resposta.json().catch(() => ({}));
+  const dados = await lerRespostaJson(resposta, metodo ?? (body ? "POST" : "GET"));
   if (!resposta.ok)
     throw new LeiteApiError(dados.error ?? "Não foi possível concluir a operação", dados.code);
   return dados as T;

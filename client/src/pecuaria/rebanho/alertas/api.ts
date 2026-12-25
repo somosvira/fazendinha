@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import { reqSanidade } from "../sanidade/api";
 import { comAuth } from "../../../lib/auth";
 import { comPropriedade } from "../../../propriedadeScope";
@@ -113,7 +114,7 @@ export async function requisicaoAlertas<T>(
       ...init?.headers,
     },
   });
-  const body = await response.json().catch(() => ({}));
+  const body = await lerRespostaJson(response, init?.method);
   if (!response.ok)
     throw new AlertasApiError(
       body.error ?? "Não foi possível consultar os alertas",

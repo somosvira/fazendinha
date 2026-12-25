@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import type { ConfirmacaoImpacto } from "../sanidade/impactos-api";
 import type { CamposAvaliacaoContextual } from "./avaliacao-contextual-api";
 import { comPropriedade } from "../../../propriedadeScope";
@@ -354,7 +355,7 @@ export async function reqV4<T>(
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const resultado = await resposta.json().catch(() => ({}));
+  const resultado = await lerRespostaJson(resposta, body ? method : "GET");
   if (!resposta.ok)
     throw new RebanhoApiError(
       resultado.error ?? `Erro HTTP ${resposta.status}`,

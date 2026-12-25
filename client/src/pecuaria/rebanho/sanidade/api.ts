@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import type { ConfirmacaoImpacto } from "./impactos-api";
 import type { ResumoCustos } from "../custos/api";
 import { comPropriedade } from "../../../propriedadeScope";
@@ -34,7 +35,7 @@ export async function reqSanidade<T>(caminho: string, init?: RequestInit, propri
   const resposta = await fetch(`/api/pecuaria/rebanho/sanidade${caminho}`, {
     ...init, headers: { ...comPropriedade({ ...(init?.body ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) }), ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}) },
   });
-  const dados = await resposta.json().catch(() => ({}));
+  const dados = await lerRespostaJson(resposta, init?.method);
   if (!resposta.ok) throw new SanidadeApiError(dados.error ?? `Erro HTTP ${resposta.status}`, dados.code, dados.campo, dados.produtoExistente, resposta.status);
   return dados as T;
 }

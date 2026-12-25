@@ -41,3 +41,10 @@ it("preserva o escopo solicitado do Balanço independentemente da seleção glob
   expect(headers.map(header => header.get("Authorization"))).toEqual(["Bearer teste", "Bearer teste", "Bearer teste"]);
   expect(headers.map(header => header.get("X-Propriedade-Id"))).toEqual([null, "2", "9"]);
 });
+
+it("recusa o corpo truncado do painel mesmo após receber o status 200", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response('{"compromissos":')));
+  await expect(obterDashboardFinanceiro()).rejects.toMatchObject({
+    name: "ApiError", status: 0, message: expect.stringMatching(/resposta ficou incompleta/),
+  });
+});

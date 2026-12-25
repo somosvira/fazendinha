@@ -10,6 +10,25 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
   const abrir = rota => page.goto(base + rota, { waitUntil: "networkidle" });
   const acao = nome => botao(page, nome).click();
 
+  await verificar("Financeiro · recuperar a visão geral após resposta interrompida durante a leitura", async () => {
+    const rota = "**/api/financeiro/dashboard?**";
+    const interromper = route => route.fulfill({ status: 200, contentType: "application/json", body: '{"compromissos":' });
+    await page.route(rota, interromper, { times: 1 });
+    try {
+      await abrir("/financeiro");
+      await page.getByText(/A resposta ficou incompleta/).waitFor();
+      const retorno = page.waitForResponse(r => new URL(r.url()).pathname === "/api/financeiro/dashboard");
+      await acao("Tentar novamente");
+      const resposta = await retorno;
+      assert.ok(resposta.ok());
+      assert.ok((await resposta.json()).compromissos);
+      await page.getByRole("heading", { name: "Compromissos", exact: true }).waitFor();
+      await page.getByText(/A resposta ficou incompleta/).waitFor({ state: "hidden" });
+    } finally {
+      await page.unroute(rota, interromper);
+    }
+  });
+
   await verificar("Painel · datas, filtro e recarga", async () => {
     await abrir("/gerencial");
     await acao("Selecionar período");

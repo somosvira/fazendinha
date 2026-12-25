@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../lib/respostaJson";
 // Fetch tipado de /api/pecuaria/rebanho/*, no padrão de client/src/financeiro/novo-api.ts.
 // Contrato: server/src/routes/pecuaria/rebanho.ts + services/pecuaria/rebanho/{schemas,mappers}.ts.
 
@@ -81,7 +82,7 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
   if (propriedadeId === null) delete headers["X-Propriedade-Id"];
   else if (propriedadeId) headers["X-Propriedade-Id"] = String(propriedadeId);
   const resposta = await fetch(`/api/pecuaria/rebanho${path}`, { ...init, headers });
-  const corpo = await resposta.json().catch(() => ({}));
+  const corpo = await lerRespostaJson(resposta, init?.method);
   if (!resposta.ok) throw new RebanhoApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status, corpo.code, corpo.campo);
   return corpo as T;
 }

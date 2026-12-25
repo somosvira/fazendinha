@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import { comPropriedade } from "../../../propriedadeScope";
 import type { TarefaIatf } from "../reproducao/Iatf";
 import type { TarefaRodada } from "../sanidade/rodadas-api";
@@ -36,7 +37,7 @@ export async function reqProtocolo<T>(caminho: string, propriedadeId?: number, b
   // Opções do builder pertencem ao catálogo de cadastros, fora do executor operacional.
   const base = caminho.startsWith("/cadastros/opcoes?") ? "/api/pecuaria/rebanho/protocolos" : "/api/pecuaria/rebanho/protocolos/operacao";
   const resposta = await fetch(`${base}${caminho}`, { method: body ? "POST" : "GET", headers: { ...comPropriedade(body ? { "Content-Type": "application/json" } : {}), ...(propriedadeId != null ? { "X-Propriedade-Id": String(propriedadeId) } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const dados = await resposta.json().catch(() => ({}));
+  const dados = await lerRespostaJson(resposta, body ? "POST" : "GET");
   if (!resposta.ok) throw new ProtocoloApiError(dados.error ?? `Erro HTTP ${resposta.status}`, resposta.status, dados.code, dados.campo);
   return dados as T;
 }

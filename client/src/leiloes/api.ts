@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../lib/respostaJson";
 // API da área Leilões (/api/leiloes). Mesmo formato de erro do Rebanho: `campo` aponta o input.
 import { comPropriedade } from "../propriedadeScope";
 
@@ -14,7 +15,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     // FormData define o próprio content-type (multipart com boundary).
     headers: comPropriedade({ ...(init?.body && !(init.body instanceof FormData) ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) }),
   });
-  const corpo = await resposta.json().catch(() => ({}));
+  const corpo = await lerRespostaJson(resposta, init?.method);
   if (!resposta.ok) throw new LeiloesApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status, corpo.code, corpo.campo);
   return corpo as T;
 }

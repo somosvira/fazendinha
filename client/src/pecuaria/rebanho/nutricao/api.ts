@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import { getUsuario } from "../../../lib/auth";
 import type { Lote } from "../types";
 import { buscarLote, listarLotes } from "../api";
@@ -54,11 +55,15 @@ export async function req<T>(path: string, init?: RequestInit, consolidado = fal
   // Qualquer escrita invalida as leituras compartilhadas, para a tela não mostrar dado antigo.
   const escrevendo = init?.method && init.method !== "GET";
   if (escrevendo) leituras.clear();
-  const r = await fetch(`/api${path}`, { ...init, headers });
-  const data = await r.json().catch(() => ({}));
-  if (escrevendo) leituras.clear(); // descarta também consultas feitas durante a gravação
-  if (!r.ok) throw new Error(data.error ?? `Erro HTTP ${r.status}`);
-  return data as T;
+  try {
+    const r = await fetch(`/api${path}`, { ...init, headers });
+    const data = await lerRespostaJson(r, init?.method);
+    if (!r.ok) throw new Error(data.error ?? `Erro HTTP ${r.status}`);
+    return data as T;
+  } finally {
+    // Descarta leituras simultâneas mesmo quando a confirmação se perde.
+    if (escrevendo) leituras.clear();
+  }
 }
 export const post = <T>(path: string, body: unknown) => req<T>(path, { method: "POST", body: JSON.stringify(body) });
 
