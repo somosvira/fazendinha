@@ -12,7 +12,7 @@ import { Button, Empty, emDias, ErrorBox, PageHeader, PaginaFinanceira, Panel } 
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { NavRebanho } from "./NavRebanho";
 import { abrirNovoAnimal, linkFichaAnimal } from "../lib/navegacao";
-import { CORES_REBANHO, percentualRebanho } from "../components/GraficosRebanho";
+import { CORES_REBANHO, percentualRebanho } from "../lib/distribuicaoRebanho";
 import "./visao-geral.css";
 import { EsqueletoPainel } from "../../../components/Esqueleto";
 import { Destaques } from "@/financeiro/financeiro-ui";
@@ -102,13 +102,12 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
   }, [periodoBaixas]);
 
 
-  const categorias = (painel?.porCategoria ?? []).map((c, indice, todas) => ({
+  const categorias = (painel?.porCategoria ?? []).map((c, _, todas) => ({
     ...c,
     nome: todas.filter((outra) => outra.categoria === c.categoria).length > 1 && c.sexo
       ? `${c.categoria} · ${c.sexo === "F" ? "fêmeas" : "machos"}` : c.categoria,
-    cor: CORES_REBANHO[indice % CORES_REBANHO.length],
   }));
-  const dadosBaixas = (painel?.baixasPorTipo ?? []).map((b, indice) => ({ nome: rotuloTipoBaixa(b.tipo), qtd: b.qtd, cor: CORES_REBANHO[indice % CORES_REBANHO.length] }));
+  const dadosBaixas = (painel?.baixasPorTipo ?? []).map((b, indice) => ({ qtd: b.qtd, cor: CORES_REBANHO[indice % CORES_REBANHO.length] }));
 
   const voluntario = painel?.baixasPorClasse.find((c) => c.classe === "DESCARTE_VOLUNTARIO")?.qtd ?? 0;
   const involuntario = painel?.baixasPorClasse.find((c) => c.classe === "DESCARTE_INVOLUNTARIO")?.qtd ?? 0;

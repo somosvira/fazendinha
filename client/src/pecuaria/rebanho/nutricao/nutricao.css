@@ -19,8 +19,6 @@
 .nutricao-fatos dd { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 6px; }
 .nutricao-fatos p { font-size: 14px; color: var(--muted-foreground); margin-top: 6px; line-height: 1.6; }
 .nutricao-fatos-nota { border-top: 1px solid var(--border); padding: 12px 24px; font-size: 14px; margin-top: 0; }
-.nutricao-conteudo > section > .pec-ingredientes-graficos { margin: 0; }
-.nutricao-conteudo > section > .pec-ingredientes-graficos > section + section { border-top: 1px solid var(--border); }
 .nutricao-metricas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .nutricao-card-cabecalho { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); }
 .nutricao-card-cabecalho p, .nutricao-nota, .nutricao-secundario { font-size: .875rem; line-height: 1.6; color: var(--ink-3); }

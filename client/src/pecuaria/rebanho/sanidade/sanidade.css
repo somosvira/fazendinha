@@ -25,14 +25,6 @@
 .sanidade-carencias-atalhos button { border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; background: var(--card); font-size: 14px; cursor: pointer; }
 .sanidade-carencias-atalhos button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 .sanidade-carencias-atalhos button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-corpo { grid-template-columns: 92px minmax(0, 1fr); gap: 16px; align-items: center; padding: 8px 0; min-height: 0; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-rosca { width: 92px; height: 92px; min-height: 0; justify-self: start; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-chart { width: 92px; height: 92px; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-rosca-centro strong { font-size: 22px; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-legenda { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-legenda > li { min-width: 150px; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-item { padding: 4px 0; gap: 8px; }
-.pecuaria-content .sanidade-ciclo-compacto .pec-distribuicao-embutida { padding: 0; }
 .pecuaria-content .sanidade-ciclo-compacto .pec-contagens-etapa-compactas { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .pecuaria-content .sanidade-ciclo-compacto .pec-contagens-etapa-compactas > span { padding: 3px 6px; font-size: 14px; }
 
