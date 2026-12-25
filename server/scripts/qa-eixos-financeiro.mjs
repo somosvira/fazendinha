@@ -19,6 +19,15 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     nome: nome + " " + id, tipo: "BANCO", propriedadeId, saldoAbertura: 5000, dataSaldoAbertura: new Date("2020-01-01"),
   } });
 
+  const produto = (nome, rastrearPartidas) => prisma.produto.create({ data: {
+    nome: nome + " " + id, unidade: "KG", rastrearPartidas, categoria: { create: { nome: nome + " " + id } },
+  } });
+  const quantidade = p => page.getByLabel("Somar ou retirar de " + p.nome, { exact: true });
+  async function documentar(p, custo) {
+    await page.getByLabel(new RegExp("Valor por .* de " + p.nome)).fill(custo);
+    await page.getByLabel("Origem do valor de " + p.nome).fill("Nota fiscal " + id);
+  }
+
   async function gravar(rota, confirmar, metodo = "POST") {
     const [resposta] = await Promise.all([
       page.waitForResponse(r => r.request().method() === metodo && new URL(r.url()).pathname === "/api" + rota),
@@ -89,16 +98,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
   });
 
   await verificar("Estoque · conferir saldo, documentar o lote novo e retomar duas linhas interrompidas", async () => {
-    const produto = (nome, rastrearPartidas) => prisma.produto.create({ data: {
-      nome: nome + " " + id, unidade: "KG", rastrearPartidas, categoria: { create: { nome: nome + " " + id } },
-    } });
     const a = await produto("Adubo", false);
     const b = await produto("Cal", true);
-    const quantidade = p => page.getByLabel("Somar ou retirar de " + p.nome, { exact: true });
-    async function documentar(p, custo) {
-      await page.getByLabel(new RegExp("Valor por .* de " + p.nome)).fill(custo);
-      await page.getByLabel("Origem do valor de " + p.nome).fill("Nota fiscal " + id);
-    }
     async function confirmar() {
       await page.getByText("2 produtos alterados", { exact: true }).waitFor();
       await botao("Revisar e confirmar").click();
@@ -184,4 +185,117 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     await page.getByRole("heading", { name: "Pagamento de folha salarial", level: 2, exact: true }).waitFor();
     await page.getByText(nome, { exact: true }).first().waitFor();
   });
+
+  const viewport = page.viewportSize();
+  let gastos;
+  const trocarSitio = id => page.evaluate(({ chave, id }) => {
+    localStorage.setItem(chave, String(id));
+    sessionStorage.setItem(chave, String(id));
+  }, { chave: "terrano:sitio-ativo:" + usuario.id, id });
+
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await verificar("Estoque móvel · ajustar a ficha, dar baixa por avaria e estornar a saída", async () => {
+      const p = await produto("Farelo", false);
+      await abrir("/estoque?conferir=1&produto=" + p.id);
+      await quantidade(p).fill("10");
+      await documentar(p, "8");
+      await botao("Revisar e confirmar").click();
+      await gravar("/estoque/ajustes", () => botao("Confirmar 1 ajuste").click());
+      await page.getByText("1 ajuste registrado.", { exact: true }).waitFor();
+      await botao("Voltar ao produto").click();
+      await botao("Dar baixa").click();
+      const modal = page.getByRole("dialog", { name: "Dar baixa", exact: true });
+      await modal.getByText("Perda", { exact: true }).click();
+      await modal.getByRole("spinbutton", { name: /^Quantidade/ }).fill("2.5");
+      await selecionar(modal, "Motivo da perda", "Avaria");
+      await modal.getByLabel("Justificativa", { exact: true }).fill("Embalagem danificada");
+      const baixa = await gravar("/estoque/baixas", () => botao("Confirmar baixa", modal).click());
+      assert.equal(Number(baixa.saldoApos), 7.5);
+      await botao("Ver baixa registrada").click();
+      await botao("Estornar baixa").click();
+      const estornar = page.getByRole("dialog", { name: "Estornar baixa", exact: true });
+      await estornar.getByLabel("Motivo do estorno", { exact: true }).fill("Embalagem intacta");
+      const inverso = await gravar("/estoque/baixas/" + baixa.id + "/estornos", () => botao("Confirmar estorno", estornar).click());
+      await estornar.waitFor({ state: "hidden" });
+      const movimentos = await prisma.movimentoEstoque.findMany({
+        where: { produtoId: p.id }, orderBy: { seq: "asc" }, include: { baixaManual: true },
+      });
+      assert.ok(movimentos.every(m => m.propriedadeId === propriedadeId && m.criadoPorId === usuario.id));
+      assert.deepEqual(movimentos.map(m => [m.tipo, m.status, Number(m.quantidade), Number(m.valorTotal)]), [
+        ["AJUSTE", "CONFIRMADO", 10, 80], ["SAIDA", "REVERTIDO", 2.5, 20], ["ENTRADA", "CONFIRMADO", 2.5, 20],
+      ]);
+      assert.equal(movimentos[1].id, baixa.id);
+      assert.equal(movimentos[1].baixaManual.motivoPerda, "AVARIA");
+      assert.equal(movimentos[2].id, inverso.id);
+      assert.equal(movimentos[2].reversaoDeId, baixa.id);
+    });
+
+    await verificar("Gastos e Balanço no celular · receber, pagar, estornar e abrir o histórico sem movimentar contas", async () => {
+      const banco = "Cooperativa " + id;
+      gastos = await prisma.propriedade.create({ data: {
+        nome: "Sítio de conferência " + id, modoFinanceiro: "GASTOS", bancosReferencia: [banco],
+      } });
+      await trocarSitio(gastos.id);
+      async function avulsa(tipo, descricao, valor) {
+        await abrir("/financeiro/operacoes?visao=avulsos");
+        await botao("Nova transação avulsa").click();
+        const modal = page.getByRole("dialog", { name: "Nova transação avulsa" });
+        await modal.getByText(gastos.nome, { exact: true }).waitFor();
+        if (tipo === "RECEBIMENTO") await selecionar(modal, "Tipo", "Recebimento");
+        await modal.getByLabel("Valor", { exact: true }).fill(valor);
+        await selecionar(modal, "Banco (opcional)", banco);
+        await modal.getByLabel("Descrição", { exact: true }).fill(descricao);
+        const t = await gravar("/financeiro/transacoes", () => botao("Registrar transação", modal).click());
+        assert.equal(t.tipo, tipo);
+        assert.equal(t.propriedadeId, gastos.id);
+        await page.getByRole("dialog").getByRole("heading", { name: descricao, exact: true }).waitFor();
+        return t;
+      }
+      const entrada = await avulsa("RECEBIMENTO", "Venda " + id, "420.25");
+      const saida = await avulsa("PAGAMENTO", "Frete " + id, "115.35");
+      await botao("Estornar transação").click();
+      await page.getByLabel("Motivo do estorno", { exact: true }).fill("Frete incluído na venda");
+      const estorno = await gravar("/financeiro/transacoes/" + saida.id + "/estorno", () => botao("Confirmar estorno").click());
+      await botao("Ver estorno").click();
+      await botao("Ver transação original").click();
+      await botao("Ver estorno").waitFor();
+      const transacoes = await prisma.transacaoFinanceira.findMany({
+        where: { propriedadeId: gastos.id }, orderBy: { seq: "asc" }, include: { movimentos: true },
+      });
+      assert.deepEqual(transacoes.map(t => [t.id, t.status, t.valorTotal.toFixed(2)]), [
+        [entrada.id, "CONFIRMADA", "420.25"], [saida.id, "REVERTIDA", "115.35"], [estorno.id, "CONFIRMADA", "115.35"],
+      ]);
+      assert.equal(transacoes[2].reversaoDeId, saida.id);
+      assert.ok(transacoes.every(t => t.semMovimentoConta && !t.movimentos.length && t.bancoReferencia === banco && t.criadoPorId === usuario.id));
+
+      const [resposta] = await Promise.all([
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === "/api/financeiro/lancamentos-realizados" && url.searchParams.get("visao") === "balanco";
+        }),
+        abrir("/financeiro/balanco"),
+      ]);
+      assert.ok(resposta.ok());
+      const resumo = await resposta.json();
+      assert.equal(Number(resumo.totais.entradas), 420.25);
+      assert.equal(Number(resumo.totais.saidas), 0);
+      assert.equal(resumo.itens.length, 3);
+      assert.ok(resumo.itens.every(i => i.propriedadeId === gastos.id));
+      assert.equal(Number(resumo.itens.find(i => i.id === estorno.id).valorRealizado), -115.35);
+      const tabela = page.getByRole("table", { name: "Lançamentos do balanço" });
+      await tabela.getByText(entrada.descricao, { exact: true }).waitFor();
+      await tabela.getByText(estorno.descricao, { exact: true }).click();
+      const historico = page.getByRole("table", { name: "Histórico do lançamento avulso" });
+      await historico.getByText(saida.descricao, { exact: true }).click();
+      await page.getByRole("heading", { name: saida.descricao, exact: true }).waitFor();
+    });
+  } finally {
+    if (viewport) await page.setViewportSize(viewport);
+    if (gastos) {
+      await trocarSitio(propriedadeId);
+      await prisma.propriedade.update({ where: { id: gastos.id }, data: { ativo: false } });
+      await abrir("/financeiro");
+    }
+  }
 }
