@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { editarPropriedade, listarPropriedades, usePropriedades } from "./propriedades";
+import { usePropriedadesConhecidas } from "./propriedadesConhecidas";
+import { clearToken, setToken } from "../lib/auth";
+import { setPropriedadeAtiva } from "../propriedadeScope";
+
+const lista = (nome: string) => Response.json([{ id: 1, ativo: true, principal: true, nome }]);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); clearToken(); setPropriedadeAtiva(null); });
+
+it("compartilha somente pedidos simultâneos da mesma sessão, sítio e situação", async () => {
+  const api = vi.fn(async () => lista("Fazenda"));
+  vi.stubGlobal("fetch", api);
+  setToken("primeira");
+  const inicio = [listarPropriedades(), listarPropriedades({ incluirInativos: false }), listarPropriedades({ incluirInativos: true })];
+  setPropriedadeAtiva(17);
+  const sitio = listarPropriedades();
+  setToken("segunda");
+  await Promise.all([...inicio, sitio, listarPropriedades()]);
+  expect(api).toHaveBeenCalledTimes(4);
+  await listarPropriedades();
+  expect(api).toHaveBeenCalledTimes(5);
+});
+
+it("não troca sítios atuais pela resposta que começou antes de salvar", async () => {
+  let resolver!: (r: Response) => void;
+  const api = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; }))
+    .mockResolvedValueOnce(Response.json({ id: 1 })).mockResolvedValueOnce(lista("Novo"));
+  vi.stubGlobal("fetch", api);
+  const { result } = renderHook(() => ({ consulta: usePropriedades(), conhecidos: usePropriedadesConhecidas() }));
+  await act(async () => { await editarPropriedade(1, { nome: "Novo" }); });
+  await waitFor(() => expect(result.current.consulta.data[0]?.nome).toBe("Novo"));
+  await act(async () => { resolver(lista("Antigo")); });
+  expect(result.current.consulta.data[0].nome).toBe("Novo");
+  expect(result.current.conhecidos[0].nome).toBe("Novo");
+});
+
+it("recupera uma falha sem guardar a rejeição", async () => {
+  const api = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(lista("Atual"));
+  vi.stubGlobal("fetch", api);
+  const { result } = renderHook(() => usePropriedades());
+  await waitFor(() => expect(result.current.erro).toMatch(/sítios/));
+  act(() => result.current.recarregar());
+  await waitFor(() => expect(result.current.data[0]?.nome).toBe("Atual"));
+  expect(result.current.erro).toBeUndefined();
+});

@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
-  vi.mocked(usePropriedades).mockReturnValue({ data: sitiosMock, loading: false, recarregar: vi.fn() });
+  vi.mocked(usePropriedades).mockReturnValue({ data: sitiosMock, loading: false, recarregar: vi.fn(), erro: undefined });
   vi.mocked(criarPropriedade).mockResolvedValue({ ...sitiosMock[1], id: 3, nome: "Nova" });
   vi.mocked(editarPropriedade).mockImplementation((id, patch) => Promise.resolve({ ...sitiosMock.find((s) => s.id === id)!, ...patch }));
 });

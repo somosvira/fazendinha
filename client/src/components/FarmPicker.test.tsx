@@ -12,7 +12,7 @@ const ativos = [sitio(1, "Sítio principal"), sitio(2, "Sítio arrendado")];
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  vi.mocked(usePropriedades).mockReturnValue({ data: ativos, loading: false, recarregar: vi.fn() });
+  vi.mocked(usePropriedades).mockReturnValue({ data: ativos, loading: false, recarregar: vi.fn(), erro: undefined });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const montar = (propAtiva: number | null, onTrocarProp = vi.fn()) => { render(<EscopoSitioTopo propAtiva={propAtiva} onTrocarProp={onTrocarProp} />); return onTrocarProp; };
@@ -37,7 +37,7 @@ it("sítio válido, Consolidado ou lista ainda carregando não disparam nada", a
   cleanup();
   montar(null);
   cleanup();
-  vi.mocked(usePropriedades).mockReturnValue({ data: [], loading: true, recarregar: vi.fn() });
+  vi.mocked(usePropriedades).mockReturnValue({ data: [], loading: true, recarregar: vi.fn(), erro: undefined });
   const trocar = montar(99);
   expect(listarPropriedades).not.toHaveBeenCalled();
   expect(trocar).not.toHaveBeenCalled();
