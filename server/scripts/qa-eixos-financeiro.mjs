@@ -30,11 +30,15 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await origemValor(p).fill("Nota fiscal " + id);
   }
 
-  async function continuarConferencia(voltar, produto, valor, custo) {
-    await botao(voltar).click();
+  async function continuarEditando() {
     const descarte = page.getByRole("dialog", { name: "Descartar alterações?", exact: true });
     await botao("Continuar editando", descarte).click();
     await descarte.waitFor({ state: "hidden" });
+  }
+
+  async function continuarConferencia(voltar, produto, valor, custo) {
+    await botao(voltar).click();
+    await continuarEditando();
     assert.equal(await quantidade(produto).inputValue(), valor);
     assert.equal(await custoUnitario(produto).inputValue(), custo);
     assert.equal(await origemValor(produto).inputValue(), "Nota fiscal " + id);
@@ -255,6 +259,10 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await botao("Novo colaborador").click();
     await page.getByRole("textbox", { name: "Nome", exact: true }).fill(nome);
     await page.getByLabel(/Valor combinado/).fill("1200,00");
+    await botao("Cancelar", page.getByRole("dialog", { name: "Novo colaborador" })).click();
+    await continuarEditando();
+    assert.equal(await page.getByRole("textbox", { name: "Nome", exact: true }).inputValue(), nome);
+    assert.equal(await page.getByLabel(/Valor combinado/).inputValue(), "1200,00");
     await gravar("/pessoas", () => botao("Salvar").click());
     const vinculo = await prisma.vinculoFuncionario.findFirstOrThrow({ where: { propriedadeId, funcionario: { nome } } });
     await abrir("/financeiro/gastos-recorrentes?propriedadeId=" + propriedadeId);
@@ -387,6 +395,42 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
 
   try {
     await page.setViewportSize({ width: 390, height: 844 });
+    await verificar("Pessoas no celular · buscar, revisar a função e conferir a ficha do colaborador pago", async () => {
+      const nome = "Colaborador " + id;
+      await abrir("/gestao/pessoas?propriedadeId=" + propriedadeId);
+      const [resposta] = await Promise.all([
+        page.waitForResponse(r => {
+          const url = new URL(r.url());
+          return url.pathname === "/api/pessoas" && url.searchParams.get("q") === nome;
+        }),
+        page.getByRole("searchbox", { name: "Buscar pessoas" }).fill(nome),
+      ]);
+      assert.ok(resposta.ok());
+      const lista = await resposta.json();
+      assert.equal(lista.total, 1);
+      const [pessoa] = lista.itens;
+      const [vinculo] = pessoa.vinculos;
+      assert.equal(vinculo.remuneracoes, null);
+      assert.equal(vinculo.propriedadeId, propriedadeId);
+      await page.getByRole("list", { name: "Pessoas" }).getByRole("button", { name: new RegExp(nome) }).click();
+      await botao("Editar vínculo").click();
+      const modal = page.getByRole("dialog", { name: "Editar vínculo" });
+      const funcao = modal.getByLabel("Função", { exact: true });
+      const atividade = "Ordenha " + id;
+      await funcao.fill(atividade);
+      await page.keyboard.press("Escape");
+      await continuarEditando();
+      assert.equal(await funcao.inputValue(), atividade);
+      const atualizada = await gravar("/pessoas/" + pessoa.id + "/vinculos/" + vinculo.id, () => botao("Salvar", modal).click(), "PATCH");
+      await modal.waitFor({ state: "hidden" });
+      await page.getByText(atividade, { exact: true }).waitFor();
+      assert.equal(atualizada.vinculos[0].remuneracoes[0].valor, "1200.00");
+      const registro = await prisma.vinculoFuncionario.findUniqueOrThrow({ where: { id: vinculo.id } });
+      assert.equal(registro.funcao, atividade);
+      await botao("Ver pagamentos").click();
+      await page.getByText("R$ 1.140,35", { exact: true }).first().waitFor();
+    });
+
     await verificar("Estoque móvel · ajustar a ficha, dar baixa por avaria e estornar a saída", async () => {
       const p = await produto("Farelo", false);
       await abrir("/estoque?conferir=1&produto=" + p.id);

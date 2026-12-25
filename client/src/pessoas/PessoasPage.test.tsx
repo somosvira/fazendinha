@@ -155,6 +155,20 @@ describe("Pessoas", () => {
     expect(screen.getByText("R$ 2.700,00 por mês")).toBeTruthy();
   });
 
+  it("preserva a alteração da participação na folha até o descarte explícito", async () => {
+    const consulta = vi.fn(async () => json(pessoa));
+    vi.stubGlobal("fetch", consulta);
+    render(<PessoasPage {...argumentos} pessoaId={pessoa.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Configurar participação/ }));
+    const modal = within(await screen.findByRole("dialog", { name: "Participação na folha" }));
+    const valor = modal.getByLabelText(/Líquido mensal confirmado/);
+    fireEvent.change(valor, { target: { value: "1500" } });
+    fireEvent.click(modal.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect((valor as HTMLInputElement).value).toBe("1500");
+    expect(consulta).toHaveBeenCalledOnce();
+  });
+
   it("identifica os itens retirados no histórico salarial da pessoa", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("/historico?") ? {
       pagina: 1, porPagina: 20, total: 1, itens: [{
@@ -182,6 +196,27 @@ describe("Novo colaborador", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Novo colaborador" }));
     return { modal: within(screen.getByRole("dialog", { name: "Novo colaborador" })), enviados };
   }
+
+  it("fecha um cadastro vazio sem perguntar, mas conserva nome e remuneração ao cancelar o descarte", async () => {
+    const { modal, enviados } = await abrir();
+    fireEvent.click(modal.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Novo colaborador" }));
+    const novo = within(await screen.findByRole("dialog", { name: "Novo colaborador" }));
+    const nome = novo.getByRole("textbox", { name: "Nome" });
+    const valor = novo.getByLabelText(/Valor combinado/);
+    fireEvent.change(nome, { target: { value: "Dora Exemplo" } });
+    fireEvent.change(valor, { target: { value: "1900,30" } });
+    fireEvent.keyDown(valor, { key: "Escape" });
+    const aviso = await screen.findByRole("dialog", { name: "Descartar alterações?" });
+    fireEvent.click(within(aviso).getByRole("button", { name: "Continuar editando" }));
+    expect((nome as HTMLInputElement).value).toBe("Dora Exemplo");
+    expect((valor as HTMLInputElement).value).toBe("1900,30");
+    fireEvent.click(novo.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar alterações" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(enviados).toHaveLength(0);
+  });
 
   it("envia os dados de contato e do vínculo em um único cadastro sem seleção de papel", async () => {
     const { modal, enviados } = await abrir();
