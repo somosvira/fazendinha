@@ -38,6 +38,21 @@ const c: Catalogo = {
 };
 
 describe("Definições e arquivos da central", () => {
+  it("distingue exames por quatro casas, preserva textos e mantém totais monetários em centavos", () => {
+    const resultado = { id: "resultado", nome: "Resultado", tipo: "texto" };
+    const col = { fonte: "resultadosExames", campo: "resultado" };
+    expect([7.1253, 7.1254, 0, 1.123456, "001", "7.1254"].map((v) => valor(v, resultado, col))).toEqual([
+      "7,1253", "7,1254", "0", "1,123456", "001", "7.1254",
+    ]);
+    const moeda = (id: string, v: number) =>
+      valor(v, { id, nome: id, tipo: "numero", unidade: "R$" }, { fonte: "est-movimentos", campo: id })
+        .replace(/\s/g, " ");
+    expect(moeda("medio", 0.0005)).toBe("R$ 0,0005");
+    expect(moeda("unitario", 0.0005)).toBe("R$ 0,0005");
+    expect(moeda("unitario", 0)).toBe("R$ 0,00");
+    expect(moeda("valor", 8.235)).toBe("R$ 8,24");
+  });
+
   it("mantém os filtros e a ordenação na coluna de origem ao mover ou remover outras colunas", () => {
     const s: Secao = {
       fonte: "leite",

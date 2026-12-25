@@ -292,7 +292,10 @@ async function arrobas(q: Contexto): Promise<Resultado> {
     }),
     avisos: [
       "Categoria na saída ou no corte. Produção = final − inicial + vendas e abates − compras, em arrobas de 30 kg vivos. Desfrute = produção sobre o estoque inicial elegível.",
-      "Pesagem mais próxima até o corte, tolerância de 30 dias, sem extrapolar peso. Exclui empates, lacunas de localização, transferências e saídas sem classificação produtiva. Área total do sítio informada na consulta.",
+      "Pesagem mais próxima até o corte, tolerância de 30 dias, sem extrapolar peso. Exclui empates, lacunas de localização, transferências e saídas sem classificação produtiva.",
+      q.areaHa == null
+        ? "Para calcular a produção por hectare, selecione um sítio e informe a área total na consulta."
+        : "Área total do sítio informada na consulta.",
     ],
   };
 }

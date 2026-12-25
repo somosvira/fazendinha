@@ -1,5 +1,6 @@
 import {
   campo,
+  casasMoeda,
   contextoPeriodo,
   criterios,
   porFonte,
@@ -64,17 +65,18 @@ function dataExcel(ref: string, v: string) {
   return numero(ref, serial, hora ? estilo.dataHora : estilo.data);
 }
 
-function moeda(campo: Campo, col: Coluna) {
-  return campo.unidade === "R$" && col.agregacao !== "contagem";
+function estiloNumero(campo: Campo, col: Coluna) {
+  const casas = casasMoeda(campo, col);
+  return casas === 4 ? estilo.custoUnitario : casas === 2 ? estilo.moeda : estilo.normal;
 }
 
 function celula(ref: string, v: Valor, k: Campo, col: Coluna) {
   if (v == null || v === "" || /^anotacao[1-6]$/.test(k.id)) return "";
   if (typeof v === "boolean") return `<c r="${ref}" t="b"><v>${v ? 1 : 0}</v></c>`;
-  if (typeof v === "number") return numero(ref, v, moeda(k, col) ? estilo.moeda : estilo.normal);
+  if (typeof v === "number") return numero(ref, v, estiloNumero(k, col));
   if (k.tipo === "data") return dataExcel(ref, v);
   if (k.tipo === "numero" && /^-?\d+(?:\.\d+)?$/.test(v))
-    return numero(ref, Number(v), moeda(k, col) ? estilo.moeda : estilo.normal);
+    return numero(ref, Number(v), estiloNumero(k, col));
   return texto(ref, valor(v, k, col));
 }
 
@@ -184,10 +186,10 @@ export function gerarExcel(c: Catalogo, r: Resultado) {
     pacote.adicionar(`xl/worksheets/sheet${abas.length}.xml`, dados(c, r, s, t, escopo, emissao));
     graficosDaTabela(c, s, t).forEach((g, j) => {
       const definicao = s.graficos![j];
-      const moedas = definicao.valores.map(
-        (k) => definicao.calculo !== "contagem" && moeda(campo(c, s.colunas[k]), s.colunas[k]),
+      const estilosValores = definicao.valores.map((k) =>
+        definicao.calculo === "contagem" ? estilo.normal : estiloNumero(campo(c, s.colunas[k]), s.colunas[k]),
       );
-      graficos.push({ ...g, origem: nome + " · " + escopo, moedas });
+      graficos.push({ ...g, origem: nome + " · " + escopo, estilosValores });
     });
   }
   let desenhos = 0;

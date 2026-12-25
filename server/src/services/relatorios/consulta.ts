@@ -121,7 +121,7 @@ function validar(def: Definicao, c: Catalogo) {
     const filtros = s.filtros.map((regra) => {
       const i = regra.indice;
       if (!campos[i]) throw new ErroRelatorio("Coluna de filtro inválida.");
-      return { indice: i, atende: prepararFiltro(regra, tipos[i], campos[i].nome) };
+      return { indice: i, atende: prepararFiltro(regra, tipos[i], campos[i]) };
     });
     return { tipos, filtros };
   });
@@ -197,10 +197,12 @@ function comparar(x: NonNullable<ChaveComparacao>, y: NonNullable<ChaveComparaca
   if (tipo === "texto") return colacao.compare(String(x), String(y)) || (x < y ? -1 : 1);
   return x < y ? -1 : 1;
 }
-function prepararFiltro(f: Filtro, tipo: Tipo, nome: string): (v: Valor) => boolean {
+function prepararFiltro(f: Filtro, tipo: Tipo, campo: Campo): (v: Valor) => boolean {
   if (f.op === "vazio") return vazio;
   if (f.op === "informado") return (v) => !vazio(v);
   if (!f.valor.trim()) throw new ErroRelatorio("Preencha os valores dos filtros.");
+  // A coluna Resultado admite medições e opções. Só converter a busca em linhas com número real.
+  const resultadoMisto = tipo === "texto" && campo.id === "resultado";
   if (f.op === "contem") {
     const busca = normalizar(f.valor);
     return (v) => {
@@ -209,7 +211,8 @@ function prepararFiltro(f: Filtro, tipo: Tipo, nome: string): (v: Valor) => bool
         const dia = data(v, true);
         return dia != null && (dia.includes(busca) || dia.split("-").reverse().join("/").includes(busca));
       }
-      if (tipo === "numero") return String(v).replace(",", ".").includes(busca.replace(",", "."));
+      if (tipo === "numero" || (resultadoMisto && typeof v === "number"))
+        return String(v).replace(",", ".").includes(busca.replace(",", "."));
       const texto = typeof v === "boolean" ? (v ? "Sim" : "Não") : v;
       return normalizar(texto).includes(busca);
     };
@@ -217,14 +220,19 @@ function prepararFiltro(f: Filtro, tipo: Tipo, nome: string): (v: Valor) => bool
   const alvo = chaveComparacao(f.valor, tipo, true);
   if (alvo === null || (tipo === "data" && !z.string().date().safeParse(alvo).success)) {
     const esperado = tipo === "numero" ? "um número válido" : tipo === "data" ? "uma data válida" : "Sim ou Não";
-    throw new ErroRelatorio("Informe " + esperado + " para " + nome + ".");
+    throw new ErroRelatorio("Informe " + esperado + " para " + campo.nome + ".");
   }
+  const medida = resultadoMisto ? chaveComparacao(f.valor, "numero") : null;
   return (v) => {
-    const x = chaveComparacao(v, tipo, true);
+    const numerico = resultadoMisto && typeof v === "number";
+    const tipoLinha = numerico ? "numero" : tipo;
+    const x = chaveComparacao(v, tipoLinha, true);
     if (x === null) return false;
-    if (f.op === "igual") return x === alvo;
-    if (f.op === "diferente") return x !== alvo;
-    const n = comparar(x, alvo, tipo);
+    const esperado = numerico ? medida : alvo;
+    if (f.op === "diferente") return x !== esperado;
+    if (esperado === null) return false;
+    if (f.op === "igual") return x === esperado;
+    const n = comparar(x, esperado, tipoLinha);
     switch (f.op) {
       case "maior":
         return n > 0;
