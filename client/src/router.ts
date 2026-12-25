@@ -72,9 +72,15 @@ const TAB_BY_PATH_LEGADO: Record<string, Tab> = {
 export const DEFAULT_TAB: Tab = "dashboard";
 
 /** Alias da navegação V3: mantém parâmetros, fragmento e uma única entrada de histórico. */
-export function normalizarRotaPecuaria(caminho: string): string {
+export function normalizarRotaLegada(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  // Categorias é um cadastro financeiro. O link anterior deve passar pelo
+  // mesmo controle de acesso e preservar a busca da URL atual.
+  if (path === PATH_BY_TAB.plano) {
+    url.pathname = PATH_BY_TAB.cadastros;
+    url.searchParams.set("aba", "categorias");
+  }
   // Links salvos do editor pecuário abrem o editor comum com a mesma consulta.
   // As emissões e os filtros das consultas especializadas conservam a rota.
   if (path === PATH_BY_TAB["pec-relatorios"]) {
@@ -121,9 +127,9 @@ export function normalizarRotaPecuaria(caminho: string): string {
   }
   return url.pathname + url.search + url.hash;
 }
-export function normalizarLocalizacaoPecuaria(): void {
+export function normalizarLocalizacaoLegada(): void {
   const atual = window.location.pathname + window.location.search + window.location.hash;
-  const destino = normalizarRotaPecuaria(atual);
+  const destino = normalizarRotaLegada(atual);
   if (destino !== atual) window.history.replaceState(window.history.state, "", destino);
 }
 export function isSubrotaPecuaria(tab: Tab, pathname: string): boolean {
@@ -166,7 +172,7 @@ export function urlEtapaVisita(id: string, etapa: EtapaVisita, opcoes: { grupo?:
 /** Atualiza a URL e notifica o roteador leve da aplicação. */
 export function navegarPara(pathname: string): void {
   const anterior = window.location.pathname;
-  window.history.pushState(null, "", normalizarRotaPecuaria(pathname));
+  window.history.pushState(null, "", normalizarRotaLegada(pathname));
   // Outra tela começa no topo: sem isso ela herdava a rolagem da anterior e abria com o
   // cabeçalho fora de vista. Filtros na mesma tela e âncoras (#) mantêm a posição; o
   // voltar do navegador segue a restauração dele.

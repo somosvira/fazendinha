@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  normalizarRotaPecuaria,
+  normalizarRotaLegada,
   entradaDeNovaOperacao,
   isCadastrosRebanho,
   isListaAnimaisRebanho,
@@ -119,12 +119,12 @@ describe("roteamento da pecuária", () => {
   it("leva favoritos do editor anterior à central sem perder fonte, contexto, período e âncora", () => {
     const antigo = "/pecuaria/relatorios?tipo=builder&fonte=custos&sitio=7&inicio=2026-01-01&fim=2026-02-01&animalId=a#resultado";
     const destino = "/relatorios/novo?fonte=custos&inicio=2026-01-01&fim=2026-02-01&animalId=a&propriedadeId=7#resultado";
-    expect(normalizarRotaPecuaria(antigo)).toBe(destino);
-    expect(normalizarRotaPecuaria(destino)).toBe(destino);
-    expect(normalizarRotaPecuaria("/pecuaria/relatorios?tipo=builder")).toBe("/relatorios/novo?fonte=partos");
-    expect(normalizarRotaPecuaria("/pecuaria/relatorios")).toBe("/relatorios");
+    expect(normalizarRotaLegada(antigo)).toBe(destino);
+    expect(normalizarRotaLegada(destino)).toBe(destino);
+    expect(normalizarRotaLegada("/pecuaria/relatorios?tipo=builder")).toBe("/relatorios/novo?fonte=partos");
+    expect(normalizarRotaLegada("/pecuaria/relatorios")).toBe("/relatorios");
     const historico = "/pecuaria/relatorios?tipo=indicadores&sitio=7#emissoes";
-    expect(normalizarRotaPecuaria(historico)).toBe(historico);
+    expect(normalizarRotaLegada(historico)).toBe(historico);
   });
   it("converte a aba do rebanho v1 para o pathname canônico", () => {
     expect(tabToPath("pec-rebanho")).toBe("/pecuaria/rebanho");
@@ -246,7 +246,7 @@ describe("percursos da visita",()=>{
 it("relatórios pecuários têm área própria e política antiga mantém filtros no destino de configurações", () => {
   expect(pathToTab("/pecuaria/relatorios")).toBe("pec-relatorios");
   expect(tabToPath("pec-relatorios")).toBe("/pecuaria/relatorios");
-  expect(normalizarRotaPecuaria("/pecuaria/reproducao?rotina=configuracao&sitio=7#historico")).toBe("/configuracoes/pecuaria/reproducao/politica?sitio=7#historico");
+  expect(normalizarRotaLegada("/pecuaria/reproducao?rotina=configuracao&sitio=7#historico")).toBe("/configuracoes/pecuaria/reproducao/politica?sitio=7#historico");
 });
 
 
@@ -259,8 +259,8 @@ describe("rotas individuais dos protocolos", () => {
 });
 
 it("unifica links antigos da Nutrição preservando contexto e detalhes", () => {
- expect(normalizarRotaPecuaria("/pecuaria/nutricao?aba=mensal&mesId=m&propriedadeId=1#dias")).toBe("/pecuaria/nutricao?aba=fechamentos&mesId=m&propriedadeId=1#dias");
- expect(normalizarRotaPecuaria("/pecuaria/rebanho/nutricao?aba=configuracao&propriedadeId=2")).toBe("/configuracoes/pecuaria/nutricao/fechamento?propriedadeId=2");
+ expect(normalizarRotaLegada("/pecuaria/nutricao?aba=mensal&mesId=m&propriedadeId=1#dias")).toBe("/pecuaria/nutricao?aba=fechamentos&mesId=m&propriedadeId=1#dias");
+ expect(normalizarRotaLegada("/pecuaria/rebanho/nutricao?aba=configuracao&propriedadeId=2")).toBe("/configuracoes/pecuaria/nutricao/fechamento?propriedadeId=2");
  expect(pathToTab("/configuracoes/pecuaria/nutricao/fechamento")).toBe("config");
 });
 

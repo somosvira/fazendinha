@@ -211,3 +211,11 @@ it("abre arremates para uma conta restrita a Leilões", () => {
   expect(podeAcessarCaminho({ ...usuario, flags: ["lancar"] }, novo)).toBe(true);
   expect(podeAcessarCaminho({ ...usuarioFinanceiro, flags: ["lancar"] }, novo)).toBe(false);
 });
+
+it("resolve o link antigo de Categorias com os filtros e a permissão de cadastros", () => {
+  const antigo = "/financeiro/configuracoes/categorias?busca=Sal";
+  expect(podeAcessarCaminho(usuarioFinanceiro, antigo)).toBe(false);
+  const cadastro = { ...usuarioFinanceiro, abas: ["cadastros"] };
+  expect(podeAcessarCaminho(cadastro, antigo)).toBe(true);
+  expect(destinoDepoisDoLogin(antigo, cadastro)).toBe("/financeiro/configuracoes?busca=Sal&aba=categorias");
+});

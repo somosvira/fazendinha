@@ -3,7 +3,7 @@ import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
 import { pecuariaSomenteLeitura, areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
-import { isConfiguracaoFolha, isNovoAnimalRebanho, isNovoArremate, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
+import { isConfiguracaoFolha, isNovoAnimalRebanho, isNovoArremate, pathToTab, tabToPath, normalizarRotaLegada, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
 import { modoAppAtivo, somenteConsulta, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
@@ -83,7 +83,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
 }
 
 export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boolean {
-  const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
+  const url = new URL(normalizarRotaLegada(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
   if (isNovoArremate(url.pathname) && !usuario.dono && !usuario.flags.includes("lancar")) return false;
   const tablet = /^\/pecuaria\/sanidade\/tablet(?:\/(aprovacao|templates))?\/?$/.exec(url.pathname);
@@ -118,7 +118,7 @@ export function destinoDepoisDoLogin(rawReturnTo: string | null | undefined, usu
   if (!interno) return paginaInicialAutorizada(usuario);
   const pathname = new URL(interno, "https://terrano.internal").pathname;
   const tab = pathToTab(pathname);
-  return tab && podeAcessarCaminho(usuario, interno) ? normalizarRotaPecuaria(interno) : paginaInicialAutorizada(usuario);
+  return tab && podeAcessarCaminho(usuario, interno) ? normalizarRotaLegada(interno) : paginaInicialAutorizada(usuario);
 }
 
 export function urlSigninPara(pathname: string, search = ""): string {

@@ -6,28 +6,12 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  IndicadorMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PAPEIS, type User } from "../data/acessos";
-
-function Chevron({ className }: { className?: string }) {
-  return (
-    <svg
-      className={cn("h-3 w-3 opacity-70 transition-transform group-data-[state=open]:rotate-180", className)}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
 
 /* ícones do menu de conta (contorno, 17px) */
 const AccIcon = {
@@ -79,7 +63,7 @@ export function UserPicker({ user, onPreferencias, onAcessos, onSair }: {
             <span className="text-[13.5px] font-semibold text-ink">{user.nome.split(" ")[0]}</span>
             <span className="text-[11px] text-ink-mute">{papelNome(user)}</span>
           </span>
-          <Chevron className="text-ink-mute max-[760px]:hidden" />
+          <IndicadorMenu className="text-ink-mute max-[760px]:hidden" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[240px] rounded-[11px] p-1.5">
@@ -145,7 +129,7 @@ export function Header({ user, mobileOpen, onMobileToggle, colapsada, onToggleCo
       )}
 
       {onAbrirBusca && (
-        <button className="app-header-busca" type="button" aria-haspopup="dialog"
+        <button className="app-header-busca" type="button" aria-label="Buscar no Terrano" aria-haspopup="dialog"
           aria-keyshortcuts="Control+k Meta+k" onClick={onAbrirBusca}>
           <Search size={17} aria-hidden />
           <span>Buscar no Terrano</span>

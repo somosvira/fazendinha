@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  IndicadorMenu,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -30,23 +31,6 @@ export const ROTULO_TODOS = "Todos os sítios";
 export function rotuloEscopo(ativos: { id: number; nome: string }[], propAtiva: number | null): string {
   const sitioAtual = propAtiva != null ? ativos.find((p) => p.id === propAtiva) : null;
   return sitioAtual ? sitioAtual.nome : ativos.length >= 2 ? ROTULO_TODOS : ativos[0]?.nome ?? "Fazenda";
-}
-
-function Chevron({ className }: { className?: string }) {
-  return (
-    <svg
-      className={cn("h-3 w-3 opacity-70 transition-transform group-data-[state=open]:rotate-180", className)}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
 }
 
 /** Conteúdo do menu (opções de sítio) — compartilhado por qualquer trigger. */
@@ -137,10 +121,10 @@ export function AppFarmPicker({ propAtiva, onTrocarProp }: {
         <button type="button" className="app-movel-sitio group" aria-label={`Sítio ativo: ${rotulo}`}>
           {consolidado ? <Layers size={16} aria-hidden /> : <House size={16} aria-hidden />}
           <span>{rotulo}</span>
-          <Chevron />
+          <IndicadorMenu />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[260px] max-w-[calc(100vw-24px)] rounded-[6px] p-0">
+      <DropdownMenuContent align="start" className="min-w-[min(260px,calc(100vw-24px))] rounded-[6px] p-0">
         <FarmMenuItems propAtiva={propAtiva} onTrocarProp={onTrocarProp} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -197,10 +181,10 @@ export function EscopoSitioTopo({ propAtiva, onTrocarProp, onGerenciar, global }
           {consolidado ? <Layers size={16} aria-hidden /> : <House size={16} aria-hidden />}
           <span className="app-header-escopo-rotulo">{consolidado ? "Dados de" : "Sítio"}</span>
           <strong>{rotulo}</strong>
-          <Chevron />
+          <IndicadorMenu />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[280px] max-w-[360px] rounded-[6px] p-0">
+      <DropdownMenuContent align="end" className="min-w-[min(280px,calc(100vw-24px))] max-w-[min(360px,calc(100vw-24px))] rounded-[6px] p-0">
         <FarmMenuItems propAtiva={propAtiva} onTrocarProp={onTrocarProp} onGerenciar={onGerenciar} />
       </DropdownMenuContent>
     </DropdownMenu>

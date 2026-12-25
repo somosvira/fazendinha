@@ -16,7 +16,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, isSubrotaPecuaria, isSubrotaLeiloes } from "./router";
+import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoLegada, isSubrotaPecuaria, isSubrotaLeiloes } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -197,7 +197,7 @@ export function App() {
   // Aba inicial vem da URL (deep-link / reload); cai no dashboard se a rota não
   // casar. Guard de `window` p/ render fora do browser (smoke test SSR).
   const [tab, setTab] = useState<Tab>(() =>
-    (typeof window === "undefined" ? null : (normalizarLocalizacaoPecuaria(), pathToTab(window.location.pathname))) ?? DEFAULT_TAB,
+    (typeof window === "undefined" ? null : (normalizarLocalizacaoLegada(), pathToTab(window.location.pathname))) ?? DEFAULT_TAB,
   );
   const tabAtual = useRef(tab);
   tabAtual.current = tab;
@@ -512,7 +512,7 @@ export function App() {
   // Botões voltar/avançar restauram pathname + filtros como uma única rota.
   useEffect(() => {
     const onPop = () => {
-      normalizarLocalizacaoPecuaria();
+      normalizarLocalizacaoLegada();
       const sp = new URLSearchParams(window.location.search);
       const t = pathToTab(window.location.pathname);
       const sitioDaUrl = sitioDaConsulta(sp);
