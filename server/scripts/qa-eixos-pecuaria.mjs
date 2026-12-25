@@ -360,4 +360,100 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(salvo.fases[0].desde.toISOString().slice(0, 10), hoje);
     assert.equal(salvo.fases[0].ate, null);
   });
+
+  await verificar("Ciclo da matriz · conferir cobertura, gestação, filiação, lactação e ordenha na mesma ficha", async () => {
+    const dataEntrada = deslocar(hoje, -310);
+    const animal = await criarAnimal("ciclo", { dataEntrada });
+    const touro = await criarAnimal("touro", { sexo: "M", dataEntrada });
+    const animalId = animal.id;
+    const fato = dias => ({ chave: randomUUID(), animalId, data: deslocar(hoje, dias) });
+    const conferirFase = async (situacao, rotulo, tentativasCiclo) => {
+      const painel = await consultar("/reproducao/animais/" + animalId, {});
+      assert.equal(painel.animais.length, 1);
+      const [matriz] = painel.animais;
+      assert.equal(matriz.animalId, animalId);
+      assert.equal(matriz.situacao, situacao);
+      assert.equal(matriz.contextoTemporal.situacaoReprodutiva, situacao);
+      assert.equal(matriz.tentativasCiclo, tentativasCiclo);
+      await ficha(animalId, "reproducao");
+      await page.locator(".miolo").getByText(rotulo, { exact: true }).waitFor();
+      return matriz;
+    };
+    await preparar("/reproducao/situacoes-iniciais", {
+      ...fato(-309), situacao: "VAZIA", classeReprodutiva: "NOVILHA", observacao: "Novilha sem parto no histórico de entrada",
+    });
+    await preparar("/reproducao/toques-aptidao", { ...fato(-297), resultado: "APTO", responsavel: "Veterinária de teste" });
+    await conferirFase("VAZIA", "Vazia", 0);
+    const cobertura = { animalId, data: deslocar(hoje, -296), tipo: "COBERTURA" };
+    const sanidade = await consultar("/reproducao/tentativas/situacao-sanitaria", cobertura);
+    assert.equal(sanidade.aptidao, "APTA");
+    assert.equal(sanidade.avaliacao, "SEM_ALERTAS");
+    const tentativa = await preparar("/reproducao/tentativas", {
+      ...cobertura, chave: randomUUID(), origem: "DOCUMENTADA", touroId: touro.id,
+      justificativaSemOrigem: "Cobertura observada no pasto", revisaoSanitaria: sanidade.revisaoSanitaria,
+    });
+    const aguardando = await conferirFase("AGUARDANDO_DIAGNOSTICO", "Aguardando diagnóstico", 1);
+    assert.equal(aguardando.ultimaTentativa.id, tentativa.id);
+    const dg = await preparar("/reproducao/avaliacoes", {
+      ...fato(-262), resultado: "POSITIVO", tentativaId: tentativa.id, responsavel: "Veterinária de teste",
+    });
+    assert.ok(dg.gestacaoId);
+    const gestante = await conferirFase("GESTANTE", "Gestante", 1);
+    assert.equal(gestante.gestacao.id, dg.gestacaoId);
+    assert.equal(gestante.idadeGestacionalDias, 296);
+    assert.equal(gestante.diasDesdeConfirmacao, 262);
+    const parto = await preparar("/reproducao/partos", {
+      ...fato(-11), gestacaoId: dg.gestacaoId, tipo: "NORMAL",
+      crias: [{ viva: true, sexo: "F", aptidao: "LEITE", brinco: "QA-filha-" + sufixo }],
+    });
+    const gestacao = await prisma.gestacaoAnimal.findUniqueOrThrow({ where: { id: dg.gestacaoId } });
+    assert.equal(gestacao.tentativaId, tentativa.id);
+    assert.equal(gestacao.encerradaEm.toISOString().slice(0, 10), deslocar(hoje, -11));
+    assert.equal(gestacao.tipoEncerramento, "PARTO");
+    const cria = await prisma.criaParto.findFirstOrThrow({ where: { partoId: parto.id } });
+    const filha = await prisma.animal.findUniqueOrThrow({ where: { id: cria.animalId } });
+    assert.equal(filha.maeId, animalId);
+    assert.equal(filha.paiId, touro.id);
+    const posParto = await conferirFase("VAZIA", "Vazia", 0);
+    assert.equal(posParto.gestacao, null);
+    assert.equal(posParto.partos, 1);
+    assert.equal(posParto.del, 11);
+    assert.equal(posParto.situacaoProdutiva, "LACTANTE");
+    const lactacao = posParto.contextoTemporal.lactacaoVigente;
+    assert.equal(lactacao.partoId, parto.id);
+
+    // A folha mede produção. A aferição de referência da ficha não deve somar
+    // outro volume à folha nem ao denominador usado para apurar custo por litro.
+    const dataOperacional = hoje;
+    const folha = await consultar("/leite/folha", { dataOperacional });
+    assert.ok(folha.sessoes.length);
+    const incluir = !folha.animais.some(a => a.animalId === animalId);
+    const medicoes = folha.sessoes.map(({ posicaoId }) => ({ animalId, posicaoId, estado: "MEDIDO", litros: 7.125 }));
+    await preparar("/leite/folha", {
+      chave: randomUUID(), dataOperacional, versaoEsperada: folha.versao, medicoes,
+      ...(incluir ? { animaisAdicionar: [animalId], motivoCorrecao: "Lactação iniciada após o fechamento da população" } : {}),
+    });
+    const medidas = await prisma.medicaoLeite.findMany({ where: { participante: { animalId }, sessao: { dia: { propriedadeId, dataOperacional: new Date(dataOperacional) } } } });
+    assert.equal(medidas.length, medicoes.length);
+    for (const medida of medidas) {
+      assert.equal(medida.lactacaoId, lactacao.id);
+      assert.equal(medida.litros.toString(), "7.125");
+    }
+    await ficha(animalId, "producao");
+    const atual = page.locator("#lactacao-atual-animal");
+    await botao(atual, "Ver datas da lactação").getByText("11", { exact: true }).waitFor();
+    await botao(atual, "Registrar aferição").click();
+    await page.getByPlaceholder("Informe os litros").fill("17,5");
+    const salvar = botao(page, "Salvar aferição");
+    await page.getByRole("checkbox", { name: "Registrar outra aferição nesta data" }).waitFor();
+    assert.equal(await salvar.isDisabled(), true);
+    await page.getByRole("checkbox", { name: "Registrar outra aferição nesta data" }).check();
+    await gravar(salvar, `/leite/animais/${animalId}/afericoes`);
+    const referencia = await prisma.afericaoReferenciaLeite.findFirstOrThrow({ where: { propriedadeId, animalId } });
+    assert.equal(referencia.lactacaoId, lactacao.id);
+    assert.equal(referencia.litros.toString(), "17.5");
+    const leite = await consultar("/leite/custos", { animalId, inicio: dataOperacional, fim: dataOperacional });
+    assert.equal(leite.consolidado.producao.litros, 7.125 * medicoes.length);
+    assert.equal(leite.consolidado.producao.pendentes, 0);
+  });
 }
