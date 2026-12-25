@@ -187,7 +187,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     const custo = custoInformado(produto, entrada.custo);
     const dados = { produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca,
       ...(partidas ? { partidas } : {}), ...custo };
-    return [{ dados, chave: JSON.stringify([dados, entrada.lote]) }];
+    return [{ dados, comCusto: custo !== null, chave: JSON.stringify([dados, entrada.lote]) }];
   });
   const chaves = new Map(consultas.map(c => [c.dados.produtoId, c.chave]));
   // Uma edição afeta apenas a prévia daquele produto. Linhas ocultas pela
@@ -219,14 +219,14 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       }
       return novas;
     });
-    for (const { dados, chave } of consultas) {
+    for (const { dados, comCusto, chave } of consultas) {
       const id = dados.produtoId;
       if (ativas.has(id)) continue;
       const controle = new AbortController();
       const receber = (previa: PreviaAjusteDTO) => {
         if (controle.signal.aborted || !mesmoEscopo()) return;
         // Um erro ao validar o preço precisa deixar esse mesmo campo editável.
-        if (previa.impedimento && (dados.custoEmbalagem != null || dados.custoUnitario != null)) {
+        if (previa.impedimento && comCusto) {
           previa = { ...previa, semBase: true };
         }
         setPrevias(atual => ({ ...atual, [id]: { chave, previa } }));
