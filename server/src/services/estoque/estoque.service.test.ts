@@ -224,6 +224,34 @@ describe("ajustarContagem — conferência rápida", () => {
     mocks.saldosValor.mockResolvedValue([]);
   }
 
+  it.each([1000, -1000])("recusa a diferença %s quando a embalagem muda sem alterar saldo nem base de custo", async diferenca => {
+    prepararFrasco("500");
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(1000) }]);
+    mocks.saldosValor.mockResolvedValue([{ id: "base", quantidade: new Prisma.Decimal(1000), valor: new Prisma.Decimal("12.98") }]);
+    const dados = { produtoId: produto.id, diferenca, saldoEsperado: 1000, observacao: "Conferência de estoque",
+      medidaEmbalagem: { unidade: "ML", fator: "1000" } };
+    const previa = { ...previaAjusteSchema.parse(dados), propriedadeId: 1 };
+    const entrada = { ...ajusteContagemSchema.parse(dados), propriedadeId: 1 };
+    await expect(ajustarContagem(entrada)).rejects.toMatchObject({ code: "CONFLITO", campo: "medidaEmbalagem" });
+    await expect(previaAjuste(previa)).resolves.toMatchObject({ impedimento: expect.stringContaining("embalagem mudou") });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    expect(mocks.opCreate).not.toHaveBeenCalled();
+  });
+
+  it("a medida física do frasco participa da chave e não exige informar custo", async () => {
+    prepararFrasco();
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(1000) }]);
+    mocks.saldosValor.mockResolvedValue([{ id: "base", quantidade: new Prisma.Decimal(1000), valor: new Prisma.Decimal("12.98") }]);
+    const dados = { chave: uid(77), produtoId: produto.id, diferenca: 1000, saldoEsperado: 1000, observacao: "Conferência de estoque" };
+    const comMedida = (fator: string) => ({ ...ajusteContagemSchema.parse({ ...dados, medidaEmbalagem: { unidade: "ML", fator } }), propriedadeId: 1 });
+    const recibo = await ajustarContagem(comMedida("1000"));
+    expect(recibo).toMatchObject({ quantidadeContada: 2000, valorTotal: 12.98 });
+    mocks.auditFindFirst.mockResolvedValue(mocks.auditCreate.mock.calls[0][0].data);
+    await expect(ajustarContagem(comMedida("1000"))).resolves.toEqual(recibo);
+    await expect(ajustarContagem(comMedida("500"))).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.movCreate).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["1000", 12.98, 1000, "12.98", "0.0130"],
     ["500", 35.26, 1000, "70.52", "0.0705"],

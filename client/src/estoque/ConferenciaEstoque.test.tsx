@@ -376,6 +376,25 @@ describe("conferência rápida do estoque", () => {
     expect((screen.getByRole("textbox", { name: "Somar ou retirar de Banamine" }) as HTMLInputElement).value).toBe("-1");
   });
 
+  it("protege a medida da embalagem mesmo sem permissão para consultar ou informar preços", async () => {
+    vi.mocked(podeVerValoresFinanceiros).mockReturnValue(false);
+    const frasco = saldo({ unidade: "ML", unidadeContagem: null, unidadePrincipal: "EMBALAGEM", fatorCaixa: "1000",
+      rotuloRetirada: "Frasco", custoMedio: null, valor: null, saldo: 1000 });
+    vi.mocked(previaAjusteEstoque).mockResolvedValue(previa({ saldoAnterior: 1000, saldoNovo: 2000, diferenca: 1000, valorTotal: null, custoUnitario: null }));
+    vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 1000, quantidadeContada: 2000, diferenca: 1000, valorTotal: null, custoUnitario: null });
+    render(<ConferenciaEstoque saldos={[frasco]} onConfirmado={vi.fn()} autoFoco={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar Azium" }));
+    await aguardarPrevia();
+    const dados = { produtoId: "p1", saldoEsperado: 1000, diferenca: 1000, medidaEmbalagem: { fator: "1000", unidade: "ML" } };
+    expect(previaAjusteEstoque).toHaveBeenLastCalledWith(dados, expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    const modal = await screen.findByRole("dialog", { name: "Revisar 1 ajuste" });
+    expect(within(modal).queryByText(/R\$/)).toBeNull();
+    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar 1 ajuste" }));
+    await waitFor(() => expect(confirmarAjusteConferencia).toHaveBeenCalledWith(expect.objectContaining(dados)));
+    expect(vi.mocked(confirmarAjusteConferencia).mock.calls[0][0]).not.toHaveProperty("custoEmbalagem");
+  });
+
   it("sem permissão de valores, não mostra custo nem efeito em reais", async () => {
     vi.mocked(podeVerValoresFinanceiros).mockReturnValue(false);
     render(<ConferenciaEstoque saldos={[saldo({})]} onConfirmado={vi.fn()} autoFoco={false} />);

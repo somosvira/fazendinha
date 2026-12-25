@@ -312,6 +312,7 @@ export type AjusteConferenciaInput = {
   produtoId: string; saldoEsperado: number; observacao: string;
   diferenca?: number; quantidadeContada?: number;
   custoUnitario?: number; referenciaValor?: string; evidenciaValor?: string;
+  medidaEmbalagem?: { unidade: UnidadeMedida; fator: string };
   custoEmbalagem?: { valor: number; unidade: UnidadeMedida; fator: string };
   /** Produto com lotes: o lote que recebe ou perde a diferença (lote novo vai só com a validade). */
   partidas?: Array<{ partidaId: string; quantidade: number } | { validade: string | null; quantidade: number }>;
@@ -325,7 +326,7 @@ export type PreviaAjusteDTO = {
   estimado: boolean;
   valorTotal: number | null; custoUnitario: number | null; impedimento: string | null;
 };
-export const previaAjusteEstoque = (input: Pick<AjusteConferenciaInput, "produtoId" | "saldoEsperado" | "diferenca" | "quantidadeContada" | "custoUnitario" | "custoEmbalagem" | "partidas">, signal?: AbortSignal) =>
+export const previaAjusteEstoque = (input: Pick<AjusteConferenciaInput, "produtoId" | "saldoEsperado" | "diferenca" | "quantidadeContada" | "custoUnitario" | "custoEmbalagem" | "medidaEmbalagem" | "partidas">, signal?: AbortSignal) =>
   req<PreviaAjusteDTO>("/estoque/ajustes/previa", { method: "POST", body: JSON.stringify(input), signal });
 export const confirmarAjusteConferencia = (input: AjusteConferenciaInput) =>
   req<AjusteConferenciaResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });

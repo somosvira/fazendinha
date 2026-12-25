@@ -56,10 +56,15 @@ export function diferencaDaLinha(produto: SaldoDTO, modo: ModoConferencia, valor
   return delta === 0 ? null : delta / MILESIMOS;
 }
 
+function medidaDaConferencia(produto: SaldoDTO) {
+  return usaEmbalagemPrincipal(produto) ? { unidade: produto.unidade, fator: String(fatorEmbalagem(produto)) } : null;
+}
+
 function custoInformado(produto: SaldoDTO, custoTexto: string) {
   const custo = lerNumero(custoTexto);
   if (custo == null || custo < 0) return null;
-  if (usaEmbalagemPrincipal(produto)) return { custoEmbalagem: { valor: custo, unidade: produto.unidade, fator: String(fatorEmbalagem(produto)) } };
+  const medida = medidaDaConferencia(produto);
+  if (medida) return { custoEmbalagem: { valor: custo, ...medida } };
   return { custoUnitario: Math.round(custo * 10000) / 10000 };
 }
 
@@ -185,8 +190,9 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     const partidas = partidasDaLinha(produto, entrada, diferenca);
     if (produto.rastrearPartidas && !partidas) return [];
     const custo = custoInformado(produto, entrada.custo);
+    const medidaEmbalagem = custo == null ? medidaDaConferencia(produto) : null;
     const dados = { produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca,
-      ...(partidas ? { partidas } : {}), ...custo };
+      ...(partidas ? { partidas } : {}), ...(medidaEmbalagem ? { medidaEmbalagem } : {}), ...custo };
     return [{ dados, comCusto: custo !== null, chave: JSON.stringify([dados, entrada.lote]) }];
   });
   const chaves = new Map(consultas.map(c => [c.dados.produtoId, c.chave]));
@@ -327,13 +333,15 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
         continue;
       }
       const previa = previaPronta(id)!;
-      const custo = custoInformado(produto, entrada.custo);
+      const custo = previa.semBase ? custoInformado(produto, entrada.custo) : null;
+      const medidaEmbalagem = custo == null ? medidaDaConferencia(produto) : null;
       const partidas = partidasDaLinha(produto, entrada, diferenca);
       const tentativa = entrada.reenvio ?? {
         produto, previa, lote: rotuloLote(produto, entrada, diferenca),
         dados: { chave: crypto.randomUUID(), produtoId: id, saldoEsperado: saldoConferido(produto), diferenca, observacao: justificativa.trim(),
           ...(partidas ? { partidas } : {}),
-          ...(previa.semBase && custo != null ? { ...custo, referenciaValor: entrada.origem.trim().slice(0, 200), evidenciaValor: entrada.origem.trim() } : {}) },
+          ...(medidaEmbalagem ? { medidaEmbalagem } : {}),
+          ...(custo != null ? { ...custo, referenciaValor: entrada.origem.trim().slice(0, 200), evidenciaValor: entrada.origem.trim() } : {}) },
       };
       try {
         const r = await confirmarAjusteConferencia(tentativa.dados);

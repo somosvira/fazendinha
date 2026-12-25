@@ -64,11 +64,13 @@ export const movimentoSchema = z
   })
   .superRefine(refinarProdutoOuCatalogo({ obrigatorio: true, campoCategoriaAdocao: "categoriaId" }));
 export type MovimentoInput = z.infer<typeof movimentoSchema>;
-const custoEmbalagemSchema = z.object({
-  valor: custoInformadoSchema,
+// A diferença já vem convertida à unidade do estoque. A medida confere
+// o cadastro que a originou, inclusive quando o operador não vê preços.
+const medidaEmbalagemSchema = z.object({
   unidade: z.nativeEnum(UnidadeMedida),
   fator: conteudoEmbalagemSchema,
 }).strict();
+const custoEmbalagemSchema = medidaEmbalagemSchema.extend({ valor: custoInformadoSchema });
 type CustoInformado = { custoUnitario?: number; custoEmbalagem?: z.infer<typeof custoEmbalagemSchema> };
 type MovimentoTxInput = CustoInformado & Omit<MovimentoInput, "produtoId" | "produtoCatalogoId" | "categoriaId" | "data"> & { produtoId: string; data: Date };
 
@@ -89,6 +91,7 @@ export const previaAjusteSchema = z.object({
   produtoId: z.string().uuid(),
   quantidadeContada: quantidadeAjusteSchema(false, true).optional(),
   diferenca: quantidadeAjusteSchema(true, false).optional(),
+  medidaEmbalagem: medidaEmbalagemSchema.optional(),
   saldoEsperado: quantidadeAjusteSchema(true, true),
   data: naoFutura.optional(),
   propriedadeId: z.number().int().positive().optional(),
@@ -102,6 +105,7 @@ export const ajusteContagemSchema = z.object({
   produtoId: z.string().uuid(),
   quantidadeContada: quantidadeAjusteSchema(false, true).optional(),
   diferenca: quantidadeAjusteSchema(true, false).optional(),
+  medidaEmbalagem: medidaEmbalagemSchema.optional(),
   saldoEsperado: quantidadeAjusteSchema(true, true),
   ...custoPrimeiraEntrada,
   data: naoFutura.optional(),
@@ -627,7 +631,7 @@ export async function registrarMovimento(input: MovimentoInput & { usuarioId?: n
 
 type ProdutoEmbalagem = Parameters<typeof resolverEmbalagemRetirada>[0];
 
-function conferirFator(produto: ProdutoEmbalagem, medida: { unidade: UnidadeMedida; fator: string }, campo: "contagemEmbalagem" | "custoEmbalagem") {
+function conferirFator(produto: ProdutoEmbalagem, medida: { unidade: UnidadeMedida; fator: string }, campo: "contagemEmbalagem" | "custoEmbalagem" | "medidaEmbalagem") {
   const fator = resolverEmbalagemRetirada(produto)?.fator ?? resolverEmbalagemProduto(produto)?.conteudoEstoque;
   if (medida.unidade !== produto.unidade || !fator?.eq(medida.fator)) {
     throw new EstoqueError("CONFLITO", "A unidade ou o conteúdo da embalagem mudou. Atualize o cadastro e confira a contagem.", campo);
@@ -774,7 +778,7 @@ export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & {
     const produto = await tx.produto.findFirst({ where: { id: input.produtoId, ativo: true }, select: {
       id: true, rastrearPartidas: true, unidade: true, unidadePrincipal: true, unidadeContagem: true, controlePorCaixa: true,
       servico: true, apresentacao: true, conteudoEmbalagem: true, unidadeConteudoEmbalagem: true, rotuloEmbalagem: true,
-      produtoCatalogo: input.custoEmbalagem ? { select: selecionarEmbalagemCatalogo } : false,
+      produtoCatalogo: input.custoEmbalagem || input.medidaEmbalagem ? { select: selecionarEmbalagemCatalogo } : false,
     } });
     if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto ativo não encontrado");
     const saldo = await saldoAjusteTx(tx, produto.id, input.propriedadeId, data);
@@ -785,6 +789,7 @@ export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & {
     if (delta.isZero()) return { ...resposta, valorTotal: 0 };
     if (saldo.plus(delta).isNegative()) return { ...resposta, impedimento: `A retirada passa do saldo: há ${saldo.toNumber().toLocaleString("pt-BR")} no estoque.` };
     try {
+      if (input.medidaEmbalagem) conferirFator(produto, input.medidaEmbalagem, "medidaEmbalagem");
       let valor: Prisma.Decimal;
       const escolha = input.partidas?.[0];
       let loteId: string | undefined;
@@ -843,6 +848,7 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
         produtoCatalogo: { select: selecionarEmbalagemCatalogo },
       } });
       if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto ativo não encontrado");
+      if (input.medidaEmbalagem) conferirFator(produto, input.medidaEmbalagem, "medidaEmbalagem");
       const saldo = await saldoAjusteTx(tx, input.produtoId, propriedadeId, data);
       const contada = input.diferenca != null ? saldo.plus(input.diferenca) : conferirContagem(produto, input);
       if (contada.isNegative()) throw new EstoqueError("VALIDACAO", `A retirada passa do saldo: há ${saldo.toNumber().toLocaleString("pt-BR")} no estoque.`, "diferenca");
@@ -857,6 +863,7 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
         antes: { produtoId: produto.id, propriedadeId, quantidade: saldo.toNumber() },
         depois: { quantidade: contada.toNumber(), diferenca: delta.toNumber(), movimentoId: resultado.id, valorTotal: resultado.valorTotal,
           ...(confirmacao ? { ...confirmacao.identidade, recibo } : {}),
+          ...(input.medidaEmbalagem ? { medidaEmbalagem: input.medidaEmbalagem } : {}),
           ...(input.custoEmbalagem ? { custoEmbalagem: input.custoEmbalagem } : {}),
           ...(input.contagemEmbalagem ? { contagemEmbalagem: input.contagemEmbalagem } : {}) } });
       return recibo;
