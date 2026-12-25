@@ -795,8 +795,17 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     }
     await ir("/sanidade?aba=agenda&visaoAgenda=rodadas&rodadaId=" + recibo.id);
     const detalhe = page.locator(".sanidade-ciclo-detalhe");
-    await detalhe.getByText("Gestão das participações", { exact: true }).click();
-    for (const animal of [a, b]) await detalhe.locator(`a[href$="/animais/${animal.id}"]`).filter({ hasText: animal.brinco }).first().waitFor();
+    await detalhe.getByText(nome, { exact: true }).waitFor();
+    for (const dia of [0, 7]) {
+      const etapa = detalhe.getByRole("button", { name: new RegExp("Conferência D" + dia + ".*2 pendentes") });
+      if (dia) await etapa.click();
+      else await etapa.waitFor();
+      for (const [animal, data] of [[a, hoje], [b, ontem]]) {
+        const prevista = deslocar(data, dia).split("-").reverse().join("/");
+        const linha = detalhe.locator(".protocolo-tarefas tr").filter({ hasText: animal.brinco });
+        await linha.getByText(prevista, { exact: true }).waitFor();
+      }
+    }
   });
 
   await verificar("Planilha de aplicação · baixar 1 e 2 mL, zerar o estoque e reabrir as carências das duas matrizes", async () => {
