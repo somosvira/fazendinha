@@ -46,6 +46,9 @@ describe("modo app do celular", () => {
 
   it("libera só a consulta do Financeiro (sem configurações nem formulários de criação), e do Estoque, mesmo para o dono", () => {
     definirModoAppParaTeste(true);
+    for (const caminho of ["/relatorios", "/relatorios/novo", "/relatorios/modelos/1004", "/pecuaria/relatorios?tipo=builder"]) {
+      expect(podeAcessarCaminho(dono, caminho), caminho).toBe(false);
+    }
     for (const caminho of ["/financeiro", "/financeiro/gastos-recorrentes", "/gestao/pessoas", "/financeiro/operacoes", "/financeiro/contas", "/financeiro/balanco", "/financeiro/relatorios", "/estoque", "/estoque/produtos/abc"]) {
       expect(podeAcessarCaminho(dono, caminho), caminho).toBe(true);
     }

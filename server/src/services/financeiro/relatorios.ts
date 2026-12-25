@@ -116,20 +116,23 @@ async function carregarCadastros(configuracao: ConfiguracaoRelatorioFinanceiro) 
   const parceiroIds = configuracao.parceiroIds.filter(semSentinela);
   const grupoIds = configuracao.grupoIds.filter(semSentinela);
   const [categorias, centrosCusto, parceiros, grupos] = await Promise.all([
-    categoriaIds.length ? prisma.categoria.findMany({ where: { id: { in: categoriaIds } }, select: { id: true, nome: true } }) : [],
-    centroCustoIds.length ? prisma.centroCusto.findMany({ where: { id: { in: centroCustoIds } }, select: { id: true, nome: true } }) : [],
+    // A composição e o gerencial já precisam dos cadastros completos. A mesma
+    // leitura valida os filtros e mantém os nomes consistentes no documento.
+    prisma.categoria.findMany({ select: { id: true, nome: true, grupo: { select: { id: true, nome: true } } } }),
+    prisma.centroCusto.findMany({ select: { id: true, nome: true } }),
     parceiroIds.length ? prisma.parceiro.findMany({ where: { id: { in: parceiroIds } }, select: { id: true, nome: true } }) : [],
     grupoIds.length ? prisma.grupoCategoria.findMany({ where: { id: { in: grupoIds } }, select: { id: true, nome: true } }) : [],
   ]);
-  if (categorias.length !== categoriaIds.length) throw new FinanceiroError("VALIDACAO", "Uma das categorias selecionadas não existe mais", "categoriaIds");
-  if (centrosCusto.length !== centroCustoIds.length) throw new FinanceiroError("VALIDACAO", "Um dos centros de custo selecionados não existe mais", "centroCustoIds");
+  const gruposPorCategoria = new Map(categorias.map(c => [c.id, c.grupo]));
+  const nomesCentro = new Map(centrosCusto.map(c => [c.id, c.nome]));
+  if (categoriaIds.some(id => !gruposPorCategoria.has(id))) throw new FinanceiroError("VALIDACAO", "Uma das categorias selecionadas não existe mais", "categoriaIds");
+  if (centroCustoIds.some(id => !nomesCentro.has(id))) throw new FinanceiroError("VALIDACAO", "Um dos centros de custo selecionados não existe mais", "centroCustoIds");
   if (parceiros.length !== parceiroIds.length) throw new FinanceiroError("VALIDACAO", "Um dos parceiros selecionados não existe mais", "parceiroIds");
   if (grupos.length !== grupoIds.length) throw new FinanceiroError("VALIDACAO", "Um dos grupos de categorias selecionados não existe mais", "grupoIds");
-  return { categorias, centrosCusto, parceiros, grupos };
+  return { categorias, centrosCusto, parceiros, grupos, gruposPorCategoria, nomesCentro };
 }
 
 export async function gerarRelatorio(propriedadeId: number, usuario: { id: number | null; nome: string }, configuracao: ConfiguracaoRelatorioFinanceiro, versaoRascunho?: number, idReenvio?: string, verSalarios = true) {
-  const filtros = descreverFiltros(configuracao, await carregarCadastros(configuracao));
   // Chamadores internos podem retomar uma emissão interrompida sem duplicar o registro/PDF.
   // A interface mantém o comportamento anterior (uma emissão nova por pedido).
   const existente = idReenvio ? await prisma.relatorioFinanceiro.findFirst({ where: { id: idReenvio, ...(!verSalarios ? { contemDadosSalariais: false } : {}) }, include: { propriedade: { select: { nome: true } } } }) : null;
@@ -137,6 +140,12 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
     throw new FinanceiroError("CONFLITO", "Identificador de emissão utilizado com outro autor, sítio ou configuração.");
   }
   if (existente?.status === "CONCLUIDO") return mapear(existente);
+  // Retomar uma emissão sem folha nunca pode gravar salários em um arquivo
+  // que continuará visível para quem não tem essa permissão.
+  const incluirSalarios = verSalarios && (existente?.contemDadosSalariais ?? true);
+  const cadastros = await carregarCadastros(configuracao);
+  const filtros = descreverFiltros(configuracao, cadastros);
+  const { categorias, gruposPorCategoria, nomesCentro } = cadastros;
   const criado = existente ?? await prisma.relatorioFinanceiro.create({
     data: { ...(idReenvio ? { id: idReenvio } : {}), nome: configuracao.nome, parametros: json(configuracao), propriedadeId, contemDadosSalariais: verSalarios, autorId: usuario.id, autorNome: usuario.nome },
   });
@@ -144,21 +153,19 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
   try {
     // Grupo vivo de cada categoria: o filtro por grupo vira a lista das suas
     // categorias, que é o que o rateio de cada parte conhece.
-    const categoriasCadastradas = await prisma.categoria.findMany({ select: { id: true, grupo: { select: { id: true, nome: true } } } });
-    const gruposPorCategoria = new Map(categoriasCadastradas.map((c) => [c.id, c.grupo]));
     const filtro = {
       ...configuracao,
       categoriasDosGrupos: [
-        ...categoriasCadastradas.filter((c) => configuracao.grupoIds.includes(c.grupo?.id ?? SEM_VINCULO)).map((c) => c.id),
+        ...categorias.filter((c) => configuracao.grupoIds.includes(c.grupo?.id ?? SEM_VINCULO)).map((c) => c.id),
         ...(configuracao.grupoIds.includes(SEM_VINCULO) ? [SEM_VINCULO] : []),
       ],
     };
-    const [gerencial, operacoes, centros] = await Promise.all([
-      gerarRelatorioGerencial({ inicio: configuracao.dataInicio, fim: configuracao.dataFim, regime: configuracao.regime }, propriedadeId, filtro, verSalarios),
+    const [gerencial, operacoes] = await Promise.all([
+      gerarRelatorioGerencial({ inicio: configuracao.dataInicio, fim: configuracao.dataFim, regime: configuracao.regime }, propriedadeId, filtro, incluirSalarios, nomesCentro),
       prisma.operacao.findMany({
         where: {
           propriedadeId,
-          ...(!verSalarios ? { AND: [operacaoSemFolha] } : {}),
+          ...(!incluirSalarios ? { AND: [operacaoSemFolha] } : {}),
           data: { gte: inicioDoDia(configuracao.dataInicio), lte: fimDoDia(configuracao.dataFim) },
           tipo: { in: configuracao.tipos.length ? configuracao.tipos : [...TIPOS_RELATORIO] },
           ...(configuracao.status.length ? { status: { in: configuracao.status } } : {}),
@@ -176,12 +183,7 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
         },
         orderBy: [{ data: "asc" }, { numero: "asc" }],
       }),
-      prisma.centroCusto.findMany({ select: { id: true, nome: true } }),
     ]);
-    // Nome vivo por id: o snapshot de um item pode estar desatualizado se o
-    // centro foi renomeado depois — sem isso, `comporItens` agruparia pelo
-    // nome antigo e duplicaria a linha.
-    const nomesCentro = new Map(centros.map((c) => [c.id, c.nome]));
     const snapshot: SnapshotRelatorio = {
       versao: 2, nome: configuracao.nome, geradoEm: criado.geradoEm.toISOString(), autor: usuario.nome,
       propriedade: gerencial.meta.propriedade, configuracao, filtros, gerencial, composicao: comporItens(operacoes.map(o => ({
@@ -192,18 +194,23 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
     };
     const storageKey = `${env.STORAGE_NAMESPACE}/relatorios-financeiros/${propriedadeId}/${criado.id}.pdf`;
     await (await getStorage()).putObject({ key: storageKey, body: gerarPdfRelatorio(snapshot), contentType: "application/pdf" });
-    const concluido = await prisma.relatorioFinanceiro.update({
+    const confirmar = prisma.relatorioFinanceiro.update({
       where: { id: criado.id },
       data: { status: "CONCLUIDO", storageKey, snapshot: json(snapshot), concluidoEm: new Date() },
       select: camposLista,
     });
-    // Só consome a versão que gerou este documento. Uma edição posterior em
-    // outra aba continua disponível para ser retomada.
-    if (usuario.id && versaoRascunho) await prisma.rascunhoRelatorioFinanceiro.deleteMany({ where: { propriedadeId, criadoPorId: usuario.id, versao: versaoRascunho } });
+    // Confirmar a emissão e consumir só o rascunho que a originou na mesma
+    // transação. Uma edição posterior em outra aba continua disponível.
+    const concluido = usuario.id && versaoRascunho
+      ? (await prisma.$transaction([
+          confirmar,
+          prisma.rascunhoRelatorioFinanceiro.deleteMany({ where: { propriedadeId, criadoPorId: usuario.id, versao: versaoRascunho } }),
+        ]))[0]
+      : await confirmar;
     return mapear(concluido);
   } catch (e) {
     console.error("[relatorios-financeiros]", e);
-    await prisma.relatorioFinanceiro.update({ where: { id: criado.id }, data: { status: "FALHOU", erro: "Não foi possível montar o relatório. Tente gerar novamente." } });
+    await prisma.relatorioFinanceiro.updateMany({ where: { id: criado.id, status: "PROCESSANDO" }, data: { status: "FALHOU", erro: "Não foi possível montar o relatório. Tente gerar novamente." } });
     throw e;
   }
 }

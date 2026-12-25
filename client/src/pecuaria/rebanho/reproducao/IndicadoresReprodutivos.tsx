@@ -6,12 +6,11 @@ import {ControleRelatorio} from "../../relatorios/ControlesRelatorio";
 import {SelectCampo} from "@/financeiro/SelectCampo";
 import {AjudaCampo} from "@/components/Dica";
 import { ConsultaIndicadoresOperacionais } from "./ConsultaIndicadoresOperacionais";
-import { DateRangePicker } from "../../../components/DateRangePicker";
 import { getHojeISO } from "../../../lib/hoje";
-import { periodoPadrao, usePeriodoConsulta } from "./periodo-consulta";
+import { usePeriodoConsulta } from "./periodo-consulta";
 import { PainelIndicadores } from "./PainelIndicadores";
 import { IndicadoresAcompanhamento } from "./IndicadoresAcompanhamento";
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Panel } from "../../../financeiro/financeiro-ui";
@@ -28,9 +27,6 @@ import {
 } from "./indicadores-api";
 import { EsqueletoLinhas, EsqueletoPainel } from "../../../components/Esqueleto";
 const PreviaIndicadoresPDF=lazy(()=>import("./PreviaIndicadoresPDF"));
-function GrupoFiltrosIndicadores({ relatorio, children }: { relatorio: boolean; children: ReactNode }) {
-  return relatorio ? <div>{children}</div> : <details><summary className="w-fit cursor-pointer rounded-lg border bg-card px-4 py-2 text-sm font-semibold">Filtros avançados</summary>{children}</details>;
-}
 export const numeroIndicador = (v: number | null) =>
   v === null
     ? "Não calculável"
@@ -46,17 +42,15 @@ function assinaturaFiltros(f: FiltrosIndicadores) {
 function RelatorioIndicadores({
   propriedadeId,
   podeLancar,
-  modo = "relatorio",
+  podeExportar = false,
 }: {
   propriedadeId: number;
   podeLancar: boolean;
-  modo?: "painel" | "relatorio";
+  podeExportar?: boolean;
 }) {
   const periodoConsulta = usePeriodoConsulta("indicadores");
-  const [inicio, setInicio] = useState(
-    () => periodoPadrao("indicadores").inicio,
-  );
-  const [fim, setFim] = useState(() => periodoPadrao("indicadores").fim);
+  const [inicio, setInicio] = useState(periodoConsulta.inicio);
+  const [fim, setFim] = useState(periodoConsulta.fim);
   const [corte, setCorte] = useState(getHojeISO);
   const [q, setQ] = useState("");
   const [te, setTe] = useState("7");
@@ -105,7 +99,7 @@ function RelatorioIndicadores({
     chave.current = null;
     criteriosAplicados.current = null;
     ultimaOperacao.current = null;
-    if (modo === "relatorio") void carregarEmissoes();
+    void carregarEmissoes();
     // O catálogo de lotes segue o mesmo escopo da emissão.
     void reqV4<Array<{ id: string; nome: string }>>(
       `/lotes?propriedadeId=${propriedadeId}`,
@@ -127,7 +121,7 @@ function RelatorioIndicadores({
       sequencia.current++;
       sequenciaEmissoes.current++;
     };
-  }, [propriedadeId, modo]);
+  }, [propriedadeId]);
   const visivel =
     snapshot?.filtros.propriedadeId === propriedadeId ? snapshot : null;
   const periodo =
@@ -135,9 +129,9 @@ function RelatorioIndicadores({
   function filtros(): FiltrosIndicadores {
     return {
       propriedadeId,
-      inicio: modo === "painel" ? periodoConsulta.inicio : inicio,
-      fim: modo === "painel" ? periodoConsulta.fim : fim,
-      corte: modo === "painel" ? getHojeISO() : corte,
+      inicio,
+      fim,
+      corte,
       deslocamentoTeDias: Number(te),
       ...(janelaPerda !== "" ? { janelaPerdaDias: Number(janelaPerda) } : {}),
       iepModo,
@@ -195,30 +189,28 @@ function RelatorioIndicadores({
       if (atual()) {
         setSnapshot(s);
         setEmissao(null);
-        setPeriodoId(
-          (modo === "painel" ? s.periodos.at(-1) : s.periodos[0])?.id ?? "",
-        );
+        setPeriodoId(s.periodos[0]?.id ?? "");
       }
     });
   }
   useEffect(() => {
-    if (modo === "painel" || modo === "relatorio") {
-      const consulta = {
-        ...(criteriosAplicados.current ?? {
-          deslocamentoTeDias: 7,
-          iepModo: "VIVOS_NATIMORTOS" as const,
-          corte: getHojeISO(),
-        }),
-        propriedadeId,
-        inicio: periodoConsulta.inicio,
-        fim: periodoConsulta.fim,
-      };
-      consulta.corte = getHojeISO();
-      carregar(consulta);
-    }
+    const consulta = {
+      ...(criteriosAplicados.current ?? {
+        deslocamentoTeDias: 7,
+        iepModo: "VIVOS_NATIMORTOS" as const,
+      }),
+      propriedadeId,
+      inicio: periodoConsulta.inicio,
+      fim: periodoConsulta.fim,
+      corte: getHojeISO(),
+    };
+    setInicio(consulta.inicio);
+    setFim(consulta.fim);
+    setCorte(consulta.corte);
+    carregar(consulta);
     // Filtros avançados só são aplicados por confirmação; o período recarrega automaticamente.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propriedadeId, modo, periodoConsulta.inicio, periodoConsulta.fim]);
+  }, [propriedadeId, periodoConsulta.inicio, periodoConsulta.fim]);
   function aplicar(e: FormEvent) {
     e.preventDefault();
     const consulta = filtros();
@@ -251,7 +243,7 @@ function RelatorioIndicadores({
     });
   }
   function emitir() {
-    if (!visivel) return;
+    if (!visivel || !podeLancar) return;
     ultimaOperacao.current = emitir;
     const f = visivel.filtros;
     const assinatura = JSON.stringify(f);
@@ -268,7 +260,7 @@ function RelatorioIndicadores({
     });
   }
   function exportar() {
-    if (!visivel) return;
+    if (!visivel || !podeExportar) return;
     const url = URL.createObjectURL(
       new Blob([exportarIndicadoresCsv(visivel)], {
         type: "text/csv;charset=utf-8",
@@ -282,19 +274,13 @@ function RelatorioIndicadores({
   }
   const alternar = (valores: string[], v: string) =>
     valores.includes(v) ? valores.filter((x) => x !== v) : [...valores, v];
-  const filtrosAlterados = modo === "relatorio" && !!visivel && assinaturaFiltros(filtros()) !== assinaturaFiltros(visivel.filtros);
+  const filtrosAlterados = !!visivel && assinaturaFiltros(filtros()) !== assinaturaFiltros(visivel.filtros);
   const periodoVisivel = `${data(visivel?.filtros.inicio ?? inicio)} a ${data(visivel?.filtros.fim ?? fim)}`;
-  const formularioPeriodo = (<ControleRelatorio tipo="filtros" ativo={modo === "relatorio"} gatilho={abrir => <Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`Período e filtros: ${periodoVisivel}`} onClick={abrir}><CalendarDays size={18} aria-hidden/>{periodoVisivel}</Button>}><form
+  const rotuloEmissoes = podeExportar ? "Exportar relatório" : "Gerenciar emissões";
+  const formularioPeriodo = (<ControleRelatorio tipo="filtros" gatilho={abrir => <Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`Período e filtros: ${periodoVisivel}`} onClick={abrir}><CalendarDays size={18} aria-hidden/>{periodoVisivel}</Button>}><form
           onSubmit={aplicar}
-          className={
-            modo === "painel"
-              ? "space-y-3 print:hidden"
-              : "space-y-4 rounded-xl border bg-card p-5 print:hidden"
-          }
+          className="space-y-4 rounded-xl border bg-card p-5 print:hidden"
         >
-          {modo === "relatorio" && (
-            <>
-
             <div className="grid gap-3 sm:grid-cols-2">
               <label>
                 Início
@@ -312,9 +298,7 @@ function RelatorioIndicadores({
                   onChange={setFim}/>
               </label>
             </div>
-            </>
-          )}
-          <GrupoFiltrosIndicadores relatorio={modo === "relatorio"}>
+          <div>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label>
                 Janela de perdas desde o primeiro DG positivo (dias, opcional)
@@ -342,7 +326,6 @@ function RelatorioIndicadores({
                   </option>
                 </SelectCampo>
               </label>
-              {modo === "relatorio" && (
                 <label>
                   Corte dos resultados
                   <DatePicker
@@ -351,7 +334,6 @@ function RelatorioIndicadores({
                     value={corte}
                     onChange={setCorte}/>
                 </label>
-              )}
               <label>
                 Concepção estimada (%) — opcional
                 <Input
@@ -425,30 +407,13 @@ function RelatorioIndicadores({
               </Button>
               
             </div>
-          </GrupoFiltrosIndicadores>
+          </div>
         </form></ControleRelatorio>);
   return (
     <section className="rel-indicadores space-y-5">
       <div className="space-y-5 print:hidden">
-        {modo === "painel" && <div className="flex flex-wrap items-center justify-end gap-4">
-          {modo === "painel" && (
-            <DateRangePicker
-              value={periodoConsulta.range}
-              onChange={periodoConsulta.alterar}
-            />
-          )}
-        </div>}
-        {modo === "painel" && periodoConsulta.aviso && (
-          <p
-            role="status"
-            className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
-          >
-            {periodoConsulta.aviso}
-          </p>
-        )}
-        <div className={modo === "relatorio" ? "rel-consulta-toolbar" : undefined}>
-
-        {modo === "relatorio" ? <div className="flex items-center gap-2">{emissao&&<span className="sr-only">{`Emissão preservada em ${new Date(emissao.criadoEm).toLocaleString("pt-BR")}`}</span>}{formularioPeriodo}{filtrosAlterados&&<AjudaCampo rotulo="Filtros ainda não aplicados" texto="Há filtros editados ainda não aplicados. O resultado mantém o período consultado."/>}</div> : formularioPeriodo}
+        <div className="rel-consulta-toolbar">
+        <div className="flex items-center gap-2">{emissao&&<span className="sr-only">{`Emissão preservada em ${new Date(emissao.criadoEm).toLocaleString("pt-BR")}`}</span>}{formularioPeriodo}{filtrosAlterados&&<AjudaCampo rotulo="Filtros ainda não aplicados" texto="Há filtros editados ainda não aplicados. O resultado mantém o período consultado."/>}</div>
         {ocupado && <EsqueletoPainel label="Carregando indicadores" />}
         {erro && (
           <Button variant="outline" onClick={() => ultimaOperacao.current?.()}>
@@ -465,16 +430,15 @@ function RelatorioIndicadores({
             {erro}
           </p>
         )}
-        {modo === "relatorio" && (
           <ControleRelatorio tipo="emissoes" gatilho={abrir=><div className="rel-acoes-icones">
-            <Button variant="outline" size="icon" aria-label="Ver prévia do PDF" title="Ver prévia do PDF" disabled={!visivel||ocupado} onClick={()=>setPreviaPDF(true)}><FileText size={18}/></Button>
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Exportar relatório" title="Exportar relatório"><Download size={18}/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
-              <DropdownMenuItem disabled={!visivel||ocupado} onSelect={exportar}><Download/>Exportar CSV</DropdownMenuItem>
+            {podeExportar&&<Button variant="outline" size="icon" aria-label="Ver prévia do PDF" title="Ver prévia do PDF" disabled={!visivel||ocupado} onClick={()=>setPreviaPDF(true)}><FileText size={18}/></Button>}
+            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={rotuloEmissoes} title={rotuloEmissoes}>{podeExportar?<Download size={18}/>:<History size={18}/>}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">
+              {podeExportar&&<DropdownMenuItem disabled={!visivel||ocupado} onSelect={exportar}><Download/>Exportar CSV</DropdownMenuItem>}
               {podeLancar&&<DropdownMenuItem disabled={!visivel||ocupado||!!emissao} onSelect={()=>void emitir()}><Archive/>Preservar emissão</DropdownMenuItem>}
-              <DropdownMenuSeparator/><DropdownMenuItem onSelect={abrir}><History/>Emissões anteriores</DropdownMenuItem>
+              {(podeExportar||podeLancar)&&<DropdownMenuSeparator/>}<DropdownMenuItem onSelect={abrir}><History/>Emissões anteriores</DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
           </div>}><Panel className="space-y-3 p-5 print:hidden">
-            <div><h3 className="font-semibold">Histórico de emissões e exportação</h3></div>
+            <div><h3 className="font-semibold">{podeExportar?"Histórico de emissões e exportação":"Histórico de emissões"}</h3></div>
             {carregandoEmissoes && <EsqueletoLinhas label="Carregando emissões" linhas={2} />}
             {erroEmissoes && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{erroEmissoes}</p><Button variant="outline" onClick={() => void carregarEmissoes()}>Tentar carregar emissões</Button></div>}
           <div className="flex flex-wrap items-end gap-3">
@@ -497,36 +461,29 @@ function RelatorioIndicadores({
                 ))}
               </SelectCampo>
             </label>
-            {modo === "relatorio" && visivel && (
+            {visivel && (
               <>
-                <Button variant="outline" onClick={exportar}>
+                {podeExportar && <Button variant="outline" onClick={exportar}>
                   Exportar CSV
-                </Button>
+                </Button>}
                 {podeLancar && (
                   <Button disabled={ocupado || !!emissao} onClick={emitir}>
                     Preservar emissão
                   </Button>
                 )}
-                <Button
+                {podeExportar && <Button
                   variant="outline"
                   disabled={!emissao}
                   onClick={() => setPreviaPDF(true)}
                 >
                   Imprimir emissão
-                </Button>
+                </Button>}
               </>
             )}
           </div>
           </Panel></ControleRelatorio>
-        )}
         </div>
-        {modo === "painel" && visivel && (
-          <PainelIndicadores
-            key={JSON.stringify(visivel.filtros)}
-            snapshot={visivel}
-          />
-        )}
-        {modo === "relatorio" && visivel && (
+        {visivel && (
           <>
             <PainelIndicadores key={`resultado:${JSON.stringify(visivel.filtros)}`} snapshot={visivel} exibirDesempenho={false} mostrarPeriodo={false}/>
             <div
@@ -556,11 +513,11 @@ function RelatorioIndicadores({
           </>
         )}
       </div>
-      {modo === "relatorio" && previaPDF && visivel && <Suspense fallback={<p role="status">Preparando prévia do PDF…</p>}><PreviaIndicadoresPDF key={`${propriedadeId}:${emissao?.id??'consulta'}`} snapshot={visivel} emissao={emissao} fechar={()=>setPreviaPDF(false)} ocupado={ocupado} preservar={podeLancar&&!emissao?()=>void emitir():undefined}/></Suspense>}
+      {podeExportar && previaPDF && visivel && <Suspense fallback={<p role="status">Preparando prévia do PDF…</p>}><PreviaIndicadoresPDF key={`${propriedadeId}:${emissao?.id??'consulta'}`} snapshot={visivel} emissao={emissao} fechar={()=>setPreviaPDF(false)} ocupado={ocupado} preservar={podeLancar&&!emissao?()=>void emitir():undefined}/></Suspense>}
     </section>
   );
 }
 /** `propriedadeId` null (Consolidado) só no painel: contagens somadas entre sítios. */
-export function IndicadoresReprodutivos(props: { propriedadeId: number | null; podeLancar: boolean; modo?: "painel" | "relatorio" }) {
+export function IndicadoresReprodutivos(props: { propriedadeId: number | null; podeLancar: boolean; podeExportar?: boolean; modo?: "painel" | "relatorio" }) {
   return props.modo === "painel" || props.propriedadeId == null ? <ConsultaIndicadoresOperacionais propriedadeId={props.propriedadeId}/> : <RelatorioIndicadores {...props} propriedadeId={props.propriedadeId}/>;
 }

@@ -118,13 +118,18 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
     cancelarTimer();
     if (pendenteRef.current) void enfileirar();
     await filaRef.current;
-    onVoltar();
+    if (mesmoContexto()) onVoltar();
+  };
+  const descartarNoContexto = () => {
+    if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
+    return descartarRascunhoRelatorioFinanceiro();
   };
   const limpar = async () => {
     setErro(null); cancelarTimer(); pausadoRef.current = true;
     try {
       await filaRef.current;
-      await enfileirarSalvamentoRascunhoRelatorio(descartarRascunhoRelatorioFinanceiro);
+      await enfileirarSalvamentoRascunhoRelatorio(descartarNoContexto);
+      if (!mesmoContexto()) return;
       limparRascunhoRelatorioAtivo();
       const padrao = configuracaoPadrao();
       versaoRef.current = undefined; pendenteRef.current = false; baseRef.current = JSON.stringify(padrao);
@@ -137,10 +142,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
     if (gerando || pausadoRef.current) throw new Error("Aguarde o processamento do relatório antes de excluir o rascunho.");
     cancelarTimer(); pausadoRef.current = true;
     try {
-      await enfileirarSalvamentoRascunhoRelatorio(() => {
-        if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
-        return descartarRascunhoRelatorioFinanceiro();
-      });
+      await enfileirarSalvamentoRascunhoRelatorio(descartarNoContexto);
       pendenteRef.current = false;
     } catch (falha) {
       pausadoRef.current = false;
@@ -161,17 +163,19 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
       // Salva antes de pausar o autosave e só então congela o formulário.
       if (pendenteRef.current) await enfileirar();
       await filaRef.current;
+      if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
       pausadoRef.current = true;
       const relatorio = await gerarRelatorioFinanceiro(configRef.current, versaoRef.current);
+      if (!mesmoContexto()) return;
       limparRascunhoRelatorioAtivo();
       let aviso: string | null = null;
       try { await salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)); }
       catch { aviso = `O relatório “${relatorio.nome}” foi gerado, mas o download não começou. Use “Baixar PDF” no histórico.`; }
-      onGerado(relatorio, aviso);
+      if (mesmoContexto()) onGerado(relatorio, aviso);
     } catch (falha) {
       // A falha não consome o rascunho: volta a salvar o que está na tela.
       pausadoRef.current = false; setGerando(false); setErro(mensagem(falha));
-      if (pendenteRef.current) void enfileirar();
+      if (pendenteRef.current && mesmoContexto()) void enfileirar();
     }
   };
 

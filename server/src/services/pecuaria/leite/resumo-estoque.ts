@@ -97,9 +97,9 @@ function resumir(itens: ItemResumo[], verValores: boolean) {
  * Recorte do razão compartilhado. `propriedadeId` null = Consolidado: uma linha por produto e sítio,
  * resumo somando todos os sítios ativos (litros e valores; qualquer parcela desconhecida mantém o total desconhecido).
  */
-export async function consultarResumoEstoqueLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaResumoEstoqueLeite, verValores: boolean) {
+export async function consultarResumoEstoqueLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaResumoEstoqueLeite, verValores: boolean, modo: "pagina" | "relatorio" = "pagina") {
   const filtro = consultaResumoEstoqueLeiteSchema.parse(input);
-  const paginar = <T,>(itens: T[]) => itens.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina);
+  const paginar = <T,>(itens: T[]) => modo === "relatorio" ? itens : itens.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina);
   if (propriedadeId != null) {
     const itens = await itensSitioTx(tx, propriedadeId, filtro, verValores);
     return { propriedadeId, consolidado: false as const, resumo: resumir(itens, verValores), itens: paginar(itens), total: itens.length, pagina: filtro.pagina, porPagina: filtro.porPagina };
@@ -110,6 +110,6 @@ export async function consultarResumoEstoqueLeiteTx(tx: Prisma.TransactionClient
   if (itens.length > 2000) throw new RebanhoError("VALIDACAO", "Refine a consulta: limite de dois mil produtos leiteiros");
   return { propriedadeId: null, consolidado: true as const, resumo: resumir(itens, verValores), itens: paginar(itens), total: itens.length, pagina: filtro.pagina, porPagina: filtro.porPagina };
 }
-export function consultarResumoEstoqueLeite(propriedadeId: number | null, input: ConsultaResumoEstoqueLeite, verValores: boolean) {
-  return prisma.$transaction(tx => consultarResumoEstoqueLeiteTx(tx, propriedadeId, input, verValores), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+export function consultarResumoEstoqueLeite(propriedadeId: number | null, input: ConsultaResumoEstoqueLeite, verValores: boolean, modo: "pagina" | "relatorio" = "pagina") {
+  return prisma.$transaction(tx => consultarResumoEstoqueLeiteTx(tx, propriedadeId, input, verValores, modo), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

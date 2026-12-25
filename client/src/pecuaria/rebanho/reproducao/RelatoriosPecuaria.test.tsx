@@ -13,6 +13,7 @@ afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 it("mantém acesso às emissões dos dois tipos e navega pelo histórico da URL", async () => {
   render(<RelatoriosPecuaria podeLancar={false}/>);
   await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/relatorios/emissoes?tipo=PARTOS&propriedadeId=7", undefined, "GET", 7));
+  expect(screen.queryByRole('button',{name:/Exportar|Imprimir/})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:/^Período e filtros/}));
   expect(screen.getByLabelText("Início (inclusive)")).toBeTruthy();
   fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});
@@ -20,7 +21,8 @@ it("mantém acesso às emissões dos dois tipos e navega pelo histórico da URL"
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Indicadores reprodutivos" }),{button:0,ctrlKey:false});
   await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/relatorios/emissoes?tipo=INDICADORES&propriedadeId=7", undefined, "GET", 7));
   expect(window.location.search).toBe("?tipo=indicadores");
-  fireEvent.pointerDown(screen.getByRole('button',{name:'Exportar relatório'}), {button:0,ctrlKey:false,pointerType:'mouse'});
+  expect(screen.queryByRole('button',{name:/Exportar|Imprimir|prévia do PDF/})).toBeNull();
+  fireEvent.pointerDown(screen.getByRole('button',{name:'Gerenciar emissões'}), {button:0,ctrlKey:false,pointerType:'mouse'});
   fireEvent.click(await screen.findByRole('menuitem',{name:'Emissões anteriores'}));
   expect(screen.getByLabelText("Emissões preservadas")).toBeTruthy();
   fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});

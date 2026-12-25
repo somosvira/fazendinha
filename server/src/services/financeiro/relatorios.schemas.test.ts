@@ -28,6 +28,13 @@ describe("configuração de relatório financeiro", () => {
     expect(configuracaoRelatorioFinanceiroSchema.safeParse({ ...base, dataInicio: "2024-01-01", dataFim: "2026-01-31" }).success).toBe(false);
   });
 
+  it("aceita os três regimes até 24 meses de recorte e rejeita regime desconhecido", () => {
+    for (const regime of ["realizado", "previsto", "ambos"]) {
+      expect(configuracaoRelatorioFinanceiroSchema.parse({ ...base, dataInicio: "2024-06-01", regime }).regime).toBe(regime);
+    }
+    expect(configuracaoRelatorioFinanceiroSchema.safeParse({ ...base, regime: "tudo" }).success).toBe(false);
+  });
+
   it("exige nome", () => {
     expect(configuracaoRelatorioFinanceiroSchema.safeParse({ ...base, nome: "  " }).success).toBe(false);
   });

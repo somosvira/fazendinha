@@ -17,3 +17,7 @@ it("mantém consulta financeira para perfil autorizado sem permissão de escrita
   render(<FinanceiroContent tab="dashboard" onNav={vi.fn()} podeVerValores podeLancar={false} />);
   expect(chamadas.dashboard).toHaveBeenCalledOnce();
 });
+it("não monta os PDFs financeiros como alternativa à central unificada", () => {
+  render(<FinanceiroContent tab="relatorios" onNav={vi.fn()} />);
+  expect(chamadas.relatorios).not.toHaveBeenCalled();
+});

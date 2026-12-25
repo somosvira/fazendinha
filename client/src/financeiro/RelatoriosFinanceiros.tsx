@@ -2,7 +2,7 @@ import { useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
-import { enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, limparRascunhoRelatorioAtivo, useRascunhoRelatorioAtivo } from "./rascunhoRelatorioAtivo";
+import { contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, limparRascunhoRelatorioAtivo, useRascunhoRelatorioAtivo } from "./rascunhoRelatorioAtivo";
 import { Input } from "@/components/ui/input";
 import { normalizarBuscaFinanceira } from "./ListaCadastroFinanceiro";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
@@ -10,7 +10,7 @@ import { isoDate } from "../components/DateRangePicker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Download, FileText, Search } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { isNovoRelatorioFinanceiro, navegarPara, parseRelatorioFinanceiroId } from "../router";
+import { isNovoRelatorioFinanceiro, navegarPara, parseRelatorioFinanceiroId, pathToTab } from "../router";
 import { descartarRascunhoRelatorioFinanceiro, listarRelatoriosFinanceiros, obterConfiguracoesFinanceiras, obterRascunhoRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type ConfiguracoesFinanceiras, type RascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
 import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, StatusPill, TabelaFinanceira, Paginacao, type ColunaTabela } from "./financeiro-ui";
 import { dataCurta } from "./lib/relatorios";
@@ -26,7 +26,7 @@ const vistaDaUrl = (pathname: string): Vista => {
 };
 const mensagem = (falha: unknown) => falha instanceof Error ? falha.message : String(falha);
 const dataHora = (valor: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(valor));
-const DESCRICAO = "Central dos relatórios emitidos: cada um preserva o recorte, o autor e o PDF gerado.";
+const DESCRICAO = "O histórico preserva o recorte, o autor e o PDF de cada emissão.";
 
 function recorte(r: RelatorioFinanceiro) {
   // Relatórios antigos guardam `classificacoes`; os novos guardam `grupoIds`.
@@ -45,7 +45,12 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   const [vista, setVista] = useState<Vista>(() => typeof window === "undefined" ? { tipo: "lista" } : vistaDaUrl(window.location.pathname));
   const [relatorios, setRelatorios] = useState<RelatorioFinanceiro[] | null>(null);
   const [cadastros, setCadastros] = useState<ConfiguracoesFinanceiras | null>(null);
-  const [rascunho, setRascunho] = useState<RascunhoRelatorioFinanceiro | null>(null);
+  const podePreparar = podeExportar && !somenteConsulta();
+  const emLista = vista.tipo === "lista" || (vista.tipo === "novo" && !podePreparar);
+  const [rascunhoLido, setRascunho] = useState<RascunhoRelatorioFinanceiro | null>();
+  const rascunho = trabalho.conhecido ? trabalho.rascunho : rascunhoLido;
+  const [erroPreparacao, setErroPreparacao] = useState<string | null>(null);
+  const [tentativa, repetir] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [recente, setRecente] = useState<string | null>(null);
@@ -64,35 +69,59 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     { chave: "gerado", naBarra: true, rotulo: "Gerado em", tipo: "data", obter: r => isoDate(new Date(r.geradoEm)) },
   ], () => setPagina(1));
 
-  const carregandoRef = useRef(false);
+  const carregandoRef = useRef<Promise<RelatorioFinanceiro[]> | null>(null);
   const carregar = useCallback(async () => {
     if (carregandoRef.current) return;
-    carregandoRef.current = true;
+    const pedido = listarRelatoriosFinanceiros();
+    carregandoRef.current = pedido;
     setErro(null); setAtualizando(true);
     try {
-      const [lista, dados, draft] = await Promise.all([
-        listarRelatoriosFinanceiros(), obterConfiguracoesFinanceiras(undefined, undefined, "nenhum"),
-        podeExportar ? obterRascunhoRelatorioFinanceiro() : Promise.resolve(null),
-      ]);
-      setRelatorios(lista); setCadastros(dados);
+      const lista = await pedido;
+      if (carregandoRef.current === pedido) setRelatorios(lista);
+    } catch (falha) {
+      if (carregandoRef.current === pedido) setErro(mensagem(falha));
+    } finally {
+      if (carregandoRef.current === pedido) { carregandoRef.current = null; setAtualizando(false); }
+    }
+  }, []);
+  useEffect(() => {
+    if (emLista) void carregar();
+    else carregandoRef.current = null;
+  }, [emLista, carregar]);
+  // O detalhe só precisa do snapshot. A consulta do histórico, inclusive a
+  // atualização de PDFs em processamento, não depende dos cadastros do formulário.
+  useEffect(() => {
+    if (!podePreparar || vista.tipo === "detalhe") return;
+    let ativo = true;
+    setErroPreparacao(null);
+    const preparar = async () => {
       const atual = estadoRascunhoRelatorioAtivo();
-      setRascunho(atual.conhecido ? atual.rascunho : draft);
-    } catch (falha) { setErro(mensagem(falha)); }
-    finally { carregandoRef.current = false; setAtualizando(false); }
-  }, [podeExportar]);
-  useEffect(() => { void carregar(); }, [carregar]);
+      if (!atual.conhecido && rascunhoLido === undefined) {
+        const salvo = await obterRascunhoRelatorioFinanceiro();
+        if (!ativo) return;
+        setRascunho(salvo);
+      }
+      if (vista.tipo === "novo") {
+        const dados = await obterConfiguracoesFinanceiras(undefined, undefined, "nenhum");
+        if (ativo) setCadastros(dados);
+      }
+    };
+    void preparar().catch(falha => { if (ativo) setErroPreparacao(mensagem(falha)); });
+    return () => { ativo = false; };
+  }, [podePreparar, vista.tipo, tentativa]);
   useEffect(() => {
     const onPop = () => {
+      if (pathToTab(window.location.pathname) !== "relatorio") return;
       const destino = vistaDaUrl(window.location.pathname);
+      if (destino.tipo !== "novo") setCadastros(null);
       setVista(destino);
-      if (destino.tipo === "lista") void carregar();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [carregar]);
+  }, []);
 
   useEffect(() => {
-    if (vista.tipo !== "lista" || erro || atualizando || !relatorios?.some(r => r.status === "PROCESSANDO")) return;
+    if (!emLista || erro || atualizando || !relatorios?.some(r => r.status === "PROCESSANDO")) return;
     let timer: number | undefined;
     const agendar = () => {
       window.clearTimeout(timer);
@@ -101,19 +130,27 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     agendar();
     document.addEventListener("visibilitychange", agendar);
     return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", agendar); };
-  }, [vista.tipo, erro, atualizando, relatorios, carregar]);
+  }, [emLista, erro, atualizando, relatorios, carregar]);
 
-  const ir = (caminho: string, destino: Vista) => { navegarPara(caminho); setVista(destino); };
-  const voltar = () => ir("/financeiro/relatorios", { tipo: "lista" });
+  const voltar = () => navegarPara("/financeiro/relatorios");
   const abrirNovo = async (continuar: boolean) => {
     setErro(null); setAviso(null);
     if (!continuar && (rascunho || estadoRascunhoRelatorioAtivo().recuperacao)) {
       setIniciando(true);
-      try { await enfileirarSalvamentoRascunhoRelatorio(descartarRascunhoRelatorioFinanceiro); limparRascunhoRelatorioAtivo(); setRascunho(null); }
+      const mesmoContexto = contextoEdicaoRascunhoRelatorio();
+      try {
+        await enfileirarSalvamentoRascunhoRelatorio(() => {
+          if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
+          return descartarRascunhoRelatorioFinanceiro();
+        });
+        if (!mesmoContexto()) return;
+        limparRascunhoRelatorioAtivo();
+        setRascunho(null);
+      }
       catch (falha) { setErro(mensagem(falha)); return; }
       finally { setIniciando(false); }
     }
-    ir("/financeiro/relatorios/novo", { tipo: "novo" });
+    navegarPara("/financeiro/relatorios/novo");
   };
   const pedirNovo = () => {
     if (rascunho || trabalho.recuperacao) setConfirmarNovo(true);
@@ -126,11 +163,11 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   };
   const verificarDownload = useVerificadorDownloadFinanceiro();
   const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)).catch((falha) => setErro(mensagem(falha)));
-  const abrir = (relatorio: RelatorioFinanceiro) => ir(`/financeiro/relatorios/${relatorio.id}`, { tipo: "detalhe", id: relatorio.id });
+  const abrir = (relatorio: RelatorioFinanceiro) => navegarPara(`/financeiro/relatorios/${relatorio.id}`);
 
   if (vista.tipo === "detalhe") return <RelatorioFinanceiroDetalhe id={vista.id} podeExportar={podeExportar} onVoltar={voltar} />;
-  if (vista.tipo === "novo" && podeExportar) {
-    if (!cadastros) return <PaginaSemDados titulo="Novo relatório" descricao={DESCRICAO} label="Preparando relatório" erro={erro} />;
+  if (vista.tipo === "novo" && podePreparar) {
+    if (!cadastros || rascunho === undefined) return <PaginaSemDados titulo="Novo relatório" descricao={DESCRICAO} label="Preparando relatório" erro={erroPreparacao} onTentarNovamente={erroPreparacao ? () => repetir(n => n + 1) : undefined} />;
     return <NovoRelatorioFinanceiro cadastros={cadastros} rascunho={rascunho} onVoltar={voltar} onGerado={aoGerar} />;
   }
   if (!relatorios) return <><PaginaSemDados titulo="Relatórios financeiros" descricao={DESCRICAO} label="Carregando relatórios" erro={erro} />{erro && <PaginaFinanceira><Button secondary disabled={atualizando} onClick={() => void carregar()}>Tentar novamente</Button></PaginaFinanceira>}</>;
@@ -148,7 +185,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     { chave: "acoes", titulo: "", alinhamento: "direita", larguraMinima: podeExportar ? 170 : 60, acoes: true, celula: (r) => <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>{podeExportar && r.status === "CONCLUIDO" && <Button secondary onClick={() => void baixar(r)}><Download size={16} strokeWidth={1.8} aria-hidden="true" /><span className="max-sm:sr-only">Baixar PDF</span></Button>}<ChevronRight size={16} className="hidden text-ink-3 md:inline" aria-hidden="true" /></div> },
   ];
   // No app do celular os relatórios são só para consultar e baixar.
-  const acoes = podeExportar && !somenteConsulta() ? <div className="flex flex-wrap gap-2">
+  const acoes = podePreparar && rascunho !== undefined ? <div className="flex flex-wrap gap-2">
     {(rascunho || trabalho.recuperacao) && <Button secondary onClick={() => void abrirNovo(true)}><FileText size={16} strokeWidth={1.8} aria-hidden="true" /> Continuar rascunho</Button>}
     <Button className="fin-acao-criar" aria-label={iniciando ? "Iniciando…" : "Novo relatório"} disabled={iniciando} onClick={pedirNovo} carregando={iniciando}>{!iniciando && <FileText size={16} strokeWidth={1.8} aria-hidden="true" />} {iniciando ? "Iniciando…" : <span>Novo<span className="max-sm:hidden"> relatório</span></span>}</Button>
   </div> : undefined;
@@ -156,6 +193,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   return <PaginaFinanceira colorida>
     <PageHeader eyebrow="" titulo="Relatórios financeiros" acao={acoes} />
     <ErrorBox erro={erro} />
+    {podePreparar && erroPreparacao && !erro && <><ErrorBox erro={erroPreparacao} /><Button secondary onClick={() => repetir(n => n + 1)}>Tentar novamente</Button></>}
     {erro && <Button secondary disabled={atualizando} onClick={() => void carregar()}>Tentar novamente</Button>}
     {aviso && <div role="status" className="mt-4 rounded-lg border border-[color-mix(in_srgb,var(--pos)_30%,var(--card))] bg-[var(--fin-positive-bg)] p-4 text-sm text-[var(--pos)]">{aviso}</div>}
     <Panel className="mt-4 overflow-hidden">
