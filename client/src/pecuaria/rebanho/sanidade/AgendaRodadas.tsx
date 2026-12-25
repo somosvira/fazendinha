@@ -2,7 +2,6 @@ import { AjudaCampo } from "../../../components/Dica";
 import "../protocolos/protocolos.css";
 import { OperacaoProtocolo } from "../protocolos/OperacaoProtocolo";
 import { SecaoRecolhivel } from "../components/SecaoRecolhivel";
-import { AlternarVisualizacaoSanitaria, useVisualizacaoSanitaria } from "./VisualizacaoSanitaria";
 import { FiltroColunaConsulta, type FiltrosColunas } from "@/financeiro/FiltroColunaConsulta";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CalendarDays } from "lucide-react";
@@ -23,7 +22,6 @@ import { ICONES_TABELA } from "../../../components/iconesTabela";
 const paginaUrl = (chave: string) => Math.max(1, Number(new URLSearchParams(window.location.search).get(chave)) || 1);
 
 export function AgendaRodadas({ filtrosColunas, filtrosUI, filtros, podeLancar, rodadaId, onAbrir, onExecutar, onAcao, recarregarToken }: { filtrosColunas?: FiltrosColunas; filtrosUI?: ReactNode; filtros: Record<string, string | number | undefined>; podeLancar: boolean; rodadaId: string; onAbrir: (id: string) => void; onExecutar: (tarefas: TarefaRodada[]) => void; onAcao: (acao: "adiar" | "dispensar" | "cancelar" | "consultar", tarefa: TarefaRodada) => void; recarregarToken: number }) {
-  const visual = useVisualizacaoSanitaria("visualCiclos");
   const colunaSitio = useColunaSitio();
   const [pagina, setPagina] = useState<PaginaSanitaria<RodadaSanitaria> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -35,7 +33,6 @@ export function AgendaRodadas({ filtrosColunas, filtrosUI, filtros, podeLancar, 
   if (rodadaId) return <div className="protocolos-pagina protocolos-superficie"><DetalheRodada key={rodadaId} id={rodadaId} filtros={filtros} podeLancar={podeLancar} onFechar={() => onAbrir("")} onExecutar={onExecutar} onAcao={onAcao} recarregarToken={recarregarToken} onMudou={() => setRevisao((v) => v + 1)} /></div>;
   return <section className="protocolos-pagina protocolos-superficie min-w-0">
     {filtrosUI}
-    <AlternarVisualizacaoSanitaria rotulo="Visualização dos ciclos" {...visual}/>
     {erro && <><ErrorBox erro={erro} /><Button secondary onClick={() => setRevisao((v) => v + 1)}>Tentar novamente</Button></>}
     {carregando ? <SkeletonSanitario estrutura="ciclos" label="Carregando ciclos de protocolos…" /> : !erro && <>{<div className="sanidade-ciclos">
       <div className="sanidade-ciclo-linha sanidade-ciclo-cabecalho text-sm text-ink-3"><span>Ciclo</span><span>Protocolo</span><span>{filtrosColunas?.data ? <FiltroColunaConsulta titulo="Início" {...filtrosColunas.data}/> : "Início"}</span><span>Participantes</span></div>

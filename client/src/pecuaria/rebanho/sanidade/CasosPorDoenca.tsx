@@ -1,3 +1,4 @@
+import "./sanidade-visual.css";
 import { Button, Empty } from "@/financeiro/financeiro-ui";
 
 export type ResumoOcorrencias = { abertas: number; encerradas: number; anuladas: number; porDoenca: { id: string; nome: string; quantidade: number }[] };
