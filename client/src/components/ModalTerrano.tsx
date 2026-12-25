@@ -1,6 +1,7 @@
+import { useLayoutEffectNoNavegador } from "@/lib/useLayoutEffectNoNavegador";
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
-import { createContext, useContext, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useRef, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -69,7 +70,7 @@ export function ModalTerrano({
   const alturaAnterior = useRef(0);
   const posicoes = useRef(new Map<string | undefined, number>());
 
-  useLayoutEffect(() => {
+  useLayoutEffectNoNavegador(() => {
     const modal = corpo.current?.parentElement;
     if (!modal || !corpo.current) return;
     if (etapaAnterior.current === etapa) { alturaAnterior.current = modal.offsetHeight; return; }
