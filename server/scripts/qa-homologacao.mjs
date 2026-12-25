@@ -64,7 +64,7 @@ try {
     localStorage.setItem(chave, id);
     sessionStorage.setItem(chave, id);
   }, { chave: "terrano:sitio-ativo:" + usuario.id, id: String(sitio.id) });
-  for (const eixo of ["financeiro", "pecuaria", "telas"]) {
+  for (const eixo of ["financeiro", "pecuaria", "relatorios", "telas", "gestao"]) {
     await page.setViewportSize(desktop);
     const { executar } = await import("./qa-eixos-" + eixo + ".mjs");
     await executar({ page, prisma, verificar, base, sitio, usuario, contexto, token });

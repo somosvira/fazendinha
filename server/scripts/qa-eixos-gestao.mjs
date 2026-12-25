@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const botao = (page, name) => page.getByRole("button", { name, exact: true });
+const hoje = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const dataBR = iso => iso.split("-").reverse().join("/");
+
+export async function executar({ page, verificar, base, sitio, prisma, token }) {
+  const codigo = randomUUID().slice(0, 8);
+  const abrir = rota => page.goto(base + rota, { waitUntil: "networkidle" });
+  const acao = nome => botao(page, nome).click();
+
+  await verificar("Painel · datas, filtro e recarga", async () => {
+    await abrir("/gerencial");
+    await acao("Selecionar período");
+    const campos = page.locator("#form-periodo-gerencial input");
+    await campos.first().fill("31/02/2025");
+    await acao("Aplicar período");
+    assert.ok(await campos.first().evaluate(c => !c.validity.valid));
+    const data = hoje();
+    await campos.last().fill(dataBR(data));
+    await campos.first().fill(dataBR(data));
+    const atualizacao = page.waitForResponse(r => r.url().includes("/api/gerencial/resumo?"));
+    await acao("Aplicar período");
+    const resposta = await atualizacao;
+    assert.ok(resposta.ok());
+    const painel = await resposta.json();
+    assert.deepEqual(painel.periodo, { inicio: data, fim: data });
+    assert.equal(painel.escopo.propriedadeId, sitio.id);
+    await acao("Atualizar");
+    await page.locator(".ger-contexto").filter({ hasText: sitio.nome }).waitFor();
+  });
+
+  await verificar("Sítios · alternar escopo, recarregar e voltar ao principal", async () => {
+    await abrir("/gerencial");
+    for (const nome of ["Sítio arrendado", "Todos os sítios", sitio.nome]) {
+      await page.getByRole("button", { name: /^Sítio ativo:/ }).click();
+      await page.getByRole("menuitem").filter({ hasText: nome }).click();
+      await page.locator(".ger-contexto").filter({ hasText: nome }).waitFor();
+      await page.reload();
+      await page.locator(".ger-contexto").filter({ hasText: nome }).waitFor();
+    }
+  });
+
+  await verificar("Busca global · teclado, navegação e histórico", async () => {
+    await abrir("/gerencial");
+    await page.keyboard.press("Control+k");
+    await page.getByPlaceholder("Buscar em tudo…").fill("Estoque");
+    await page.getByRole("option").filter({ hasText: /^Estoque/ }).first().click();
+    await page.waitForURL(url => url.pathname === "/estoque");
+    await page.goBack();
+    await page.waitForURL(url => url.pathname === "/gerencial");
+    await acao("Buscar no Terrano");
+    await page.keyboard.press("Escape");
+    await page.getByPlaceholder("Buscar em tudo…").waitFor({ state: "hidden" });
+  });
+
+  await verificar("Sítios · validar, criar, editar, cancelar e desativar", async () => {
+    await abrir("/configuracoes/sitios");
+    const nome = "Fazenda de teste " + codigo;
+    await acao("Novo sítio");
+    await acao("Criar sítio");
+    await page.getByText(/Informe um nome com pelo menos/).waitFor();
+    await page.locator("#sitio-nome").fill(nome);
+    await page.locator("#sitio-uf").fill("mg");
+    await acao("Criar sítio");
+    await acao("Editar " + nome);
+    await page.locator("#sitio-cidade").fill("Juiz de Fora");
+    await acao("Salvar sítio");
+    await page.getByText("Juiz de Fora — MG", { exact: true }).first().waitFor();
+    await acao("Desativar " + nome);
+    await acao("Manter ativo");
+    await acao("Desativar " + nome);
+    await acao("Desativar");
+    await botao(page, "Editar " + nome).waitFor({ state: "hidden" });
+    const salvo = await prisma.propriedade.findFirstOrThrow({ where: { nome } });
+    assert.deepEqual([salvo.ativo, salvo.principal, salvo.cidade, salvo.uf], [false, false, "Juiz de Fora", "MG"]);
+  });
+
+  await verificar("Acessos · convidar, entrar, restringir e revogar", async () => {
+    const nome = "Equipe QA " + codigo;
+    const email = codigo + "@example.test";
+    await abrir("/acessos");
+    await acao("Convidar pessoa");
+    await page.locator("#inv-nome").fill(nome);
+    await page.locator("#inv-email").fill(email);
+    await page.getByRole("button", { name: /^Secretária/ }).click();
+    await acao("Criar convite");
+    const link = new URL(await page.getByLabel("Link de acesso", { exact: true }).first().inputValue(), base);
+    assert.ok(link.pathname.startsWith("/invite/"));
+    await acao("Concluir");
+    const convidado = await page.context().browser().newPage({ locale: "pt-BR", viewport: { width: 390, height: 844 } });
+    try {
+      convidado.setDefaultTimeout(10_000);
+      await convidado.goto(base + link.pathname);
+      const senha = randomUUID();
+      await convidado.locator("#ds-senha").fill(senha);
+      await convidado.locator("#ds-senha2").fill(senha);
+      const entrada = convidado.waitForResponse(r => r.url() === base + "/api/auth/convite/aceitar");
+      await convidado.locator('form button[type="submit"]').click();
+      const resposta = await entrada;
+      assert.ok(resposta.ok());
+      const sessao = await resposta.json();
+      assert.equal(sessao.usuario.papel, "secretaria");
+      await convidado.locator("#main-content").waitFor();
+      const consultar = rota => convidado.request.get(base + "/api/" + rota, { headers: { Authorization: "Bearer " + sessao.token } });
+      assert.equal((await consultar("usuarios")).status(), 403);
+      await convidado.goto(base + "/acessos", { waitUntil: "networkidle" });
+      assert.equal(await botao(convidado, "Convidar pessoa").count(), 0);
+      await abrir("/acessos");
+      await page.getByRole("button").filter({ hasText: nome }).click();
+      await acao("Revogar acesso");
+      await page.getByRole("dialog", { name: "Revogar acesso?" }).getByRole("button", { name: "Revogar acesso" }).click();
+      await page.getByRole("dialog", { name: "Revogar acesso?" }).waitFor({ state: "hidden" });
+      assert.equal((await consultar("auth/me")).status(), 401);
+      assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { email } })).status, "INATIVO");
+    } finally {
+      await convidado.close();
+    }
+  });
+
+  await verificar("Sessão · sair, recarregar e conferir a revogação", async () => {
+    await abrir("/financeiro");
+    await acao("Menu da conta");
+    await page.getByRole("menuitem", { name: "Sair" }).click();
+    await page.locator("#login-email").waitFor();
+    await page.reload();
+    await page.locator("#login-email").waitFor();
+    const me = await page.request.get(base + "/api/auth/me", { headers: { Authorization: "Bearer " + token } });
+    assert.equal(me.status(), 401);
+  });
+}
