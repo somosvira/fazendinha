@@ -58,3 +58,9 @@ describe("inicioDePalavra", () => {
     expect((OR as Condicao[]).every(c => c.nome.mode === "insensitive")).toBe(true);
   });
 });
+
+it("protege os caracteres de padrão sem mudar os separadores da busca", () => {
+  const { OR } = inicioDePalavra("nome", "10%_A\\B");
+  expect(OR?.[0]).toEqual({ nome: { startsWith: "10\\%\\_A\\\\B" } });
+  expect(OR?.[1]).toEqual({ nome: { contains: " 10\\%\\_A\\\\B" } });
+});
