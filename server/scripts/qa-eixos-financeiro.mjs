@@ -186,7 +186,13 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await botao("Movimentar estoque").click();
     const perda = page.getByRole("menuitem", { name: "Registrar perda" });
     await perda.waitFor();
-    assert.equal(await page.getByRole("menuitem", { name: "Transferir estoque" }).count(), 0);
+    const [ativos, config] = await Promise.all([
+      prisma.propriedade.count({ where: { ativo: true } }),
+      prisma.configuracaoEstoque.findUniqueOrThrow({ where: { id: 1 } }),
+    ]);
+    const transferir = page.getByRole("menuitem", { name: "Transferir estoque", exact: true });
+    if (config.modo === "POR_SITIO" && ativos > 1) await transferir.waitFor();
+    else assert.equal(await transferir.count(), 0);
     await perda.click();
     const baixa = page.getByRole("dialog", { name: "Dar baixa", exact: true });
     await botao("Confirmar baixa", baixa).waitFor();
