@@ -20,34 +20,41 @@ const contexto = await navegador.newContext({ locale: "pt-BR", timezoneId: "Amer
 const page = await contexto.newPage();
 page.setDefaultTimeout(10_000);
 const resultados = [];
-const erros = [];
-page.on("pageerror", e => erros.push(e.message));
-page.on("response", r => {
-  const caminho = new URL(r.url()).pathname;
-  if (r.status() >= 500 && caminho.startsWith("/api/")) erros.push(r.status() + " " + caminho);
-});
-async function verificar(nome, teste, fotografar = false) {
-  const resultado = { nome, passou: false };
-  const inicio = Date.now();
-  try {
-    await teste();
-    assert.deepEqual(erros, []);
-    resultado.passou = true;
-  } catch (e) {
-    resultado.falha = e.stack ?? String(e);
-    console.error("FALHOU", nome, resultado.falha);
-    process.exitCode = 1;
-  }
-  if (!resultado.passou || fotografar) {
-    resultado.tela = String(resultados.length + 1).padStart(3, "0") + "-" + nome.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png";
-    await page.screenshot({ path: join(pasta, resultado.tela), animations: "disabled" });
-  }
-  erros.length = 0;
-  resultado.ms = Date.now() - inicio;
-  resultados.push(resultado);
-  await writeFile(join(pasta, "resultado.json"), JSON.stringify(resultados, null, 2));
-  if (resultado.passou) console.log("OK", nome);
+let contador = 0;
+let gravacao = Promise.resolve();
+function acompanhar(page) {
+  const erros = [];
+  page.on("pageerror", e => erros.push(e.message));
+  page.on("response", r => {
+    const caminho = new URL(r.url()).pathname;
+    if (r.status() >= 500 && caminho.startsWith("/api/")) erros.push(r.status() + " " + caminho);
+  });
+  return async function verificar(nome, teste, fotografar = false) {
+    const numero = ++contador;
+    const resultado = { nome, passou: false };
+    const inicio = Date.now();
+    try {
+      await teste();
+      assert.deepEqual(erros, []);
+      resultado.passou = true;
+    } catch (e) {
+      resultado.falha = e.stack ?? String(e);
+      console.error("FALHOU", nome, resultado.falha);
+      process.exitCode = 1;
+    }
+    if (!resultado.passou || fotografar) {
+      resultado.tela = String(numero).padStart(3, "0") + "-" + nome.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png";
+      await page.screenshot({ path: join(pasta, resultado.tela), animations: "disabled" });
+    }
+    erros.length = 0;
+    resultado.ms = Date.now() - inicio;
+    resultados.push(resultado);
+    gravacao = gravacao.then(() => writeFile(join(pasta, "resultado.json"), JSON.stringify(resultados, null, 2)));
+    await gravacao;
+    if (resultado.passou) console.log("OK", nome);
+  };
 }
+const verificar = acompanhar(page);
 
 try {
   const sitio = await prisma.propriedade.findFirstOrThrow({ where: { ativo: true, principal: true } });
@@ -67,7 +74,7 @@ try {
   for (const eixo of ["financeiro", "pecuaria", "relatorios", "telas", "gestao"]) {
     await page.setViewportSize(desktop);
     const { executar } = await import("./qa-eixos-" + eixo + ".mjs");
-    await executar({ page, prisma, verificar, base, sitio, usuario, contexto, token });
+    await executar({ page, prisma, verificar, acompanhar, base, sitio, usuario, contexto, token });
   }
 } finally {
   console.log(resultados.filter(r => r.passou).length, "de", resultados.length, "verificações concluídas com sucesso");

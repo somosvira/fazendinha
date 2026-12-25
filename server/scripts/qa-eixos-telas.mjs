@@ -1,35 +1,72 @@
 import assert from "node:assert/strict";
+import { COMANDOS } from "../../client/src/lib/searchIndex.ts";
 import { tabToPath } from "../../client/src/router.ts";
 
-// IA e Metas estão suspensas por feature flag. As páginas de edição e as
-// transições de estado ficam nos roteiros funcionais de cada eixo.
-const abas = [
-  "pessoas", "recorrentes", "gerencial", "dashboard", "gastos", "lancar",
-  "caixinha", "balanco", "plano", "relatorios", "relatorio", "acessos", "config",
-  "sitios", "cadastros", "pec-rebanho", "pec-alertas", "pec-sanidade", "pec-nutricao",
-  "pec-leite", "pec-bezerreiro", "pec-reproducao", "pec-visitas", "pec-relatorios",
-  "estoque", "lei-arremates", "lei-condominios",
-];
-const caminhos = [...abas.map(tabToPath), "/pecuaria/rebanho/animais", "/pecuaria/rebanho/lotes",
-  "/financeiro/operacoes/nova", "/configuracoes/financeiro/folha", "/configuracoes/inicial",
-  "/configuracoes/pecuaria", "/relatorios/novo", "/leiloes/arremates/novo"];
+// A lista complementar garante que links guardados que saíram da busca
+// ainda funcionem. IA e Metas seguem suspensas por decisão do produto.
+const caminhos = new Set([
+  ...COMANDOS.filter(c => !["assistente", "metas", "ia"].includes(c.tab)).map(c => c.caminho),
+  ...["plano", "pec-relatorios", "pec-alertas", "lei-condominios"].map(tabToPath),
+  "/configuracoes/financeiro", "/configuracoes/inicial", "/configuracoes/pecuaria",
+]);
+const redirecionamentos = new Map([
+  ["/pecuaria/relatorios", "/relatorios"],
+  ["/financeiro/configuracoes/categorias", "/financeiro/configuracoes?aba=categorias"],
+]);
 
-export async function executar({ page, verificar, base }) {
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    for (const rota of caminhos) {
-      await verificar(width + " " + rota, async () => {
-        await page.goto(base + rota, { waitUntil: "networkidle" });
-        const main = page.locator("#main-content");
-        await main.waitFor();
-        const texto = (await main.innerText()).trim();
-        assert.ok(texto.length > 10, "Sem conteúdo em " + rota);
-        assert.doesNotMatch(texto, /Não foi possível abrir|Você não tem acesso|Erro ao carregar/i);
-        const destino = new URL(page.url()).pathname;
-        assert.equal(destino, rota);
-        const largura = await page.evaluate(() => document.documentElement.scrollWidth);
-        assert.ok(largura <= width + 1, "Página ultrapassou a tela com " + largura + "px");
-      }, true);
-    }
+async function abrir(page, base, rota) {
+  await page.goto(base + rota, { waitUntil: "networkidle" });
+  const main = page.locator("#main-content");
+  await main.waitFor();
+  await page.locator(".boot-splash, .terrano-intro").first().waitFor({ state: "hidden" });
+  const texto = (await main.innerText()).trim();
+  assert.ok(texto.length > 10, "Sem conteúdo em " + rota);
+  assert.doesNotMatch(texto, /Não foi possível abrir|Você não tem acesso|Erro ao carregar/i);
+  const destino = new URL(page.url());
+  const esperado = new URL(redirecionamentos.get(rota) ?? rota, base);
+  assert.equal(destino.pathname, esperado.pathname);
+  if (esperado.searchParams.has("aba") && esperado.pathname === "/financeiro/configuracoes") {
+    assert.equal(destino.searchParams.get("aba"), esperado.searchParams.get("aba"));
   }
+  const medidas = await page.evaluate(() => {
+    const busca = document.querySelector(".app-header-busca span");
+    return {
+      largura: document.documentElement.scrollWidth,
+      buscaCortada: !!busca && busca.clientWidth > 0 && busca.scrollWidth > busca.clientWidth + 1,
+    };
+  });
+  assert.ok(medidas.largura <= page.viewportSize().width + 1, "Página ultrapassou a tela com " + medidas.largura + "px");
+  assert.ok(!medidas.buscaCortada, "Busca cortada no cabeçalho");
+}
+
+export async function executar({ contexto, acompanhar, base }) {
+  const estado = await contexto.storageState();
+  // Separar a sessão do aplicativo instalado da sessão do navegador móvel.
+  // O modo de consulta é persistente por aba e não deve afetar os formulários.
+  await Promise.all([1366, 390, 320].map(async width => {
+    const page = await contexto.browser().newPage({
+      storageState: estado, viewport: { width, height: width === 1366 ? 900 : 844 },
+      locale: "pt-BR", timezoneId: "America/Sao_Paulo", hasTouch: width < 600, isMobile: width < 600,
+    });
+    page.setDefaultTimeout(12_000);
+    const verificar = acompanhar(page);
+    try {
+      if (width === 320) {
+        await page.goto(base + "/app");
+        await page.waitForURL(url => url.pathname === "/financeiro");
+        for (const rota of ["/financeiro", "/financeiro/contas", "/financeiro/compromissos", "/financeiro/operacoes",
+          "/financeiro/gastos-recorrentes", "/gestao/pessoas", "/financeiro/relatorios", "/estoque"]) {
+          await verificar("App " + width + " " + rota, async () => {
+            await abrir(page, base, rota);
+            assert.equal(await page.evaluate(() => sessionStorage.getItem("terrano:modo-app")), "1");
+            assert.equal(await page.getByRole("button", { name: /^(Nova operação|Transferir|Novo colaborador|Criar a pagar|Criar a receber|Movimentar)$/ }).count(), 0);
+          }, true);
+        }
+      } else {
+        for (const rota of caminhos) await verificar(width + " " + rota, () => abrir(page, base, rota), true);
+      }
+    } finally {
+      await page.close();
+    }
+  }));
 }
