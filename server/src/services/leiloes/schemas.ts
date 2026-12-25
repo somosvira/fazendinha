@@ -5,6 +5,7 @@ import { percentualEmUnidades, RateioError, UM_INTEIRO } from "./rateio.calc.js"
 const dataIso = z.string().date("Informe uma data válida");
 const uuid = z.string().uuid();
 const percentualTexto = z.string().trim().min(1, "Informe o percentual").max(20);
+export const PREFIXO_REGISTRO = "Registro informado no arremate: ";
 
 export class LeiloesError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "VALIDACAO" | "CONFLITO", message: string, public campo?: string) {

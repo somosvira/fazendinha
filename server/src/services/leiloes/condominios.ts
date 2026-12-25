@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { transacaoPecuaria } from "../pecuaria/transacao.js";
 import { percentualEmUnidades, unidadesEmPercentual } from "./rateio.calc.js";
-import { LeiloesError, type AjustarComposicaoInput, type CotaInput } from "./schemas.js";
+import { LeiloesError, PREFIXO_REGISTRO, type AjustarComposicaoInput, type CotaInput } from "./schemas.js";
 
 import { FinanceiroError } from "../financeiro/regras.js";
 import { parceiroComercial } from "../financeiro/papeis.js";
@@ -79,7 +79,6 @@ type Compromisso = NonNullable<CondominioCompleto["arremate"]>["operacao"]["comp
 const emAberto = (c: Compromisso) => c.status === "PENDENTE" || c.status === "PARCIAL";
 const saldo = (c: Compromisso) => c.valorOriginal.minus(c.liquidacoes.reduce((s, l) => s.plus(l.valor), new Prisma.Decimal(0)));
 
-const PREFIXO_REGISTRO = "Registro informado no arremate: ";
 /** O registro ABCZ do animal que entrou no rebanho é guardado na observação pelo arremate (ver arremates.ts). */
 const registroDaObservacao = (obs: string | null) => obs?.split("\n").find((l) => l.startsWith(PREFIXO_REGISTRO))?.slice(PREFIXO_REGISTRO.length).trim() || null;
 

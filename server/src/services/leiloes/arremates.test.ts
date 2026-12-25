@@ -124,11 +124,11 @@ describe("registrarArremateSchema", () => {
 });
 
 // ---------- gravação na transação ----------
-function txFalso() {
+function txFalso(genitor: { id: string; codigo: string | null } | null = null) {
   const criados: Record<string, unknown[]> = { arremate: [], condominio: [], composicao: [], cotas: [], auditoria: [], itensAtualizados: [] };
   const tx = {
     parceiro: { findMany: vi.fn(async () => [{ id: JOAO }, { id: SERRA }]) },
-    genitorExterno: { findFirst: vi.fn(async () => null) },
+    genitorExterno: { findFirst: vi.fn(async () => genitor) },
     arremateLeilao: { create: vi.fn(async (a: { data: unknown }) => { criados.arremate.push(a.data); return { id: "arr-1" }; }) },
     condominioAnimal: { create: vi.fn(async (a: { data: unknown }) => { criados.condominio.push(a.data); return { id: "cond-1" }; }) },
     composicaoCondominio: { create: vi.fn(async (a: { data: unknown }) => { criados.composicao.push(a.data); return { id: "comp-1" }; }) },
@@ -146,6 +146,43 @@ beforeEach(() => {
 });
 
 describe("registrarArremateTx", () => {
+  it.each(["IMS 1010", null])("não vincula por nome se o registro informado diverge do cadastro (%s)", async (codigo) => {
+    const { tx } = txFalso({ id: "gen-2", codigo });
+    const entrada = base({ animal: { destino: "FORA", custodianteId: JOAO, nome: "Aurora", sexo: "F", registro: "IMS 2290" } });
+    await expect(registrarArremateTx(tx, { ...entrada, propriedadeId: 1 }, 7))
+      .rejects.toMatchObject({ code: "CONFLITO", campo: "animal.registro" });
+    expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+    expect(deps.criarGenitorTx).not.toHaveBeenCalled();
+  });
+
+  it.each(["ims2290", undefined])("reutiliza o genitor sem trocar o código se o registro for equivalente ou omitido (%s)", async (registro) => {
+    const { tx, criados } = txFalso({ id: "gen-2", codigo: "IMS 2290" });
+    const entrada = base({ animal: { destino: "FORA", custodianteId: JOAO, nome: "Aurora", sexo: "F", registro } });
+    await registrarArremateTx(tx, { ...entrada, propriedadeId: 1 }, 7);
+    expect(criados.condominio[0]).toMatchObject({ genitorExternoId: "gen-2" });
+    expect(deps.criarGenitorTx).not.toHaveBeenCalled();
+  });
+
+  it("conserva o registro do animal e a observação da compra na mesma ficha", async () => {
+    const { tx } = txFalso();
+    const entrada = base();
+    if (entrada.animal.destino !== "SITIO") throw new Error("A compra deve incluir o animal.");
+    entrada.animal.dados.observacao = "Recebido na sede";
+    await registrarArremateTx(tx, { ...entrada, propriedadeId: 1 }, 7);
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op.itens[0].animal.observacao).toBe("Registro informado no arremate: VCED 1287\nRecebido na sede");
+  });
+
+  it("avisa se registro e observação ultrapassam o limite da ficha, sem truncar o texto", async () => {
+    const { tx } = txFalso();
+    const entrada = base();
+    if (entrada.animal.destino !== "SITIO") throw new Error("A compra deve incluir o animal.");
+    entrada.animal.dados.observacao = "X".repeat(500);
+    await expect(registrarArremateTx(tx, { ...entrada, propriedadeId: 1 }, 7))
+      .rejects.toMatchObject({ code: "VALIDACAO", campo: "animal.dados.observacao" });
+    expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+  });
+
   it("não gera item nem parcela de comissão quando o centavo ficou com o outro sócio", async () => {
     const { tx } = txFalso();
     const entrada = base({

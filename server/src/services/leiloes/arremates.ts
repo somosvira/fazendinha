@@ -11,7 +11,7 @@ import { auditar } from "../pecuaria/rebanho/regras.js";
 import { transacaoPecuaria } from "../pecuaria/transacao.js";
 import { vincularPropostaTx } from "./caixa.js";
 import { percentualEmUnidades, ratearParcelasAcumulado, unidadesEmPercentual, type CotaRateio } from "./rateio.calc.js";
-import { LeiloesError, type CotaInput, type RegistrarArremateInput } from "./schemas.js";
+import { LeiloesError, PREFIXO_REGISTRO, type CotaInput, type RegistrarArremateInput } from "./schemas.js";
 
 type OperacaoInput = Parameters<typeof confirmarRascunhoOperacao>[1];
 export type ArremateEntrada = RegistrarArremateInput & { propriedadeId: number };
@@ -86,9 +86,32 @@ async function exigirParceirosAtivos(tx: Prisma.TransactionClient, input: Arrema
 }
 
 async function genitorDoAnimalDeFora(tx: Prisma.TransactionClient, animal: Extract<ArremateEntrada["animal"], { destino: "FORA" }>, usuarioId: number | null) {
-  const existente = await tx.genitorExterno.findFirst({ where: { sexo: animal.sexo, nome: { equals: animal.nome, mode: "insensitive" }, ativo: true }, select: { id: true } });
-  if (existente) return existente;
+  const existente = await tx.genitorExterno.findFirst({
+    where: { sexo: animal.sexo, nome: { equals: animal.nome, mode: "insensitive" }, ativo: true },
+    select: { id: true, codigo: true },
+  });
+  if (existente) {
+    // O Rebanho não admite dois genitores com mesmo sexo e nome. A compra
+    // também não deve sobrescrever a identidade de quem já tem histórico.
+    const normalizar = (codigo: string) => codigo.replace(/\s+/g, "").toUpperCase();
+    if (animal.registro && !existente.codigo?.trim())
+      throw new LeiloesError("CONFLITO", "Já existe um genitor com esse nome e sem registro. Confira o código no cadastro de genitores antes de continuar.", "animal.registro");
+    if (animal.registro && existente.codigo && normalizar(animal.registro) !== normalizar(existente.codigo))
+      throw new LeiloesError("CONFLITO", "Já existe um genitor com esse nome e outro registro. Confira o nome e o registro do animal.", "animal.registro");
+    return existente;
+  }
   return criarGenitorTx(tx, { sexo: animal.sexo, nome: animal.nome, codigo: animal.registro ?? null, composicao: [] }, usuarioId);
+}
+
+function observacaoDoAnimal(animal: Extract<ArremateEntrada["animal"], { destino: "SITIO" }>) {
+  const observacao = animal.dados.observacao;
+  if (!animal.registro) return observacao ?? null;
+  const linha = PREFIXO_REGISTRO + animal.registro.replace(/[\r\n]+/g, " ");
+  const linhas = observacao?.split(/\r?\n/).filter((l) => l !== linha) ?? [];
+  const completa = [linha, ...linhas].join("\n").trim();
+  if (completa.length > 500)
+    throw new LeiloesError("VALIDACAO", "Encurte a observação. Com o registro do arremate, ela deve ter até 500 caracteres.", "animal.dados.observacao");
+  return completa;
 }
 
 function montarOperacao(input: ArremateEntrada, plano: PlanoArremate, usuarioId: number | null): OperacaoInput {
@@ -102,7 +125,7 @@ function montarOperacao(input: ArremateEntrada, plano: PlanoArremate, usuarioId:
       animal: {
         ...input.animal.dados,
         papelReprodutivo: input.animal.dados.papelReprodutivo ?? (input.animal.dados.sexo === "F" ? "DOADORA" as const : undefined),
-        observacao: input.animal.dados.observacao ?? (input.animal.registro ? `Registro informado no arremate: ${input.animal.registro}` : null),
+        observacao: observacaoDoAnimal(input.animal),
       },
     }
     : { ...comum, descricao: `Cota de ${input.animal.nome}${sufixo}` };
