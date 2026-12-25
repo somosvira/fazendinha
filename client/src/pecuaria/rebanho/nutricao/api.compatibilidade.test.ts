@@ -130,3 +130,14 @@ it("uma falha atrasada não invalida a leitura iniciada depois de uma escrita", 
   await compartilhada("resumo", nova);
   expect(nova).toHaveBeenCalledTimes(1);
 });
+
+it("compartilha a página entre lista e calendário apenas durante a leitura e respeita os filtros", async () => {
+  const [pagina, calendario, outra] = await Promise.all([
+    listarFechamentos(), listarFechamentos(undefined, 1), listarFechamentos(undefined, 1, "ESTORNADO"),
+  ]);
+  expect(pagina).toBe(calendario);
+  expect(outra).not.toBe(pagina);
+  expect(chamadas.filter(c => c.includes("/fechamentos?"))).toHaveLength(2);
+  await listarFechamentos();
+  expect(chamadas.filter(c => c.includes("/fechamentos?"))).toHaveLength(3);
+});

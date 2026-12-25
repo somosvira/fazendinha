@@ -42,10 +42,12 @@ export function compartilhada<T>(chave: string, ler: () => Promise<T>, ms = 4000
   const u = getUsuario();
   const k = JSON.stringify([u?.id, u?.dono, u?.areas, u?.flags, getPropriedadeAtiva(), chave]);
   const atual = leituras.get(k);
-  if (atual && Date.now() - atual.em < ms) return atual.valor as Promise<T>;
+  if (atual && (ms === 0 || Date.now() - atual.em < ms)) return atual.valor as Promise<T>;
   const valor = ler();
   leituras.set(k, { em: Date.now(), valor });
-  valor.catch(() => { if (leituras.get(k)?.valor === valor) leituras.delete(k); });
+  const descartar = () => { if (leituras.get(k)?.valor === valor) leituras.delete(k); };
+  // Páginas de histórico podem ser grandes. Compartilhar apenas enquanto estão em trânsito.
+  void valor.then(ms === 0 ? descartar : undefined, descartar);
   return valor;
 }
 export async function req<T>(path: string, init?: RequestInit, consolidado = false, propriedadeId?: number): Promise<T> {
@@ -97,13 +99,15 @@ export const confirmarConsumo = (body: { chave?: string; loteId: string; proprie
   itens: Array<{ origensLeite?: string[]; produtoId: string; quantidadeConfirmada: number; motivoAjuste?: string; modoEstoque: "BAIXA_ESTOQUE" | "SEM_BAIXA_JUSTIFICADA"; justificativaSemBaixa?: string;
     partidas?: Array<{ partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }> }> }) =>
   post<Pick<Fechamento, "id" | "inicio" | "fim" | "animalDias" | "status">>("/pecuaria/rebanho/nutricao/consumo/confirmacao", body);
-const paginaFechamentos = async (loteId?: string, pagina = 1, status?: Fechamento["status"], periodo?: {de?:string;ate?:string}, limite?: number): Promise<Pagina<Fechamento>> => {
-  const resultado = await req<Pagina<Fechamento>>(`/pecuaria/rebanho/nutricao/consumo/fechamentos?${loteId ? `loteId=${encodeURIComponent(loteId)}&` : ""}pagina=${pagina}${limite ? `&limite=${limite}` : ""}${status ? `&status=${status}` : ""}${periodo?.de ? `&de=${encodeURIComponent(periodo.de)}` : ""}${periodo?.ate ? `&ate=${encodeURIComponent(periodo.ate)}` : ""}`);
-  if (resultado.itens.every(f => f.propriedade)) return resultado;
-  const lotes = await listarLotes({ incluirInativos: true });
-  return { ...resultado, itens: resultado.itens.map((f) => ({ ...f, propriedade: f.propriedade ?? lotes.find((l) => l.id === f.lote.id)?.propriedade ?? { id: f.propriedadeId, nome: "Sítio do registro" } })) };
+export const listarFechamentos = (loteId?: string, pagina = 1, status?: Fechamento["status"], periodo?: {de?:string;ate?:string}, limite?: number): Promise<Pagina<Fechamento>> => {
+  const caminho = `/pecuaria/rebanho/nutricao/consumo/fechamentos?${loteId ? `loteId=${encodeURIComponent(loteId)}&` : ""}pagina=${pagina}${limite ? `&limite=${limite}` : ""}${status ? `&status=${status}` : ""}${periodo?.de ? `&de=${encodeURIComponent(periodo.de)}` : ""}${periodo?.ate ? `&ate=${encodeURIComponent(periodo.ate)}` : ""}`;
+  return compartilhada(caminho, async () => {
+    const resultado = await req<Pagina<Fechamento>>(caminho);
+    if (resultado.itens.every(f => f.propriedade)) return resultado;
+    const lotes = await listarLotes({ incluirInativos: true });
+    return { ...resultado, itens: resultado.itens.map((f) => ({ ...f, propriedade: f.propriedade ?? lotes.find((l) => l.id === f.lote.id)?.propriedade ?? { id: f.propriedadeId, nome: "Sítio do registro" } })) };
+  }, 0);
 };
-export const listarFechamentos = paginaFechamentos;
 export type FechamentoAlerta = Pick<Fechamento, "id" | "inicio" | "fim" | "status" | "verValores" | "custoConhecido"> & {
   lote: { nome: string };
   itens: Pick<Fechamento["itens"][number], "produto" | "unidade" | "quantidadeConfirmada" | "quantidadePrevista">[];

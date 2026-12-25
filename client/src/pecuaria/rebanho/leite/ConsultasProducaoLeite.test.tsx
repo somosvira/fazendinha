@@ -11,7 +11,9 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); history.replaceState(null, "", 
 it("consulta produção e custos no mesmo recorte com turnos históricos e ausência distinta de zero", async () => {
   history.replaceState(null, "", "/?leiteSecao=producao&producaoData=2026-10-31&producaoVisao=mes");
   render(<ConsultasProducaoLeite podeExportar />);
+  expect(screen.getByRole("status", { name: "Consultando produção" }).getAttribute("aria-busy")).toBe("true");
   await screen.findByRole("table", { name: "Volumes de produção" });
+  expect(screen.queryByRole("status", { name: "Consultando produção" })).toBeNull();
   expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("agrupamento=MES"), 2);
   expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-10-01&fim=2026-10-31&formato=resumo", 2);
   expect(screen.getAllByText("Noturna")[0]).toBeTruthy();

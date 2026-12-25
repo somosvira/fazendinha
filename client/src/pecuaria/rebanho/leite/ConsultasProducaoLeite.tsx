@@ -1,3 +1,4 @@
+import { Esqueleto, EsqueletoGraficoCorpo, EsqueletoMetricasCorpo, EsqueletoTabelaCorpo } from "@/components/Esqueleto";
 import { DatePicker } from "../../../components/DatePicker";
 import type { GrupoProducaoLeite } from "./resumo-producao";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -69,7 +70,11 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
       <CampoFiltro rotulo="Natureza"><SelectCampo value={draft.rascunho.natureza === "A_CLASSIFICAR" ? "" : draft.rascunho.natureza} onValueChange={v => draft.editar("natureza", v)}><option value="">Todas</option><option value="COMERCIAL">Comercial</option><option value="NAO_COMERCIAL">Não comercial</option><option value="COLOSTRO">Colostro</option></SelectCampo></CampoFiltro>
       <CampoFiltro rotulo="Classificação"><span className="leite-checkbox"><input type="checkbox" checked={draft.rascunho.natureza === "A_CLASSIFICAR"} onChange={e => draft.editar("natureza", e.target.checked ? "A_CLASSIFICAR" : "")} />Sem classificação</span></CampoFiltro>
     </>}><PeriodoFinanceiroControl showIcon inicio={inicio} fim={fim} label="Período da produção" onChange={v => aplicar({ ...filtros, ...v, data: v.inicio || data })} /></BarraConsulta>
-    {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando produção…</p> : <>
+    {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <Esqueleto label="Consultando produção">
+      <EsqueletoGraficoCorpo />
+      <EsqueletoMetricasCorpo />
+      <EsqueletoTabelaCorpo linhas={5} />
+    </Esqueleto> : <>
       <div className="leite-producao-painel"><div className="leite-producao-evolucao"><GraficoProducaoLeite grupos={grafico} /></div><section className="leite-producao-registro" aria-label="Consulta dos registros de produção">
       {grupos.length > 0 && <RegistroVisualProducaoLeite sitio={sitio} inicio={inicio} fim={fim} grupos={grupos} ordenhas={dados.ordenhas ?? []} data={data} />}
       {comRegistro.length > 0 && <>
