@@ -1020,6 +1020,7 @@ export async function buscarFicha(id: string, propriedadeEscopo: number | null, 
 
   return {
     ...resumo,
+    situacaoReprodutiva: contextoProdutivo?.situacaoReprodutiva ?? null,
     contextoProdutivo: contextoProdutivo ? mapearContextoProdutivoFicha(contextoProdutivo) : null,
     papelReprodutivoEstado: papelAtual.estado,
     historicoPapeisReprodutivos: papeis.map(p => ({ id: p.id, tipo: p.tipo, inicio: p.inicio.toISOString().slice(0, 10), fim: p.fim?.toISOString().slice(0, 10) ?? null, origem: p.origem, revogado: !!p.revogadoEm })),

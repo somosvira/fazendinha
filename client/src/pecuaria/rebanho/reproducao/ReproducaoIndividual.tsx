@@ -15,13 +15,13 @@ import { DetalheParto } from "./DetalheParto";
 import { listarDemandasAcompanhamento, type ResumoAcompanhamentos, type RetornoAvulso } from "./acompanhamento-api";
 import { FormParticipacaoIndividual } from "../protocolos/FormParticipacaoIndividual";
 import { navegarPara } from "../../../router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, HeartCrack, ScanHeart, ShieldPlus, Stethoscope, CalendarCheck, X, ChevronRight, HeartPulse, Baby, Target, History, ClipboardList, CircleDollarSign, Clock, Syringe, CalendarPlus } from "lucide-react";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
 import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { podeEditarCustos } from "../custos/permissoes";
-import { obterReproducao, type PainelReprodutivo } from "./api";
+import { usePainelAnimal } from "./usePainelAnimal";
 import { ResultadoReversao, type ComprovanteReversao } from "./ReversaoGestacao";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
 import { DetalheFato } from "./DetalheFato";
@@ -93,7 +93,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const [declarando, setDeclarando] = useState(false);
   const [declarados, setDeclarados] = useState<PartoDeclarado[]>([]);
   const [erroDeclaracoes, setErroDeclaracoes] = useState("");
-  const [painel, setPainel] = useState<PainelReprodutivo | null>(null);
+  const { painel, carregando, erro, carregar } = usePainelAnimal(animalId, propriedadeId, recarregarToken);
   const [leituraDemandas, setLeituraDemandas] = useState<{
     escopo: string;
     demandas: DemandaAcompanhamento[];
@@ -105,8 +105,6 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const [demandaAvulsa, setDemandaAvulsa] = useState<FatoHistorico | null>(null);
   const [revisaoDemandas, setRevisaoDemandas] = useState(0);
   const [falhaDemandas, setFalhaDemandas] = useState<{ escopo: string; texto: string } | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [carregando, setCarregando] = useState(true);
   const [acao, setAcao] = useState<AcaoReprodutiva | null>(() => new URLSearchParams(window.location.search).get("acao") === "parto" && podeLancar ? "parto" : null);
   const [demanda, setDemanda] = useState<DemandaAcompanhamento | null>(null);
   const [consultandoPrevisao, setConsultandoPrevisao] = useState(false);
@@ -115,15 +113,6 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const retornoAoHistorico = useRef<HTMLElement | null>(null);
   const acionador = useRef<HTMLElement | null>(null);
   const protocolos = useHistoricoProtocolosReprodutivos(animalId, propriedadeId ?? undefined, recarregarToken + revisaoProtocolos);
-  const geracao = useRef(0);
-  const carregar = useCallback(async () => {
-    const g = ++geracao.current;
-    setCarregando(true); setErro(null);
-    try { const dados = await obterReproducao(animalId, propriedadeId ?? undefined); if (g === geracao.current) setPainel(dados); }
-    catch (e) { if (g === geracao.current) setErro(e instanceof Error ? e.message : String(e)); }
-    finally { if (g === geracao.current) setCarregando(false); }
-  }, [animalId, propriedadeId]);
-  useEffect(() => { void carregar(); return () => { geracao.current++; }; }, [carregar, recarregarToken]);
   const fatos = useMemo(() => painel ? fatosDoAnimal(painel, animalId) : [], [painel, animalId]);
   useEffect(() => {
     function restaurar() {
@@ -154,9 +143,10 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const retornosAvulsos = leituraDemandas?.escopo === escopoDemandas ? leituraDemandas.retornos : [];
   const erroDemandas = falhaDemandas?.escopo === escopoDemandas ? falhaDemandas.texto : null;
   useEffect(() => {
-    if (sitioDemandas == null || !escopoDemandas) return;
+    if (carregando || sitioDemandas == null || !escopoDemandas) return;
     let vigente = true;
     setFalhaDemandas(null);
+    setLeituraDemandas(null);
     const listar = (pagina: number) => listarDemandasAcompanhamento(sitioDemandas, animalId, pagina, "", "", 10, dataDemandas);
     void (async () => {
       try {
@@ -176,12 +166,13 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
       }
     })();
     return () => { vigente = false; };
-  }, [animalId, sitioDemandas, dataDemandas, escopoDemandas, recarregarToken, painel, revisaoDemandas]);
+  }, [animalId, sitioDemandas, dataDemandas, escopoDemandas, carregando, painel, revisaoDemandas]);
   useEffect(() => { onSituacao?.(carregando || erro ? null : animal?.situacao ?? null); }, [onSituacao, animal?.situacao, carregando, erro]);
   const sitioPartos = propriedadeId ?? animal?.propriedadeId ?? undefined;
   useEffect(() => {
     let atual = true;
     setErroDeclaracoes("");
+    setDeclarados([]);
     if (painel) void listarPartosDeclarados(animalId, propriedadeId ?? undefined).then(d => { if (atual) setDeclarados(d); }).catch(e => { if (atual) setErroDeclaracoes(e.message); });
     return () => { atual = false; };
   }, [animalId, propriedadeId, painel]);

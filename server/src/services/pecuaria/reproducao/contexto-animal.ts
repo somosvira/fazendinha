@@ -60,7 +60,8 @@ export async function obterContextosAnimaisNaDataTx(
     }),
     // Projeção de leitura da evidência comum; não grava pela view de compatibilidade.
     tx.avaliacaoReprodutiva.findMany({
-      where: fatos, select: { animalId: true, data: true, resultado: true, status: true },
+      where: fatos, orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "asc" }],
+      select: { animalId: true, data: true, resultado: true, status: true },
     }),
     tx.situacaoInicialReprodutiva.findMany({
       where: fatos, select: { id: true, criadoEm: true, animalId: true, data: true, situacao: true, status: true },

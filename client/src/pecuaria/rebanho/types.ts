@@ -119,6 +119,7 @@ export type BaixaAnimalResumo = {
  *  animal (cadastrar, editar, movimentar, mudar destino, desfazer, baixa,
  *  estorno), não só em GET /animais/:id. */
 export type AnimalFicha = AnimalResumo & {
+  situacaoReprodutiva?: string | null;
   contextoProdutivo?: {
     dataReferencia: string;
     situacaoProdutiva: "LACTANTE" | "SECA" | "SEM_LACTACAO" | "NAO_INFORMADA";

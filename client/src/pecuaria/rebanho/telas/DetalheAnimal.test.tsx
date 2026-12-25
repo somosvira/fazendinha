@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ToastProvider } from "@/components/Toast";
 import { ManejoAnimal } from "../manejo/ManejoAnimal";
 import { LactacaoIndividual, type LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
+import { obterReproducao } from "../reproducao/api";
+vi.mock("../reproducao/api", async original => ({ ...await original<typeof import("../reproducao/api")>(), obterReproducao: vi.fn().mockResolvedValue({ animais: [] }) }));
 import { ReproducaoIndividual } from "../reproducao/ReproducaoIndividual";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { DetalheAnimal } from "./DetalheAnimal";
@@ -100,6 +102,12 @@ async function montar(animal: AnimalFicha) {
 }
 
 describe("DetalheAnimal — ações conforme situação", () => {
+  it("exibe o estado reprodutivo da ficha sem consultar o painel inteiro para o cabeçalho", async () => {
+    await montar({ ...base, situacaoReprodutiva: "GESTANTE" });
+    expect(obterReproducao).not.toHaveBeenCalled();
+    expect(screen.getByText("Gestante")).toBeTruthy();
+  });
+
   it("animal ativo mostra todas as ações de edição e não mostra estornar", async () => {
     await montar(base);
     for (const nome of ["Editar dados", "Editar composição", "Movimentar", "Mudar finalidade", "Alterar categoria", "Registrar pesagem", "Dar baixa", "Excluir cadastro"]) {

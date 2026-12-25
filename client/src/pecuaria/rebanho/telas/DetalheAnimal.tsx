@@ -53,7 +53,6 @@ import { ControlesDocumentaisAnimal } from "../leite/ControlesDocumentaisAnimal"
 import { StatusOperacionaisAnimal } from "../components/StatusOperacionaisAnimal";
 import { SinaisClinicosAnimal } from "../components/SinaisClinicosAnimal";
 import { consultarCarencia, type CarenciaAnimal } from "../sanidade/api";
-import { obterReproducao } from "../reproducao/api";
 import { EsqueletoFicha, EsqueletoFichaCorpo } from "../../../components/Esqueleto";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -98,10 +97,9 @@ function LinkLote({ id, nome }: { id: string; nome: string }) {
 
 
 export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = "Animais" }: { id: string; onVoltar: () => void; podeLancar?: boolean; rotuloVoltar?: string }) {
-  const [situacaoReprodutiva, setSituacaoReprodutiva] = useState<string | null>(null);
   const visualHistorico = useVisualizacaoConsulta("visualHistoricoAnimal", "rebanho", "visual");
   const [carenciaResumo, setCarenciaResumo] = useState<CarenciaAnimal | null>(null);
-  useEffect(() => { setSituacaoReprodutiva(null); setCarenciaResumo(null); }, [id]);
+  useEffect(() => { setCarenciaResumo(null); }, [id]);
   const [identificandoCria,setIdentificandoCria]=useState(false);
   const sitioDaUrl = () => { const valor = Number(new URLSearchParams(window.location.search).get("sitio")); return Number.isSafeInteger(valor) && valor > 0 ? valor : undefined; };
   const [sitioConsulta, setSitioConsulta] = useState(sitioDaUrl);
@@ -264,16 +262,12 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   // Sem filtro, o histórico acompanha a vaca entre sítios. A escrita ainda exige um sítio determinado.
   const escopoProducao = sitioConsulta ?? getPropriedadeAtiva();
   const sitioAcaoProducao = escopoProducao ?? localizacaoAtual?.propriedade?.id ?? null;
-  const sitioResumo = sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null;
   useEffect(() => {
     if (!animal || animal.id !== id) return;
     let vivo = true;
     consultarCarencia(animal.id).then(c => { if (vivo) setCarenciaResumo(c); }).catch(() => { if (vivo) setCarenciaResumo(null); });
-    if (animal.sexo === "F") obterReproducao(animal.id, sitioResumo ?? undefined)
-      .then(p => { if (vivo) setSituacaoReprodutiva(p.animais.find(a => a.animalId === animal.id)?.situacao ?? null); })
-      .catch(() => { if (vivo) setSituacaoReprodutiva(null); });
     return () => { vivo = false; };
-  }, [animal, id, sitioResumo, refreshToken]);
+  }, [animal, id, refreshToken]);
   const totalAlertas = useResumoAlertasAnimal(animal?.id === id ? animal.id : undefined, propriedadeAlertas, refreshToken);
 
   // Enquanto a ficha chega, o esqueleto tem a mesma silhueta (trilha, cabeçalho, abas e
@@ -370,7 +364,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
             {!ativo && <Pill tone="neutral">Baixado</Pill>}
             {animal.identificacaoProvisoria && <Pill tone="amber">Brinco pendente · cadastro provisório</Pill>}
             <StatusOperacionaisAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id??null} revisao={refreshToken}/>
-            <SinaisClinicosAnimal situacao={animal.sexo === "F" ? situacaoReprodutiva : null} situacaoProdutiva={animal.sexo === "F" ? animal.contextoProdutivo?.situacaoProdutiva : null} carencia={carenciaResumo} />
+            <SinaisClinicosAnimal situacao={animal.sexo === "F" && ativo ? animal.situacaoReprodutiva ?? null : null} situacaoProdutiva={animal.sexo === "F" ? animal.contextoProdutivo?.situacaoProdutiva : null} carencia={carenciaResumo} />
           </div>
         {animal.categoriaOrigem === "MANUAL" && animal.categoriaCalculada?.id === animal.categoria?.id && <p className="mt-2 text-sm text-ink-3">O cálculo já concorda — pode voltar ao automático.</p>}
       </div>
