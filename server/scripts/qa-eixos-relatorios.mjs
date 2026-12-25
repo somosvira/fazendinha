@@ -403,7 +403,8 @@ async function conferirRetomada({ page, prisma, base, sitio, token }) {
     const main = navegador.locator("#main-content");
     const continuar = botao(main, "Continuar configuração");
     const concluir = botao(main, "Concluir");
-    const conferir = botao(main, "Marcar como conferido");
+    const financeiro = main.getByRole("region", { name: "Financeiro", exact: true });
+    const conferir = botao(financeiro, "Marcar como conferido");
     const hub = () => navegador.waitForURL(url => url.pathname === "/configuracoes");
     await navegador.goto(base + "/configuracoes/inicial");
     await gravar(navegador, "/api/configuracao-inicial/dispensar", () => botao(main, "Sair e continuar depois").click());
@@ -424,7 +425,10 @@ async function conferirRetomada({ page, prisma, base, sitio, token }) {
     try {
       const novo = await gravar(navegador, "/api/configuracao-inicial/marcacoes", () => conferir.click());
       assert.deepEqual([novo.concluidos, novo.total, novo.pendente], [1, 1, false]);
-      await main.getByText("Essenciais concluídos", { exact: true }).waitFor();
+      await financeiro.getByText("Essenciais concluídos", { exact: true }).waitFor();
+      const progresso = main.getByRole("progressbar", { name: "Eixos concluídos" });
+      assert.equal(await progresso.getAttribute("aria-valuenow"), "1");
+      assert.equal(await progresso.getAttribute("aria-valuemax"), "1");
       await concluir.click();
       await hub();
       await main.locator(".pec-config-grid").waitFor();
