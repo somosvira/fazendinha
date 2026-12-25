@@ -29,8 +29,11 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 async function contextoConsolidacao(db: Db) {
   const [config, parceiros] = await Promise.all([
-    db.configuracaoLeiloes.findUnique({ where: { id: 1 } }),
-    db.parceiro.findMany({ where: { ativo: true, ...parceiroComercial }, include: { papeis: true } }),
+    db.configuracaoLeiloes.findUnique({ where: { id: 1 }, select: { documentosComprador: true } }),
+    db.parceiro.findMany({
+      where: { ativo: true, ...parceiroComercial },
+      select: { id: true, nome: true, tipo: true, documento: true, papeis: { select: { papel: true } } },
+    }),
   ]);
   return {
     documentosNos: config?.documentosComprador ?? [],
@@ -51,10 +54,14 @@ export async function receberDocumento(
   const nome = input.nome.trim().slice(0, 180) || `documento.${formato.extensao}`;
   const sha256 = crypto.createHash("sha256").update(input.buffer).digest("hex");
 
-  const existente = await prisma.documentoArremate.findUnique({ where: { sha256 } });
+  const existente = await prisma.documentoArremate.findUnique({
+    where: { sha256 }, select: { propriedadeId: true, propostaId: true },
+  });
   if (existente) {
     if (existente.propriedadeId !== input.propriedadeId) throw new LeiloesError("CONFLITO", "Este arquivo já foi enviado em outro sítio");
-    const proposta = existente.propostaId ? await prisma.propostaArremate.findFirst({ where: { id: existente.propostaId } }) : null;
+    const proposta = existente.propostaId ? await prisma.propostaArremate.findFirst({
+      where: { id: existente.propostaId, propriedadeId: input.propriedadeId }, select: { id: true, situacao: true },
+    }) : null;
     if (!proposta) throw new LeiloesError("CONFLITO", "Este arquivo já foi enviado");
     return { propostaId: proposta.id, situacao: proposta.situacao, duplicado: true };
   }
@@ -71,7 +78,6 @@ export async function receberDocumento(
 
   try {
     return await transacaoPecuaria(async (tx) => {
-      const ctx = await contextoConsolidacao(tx);
       const documento = {
         propriedadeId: input.propriedadeId, origem: input.origem, nome, mimeType: formato.mimeType, tamanhoBytes: input.buffer.length,
         sha256, storageKey: put.storageKey, bucket: put.bucket, tipoDetectado: extracao?.tipoDocumento ?? null,
@@ -79,7 +85,7 @@ export async function receberDocumento(
       };
       if (!extracao) {
         // Ilegível: o usuário preenche tudo à mão, então nenhum campo é marcado como pendente.
-        const campos = { ...consolidarProposta([], ctx), origens: {}, avisos: [] };
+        const campos = { ...consolidarProposta([], { documentosNos: [], parceiros: [] }), origens: {}, avisos: [] };
         const proposta = await tx.propostaArremate.create({ data: {
           propriedadeId: input.propriedadeId, situacao: "ILEGIVEL", chaveDedupe: null, campos: campos as unknown as Prisma.InputJsonValue,
           motivo: erroLeitura, criadoPorId: input.usuarioId,
@@ -88,9 +94,13 @@ export async function receberDocumento(
         return { propostaId: proposta.id, situacao: proposta.situacao, duplicado: false };
       }
 
+      const ctx = await contextoConsolidacao(tx);
       const sozinho = consolidarProposta([extracao], ctx);
       const aberta = sozinho.chaveDedupe
-        ? await tx.propostaArremate.findFirst({ where: { propriedadeId: input.propriedadeId, chaveDedupe: sozinho.chaveDedupe, situacao: "PARA_CONFERIR" }, include: { documentos: true } })
+        ? await tx.propostaArremate.findFirst({
+            where: { propriedadeId: input.propriedadeId, chaveDedupe: sozinho.chaveDedupe, situacao: "PARA_CONFERIR" },
+            select: { id: true, documentos: { orderBy: { criadoEm: "asc" }, select: { extracao: true } } },
+          })
         : null;
       if (aberta) {
         const anteriores = aberta.documentos.map((d) => extracaoGuardada(d.extracao)).filter((e): e is ExtracaoDocumento => !!e);
@@ -108,8 +118,10 @@ export async function receberDocumento(
     });
   } catch (erro) {
     // A chave é o sha256: se um envio concorrente do mesmo arquivo gravou primeiro, o objeto é dele e fica.
-    const emUso = await prisma.documentoArremate.findUnique({ where: { sha256 } }).catch(() => null);
-    if (!emUso) { try { await storage.deleteObject({ key: put.storageKey }); } catch { /* sobra no R2; não esconde o erro original */ } }
+    const emUso = await prisma.documentoArremate.findUnique({ where: { sha256 }, select: { id: true } }).catch(() => undefined);
+    // Só remova se o banco confirmou a ausência. Uma falha nessa leitura
+    // não prova que outro envio não tenha vinculado a mesma chave.
+    if (emUso === null) { try { await storage.deleteObject({ key: put.storageKey }); } catch { /* sobra no R2; não esconde o erro original */ } }
     throw erro;
   }
 }
@@ -125,11 +137,15 @@ function camposVisiveis(campos: CamposProposta, veValores: boolean): CamposPropo
 }
 
 const ABERTAS = ["PARA_CONFERIR", "ILEGIVEL"] as const;
+const resumoDocumento = { id: true, nome: true, tipoDetectado: true, origem: true } as const;
+const resumoProposta = {
+  id: true, situacao: true, criadoEm: true, motivo: true, arremateId: true, campos: true,
+} as const;
 
 export async function listarPropostas(propriedadeId: number | null, situacao: "abertas" | "todas", veValores: boolean) {
   const propostas = await prisma.propostaArremate.findMany({
     where: { ...(propriedadeId ? { propriedadeId } : {}), ...(situacao === "abertas" ? { situacao: { in: [...ABERTAS] } } : {}) },
-    include: { documentos: { orderBy: { criadoEm: "asc" } } },
+    select: { ...resumoProposta, documentos: { orderBy: { criadoEm: "asc" }, select: resumoDocumento } },
     orderBy: { criadoEm: "desc" },
     take: 200,
   });
@@ -151,7 +167,13 @@ export async function listarPropostas(propriedadeId: number | null, situacao: "a
 export async function detalheProposta(id: string, propriedadeId: number | null, veValores: boolean) {
   const p = await prisma.propostaArremate.findFirst({
     where: { id, ...(propriedadeId ? { propriedadeId } : {}) },
-    include: { documentos: { orderBy: { criadoEm: "asc" } } },
+    select: {
+      ...resumoProposta, propriedadeId: true,
+      documentos: {
+        orderBy: { criadoEm: "asc" },
+        select: { ...resumoDocumento, mimeType: true, erroLeitura: true, criadoEm: true },
+      },
+    },
   });
   if (!p) throw new LeiloesError("NAO_ENCONTRADO", "Proposta não encontrada");
   return {
@@ -162,7 +184,10 @@ export async function detalheProposta(id: string, propriedadeId: number | null, 
 }
 
 export async function linkDocumento(id: string, propriedadeId: number | null) {
-  const d = await prisma.documentoArremate.findFirst({ where: { id, ...(propriedadeId ? { propriedadeId } : {}) } });
+  const d = await prisma.documentoArremate.findFirst({
+    where: { id, ...(propriedadeId ? { propriedadeId } : {}) },
+    select: { storageKey: true, mimeType: true, nome: true },
+  });
   if (!d) throw new LeiloesError("NAO_ENCONTRADO", "Documento não encontrado");
   // Sem filename: sem "Content-Disposition: attachment", o PDF/foto abre na própria tela da conferência.
   return { url: await (await getStorage()).getSignedDownloadUrl({ key: d.storageKey, ttlSeconds: 600 }), mimeType: d.mimeType, nome: d.nome };
@@ -190,7 +215,15 @@ export async function vincularPropostaTx(
   tx: Prisma.TransactionClient,
   input: { propostaId: string; propriedadeId: number; arremateId: string; operacaoId: string; usuarioId: number | null },
 ) {
-  const proposta = await tx.propostaArremate.findFirst({ where: { id: input.propostaId, propriedadeId: input.propriedadeId }, include: { documentos: true } });
+  const proposta = await tx.propostaArremate.findFirst({
+    where: { id: input.propostaId, propriedadeId: input.propriedadeId },
+    select: {
+      id: true, situacao: true, arremateId: true,
+      documentos: { select: {
+        sha256: true, nome: true, bucket: true, storageKey: true, tipoDetectado: true, mimeType: true, tamanhoBytes: true,
+      } },
+    },
+  });
   if (!proposta) throw new LeiloesError("NAO_ENCONTRADO", "Proposta não encontrada");
   if (proposta.situacao === "REGISTRADA" && proposta.arremateId === input.arremateId) return; // repetição do mesmo registro
   const r = await tx.propostaArremate.updateMany({
@@ -198,8 +231,13 @@ export async function vincularPropostaTx(
     data: { situacao: "REGISTRADA", arremateId: input.arremateId, resolvidoEm: new Date(), resolvidoPorId: input.usuarioId },
   });
   if (!r.count) throw new LeiloesError("CONFLITO", "Esta proposta já foi registrada ou descartada");
+  if (!proposta.documentos.length) return;
+  const existentes = await tx.documentoFinanceiro.findMany({
+    where: { sha256: { in: proposta.documentos.map(d => d.sha256) } }, select: { sha256: true },
+  });
+  const anexados = new Set(existentes.map(d => d.sha256));
   for (const d of proposta.documentos) {
-    if (await tx.documentoFinanceiro.findUnique({ where: { sha256: d.sha256 } })) continue;
+    if (anexados.has(d.sha256)) continue;
     const documento = await tx.documentoFinanceiro.create({ data: {
       tipo: TIPO_FINANCEIRO[d.tipoDetectado ?? ""] ?? "OUTRO", nome: d.nome, storageDriver: "r2", bucket: d.bucket, storageKey: d.storageKey,
       mimeType: d.mimeType, tamanhoBytes: d.tamanhoBytes, sha256: d.sha256, operacaoId: input.operacaoId,

@@ -24,7 +24,7 @@ const banco = vi.hoisted(() => {
       updateMany: vi.fn(async ({ where, data }: { where: Linha; data: Linha }) => { const ps = estado.propostas.filter((p) => casa(p, where)); ps.forEach((p) => Object.assign(p, data)); return { count: ps.length }; }),
     },
     documentoFinanceiro: {
-      findUnique: vi.fn(async ({ where }: { where: Linha }) => estado.docsFin.find((d) => casa(d, where)) ?? null),
+      findMany: vi.fn(async ({ where }: { where: Linha }) => estado.docsFin.filter((d) => casa(d, where))),
       create: vi.fn(async ({ data }: { data: Linha }) => { const d = { id: id(), ...data }; estado.docsFin.push(d); return d; }),
     },
     configuracaoLeiloes: {
@@ -112,6 +112,8 @@ describe("receberDocumento", () => {
     expect(banco.estado.documentos[0].extracao ?? null).toBeNull();
     // Tudo é preenchido à mão: nenhum campo vira "para revisar".
     expect((banco.estado.propostas[0].campos as { origens: object }).origens).toEqual({});
+    expect(banco.db.parceiro.findMany).not.toHaveBeenCalled();
+    expect(banco.db.configuracaoLeiloes.findUnique).not.toHaveBeenCalled();
   });
 
   it("corrida com o mesmo arquivo: quem perde não apaga do R2 o arquivo de quem ganhou", async () => {
@@ -130,6 +132,13 @@ describe("receberDocumento", () => {
     expect(banco.storage.deleteObject).toHaveBeenCalledOnce();
   });
 
+  it("preserva o arquivo se a indisponibilidade do banco impede conferir um envio concorrente", async () => {
+    banco.db.propostaArremate.create.mockRejectedValueOnce(new Error("falha ao gravar"));
+    banco.db.documentoArremate.findUnique.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("sem conexão"));
+    await expect(enviar()).rejects.toThrow("falha ao gravar");
+    expect(banco.storage.deleteObject).not.toHaveBeenCalled();
+  });
+
   it("recusa formato desconhecido e arquivo acima de 10 MB antes de guardar", async () => {
     await expect(enviar(Buffer.from("<html>"))).rejects.toMatchObject({ code: "VALIDACAO" });
     await expect(enviar(Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]))).rejects.toMatchObject({ code: "VALIDACAO" });
@@ -145,6 +154,22 @@ describe("receberDocumento", () => {
 });
 
 describe("listar e detalhar", () => {
+  it("consulta só os metadados do arquivo e deixa a extração fora da caixa", async () => {
+    const { propostaId } = await enviar();
+    const [resumo] = await listarPropostas(3, "abertas", true);
+    const detalhe = await detalheProposta(propostaId, 3, true);
+    const metadados = { id: true, nome: true, tipoDetectado: true, origem: true };
+    const campos = (select: Linha) => expect.objectContaining({
+      select: expect.objectContaining({ documentos: expect.objectContaining({ select }) }),
+    });
+    expect(banco.db.propostaArremate.findMany).toHaveBeenCalledWith(campos(metadados));
+    expect(banco.db.propostaArremate.findFirst).toHaveBeenLastCalledWith(
+      campos({ ...metadados, mimeType: true, erroLeitura: true, criadoEm: true }),
+    );
+    expect(resumo.documentos[0]).toMatchObject({ nome: "nota.pdf", tipo: "NOTA_LEILAO" });
+    expect(detalhe.documentos[0]).toMatchObject({ ...resumo.documentos[0], mimeType: "application/pdf" });
+  });
+
   it("esconde valores de quem não tem verValores", async () => {
     await enviar();
     const [resumo] = await listarPropostas(3, "abertas", false);
@@ -179,6 +204,17 @@ describe("descartarProposta", () => {
 });
 
 describe("vincularPropostaTx", () => {
+  it("confere os anexos em uma única leitura e preserva o documento já vinculado", async () => {
+    const { propostaId } = await enviar();
+    await enviar(Buffer.from("%PDF-1.7\ncontrato"), async () => extracao({ tipoDocumento: "CONTRATO" }));
+    await enviar(Buffer.from("%PDF-1.7\nboleto"), async () => extracao({ tipoDocumento: "BOLETO" }));
+    banco.estado.docsFin.push({ sha256: banco.estado.documentos[0].sha256, tipo: "OUTRO" });
+    await vincularPropostaTx(banco.db as never, { propostaId, propriedadeId: 3, arremateId: "arr", operacaoId: "op", usuarioId: 7 });
+    expect(banco.db.documentoFinanceiro.findMany).toHaveBeenCalledOnce();
+    expect(banco.estado.docsFin.map(d => d.tipo)).toEqual(["OUTRO", "CONTRATO", "BOLETO"]);
+    expect(banco.estado.auditoria).toHaveLength(2);
+  });
+
   it("marca registrada e anexa os documentos à compra no Financeiro", async () => {
     const { propostaId } = await enviar();
     await vincularPropostaTx(banco.db as never, { propostaId, propriedadeId: 3, arremateId: "arr-1", operacaoId: "op-1", usuarioId: 7 });

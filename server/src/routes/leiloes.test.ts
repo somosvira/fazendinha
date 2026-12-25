@@ -97,15 +97,17 @@ describe("condomínios", () => {
     expect(mocks.ajustar).not.toHaveBeenCalled();
   });
 
-  it("ajuste grava só no sítio do escopo de escrita (nunca no consolidado de leitura)", async () => {
+  it.each([true, false])("ajuste usa o sítio de escrita e uma única leitura com verValores=%s", async (verValores) => {
     mocks.leitura.mockResolvedValue(null);
     mocks.escrita.mockResolvedValue(5);
     mocks.ajustar.mockResolvedValue({ id: uid(5) });
     const corpo = { propriedadeId: 5, vigenteDesde: "2026-12-01", motivo: "Acerto entre sócios", cotas: [{ propria: true, percentual: "50" }, { parceiroId: uid(2), percentual: "50" }] };
-    const r = await app({ areas: ["leiloes"], flags: ["lancar", "verValores"] }).request(`/leiloes/condominios/${uid(5)}/composicoes`, { method: "POST", headers, body: JSON.stringify(corpo) });
+    const flags = verValores ? ["lancar", "verValores"] : ["lancar"];
+    const r = await app({ areas: ["leiloes"], flags }).request(`/leiloes/condominios/${uid(5)}/composicoes`, { method: "POST", headers, body: JSON.stringify(corpo) });
     expect(r.status).toBe(201);
     expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 5, "ATIVO");
-    expect(mocks.ajustar).toHaveBeenCalledWith(uid(5), expect.objectContaining({ motivo: "Acerto entre sócios" }), 7, 5);
+    expect(mocks.ajustar).toHaveBeenCalledWith(uid(5), expect.objectContaining({ motivo: "Acerto entre sócios" }), 7, 5, verValores);
+    expect(mocks.detalhe).not.toHaveBeenCalled();
   });
 });
 

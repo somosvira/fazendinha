@@ -172,7 +172,7 @@ export async function detalheCondominio(id: string, propriedadeId: number | null
   return montarCondominioDTO(c, verValores, await autoresDe([c]));
 }
 
-export async function ajustarComposicao(id: string, input: Omit<AjustarComposicaoInput, "propriedadeId">, usuarioId: number | null, propriedadeId: number) {
+export async function ajustarComposicao(id: string, input: Omit<AjustarComposicaoInput, "propriedadeId">, usuarioId: number | null, propriedadeId: number, verValores: boolean) {
   await transacaoPecuaria(async (tx) => {
     const c = await tx.condominioAnimal.findFirst({
       where: { id, propriedadeId },
@@ -201,7 +201,7 @@ export async function ajustarComposicao(id: string, input: Omit<AjustarComposica
       antes: vigente.cotas.map((q) => ({ parceiroId: q.parceiroId, propria: q.propria, percentual: q.percentual.toString() })), depois: { motivo: input.motivo, vigenteDesde: input.vigenteDesde, cotas },
     });
   });
-  return detalheCondominio(id, propriedadeId, true);
+  return detalheCondominio(id, propriedadeId, verValores);
 }
 
 export async function listarArremates(propriedadeId: number | null, verValores: boolean) {

@@ -120,7 +120,7 @@ export const leiloesRouter = new Hono()
       const { propriedadeId: explicito, ...input } = ajustarComposicaoSchema.parse(await c.req.json());
       // Escrita sempre num sítio concreto: o escopo de leitura pode ser o consolidado (null).
       const propriedadeId = await resolverEscopoEscrita(c, explicito, "ATIVO");
-      const detalhe = await ajustarComposicao(c.req.param("id"), input, autor(c), propriedadeId);
-      return c.json(veValores(c) ? detalhe : await detalheCondominio(c.req.param("id"), propriedadeId, false), 201);
+      const detalhe = await ajustarComposicao(c.req.param("id"), input, autor(c), propriedadeId, veValores(c));
+      return c.json(detalhe, 201);
     } catch (e) { return falhaLeiloes(c, e); }
   });
