@@ -5,7 +5,7 @@ const botao = (page, name) => page.getByRole("button", { name, exact: true });
 const hoje = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dataBR = iso => iso.split("-").reverse().join("/");
 
-export async function executar({ page, verificar, base, sitio, prisma, token }) {
+export async function executar({ page, verificar, base, sitio, prisma, token, usuario }) {
   const codigo = randomUUID().slice(0, 8);
   const abrir = rota => page.goto(base + rota, { waitUntil: "networkidle" });
   const acao = nome => botao(page, nome).click();
@@ -89,7 +89,7 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
     const link = new URL(await page.getByLabel("Link de acesso", { exact: true }).first().inputValue(), base);
     assert.ok(link.pathname.startsWith("/invite/"));
     await acao("Concluir");
-    const convidado = await page.context().browser().newPage({ locale: "pt-BR", viewport: { width: 390, height: 844 } });
+    const convidado = await page.context().browser().newPage({ locale: "pt-BR", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     try {
       convidado.setDefaultTimeout(10_000);
       await convidado.goto(base + link.pathname);
@@ -107,7 +107,41 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
       assert.equal((await consultar("usuarios")).status(), 403);
       await convidado.goto(base + "/acessos", { waitUntil: "networkidle" });
       assert.equal(await botao(convidado, "Convidar pessoa").count(), 0);
+      const conferirConvite = await page.request.get(base + "/api/auth/convite/" + link.pathname.split("/").at(-1));
+      assert.equal(conferirConvite.status(), 404);
+
+      // O serviço de e-mail não participa: o administrador emite o link
+      // de teste e a redefinição ocorre no formulário de um segundo navegador.
+      const reset = await page.request.post(base + "/api/usuarios/" + sessao.usuario.id + "/reset", {
+        headers: { Authorization: "Bearer " + token },
+      });
+      assert.ok(reset.ok());
+      const caminho = new URL((await reset.json()).resetLink, base).pathname;
+      assert.ok(caminho.startsWith("/reset-password/"));
+      const novo = await page.context().browser().newPage({ locale: "pt-BR" });
+      try {
+        novo.setDefaultTimeout(10_000);
+        await novo.goto(base + caminho);
+        const senhaNova = randomUUID();
+        await novo.locator("#ds-senha").fill(senhaNova);
+        await novo.locator("#ds-senha2").fill(senha);
+        const enviar = novo.locator('form button[type="submit"]');
+        assert.ok(await enviar.isDisabled());
+        await novo.locator("#ds-senha2").fill(senhaNova);
+        const troca = novo.waitForResponse(r => r.url() === base + "/api/auth/reset-password");
+        await enviar.click();
+        const alterada = await troca;
+        assert.ok(alterada.ok());
+        await novo.locator("#main-content").waitFor();
+        assert.equal((await consultar("auth/me")).status(), 401);
+        sessao.token = (await alterada.json()).token;
+        assert.equal((await consultar("auth/me")).status(), 200);
+        assert.equal((await page.request.get(base + "/api/auth" + caminho)).status(), 404);
+      } finally {
+        await novo.close();
+      }
       await abrir("/acessos");
+      await acao("Ativos");
       await page.getByRole("button").filter({ hasText: nome }).click();
       await acao("Revogar acesso");
       await page.getByRole("dialog", { name: "Revogar acesso?" }).getByRole("button", { name: "Revogar acesso" }).click();
@@ -128,5 +162,12 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
     await page.locator("#login-email").waitFor();
     const me = await page.request.get(base + "/api/auth/me", { headers: { Authorization: "Bearer " + token } });
     assert.equal(me.status(), 401);
+    await page.locator("#login-email").fill(usuario.email);
+    await page.locator("#login-senha").fill(randomUUID());
+    const invalida = page.waitForResponse(r => r.url() === base + "/api/auth/login");
+    await acao("Entrar");
+    assert.equal((await invalida).status(), 401);
+    await page.getByText(/e-mail ou senha inválidos/i).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("rionovo:auth-token")), null);
   });
 }

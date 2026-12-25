@@ -38,13 +38,16 @@ function acompanhar(page) {
       assert.deepEqual(erros, []);
       resultado.passou = true;
     } catch (e) {
-      resultado.falha = e.stack ?? String(e);
+      resultado.falha = (e.stack ?? String(e)).replaceAll(/\b[a-f0-9]{64}\b/gi, "[oculto]");
       console.error("FALHOU", nome, resultado.falha);
       process.exitCode = 1;
     }
     if (!resultado.passou || fotografar) {
       resultado.tela = String(numero).padStart(3, "0") + "-" + nome.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png";
-      await page.screenshot({ path: join(pasta, resultado.tela), animations: "disabled" });
+      await page.screenshot({
+        path: join(pasta, resultado.tela), animations: "disabled",
+        mask: [page.locator('input[aria-label="Link de acesso"], input[autocomplete="new-password"], input[autocomplete="current-password"]')],
+      });
     }
     erros.length = 0;
     resultado.ms = Date.now() - inicio;
