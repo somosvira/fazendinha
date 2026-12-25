@@ -38,6 +38,29 @@ describe("confirmação pecuária serializável", () => {
     await expect(transacaoPecuaria(vi.fn())).rejects.toThrow("ConnectionClosed");
     expect(transacao).toHaveBeenCalledTimes(1);
   });
+  const originalMessage = "localização altera animal-dias do fechamento id-interno; estorne-o antes";
+  const driverAdapterError = Object.assign(new Error(originalMessage), {
+    name: "DriverAdapterError", cause: { kind: "postgres", originalCode: "23514", originalMessage },
+  });
+  it.each([
+    driverAdapterError,
+    new Prisma.PrismaClientKnownRequestError("erro", { code: "P2004", clientVersion: "6", meta: { driverAdapterError } }),
+    new Prisma.PrismaClientKnownRequestError("erro", { code: "P2004", clientVersion: "6", meta: { database_error: originalMessage } }),
+  ])("orienta sobre o fechamento confirmado sem repetir a gravação ou revelar o ID", async erro => {
+    transacao.mockRejectedValue(erro);
+    const falha = transacaoPecuaria(vi.fn());
+    await expect(falha).rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("fechamento de consumo confirmado") });
+    await expect(falha).rejects.not.toThrow("id-interno");
+    expect(transacao).toHaveBeenCalledTimes(1);
+  });
+  it("não mascara outra restrição do banco", async () => {
+    const outro = new Prisma.PrismaClientKnownRequestError("restrição", {
+      code: "P2004", clientVersion: "6", meta: { driverAdapterError: { cause: { originalCode: "23514", originalMessage: "outro fato" } } },
+    });
+    transacao.mockRejectedValue(outro);
+    await expect(transacaoPecuaria(vi.fn())).rejects.toBe(outro);
+    expect(transacao).toHaveBeenCalledTimes(1);
+  });
   it("aceita limite de tempo próprio e mantém o padrão de 30 s sem ele", async () => {
     transacao.mockResolvedValue("ok");
     await transacaoPecuaria(vi.fn(), { timeout: 110_000 });

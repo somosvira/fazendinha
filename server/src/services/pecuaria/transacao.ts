@@ -1,8 +1,24 @@
 import { conflitoTransacaoValidada, transacaoValidada } from "../../lib/transacao-validada.js";
 import { Prisma } from "@prisma/client";
+import { RebanhoError } from "./rebanho/regras.js";
 
 export function conflitoTransacaoPecuaria(erro: unknown): boolean {
   return conflitoTransacaoValidada(erro);
+}
+
+// O gatilho proteger_localizacao_consumo_v3 bloqueia também baixas,
+// correções e desfazimentos que mudam o efetivo de um período fechado.
+// Não trate outras violações de CHECK como conflitos de movimentação.
+function localizacaoComConsumoFechado(erro: unknown): boolean {
+  if (!(erro instanceof Error)) return false;
+  const meta = erro instanceof Prisma.PrismaClientKnownRequestError ? erro.meta : undefined;
+  const adapter = meta?.driverAdapterError as { cause?: unknown } | undefined;
+  const causa = (adapter?.cause ?? erro.cause) as Record<string, unknown> | undefined;
+  const codigo = causa?.originalCode ?? causa?.code ?? meta?.code;
+  const mensagem = causa?.originalMessage ?? causa?.message ?? meta?.database_error ?? meta?.message ?? erro.message;
+  if (typeof mensagem !== "string" || !mensagem.includes("localização altera animal-dias do fechamento ")) return false;
+  return codigo === "23514" || (codigo == null && (mensagem.includes("23514") ||
+    (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2004")));
 }
 
 const TIMEOUT_PADRAO_MS = 30_000;
@@ -21,6 +37,9 @@ export async function transacaoPecuaria<T>(executar: (tx: Prisma.TransactionClie
     try {
       return await transacaoValidada(executar, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: opcoes.timeout ?? TIMEOUT_PADRAO_MS });
     } catch (erro) {
+      if (localizacaoComConsumoFechado(erro)) {
+        throw new RebanhoError("CONFLITO", "Esta mudança de lote ou data afetaria um fechamento de consumo confirmado. Confira o período em Nutrição e estorne o fechamento antes de alterar a localização.");
+      }
       if (!conflitoTransacaoPecuaria(erro) || tentativa >= 3) throw erro;
     }
   }

@@ -12,8 +12,8 @@ async function selecionar(page, campo, valor) {
   await page.locator(`[role="option"][data-value="${valor}"]`).click();
 }
 
-// A API autentica as fixtures com a mesma sessão da navegação. O fato em
-// verificação sempre parte do formulário, com confirmação pela resposta e pelo banco.
+// A API autentica as fixtures e o teste negativo com a sessão da navegação.
+// As demais operações partem do formulário e conferem o efeito no banco.
 export async function executar({ page, prisma, verificar, base, sitio, token }) {
   assert.equal(process.env.CI, "true", "Exclusivo do banco descartável da CI");
   assert.ok(sitio.id && sitio.ativo, "Sítio ativo necessário");
@@ -22,10 +22,11 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
   const sufixo = randomUUID().slice(0, 8);
   const ir = caminho => page.goto(base + "/pecuaria" + caminho, { waitUntil: "domcontentloaded" });
   const ficha = (id, hash = "geral") => ir(`/rebanho/animais/${id}#${hash}`);
+  const enviar = (caminho, dados) => page.request.post(base + raiz + caminho, {
+    headers: { Authorization: `Bearer ${token}`, "X-Propriedade-Id": String(propriedadeId) }, data: { propriedadeId, ...dados },
+  });
   const preparar = async (caminho, dados) => {
-    const resposta = await page.request.post(base + raiz + caminho, {
-      headers: { Authorization: `Bearer ${token}`, "X-Propriedade-Id": String(propriedadeId) }, data: { propriedadeId, ...dados },
-    });
+    const resposta = await enviar(caminho, dados);
     if (!resposta.ok()) throw new Error(`Fixture ${caminho} HTTP ${resposta.status()} · ${await resposta.text()}`);
     return resposta.json();
   };
@@ -165,6 +166,25 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(afericoes[0].litros.toString(), "13.275");
     assert.equal(afericoes[0].lactacaoId, lactacao.id);
     assert.equal(afericoes[0].dataOperacional.toISOString().slice(0, 10), hoje);
+  });
+
+  await verificar("Rebanho e Nutrição · recusar entrada em consumo fechado sem cadastrar o animal", async () => {
+    const fechamento = await prisma.fechamentoConsumo.findFirstOrThrow({
+      where: { propriedadeId, status: "CONFIRMADO", lote: { ativo: true, propriedadeId }, fim: { lte: new Date(hoje) } },
+      orderBy: [{ fim: "desc" }, { id: "asc" }],
+    });
+    const brinco = "QA-bloqueio-" + sufixo;
+    const dataEntrada = fechamento.fim.toISOString().slice(0, 10);
+    const resposta = await enviar("/animais", {
+      chaveCadastro: randomUUID(), brinco, sexo: "F", origem: "COMPRADO", aptidao: "LEITE",
+      dataNascimento: deslocar(dataEntrada, -18), dataEntrada, loteId: fechamento.loteId,
+    });
+    assert.equal(resposta.status(), 409, await resposta.text());
+    const erro = await resposta.json();
+    assert.equal(erro.code, "CONFLITO");
+    assert.match(erro.error, /fechamento de consumo confirmado/);
+    assert.ok(!erro.error.includes(fechamento.id));
+    assert.equal(await prisma.animal.count({ where: { brinco } }), 0);
   });
 
   await verificar("Bezerreiro · vincular automaticamente pelo lote e iniciar fase publicada", async () => {
