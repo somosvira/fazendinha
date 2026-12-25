@@ -175,7 +175,17 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             if (!ctl.signal.aborted) G(r);
           } else {
             const r = await api<{ tabelas: Tabela[] }>(c, "consulta", JSON.parse(pedido), ctl.signal);
-            if (!ctl.signal.aborted) B(r.tabelas);
+            if (ctl.signal.aborted) return;
+            // O recorte pode encolher entre duas páginas. Sem voltar para uma
+            // página válida a tabela fica vazia e pode até perder o paginador.
+            const validas = paginas.map((p, i) =>
+              Math.min(p, Math.max(1, Math.ceil((r.tabelas[i]?.total ?? 0) / tamanho))),
+            );
+            if (validas.some((p, i) => p !== paginas[i])) {
+              P(validas);
+              return;
+            }
+            B(r.tabelas);
           }
         } catch (e) {
           if (!ctl.signal.aborted) E((e as Error).message);
@@ -371,9 +381,18 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       if (formato) await arquivo(formato, r);
     });
   }
+  const estadoConsulta = erro ? (
+    <p className="cr-aviso" role="alert">
+      {erro} <button onClick={() => R((n) => n + 1)}>Tentar novamente</button>
+    </p>
+  ) : carregando ? (
+    <p role="status" className="cr-nota">
+      Consultando registros…
+    </p>
+  ) : null;
   const conteudo = (
     <Tabelas
-      {...{ c, d, tabelas, editor: editando, emitido: gravada, paginas, tamanho, mover, alterar }}
+      {...{ c, d, tabelas, editor: editando, emitido: gravada, paginas, tamanho, mover, alterar, carregando }}
       ir={(i, p) =>
         P((a) => Array.from({ length: Math.max(i + 1, a.length) }, (_, j) => (j === i ? p : (a[j] ?? 1))))
       }
@@ -606,11 +625,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
                 </Button>
               </div>
             )}
-            {erro && (
-              <p className="cr-aviso" role="alert">
-                {erro} <button onClick={() => R((n) => n + 1)}>Tentar novamente</button>
-              </p>
-            )}
+            {janela?.tipo !== "ampliar" && estadoConsulta}
             {preparando && (
               <p role="status" className="cr-nota">
                 Preparando {preparando}…
@@ -619,11 +634,6 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             {erroArquivo && (
               <p role="alert" className="cr-aviso">
                 {erroArquivo}
-              </p>
-            )}
-            {carregando && (
-              <p role="status" className="cr-nota">
-                Consultando registros…
               </p>
             )}
             {!total ? (
@@ -677,7 +687,12 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
           abrangencia={abrangencia}
           salvo={item?.salvo}
           fechar={fechar}
-          ampliada={conteudo}
+          ampliada={
+            <>
+              {estadoConsulta}
+              {conteudo}
+            </>
+          }
         />
       )}
       {impressao && <Impressao c={c} {...impressao} d={impressao.definicao} />}

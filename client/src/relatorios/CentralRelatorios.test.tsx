@@ -223,6 +223,38 @@ function simularDownloads(falhaInicial?: string) {
 }
 
 describe("Central de relatórios", () => {
+  it("retorna à página válida quando os registros da última página saem do recorte", async () => {
+    const { requisicao } = abrir(modelo);
+    requisicao.mockResolvedValueOnce(Response.json({
+      tabelas: [{ linhas: [["B-125", "Amora"]], total: 11, avisos: [] }],
+    }));
+    const proxima = await screen.findByLabelText("Próxima");
+    requisicao.mockResolvedValueOnce(Response.json({
+      tabelas: [{ linhas: [], total: 1, avisos: [] }],
+    }));
+    fireEvent.click(proxima);
+    await waitFor(() => expect(screen.getByRole("table").getAttribute("aria-busy")).toBe("true"));
+    await screen.findByRole("cell", { name: "Amora" }, { timeout: 3000 });
+    expect(screen.queryByLabelText("Próxima")).toBeNull();
+    const paginas = requisicao.mock.calls.filter(([url]) => url.endsWith("/consulta"))
+      .map(([, init]) => JSON.parse(String(init.body)).paginas);
+    expect(paginas).toEqual([[], [2], [1]]);
+  });
+
+  it("mostra espera, falha e nova tentativa dentro da tabela ampliada", async () => {
+    const { requisicao } = abrir(modelo);
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Ampliar tabela" }));
+    const ampliada = within(await screen.findByRole("dialog"));
+    requisicao.mockResolvedValueOnce(Response.json({ error: "Consulta interrompida" }, { status: 503 }));
+    fireEvent.click(ampliada.getByRole("button", { name: "Brinco" }));
+    expect((await ampliada.findByRole("status")).textContent).toContain("Consultando");
+    expect((await ampliada.findByRole("alert")).textContent).toContain("Consulta interrompida");
+    fireEvent.click(ampliada.getByRole("button", { name: "Tentar novamente" }));
+    await ampliada.findByRole("cell", { name: "Amora" });
+    expect(ampliada.queryByRole("alert")).toBeNull();
+  });
+
   it("guarda no modelo privado o gráfico de duas medidas e protege as colunas usadas ao reabrir", async () => {
     vi.stubGlobal("ResizeObserver", class {
       constructor(private notificar: (entradas: { contentRect: DOMRect }[]) => void) {}
@@ -233,7 +265,7 @@ describe("Central de relatórios", () => {
       disconnect = vi.fn();
     });
     const { salvos } = abrir("/relatorios/novo?fonte=leite", undefined, { fontes: [...catalogo.fontes, leite] });
-    await screen.findByRole("cell", { name: "41" });
+    expect((await screen.findByRole("cell", { name: "41" })).classList.contains("cr-numero")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar gráfico" }));
     const configurar = within(screen.getByRole("dialog", { name: "Adicionar gráfico" }));
     const titulo = "Produção e entrega mensais";

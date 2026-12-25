@@ -627,6 +627,13 @@
 .cr-scroll td:first-child {
   font-weight: 620;
 }
+.cr-scroll td.cr-numero,
+.cr-scroll th.cr-numero button {
+  text-align: right;
+}
+.cr-scroll th.cr-numero button {
+  justify-content: flex-end;
+}
 .cr-scroll :is(th, td):first-child {
   position: sticky;
   left: 0;
@@ -861,8 +868,11 @@
   }
   .cr-scroll th:first-child button {
     min-width: 76px;
-    text-align: left;
+    text-align: inherit;
     white-space: normal;
+  }
+  .cr-scroll th.cr-numero:first-child {
+    text-align: right;
   }
   .cr-scroll th[draggable]:first-child svg:first-child {
     display: none;
