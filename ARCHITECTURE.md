@@ -44,7 +44,7 @@ O [assistente de consulta](docs/assistente-consulta.md) usa OpenAI para interpre
 
 IA Terrano tem abas Conversa/Radar; Radar guarda snapshots privados por usuário, sítio, permissões e dia, com rotina diária no Worker e síntese opcional de fatos autorizados. A pesagem exige proposta assinada e confirmação explícita; conversas textuais têm persistência privada com revisão otimista. [Metas](docs/metas.md) usa `/api/metas`, autenticação própria e diário imutável de definições/medições, sem depender da flag ou chave da IA.
 
-O bot anterior, motor estruturado legado e WhatsApp conservam código. `ASSISTENTE_ATIVO=false` nos dois lados mantém esses canais e `/ia` suspensos; o servidor devolve `FEATURE_DISABLED`/503 para bot/WhatsApp. A configuração de credenciais não os reativa.
+O painel demonstrativo anterior foi retirado do cliente. O endereço antigo `/ia` continua levando à página padrão. O servidor mantém o bot anterior, o motor estruturado legado e o WhatsApp suspensos por `ASSISTENTE_ATIVO=false` e devolve `FEATURE_DISABLED`/503 para bot/WhatsApp. A configuração de credenciais não os reativa.
 
 ## Alertas persistidos e processamento temporal
 
@@ -105,6 +105,8 @@ Consultas visuais reutilizam `components/VisualizacaoConsulta.tsx` para a prefer
 Os seletores de opção única usam o popup compartilhado `components/ui/select`, com busca por rótulo sem distinguir maiúsculas ou acentos, estado sem resultados e navegação por teclado. Digitar não troca o valor selecionado; fechar limpa a busca e devolve o foco ao gatilho. Itens filtrados continuam montados para conservar rótulo e valor nativo do formulário, mas não ficam visíveis nem recebem foco na navegação. `SelectCampo` adapta os filhos `option`/`optgroup`, preserva grupos, opções desativadas, valores numéricos e opções sem `value` explícito; vazio continua vazio para a validação de campos obrigatórios. A busca é local às opções já disponíveis, não amplia o escopo autorizado nem consulta outros registros no servidor. Menus de ações não são seletores e não recebem busca.
 
 Acessos usa uma lista pesquisável por nome/e-mail e filtrável por situação, ao lado do editor no desktop e acima dele em telas estreitas. As contagens ficam no cabeçalho da lista. O editor apresenta áreas, permissão de registro e visibilidade de valores da pessoa selecionada, com estados pressionados acessíveis nos controles e revogação em seção própria. A busca é local aos usuários autorizados retornados pela API e não modifica permissões; alterações continuam usando os endpoints e a confirmação de revogação existentes.
+
+Convites concorrentes para o mesmo e-mail são serializados. Desativar a conta invalida suas sessões e links pendentes na mesma transação. Reativá-la preserva a invalidação.
 
 O editor de permissões aguarda a resposta do servidor antes de apresentar a alteração como salva, bloqueando novos comandos durante essa gravação. Falhas preservam o estado anterior. Copiar um convite só anuncia sucesso após a confirmação do clipboard; quando indisponível ou negado, oferece orientação de cópia manual. Convites e modais legados ativos usam a primitiva Radix compartilhada para foco protegido, Escape e devolução do foco ao acionador. Datas iniciais financeiras seguem o calendário local compartilhado, sem converter a data do usuário para UTC.
 

@@ -43,6 +43,30 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
     }
   });
 
+  await verificar("Reprodução · ativar, validar e desligar um critério opcional no celular", async () => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    try {
+      await abrir("/configuracoes/pecuaria/reproducao/politica");
+      const controle = page.locator("#criterio-avaliacao-pos-parto");
+      const campo = page.locator("#criterio-avaliacao-pos-parto-valor");
+      await controle.uncheck();
+      assert.equal(await campo.count(), 0);
+      await controle.check();
+      await campo.waitFor();
+      assert.equal(await controle.getAttribute("aria-controls"), await campo.getAttribute("id"));
+      assert.ok(await campo.evaluate(el => document.activeElement === el));
+      await campo.fill("");
+      assert.equal(await campo.evaluate(el => el.checkValidity()), false);
+      await campo.fill("0");
+      assert.ok(await campo.evaluate(el => el.checkValidity()));
+      await controle.uncheck();
+      assert.equal(await campo.count(), 0);
+      assert.equal(await controle.getAttribute("aria-controls"), null);
+    } finally {
+      await page.setViewportSize({ width: 1366, height: 900 });
+    }
+  });
+
   await verificar("Busca global · teclado, navegação e histórico", async () => {
     await abrir("/gerencial");
     await page.keyboard.press("Control+k");
