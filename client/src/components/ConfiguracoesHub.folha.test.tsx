@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConfiguracoesHub } from "./ConfiguracoesHub";
 import { esquecerStatusConfiguracaoInicial } from "./configuracao-inicial/api";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   esquecerStatusConfiguracaoInicial();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
@@ -20,17 +21,40 @@ it.each(["/configuracoes/financeiro", "/financeiro/configuracoes"])("não pede o
   expect(pedir).not.toHaveBeenCalled();
 });
 
-it.each(["/configuracoes", "/configuracoes/pecuaria"])("mantém os atalhos disponíveis enquanto consulta o progresso em %s", async caminho => {
+it.each(["/configuracoes", "/configuracoes/pecuaria"])("mantém a navegação e libera os atalhos mesmo se a consulta falhar em %s", async caminho => {
   window.history.replaceState(null, "", caminho);
   const pedir = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }));
   vi.stubGlobal("fetch", pedir);
   render(<ConfiguracoesHub tab="config" isAdmin onNav={vi.fn()} podeCadastros podePecuaria />);
   const andamento = { name: "Carregando progresso da configuração inicial" };
   expect(screen.getByRole("status", andamento)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Genitores externos" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Financeiro" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Genitores externos" })).toBeNull();
   await waitFor(() => expect(screen.queryByRole("status", andamento)).toBeNull());
   expect(screen.getByRole("link", { name: "Genitores externos" })).toBeTruthy();
   expect(pedir).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])("monta os cartões e o aviso juntos, sem reservar espaço se já concluiu (pendente: %s)", async pendente => {
+  window.history.replaceState(null, "", "/configuracoes/pecuaria");
+  const eixo = { id: "rebanho", concluido: !pendente, escopos: [] };
+  const status = { podeConfigurar: true, pendente, eixos: [eixo], concluidos: pendente ? 0 : 1, total: 1 };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(status)));
+  const { container } = render(<ConfiguracoesHub tab="config" isAdmin onNav={vi.fn()} podePecuaria />);
+  expect(screen.queryByRole("link", { name: "Genitores externos" })).toBeNull();
+  await screen.findByRole("link", { name: "Genitores externos" });
+  expect(screen.queryByRole("status", { name: "Carregando progresso da configuração inicial" })).toBeNull();
+  expect(!!screen.queryByRole("button", { name: "Continuar configuração" })).toBe(pendente);
+  if (!pendente) expect(container.querySelector(".configuracoes-navegacao + .shell-wide")).toBeTruthy();
+});
+
+it("não bloqueia os atalhos se a leitura opcional não responder", () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, "", "/configuracoes");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  render(<ConfiguracoesHub tab="config" isAdmin onNav={vi.fn()} podePecuaria />);
+  act(() => { vi.advanceTimersByTime(750); });
+  expect(screen.getByRole("link", { name: "Genitores externos" })).toBeTruthy();
 });
 
 it.each([

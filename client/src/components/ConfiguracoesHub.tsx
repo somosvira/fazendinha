@@ -8,7 +8,7 @@ import { ConfiguracoesPecuaria } from "./ConfiguracoesPecuaria";
 import type { Tab } from "./Shell";
 import { SubTabs, type SubTab } from "./SubTabs";
 import { EmptyState } from "./EmptyState";
-import { EsqueletoLinhas, EsqueletoPagina } from "./Esqueleto";
+import { EsqueletoCartoes, EsqueletoLinhas, EsqueletoPagina } from "./Esqueleto";
 import { PageHeader } from "../financeiro/financeiro-ui";
 import { ConfiguracaoInicial } from "./configuracao-inicial/ConfiguracaoInicial";
 import { BannerConfiguracaoInicial, useStatusConfiguracaoInicial } from "./configuracao-inicial/BannerConfiguracaoInicial";
@@ -33,6 +33,22 @@ const SUB_BY_TAB: Partial<Record<Tab, ConfSub>> = {
   sitios: "sitios",
   acessos: "acessos",
 };
+
+// O aviso pode ocupar quase meia tela no celular ou nem existir. Mostrar os
+// cartões junto dele evita deslocar um atalho que a pessoa já ia tocar.
+// Se a leitura opcional demorar, liberar os atalhos mesmo assim.
+function useAguardarProgresso(carregando: boolean) {
+  const [demorou, setDemorou] = useState(false);
+  useEffect(() => {
+    if (!carregando) {
+      setDemorou(false);
+      return;
+    }
+    const id = setTimeout(() => setDemorou(true), 750);
+    return () => clearTimeout(id);
+  }, [carregando]);
+  return carregando && !demorou;
+}
 
 export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, podeCategorias = false, podeCadastros = false, mostraContas = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false, onSelecionarSitio }: {
   tab: Tab;
@@ -59,6 +75,7 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
   ];
   const mostrarProgresso = /^\/(configuracoes(\/pecuaria)?|acessos|configuracoes\/sitios|financeiro\/configuracoes\/categorias)\/?$/.test(path);
   const statusInicial = useStatusConfiguracaoInicial(mostrarProgresso && tabs.length > 0);
+  const aguardando = useAguardarProgresso(statusInicial === undefined && /^\/configuracoes(\/pecuaria)?\/?$/.test(path));
   // Configuração inicial (#412): página própria, sem as sub-abas.
   if (path.startsWith(ROTA_CONFIGURACAO_INICIAL)) {
     return <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracaoInicial onSelecionarSitio={onSelecionarSitio} /></div>;
@@ -101,10 +118,12 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
       <div className="configuracoes-navegacao px-[var(--gutter)] pt-2">
         <SubTabs tabs={tabs} active={atual} ariaLabel="Áreas de configurações" variant="financeiro" onSelect={(id) => id === "financeiro" ? navegarPara(CONFIG_FINANCEIRO) : id === "pecuaria" ? navegarPara("/configuracoes/pecuaria") : onNav(TAB_BY_SUB[id])} />
       </div>
-      {statusInicial === undefined ? (
+      {aguardando ? (
+        <EsqueletoCartoes label="Carregando progresso da configuração inicial" className="px-[var(--gutter)] pt-4" />
+      ) : statusInicial === undefined ? (
         <EsqueletoLinhas linhas={1} label="Carregando progresso da configuração inicial" className="px-[var(--gutter)] pt-4" />
-      ) : statusInicial?.pendente && <div className="px-[var(--gutter)] pt-4"><BannerConfiguracaoInicial status={statusInicial} /></div>}</>}
-      {atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
+      ) : statusInicial?.podeConfigurar && statusInicial.pendente && <div className="px-[var(--gutter)] pt-4"><BannerConfiguracaoInicial status={statusInicial} /></div>}</>}
+      {!aguardando && atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
         <div className="pec-config-busca">
           <BuscaLista rotulo="Buscar configuração" placeholder="Buscar configuração" valor={busca} onChange={setBusca} />
         </div>
@@ -116,7 +135,7 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
         </div>
         {!grupos.length && <EmptyState titulo="Nenhuma configuração encontrada" descricao="Tente outro termo de busca." />}
       </div>}
-      {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} statusInicial={statusInicial} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
+      {!aguardando && atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} statusInicial={statusInicial} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
       {atual === "sitios" && isAdmin && <Suspense fallback={<EsqueletoPagina label="Carregando sítios" />}><Sitios /></Suspense>}
       {atual === "acessos" && isAdmin && <Suspense fallback={<EsqueletoPagina label="Carregando acessos" />}><Acessos /></Suspense>}
     </>
