@@ -81,6 +81,16 @@ async function abrir(page, base, rota, amostras) {
   if (esperado.searchParams.has("aba") && esperado.pathname === "/financeiro/configuracoes") {
     assert.equal(destino.searchParams.get("aba"), esperado.searchParams.get("aba"));
   }
+  if (esperado.searchParams.get("leiteSecao") === "producao") {
+    const eixo = page.locator(".leite-grafico-area .recharts-xAxis text");
+    await eixo.first().waitFor();
+    const cortes = await eixo.evaluateAll(datas => datas.filter(data => {
+      const limite = data.closest("svg").getBoundingClientRect();
+      const caixa = data.getBoundingClientRect();
+      return caixa.left < limite.left - 1 || caixa.right > limite.right + 1;
+    }).length);
+    assert.equal(cortes, 0, "Data cortada no eixo de produção do leite");
+  }
   if (page.viewportSize().width === 390) {
     if (esperado.searchParams.get("leiteSecao") === "coletas") {
       const data = page.locator(".fin-lista-movel-campo").filter({ hasText: "Data física" }).first().locator("dd");
