@@ -1013,10 +1013,19 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     const selecao = page.getByRole("dialog", { name: "Selecionar produto" });
     await selecao.getByRole("searchbox", { name: "Buscar produto" }).fill(produto.nome);
     await selecao.getByRole("radio", { name: new RegExp(produto.nome) }).click();
+    await page.route(u => u.pathname === raiz + "/leite/estoque" && u.searchParams.get("produtoId") === produto.id,
+      route => route.abort(), { times: 1 });
     await botao(selecao, "Confirmar seleção").click();
     await selecionar(page, venda.locator("label").filter({ hasText: "Comprador" }).getByRole("combobox"), comprador.id);
     await venda.getByLabel("Litros retirados").fill("1");
     await venda.getByLabel("Valor total acordado (R$)").fill("3");
+    const repetir = botao(venda, "Consultar saldo novamente");
+    await repetir.waitFor();
+    assert.ok(await botao(venda, "Confirmar retirada e venda").isDisabled());
+    await repetir.click();
+    await venda.getByText("Saldo comercial de 9 L.", { exact: true }).waitFor();
+    assert.equal(await venda.getByLabel("Litros retirados").inputValue(), "1");
+    assert.equal(await venda.getByLabel("Valor total acordado (R$)").inputValue(), "3");
     const [bloqueio] = await Promise.all([
       page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === raiz + "/leite/estoque/vendas"),
       botao(venda, "Confirmar retirada e venda").click(),
