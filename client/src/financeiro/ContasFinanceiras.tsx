@@ -1,3 +1,4 @@
+import { usePropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import { useChaveReenvio } from "./useChaveReenvio";
 import { useTelaPequena } from "./useTelaPequena";
 import { contasVisiveis, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
@@ -69,15 +70,26 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   const sitio = getPropriedadeAtiva();
   const revisao = revisaoFinanceira(privacidade);
   const [consulta, setConsulta] = useState<{ dados: ConfiguracoesFinanceiras; revisao: number } | null>(null);
-  const config = useMemo(() => consulta && ({
-    ...consulta.dados,
-    contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao).map(conta => ({
-      ...conta,
-      ultimaOperacao: conta.ultimaOperacao && vinculoBancarioVigente(privacidade,
-        conta.ultimaOperacao.propriedadeId ?? null, conta.propriedadeId ?? sitio, consulta.revisao,
-      ) ? conta.ultimaOperacao : null,
-    })),
-  }), [consulta, privacidade, sitio]);
+  const propriedades = usePropriedadesConhecidas();
+  const config = useMemo(() => {
+    if (!consulta) return null;
+    const contas = contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao);
+    const nomes = new Map(propriedades.filter(p => p.ativo).map(p => [p.id, p.nome]));
+    // Nomes de conta só são únicos dentro do sítio. Já diferencie as opções
+    // pelo id enquanto o seletor global ainda está carregando os nomes.
+    const consolidado = sitio == null && (nomes.size > 1 || new Set(contas.map(c => c.propriedadeId)).size > 1);
+    return {
+      ...consulta.dados,
+      contas: contas.map(conta => ({
+        ...conta,
+        nome: consolidado && conta.propriedadeId != null
+          ? `${conta.nome} · ${nomes.get(conta.propriedadeId) ?? `Sítio ${conta.propriedadeId}`}` : conta.nome,
+        ultimaOperacao: conta.ultimaOperacao && vinculoBancarioVigente(privacidade,
+          conta.ultimaOperacao.propriedadeId ?? null, conta.propriedadeId ?? sitio, consulta.revisao,
+        ) ? conta.ultimaOperacao : null,
+      })),
+    };
+  }, [consulta, privacidade, sitio, propriedades]);
   const [contaId, setContaId] = useState(() => parseContaFinanceiraId(window.location.pathname)); const selecionada = config?.contas.find(c => c.id === contaId) ?? null; const [carregandoExtrato, setCarregandoExtrato] = useState(false); const [erroExtrato, setErroExtrato] = useState<string | null>(null); const [consultaExtratoConta, setConsultaExtratoConta] = useState<{ id: string; revisao: number; dados: MovimentoConta[] } | null>(null);
   const extrato = useMemo(() => selecionada && consultaExtratoConta?.id === selecionada.id
     ? consultaExtratoConta.dados.filter(movimento => vinculoBancarioVigente(privacidade,
@@ -213,7 +225,13 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   const paginaAtualContas = Math.min(paginaContas, totalPaginasContas);
   const periodoFluxo = periodoDoAnoAtual();
   const origem = config.contas.find(c => String(c.id) === origemId && c.ativo);
-  const destino = config.contas.find(c => String(c.id) === destinoId && c.ativo);
+  const destinos = config.contas.filter(c => c.ativo && c.id !== origemId && (!origem || c.propriedadeId === origem.propriedadeId));
+  const destino = destinos.find(c => c.id === destinoId);
+  const selecionarOrigem = (id: string) => {
+    setOrigemId(id);
+    const conta = config.contas.find(c => c.id === id);
+    if (id === destinoId || conta?.propriedadeId !== destino?.propriedadeId) setDestinoId("");
+  };
   const valorTransferencia = Number(valor);
   const transferenciaValida = !!origem && !!destino && origem.id !== destino.id && origem.propriedadeId === destino.propriedadeId && Number.isFinite(valorTransferencia) && valorTransferencia > 0 && !!dataTransferencia && dataTransferencia <= hoje();
   const impactoSaldoGeral = transferenciaValida ? Math.round(valorTransferencia * 100) * (Number(destino.incluirNoSaldoGeral) - Number(origem.incluirNoSaldoGeral)) / 100 : 0;
@@ -273,7 +291,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
         { chave: "tipo", titulo: "Tipo", alinhamento: "centro", larguraMinima: 120, celula: c => <Pill tone="neutral">{TIPO_CONTA[c.tipo]}</Pill> },
         { chave: "instituicao", titulo: "Instituição", larguraMinima: 130, celula: c => c.instituicao || "—" },
 
-        { chave: "ultima", titulo: "Última movimentação", larguraFlexivel: true, larguraMinima: 260, celula: c => c.ultimaOperacao ? <><div className="line-clamp-2" title={c.ultimaOperacao.descricao || c.ultimaOperacao.tipo.replaceAll("_", " ")}>{c.ultimaOperacao.descricao || c.ultimaOperacao.tipo.replaceAll("_", " ")}</div><div className="mt-1 text-xs text-ink-3">{dataBR(c.ultimaOperacao.data)}</div></> : "Sem movimentações" },
+        { chave: "ultima", titulo: "Última movimentação", larguraFlexivel: true, larguraMinima: 260, celula: c => c.ultimaOperacao ? <><div className="line-clamp-2" title={c.ultimaOperacao.descricao || c.ultimaOperacao.tipo.replaceAll("_", " ")}>{c.ultimaOperacao.descricao || c.ultimaOperacao.tipo.replaceAll("_", " ")}</div><div className="mt-1 text-xs text-ink-3">{dataBR(c.ultimaOperacao.data)}</div></> : c.temMovimentos ? "Descrição indisponível" : "Sem movimentações" },
         { chave: "saldo", titulo: "Saldo atual", alinhamento: "direita", larguraMinima: 150, celula: c => <strong data-fin-tom={Number(c.saldoAtual) < 0 ? "alerta" : "neutro"} className="fin-valor whitespace-nowrap">{brl(c.saldoAtual)}</strong> },
       ]} />}<Paginacao ocultarControlesPaginaUnica ocultarResumoPaginaUnica pagina={paginaAtualContas} totalPaginas={totalPaginasContas} total={contasFiltradas.length} porPagina={porPaginaContas} rotulo="Paginação das contas" substantivo="contas" idSelect="pagina-contas" onPagina={setPaginaContas} onPorPagina={tamanho => { setPorPaginaContas(tamanho); setPaginaContas(1); }} /></> : <Empty>Nenhuma conta encontrada para os filtros selecionados.</Empty>}{contasFiltradas.length > 0 && contasFiltradas.length < config.contas.length && <div className="contas-resumo-consulta"><span>Saldo da consulta · {contasFiltradas.length} {contasFiltradas.length === 1 ? "conta" : "contas"}</span><strong>{brl(somarSaldos(contasFiltradas))}</strong></div>}</Panel>
       </section>
@@ -302,6 +320,6 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
       {carregandoExtratoVazio ? <SkeletonListaFinanceira label="Carregando extrato" /> : erroExtratoVazio ? <p className="p-5">Não foi possível carregar o extrato.</p> : extratoFiltrado.length ? <><TabelaFinanceira iconeDe={(m) => m.direcao === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : ICONES_TABELA.movimentoSaida} ordenacao={ordemExtrato.controle} filtrosColunas={consultaExtrato.colunas} compacta barraRolagemSuperior rotulo={`Extrato de ${selecionada.nome}`} itens={extratoFiltrado.slice((paginaAtualExtrato - 1) * porPaginaExtrato, paginaAtualExtrato * porPaginaExtrato)} colunas={COLUNAS_EXTRATO} chaveDe={(m) => m.id} ancoraDe={m => `movimento-${m.id}`} classeLinha={(m) => `${window.location.hash === `#movimento-${m.id}` ? "bg-muted ring-1 ring-inset ring-primary" : ""}`} /><Paginacao ocultarControlesPaginaUnica pagina={paginaAtualExtrato} totalPaginas={totalPaginasExtrato} total={extratoFiltrado.length} porPagina={porPaginaExtrato} rotulo="Paginação do extrato da conta" substantivo="movimentos" idSelect="pagina-extrato-conta" onPagina={setPaginaExtrato} onPorPagina={tamanho => { setPorPaginaExtrato(tamanho); setPaginaExtrato(1); }} /></> : <Empty>Nenhum movimento desta conta no período selecionado.</Empty>}
     </Panel>}
 
-    {transferindo && <DialogFinanceiro icon={ArrowLeftRight} titulo="Nova transferência" eyebrow="Entre contas próprias" onClose={fecharTransferencia} rodape={<div className="flex flex-col gap-2 sm:flex-row sm:justify-end"><Button form="form-transferencia-financeira" type="submit" carregando={registrandoTransferencia} disabled={registrandoTransferencia || !transferenciaValida}>{registrandoTransferencia ? "Registrando…" : "Registrar transferência"}</Button></div>}><form id="form-transferencia-financeira" onSubmit={registrarTransferencia}><ErrorBox erro={erro} /><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Conta de origem<SelectCampo aria-label="Conta de origem" required disabled={registrandoTransferencia} value={origemId} onValueChange={(valor) => { setOrigemId(valor); if (valor === destinoId) setDestinoId(""); }} className="mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal"><option value="">Selecione</option>{config.contas.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome} · {brl(c.saldoAtual)}</option>)}</SelectCampo></label><label className="text-sm font-medium">Conta de destino<SelectCampo aria-label="Conta de destino" required disabled={registrandoTransferencia} value={destinoId} onValueChange={(valor) => setDestinoId(valor)} className="mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal"><option value="">Selecione</option>{config.contas.filter((c) => c.ativo && String(c.id) !== origemId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label><label className="text-sm font-medium sm:col-span-2">Valor<Input required disabled={registrandoTransferencia} min="0.01" step="0.01" type="number" value={valor} onChange={(e) => setValor(e.target.value)} className="mt-1.5 w-full rounded-lg border border-border p-2.5 font-normal" /></label><label className="text-sm font-medium sm:col-span-2">Data da transferência<DatePicker aria-label="Data da transferência" disabled={registrandoTransferencia} required max={hoje()} value={dataTransferencia} onChange={setDataTransferencia} className="mt-1.5" /></label></div><div className="mt-5 flex items-start gap-3 rounded-lg bg-[var(--fin-positive-bg)] p-4 text-sm text-primary"><Info aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0" /><div><strong className="tabular-nums">{transferenciaValida ? `Impacto no saldo geral: ${brl(impactoSaldoGeral)}` : "Selecione as contas e informe o valor para revisar o impacto."}</strong></div></div></form></DialogFinanceiro>}
+    {transferindo && <DialogFinanceiro icon={ArrowLeftRight} titulo="Nova transferência" eyebrow="Entre contas próprias" onClose={fecharTransferencia} rodape={<div className="flex flex-col gap-2 sm:flex-row sm:justify-end"><Button form="form-transferencia-financeira" type="submit" carregando={registrandoTransferencia} disabled={registrandoTransferencia || !transferenciaValida}>{registrandoTransferencia ? "Registrando…" : "Registrar transferência"}</Button></div>}><form id="form-transferencia-financeira" onSubmit={registrarTransferencia}><ErrorBox erro={erro} /><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Conta de origem<SelectCampo aria-label="Conta de origem" required disabled={registrandoTransferencia} value={origemId} onValueChange={selecionarOrigem} className="mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal"><option value="">Selecione</option>{config.contas.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome} · {brl(c.saldoAtual)}</option>)}</SelectCampo></label><label className="text-sm font-medium">Conta de destino<SelectCampo aria-label="Conta de destino" required disabled={registrandoTransferencia || !destinos.length} value={destino?.id ?? ""} onValueChange={(valor) => setDestinoId(valor)} className="mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal"><option value="">Selecione</option>{destinos.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo>{origem && !destinos.length && <span className="mt-1 block text-sm font-normal text-ink-3">Não há outra conta ativa neste sítio.</span>}</label><label className="text-sm font-medium sm:col-span-2">Valor<Input required disabled={registrandoTransferencia} min="0.01" step="0.01" type="number" value={valor} onChange={(e) => setValor(e.target.value)} className="mt-1.5 w-full rounded-lg border border-border p-2.5 font-normal" /></label><label className="text-sm font-medium sm:col-span-2">Data da transferência<DatePicker aria-label="Data da transferência" disabled={registrandoTransferencia} required max={hoje()} value={dataTransferencia} onChange={setDataTransferencia} className="mt-1.5" /></label></div><div className="mt-5 flex items-start gap-3 rounded-lg bg-[var(--fin-positive-bg)] p-4 text-sm text-primary"><Info aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0" /><div><strong className="tabular-nums">{transferenciaValida ? `Impacto no saldo geral: ${brl(impactoSaldoGeral)}` : "Selecione as contas e informe o valor para revisar o impacto."}</strong></div></div></form></DialogFinanceiro>}
   </PaginaFinanceira>;
 }

@@ -1,5 +1,6 @@
+import { guardarPropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
-import { alterarControle, alterarFiltroAdicional } from "../lib/controles.fixture";
+import { alterarControle, alterarFiltroAdicional, opcoesDoCampo } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
@@ -32,7 +33,7 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); guardarPropriedadesConhecidas([]); });
 
 describe("ContasFinanceiras — cadastros ativos", () => {
   it("no celular resume a conta, preserva os avisos e abre o extrato ao tocar no saldo", async () => {
@@ -224,6 +225,38 @@ it("breadcrumb mantém o período ao abrir a conta e retornar ao consolidado", a
 });
 
 
+it("identifica homônimas por sítio e descarta o destino ao trocar a origem de sítio", async () => {
+  const config = await obterConfiguracoesFinanceiras();
+  const [banco, caixa] = config.contas;
+  config.contas = [
+    { ...banco, propriedadeId: 1 },
+    { ...caixa, propriedadeId: 1, temMovimentos: true },
+    { ...banco, id: uid(4), propriedadeId: 2 },
+  ];
+  vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(config);
+  guardarPropriedadesConhecidas([
+    { id: 1, nome: "Sede", ativo: true, principal: true },
+    { id: 2, nome: "Serra", ativo: true, principal: false },
+  ]);
+  render(<ContasFinanceiras onNav={vi.fn()} />);
+  const tabela = within(await screen.findByRole("table", { name: "Contas financeiras" }));
+  expect(tabela.getByText("Banco principal · Sede")).toBeTruthy();
+  expect(tabela.getByText("Banco principal · Serra")).toBeTruthy();
+  expect(tabela.getByText("Descrição indisponível")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Transferir" }));
+  const modal = within(screen.getByRole("dialog", { name: "Nova transferência" }));
+  const origem = modal.getByLabelText("Conta de origem");
+  const destino = modal.getByLabelText("Conta de destino");
+  await alterarControle(origem, { target: { value: uid(1) } });
+  expect(opcoesDoCampo(destino).filter(o => o !== "Selecione")).toEqual(["Caixa auxiliar · Sede"]);
+  await alterarControle(destino, { target: { value: uid(2) } });
+  await alterarControle(origem, { target: { value: uid(4) } });
+  expect(destino.textContent).not.toContain("Caixa auxiliar");
+  expect(destino.hasAttribute("disabled")).toBe(true);
+  expect(modal.getByText("Não há outra conta ativa neste sítio.")).toBeTruthy();
+  expect(transferir).not.toHaveBeenCalled();
+});
+
 it("confirma a transferência pelo rodapé associado ao formulário", async () => {
   vi.mocked(transferir).mockResolvedValue({ id: uid(90) });
   render(<ContasFinanceiras onNav={vi.fn()} />);
@@ -355,8 +388,8 @@ it("oculta o sítio alterado no Consolidado enquanto mantém o outro e ignora a 
 
   render(<Tela />);
   const saldo = () => within(screen.getByRole("region", { name: "Saldo geral atual" }));
-  const contaA = () => screen.queryAllByRole("link", { name: "Ver conta Banco principal" })[0] ?? null;
-  const contaB = () => screen.queryAllByRole("link", { name: "Ver conta Caixa auxiliar" })[0] ?? null;
+  const contaA = () => screen.queryAllByRole("link", { name: /^Ver conta Banco principal/ })[0] ?? null;
+  const contaB = () => screen.queryAllByRole("link", { name: /^Ver conta Caixa auxiliar/ })[0] ?? null;
   await waitFor(() => expect(contaA()).toBeTruthy());
   expect(contaB()).toBeTruthy();
   expect(saldo().getByText(/150,00/)).toBeTruthy();
