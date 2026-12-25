@@ -22,13 +22,17 @@ async function escolher(page, campo, id) {
   await page.locator('[role="option"][data-value="' + id + '"]').click();
 }
 
+async function conferirLargura(page) {
+  const [largura, janela] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  assert.ok(largura <= janela + 1, "Página com rolagem horizontal: " + largura + " px para " + janela + " px");
+}
+
 async function noCelular(page, tarefa) {
   const original = page.viewportSize();
   try {
     await page.setViewportSize({ width: 360, height: 780 });
     await tarefa();
-    const [largura, janela] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-    assert.ok(largura <= janela + 1, "Página com rolagem horizontal: " + largura + " px para " + janela + " px");
+    await conferirLargura(page);
   } finally {
     if (original) await page.setViewportSize(original);
   }
@@ -46,7 +50,26 @@ async function baixar(page, formato, extensao) {
   return bytes;
 }
 
-export async function executar({ page, prisma, verificar, base, sitio, usuario }) {
+export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto }) {
+  const chave = "terrano:sitio-ativo:" + usuario.id;
+  const tamanho = page.viewportSize();
+  const anterior = await page.evaluate(chave => [sessionStorage.getItem(chave), localStorage.getItem(chave)], chave);
+  const definirSitio = valores => page.evaluate(({ chave, valores }) => {
+    [sessionStorage, localStorage].forEach((storage, i) => {
+      if (valores[i] == null) storage.removeItem(chave);
+      else storage.setItem(chave, valores[i]);
+    });
+  }, { chave, valores });
+  try {
+    await definirSitio([String(sitio.id), String(sitio.id)]);
+    await conferirFluxos({ page, prisma, verificar, base, sitio, usuario, contexto });
+  } finally {
+    if (tamanho) await page.setViewportSize(tamanho);
+    await definirSitio(anterior);
+  }
+}
+
+async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario }) {
   const marca = randomUUID().slice(0, 7);
   const titulo = "Centros QA " + marca;
   const nomeCentro = "Centro QA " + marca;
@@ -118,6 +141,43 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
       assert.equal(await prisma.emissaoRelatorioCentral.count({ where: porTitulo }), 1);
     });
   }
+
+  await verificar("Relatórios · criar do zero, filtrar e reabrir o modelo no celular", async () => {
+    const centro = "Centro móvel " + marca;
+    const nome = "Recorte móvel " + marca;
+    await prisma.centroCusto.create({ data: { nome: centro } });
+    await noCelular(page, async () => {
+      await abrir("/relatorios");
+      await botao(main, "Criar do zero").click();
+      const campos = page.getByRole("dialog", { name: "Campos do relatório" });
+      await campos.getByRole("textbox", { name: "Buscar campo" }).fill("Centros de custo");
+      const fonte = campos.getByRole("heading", { name: "Centros de custo", exact: true }).locator("..");
+      await botao(fonte, "Centro de custo").click();
+      await botao(fonte, "Situação do centro").click();
+      await botao(campos, "Ver prévia · 2 colunas").click();
+      await botao(main, "Filtros").click();
+      const filtros = page.getByRole("dialog", { name: "Filtros do relatório" });
+      await botao(filtros, "Adicionar filtro").click();
+      await botao(filtros, "Aplicar filtros").click();
+      await filtros.getByRole("alert").filter({ hasText: /Preencha os valores/ }).waitFor();
+      await filtros.getByLabel("Valor do filtro").fill(centro);
+      await botao(filtros, "Aplicar filtros").click();
+      await main.getByRole("cell", { name: centro }).waitFor();
+      assert.equal(await main.locator(".cr-tabela tbody tr").count(), 1);
+      await conferirLargura(page);
+      await botao(main, "Salvar modelo").click();
+      const salvar = page.getByRole("dialog", { name: "Salvar modelo" });
+      await salvar.getByLabel("Nome do relatório").fill(nome);
+      const { id } = await gravar(page, "/api/relatorios/modelos", () => botao(salvar, "Salvar modelo").click());
+      await main.getByRole("heading", { name: nome }).waitFor();
+      await page.reload();
+      await main.getByRole("cell", { name: centro }).waitFor();
+      assert.equal(await main.locator(".cr-tabela tbody tr").count(), 1);
+      const salvo = await prisma.modeloRelatorioCentral.findUniqueOrThrow({ where: { id } });
+      assert.deepEqual(salvo.definicao.secoes[0].filtros, [{ indice: 0, op: "igual", valor: centro }]);
+      assert.equal(salvo.propriedadeId, sitio.id);
+    });
+  });
 
   await verificar("Leilões · compra manual, entrada da matriz e parcelas no Financeiro", async () => {
     const leiloeira = await prisma.parceiro.create({ data: { nome: "Leiloeira QA " + marca } });
@@ -237,8 +297,61 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     assert.equal(atual.resolvidoPorId, usuario.id);
   });
 
+  await verificar("Leilões · validar, salvar e retirar identificação fictícia no celular", async () => {
+    const where = { id: 1 };
+    const originais = (await prisma.configuracaoLeiloes.findUnique({ where }))?.documentosComprador ?? [];
+    const consultar = () => prisma.configuracaoLeiloes.findUniqueOrThrow({ where });
+    const documento = "00000000000000";
+    const abrirConfiguracao = async () => {
+      await abrir("/leiloes/arremates");
+      await botao(main, "Nossos CPF/CNPJ").click();
+      const dialogo = page.getByRole("dialog", { name: /Nossos CPF\/CNPJ/ });
+      await dialogo.getByLabel("CPF ou CNPJ 1", { exact: true }).waitFor();
+      return dialogo;
+    };
+    const salvar = async dialogo => {
+      await gravar(page, "/api/leiloes/configuracao", () => botao(dialogo, "Salvar").click(), "PUT");
+      await dialogo.waitFor({ state: "hidden" });
+    };
+    await noCelular(page, async () => {
+      const identificador = "CPF ou CNPJ " + (originais.length + 1);
+      const entrada = await abrirConfiguracao();
+      if (originais.length) await botao(entrada, "+ Adicionar CPF ou CNPJ").click();
+      const campo = entrada.getByLabel(identificador, { exact: true });
+      await campo.fill("123");
+      assert.ok(await botao(entrada, "Salvar").isDisabled());
+      await campo.fill(documento);
+      await salvar(entrada);
+      const atualizado = await consultar();
+      assert.equal(atualizado.atualizadoPorId, usuario.id);
+      assert.deepEqual(atualizado.documentosComprador, [...originais, documento]);
+      const revisao = await abrirConfiguracao();
+      assert.equal(await revisao.getByLabel(identificador, { exact: true }).inputValue(), "00.000.000/0000-00");
+      await botao(revisao, "Remover " + identificador).click();
+      await salvar(revisao);
+      assert.deepEqual((await consultar()).documentosComprador, originais);
+    });
+  });
+
   const marcacoes = "/api/configuracao-inicial/marcacoes";
   const painel = main.locator(".ci-conteudo");
+  await verificar("Configuração inicial · percorrer os oito eixos no celular", async () => {
+    await noCelular(page, async () => {
+      await abrir("/configuracoes/inicial?eixo=sitios");
+      const nav = main.getByRole("navigation", { name: "Eixos da configuração" });
+      await nav.waitFor();
+      const eixos = ["Sítios e acessos", "Financeiro", "Rebanho", "Produção de leite", "Reprodução", "Sanidade", "Nutrição", "Genética"];
+      assert.equal(await nav.getByRole("button").count(), eixos.length);
+      for (const nome of eixos) {
+        const passo = nav.getByRole("button", { name: new RegExp("^" + nome) });
+        await passo.click();
+        await painel.getByRole("heading", { name: nome, exact: true }).waitFor();
+        assert.equal(await passo.getAttribute("aria-current"), "step");
+        await conferirLargura(page);
+      }
+    });
+  });
+
   await verificar("Configuração inicial · conferir, abrir o cadastro, retornar e desfazer no celular", async () => {
     await noCelular(page, async () => {
       await abrir("/configuracoes/inicial?eixo=financeiro");
