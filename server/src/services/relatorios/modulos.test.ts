@@ -15,6 +15,7 @@ const banco = vi.hoisted(() => ({
   itemFolhaSalarial: { findMany: vi.fn() },
   remuneracaoFuncionario: { findMany: vi.fn() },
   contaFinanceira: { findMany: vi.fn() },
+  movimentoConta: { groupBy: vi.fn() },
   operacao: { findMany: vi.fn() },
   alocacaoPartidaEstoque: { findMany: vi.fn() },
   baixaManualEstoque: { findMany: vi.fn() },
@@ -453,16 +454,18 @@ describe("cadastros bancários e balanço em Gastos", () => {
       instituicao: "Banco do campo",
       numeroConta: "00100",
       agencia: "0001",
-      movimentos: [],
       saldoAbertura: D(50),
       ativo: true,
     };
+    banco.$transaction.mockImplementationOnce((callback) => callback(banco));
+    banco.movimentoConta.groupBy.mockResolvedValueOnce([]);
+    banco.$queryRaw.mockResolvedValueOnce([]);
     banco.contaFinanceira.findMany.mockResolvedValueOnce([
-      corrente,
-      { ...corrente, tipo: "CAIXA" },
-      { ...corrente, tipoBancario: "POUPANCA" },
-      { ...corrente, tipoBancario: "PAGAMENTO" },
-      { ...corrente, tipoBancario: null },
+      { ...corrente, id: "corrente" },
+      { ...corrente, id: "caixa", tipo: "CAIXA" },
+      { ...corrente, id: "poupanca", tipoBancario: "POUPANCA" },
+      { ...corrente, id: "pagamento", tipoBancario: "PAGAMENTO" },
+      { ...corrente, id: "sem-tipo", tipoBancario: null },
     ]);
     const [tabela] = await executar(
       {
