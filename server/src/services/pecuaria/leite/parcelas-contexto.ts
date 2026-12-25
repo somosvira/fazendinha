@@ -16,9 +16,9 @@ export function lerCriterioColostro(valor: unknown): CriterioColostro | null {
   return valor == null ? null : criterioColostroSchema.parse(valor);
 }
 const dataTexto = (data: Date) => data.toISOString().slice(0, 10);
-async function partosDasOrigensTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date, propriedadeId: number) {
+async function partosDasOrigensTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date, propriedadeId: number, horario?: string | null) {
   const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animalIds } } });
-  const vigentes = lactacoes.filter(l => lactacaoVigenteLeite(l, data));
+  const vigentes = lactacoes.filter(l => lactacaoVigenteLeite(l, data, horario));
   const partos = await tx.partoAnimal.findMany({ where: {
     id: { in: vigentes.flatMap(l => l.partoId ? [l.partoId] : []) }, status: "VALIDO", propriedadeId, data: { lte: data },
   } });
@@ -77,7 +77,7 @@ export async function conferirContextoParcelaTx(tx: Prisma.TransactionClient, pr
   const carencia = await conferirCarenciaProducaoTx(tx, { data, horario, animalIds: parcela.animaisOrigem });
   const criterio = lerCriterioColostro(configuracao.criterioColostro);
   const partos = parcela.natureza === "COLOSTRO"
-    ? await partosDasOrigensTx(tx, parcela.animaisOrigem, data, propriedadeId) : [];
+    ? await partosDasOrigensTx(tx, parcela.animaisOrigem, data, propriedadeId, horario) : [];
   const direta = Boolean(parcela.declaracaoDireta);
   if (parcela.natureza === "COMERCIAL" && direta)
     throw new RebanhoError("VALIDACAO", "Declaração direta não libera leite comercial");

@@ -133,3 +133,15 @@ it("recipientes são distintos por parcela, inclusive diferenças de caixa e esp
   expect(() => conferirSegregacaoParcelas([{ natureza: "COMERCIAL", tanqueId: id(1) }, { natureza: "COMERCIAL", tanqueId: id(1) }])).toThrow("recipiente físico distinto");
   expect(() => conferirSegregacaoParcelas([{ natureza: "COMERCIAL", tanqueId: id(1) }, { natureza: "COMERCIAL", tanqueId: id(2) }])).not.toThrow();
 });
+
+it("confere a ordenha pelo horário quando a lactação termina nesse dia", async () => {
+  const dia = new Date("2026-10-25");
+  mocks.lactacaoAnimal.findMany.mockResolvedValue([{ ...lactacao, encerradaEm: dia, encerramentoHorario: "12:00" }]);
+  const conferir = (hora: string) => conferirContextoParcelaTx(tx, 1, dia, hora, configuracao, {
+    ...parcela, primeiraOrdenhaColostro: true,
+  });
+  expect((await conferir("06:00")).snapshot.partos).toHaveLength(1);
+  for (const hora of ["12:00", "13:00"]) {
+    await expect(conferir(hora)).rejects.toMatchObject({ campo: "declaracaoDireta" });
+  }
+});

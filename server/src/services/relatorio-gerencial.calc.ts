@@ -62,8 +62,6 @@ export function classificarLinha(l: LinhaLancamento): TipoOperacao {
   return "despesa";
 }
 
-const ehLiquidadoValido = (l: LinhaLancamento) =>
-  !l.estornado && l.situacao === "LIQUIDADO" && l.dataLiquidacao != null;
 const noPeriodo = (data: string | null, inicio: string, fim: string) => data != null && data >= inicio && data <= fim;
 
 export function mesesEntre(inicio: string, fim: string): string[] {
