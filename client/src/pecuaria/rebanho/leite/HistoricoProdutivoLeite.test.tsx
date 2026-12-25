@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { HistoricoProdutivoLeite } from "./HistoricoProdutivoLeite";
 import { RegistrarAfericaoFicha } from "./ModalAfericaoFicha";
 import { AfericoesHistoricoFicha, HISTORICO_TOTAL } from "./AfericoesHistoricoFicha";
-import { type AfericaoFicha } from "./afericoes-ficha";
+import { afericoesComparaveis, type AfericaoFicha } from "./afericoes-ficha";
 import { hojeOperacional } from "./modelo";
 import type { LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
 
@@ -112,6 +112,32 @@ it("preserva a diferença em litros com base zero e omite variação entre orige
   rerender(<AfericoesHistoricoFicha {...props} itens={[item(), { ...anterior, comparabilidade: "ORDENHA:posicao" }]} />);
   expect(screen.getByText("Sem comparação equivalente")).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(false);
+});
+
+it("compara as duas últimas medições válidas e não converte ausência em zero", () => {
+  const props = { lactacoes: [atual], periodo: atual.id, selecionar: vi.fn(), abrir: vi.fn(),
+    erro: null, carregando: false, tentarNovamente: vi.fn() };
+  const pendentes = [
+    item({ id: "pendente", data: "2026-01-18", estado: "PENDENTE", litros: null }),
+    item({ id: "excluida", data: "2026-01-16", estado: "EXCLUIDO", litros: 999 }),
+  ];
+  const { rerender } = render(<AfericoesHistoricoFicha {...props} itens={pendentes} />);
+  expect(screen.queryByText("Última aferição")).toBeNull();
+  expect(screen.queryByText("Variação")).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Gráfico" }).disabled).toBe(true);
+  rerender(<AfericoesHistoricoFicha {...props} itens={[
+    pendentes[0], item({ litros: 24 }), pendentes[1],
+    item({ id: "anterior", data: "2026-01-11", litros: 30 }),
+    item({ id: "primeira", data: "2026-01-01", litros: 5 }),
+  ]} />);
+  expect(screen.getByText("−6,0").textContent).toContain("−6,0 L");
+  expect(screen.getByText("−20,0 %")).toBeTruthy();
+});
+
+it("não compara aferições de lactações distintas ou sem lactação identificada", () => {
+  const anterior = item({ id: "anterior", data: "2026-01-04", lactacaoId: previa.id });
+  expect(afericoesComparaveis(item(), anterior)).toBe(false);
+  expect(afericoesComparaveis(item({ lactacaoId: null }), { ...anterior, lactacaoId: null })).toBe(false);
 });
 
 it("mantém o escopo, carrega a lactação em páginas e distingue falha de ausência", async () => {
