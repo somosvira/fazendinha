@@ -112,8 +112,9 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
     await page.getByRole("button", { name: "Ver resumo de DEV-037", exact: true }).click();
     await page.getByRole("button", { name: /Ver ficha completa/ }).click();
     await page.waitForURL(url => url.pathname.startsWith("/pecuaria/rebanho/animais/"));
-    await page.getByRole("navigation", { name: "Consultas da matriz" }).waitFor();
-    assert.match(await page.locator("#main-content").innerText(), /DEV-037/);
+    await page.getByRole("heading", { level: 1, name: /DEV-037/ }).waitFor();
+    await page.locator("#ficha-painel-geral").waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "Editar dados", exact: true }).waitFor();
   }, true);
 
   await verificar("Sítios · validar, criar, editar, cancelar e desativar", async () => {
