@@ -255,7 +255,7 @@ export function CentralAlertas() {
           <BuscaLista
             maxLength={120}
             rotulo="Buscar animal ou cuidado"
-            placeholder="Buscar animal ou cuidado"
+            placeholder="Animal ou cuidado"
             valor={filtros.busca ?? ""}
             onChange={(busca) => aplicar({ ...filtros, busca, pagina: 1 })}
           />

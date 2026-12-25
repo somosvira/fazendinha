@@ -39,5 +39,6 @@
     gap: 4px;
     overflow-wrap: anywhere;
   }
+  .alertas-indicadores .dashboard-indicador strong { font-size: min(5.5vw, 24px, 27cqw) !important; }
   .alertas-indicadores .dashboard-indicador > div > svg { display: none; }
 }

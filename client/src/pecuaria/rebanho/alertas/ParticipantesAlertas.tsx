@@ -228,7 +228,7 @@ export function ParticipantesAlertas() {
           <BuscaLista
             maxLength={120}
             rotulo="Buscar animal neste cuidado"
-            placeholder="Buscar identificação ou nome"
+            placeholder="Identificação ou nome"
             valor={f.busca ?? ""}
             onChange={(busca) => aplicar({ ...f, busca, pagina: 1 })}
           />

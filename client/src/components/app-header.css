@@ -101,3 +101,18 @@
 @container (max-width: 140px) {
   .app-header-busca span { display: none; }
 }
+
+/* Em 320px há espaço para o nome em duas linhas, mas não para mais um ícone. */
+@media (max-width: 365px) {
+  .app-header { padding-inline: 6px; gap: 4px; }
+  .app-header-escopo { gap: 2px; padding-inline: 4px; min-height: 44px; }
+  button.app-header-escopo > svg:first-child { display: none; }
+  .app-header-escopo strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
