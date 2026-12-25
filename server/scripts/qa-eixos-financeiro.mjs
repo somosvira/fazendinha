@@ -310,6 +310,28 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await conferirSaldo(frasco, movimentos, await consultar("/estoque/saldos"));
     await abrir("/estoque?conferir=1&produto=" + frasco.id);
     await tabela.getByText("R$ 12,98", { exact: true }).waitFor();
+
+    // A conferência seguinte já tem base de custo. Trocar a medida no cadastro
+    // entre revisão e confirmação não autoriza um ajuste de dois frascos.
+    const previa = await gravar("/estoque/ajustes/previa", () => quantidade(frasco).fill("1"));
+    assert.deepEqual([previa.diferenca, previa.valorTotal], [1000, 12.98]);
+    await botao("Revisar e confirmar").click();
+    await modal.waitFor();
+    const cadastro = await page.request.patch(base + "/api/estoque/produtos/" + frasco.id, {
+      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(propriedadeId) },
+      data: { conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "ML" },
+    });
+    assert.ok(cadastro.ok(), "Falha ao alterar a medida do frasco na revisão");
+    const [recusa] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === "/api/estoque/ajustes" && r.request().method() === "POST"),
+      botao("Confirmar 1 ajuste", modal).click(),
+    ]);
+    assert.equal(recusa.status(), 409);
+    assert.equal((await recusa.json()).campo, "medidaEmbalagem");
+    await tabela.getByRole("alert").filter({ hasText: /embalagem mudou/ }).waitFor();
+    assert.equal(await prisma.movimentoEstoque.count({ where: { produtoId: frasco.id } }), 1);
+    await conferirSaldo(frasco, movimentos, await consultar("/estoque/saldos"));
+    await quantidade(frasco).fill("");
   });
 
   await verificar("Estoque · consultar histórico sob demanda, repetir uma leitura interrompida e abrir o ajuste pelo teclado", async () => {
