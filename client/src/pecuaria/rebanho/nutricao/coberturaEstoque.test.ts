@@ -63,7 +63,7 @@ describe("cobertura de estoque das dietas", () => {
     expect(c.get("novilhas")).toMatchObject({ custoDia: 10, custoParcial: true });
     expect(custoPrevisto(lotes, c)).toEqual({ porAnimalDia: 8, totalDia: 120, parcial: true, semCusto: 0 });
     const consumo = consumoDasDietas(c, "2026-11-04");
-    expect(consumo.diasNoMes).toBe(30);
+    expect(consumo).toMatchObject({ diasNoMes: 30, custoMes: 3600, parcial: true });
     expect(consumo.itens.find(i => i.produtoId === "silagem")).toMatchObject({ consumoEstoqueDia: 120, mesPrevisto: 3600, custoDia: 60, custoMes: 1800 });
   });
 });
@@ -154,4 +154,12 @@ it("soma uma vez o saldo e a demanda de duas receitas locais com produtos de lei
   expect(ingredientesEmFalta(cobertura, lotes)).toMatchObject([{
     lotes: ["Lactantes", "Recria"], produtos: [{ produtoId: "leite-A" }, { produtoId: "leite-B" }],
   }]);
+});
+
+it("separa custo zero e ausente e ignora ingrediente de lote vazio na cobertura mensal", () => {
+  const lotes = [resumo("l1", 1, 10, "d1"), resumo("l2", 1, 0, "d2")];
+  const dietas = [dieta("d1", [["a", "3"]]), dieta("d2", [["b", "4"]])];
+  const prever = (custo: number | null) => consumoDasDietas(calcularCobertura(lotes, dietas, new Map([[1, [saldo("a", 100, undefined, custo)]]])));
+  expect(prever(0)).toMatchObject({ custoMes: 0, parcial: false });
+  expect(prever(null)).toMatchObject({ custoMes: null, parcial: false });
 });

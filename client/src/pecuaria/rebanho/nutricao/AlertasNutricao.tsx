@@ -36,9 +36,12 @@ export function fechamentosParaRevisar(fechamentos: FechamentoAlerta[]): Revisao
 
 /** Alertas da nutrição: usados pela aba Alertas e pelo contador da aba. */
 export async function carregarAlertasNutricao() {
-    const [situacoes, visao, recentes] = await Promise.all([consultarSituacaoFechamentos(), consultarVisaoNutricional(), listarFechamentosParaAlertas()]);
-    // Estoque é complemento: se a consulta falhar, os demais alertas continuam.
-    const cobertura = await consultarCobertura(visao.lotes).catch(() => null);
+    const resumo = consultarVisaoNutricional();
+    // A leitura de estoque já pode começar quando chega o resumo, junto com os demais alertas.
+    const [situacoes, visao, recentes, cobertura] = await Promise.all([
+      consultarSituacaoFechamentos(), resumo, listarFechamentosParaAlertas(),
+      resumo.then(v => consultarCobertura(v.lotes)).catch(() => null),
+    ]);
     return { aFechar: situacoes.filter(s => s.dias > 0), aProcessar: situacoes.filter(s => (s.diarios?.dias ?? 0) > 0), semDieta: visao.lotes.filter(l => !l.vigente && l.lote.ativo !== false), revisar: fechamentosParaRevisar(recentes.itens), estoque: cobertura ? ingredientesEmFalta(cobertura, visao.lotes) : [], estoqueIndisponivel: !cobertura };
 }
 

@@ -9,14 +9,13 @@ const qtd = (n: number) => quantidadeNutricional(String(Math.round(n * 1000) / 1
 type Item = ReturnType<typeof consumoDasDietas>["itens"][number];
 /** Quanto de cada produto as dietas vigentes consomem por dia, somando os lotes de animais, e a projeção do mês. */
 export function ConsumoDietas({ cobertura, verValores, sitios }: { cobertura: Map<string, CoberturaLote>; verValores: boolean; sitios: Map<number, string> }) {
-  const { itens } = consumoDasDietas(cobertura);
+  const { itens, custoMes, parcial } = consumoDasDietas(cobertura);
   if (!itens.length) return null;
   const variosSitios = new Set(itens.map(i => i.propriedadeId)).size > 1;
-  const custoMes = itens.reduce((s, i) => s + (i.custoMes ?? 0), 0);
   return <Panel>
     <div className="dietas-lista-cabecalho consumo-cabecalho">
       <h2>Consumo das dietas</h2>
-      {verValores && custoMes > 0 && itens.length > 1 && <p className="consumo-custo-previsto"><span>Custo previsto no mês</span><strong>{custoTexto(custoMes.toFixed(2))}</strong></p>}
+      {verValores && custoMes != null && itens.length > 1 && <p className="consumo-custo-previsto"><span>Custo previsto no mês{parcial && " · parcial"}</span><strong>{custoTexto(custoMes.toFixed(2))}</strong></p>}
     </div>
     {<TabelaFinanceira icone={ICONES_TABELA.consumo} rotulo="Consumo diário das dietas vigentes" itens={itens} chaveDe={i => i.chaveEstoque} colunas={[
       { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: Item) => <>

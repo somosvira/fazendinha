@@ -1,3 +1,4 @@
+import { EsqueletoTabela } from "@/components/Esqueleto";
 import { ConsumoDietas } from "./ConsumoDietas";
 import { textoCustoDia, PanoramaDietas } from "./PanoramaDietas";
 import { useOrdenacaoTabela } from "@/financeiro/OrdenarConsulta";
@@ -54,6 +55,8 @@ export function VisaoGeralNutricao({ podeLancar = false }: { podeLancar?: boolea
   const paginacao = usePaginacaoLocal(itens, `${ordem.controle.campo}|${ordem.controle.direcao}|${busca}|${situacao}|${consultaColunas.criterios.map(c=>c.rotulo).join("|")}`);
   return <div className="nutricao-conteudo"><EstadoConsulta erro={erro} carregando={carregando} recarregar={carregar} estrutura="panorama" label="Carregando panorama nutricional…" />{dados && <>
     <PanoramaDietas lotes={dados.lotes} verValores={dados.verValores} situacao={situacao} filtrar={valor => atualizar({situacaoDieta:valor})} cobertura={cobertura} />
+    {cobertura === undefined && dados.lotes.some(r => r.vigente) && <EsqueletoTabela label="Consultando estoque e custos das dietas" linhas={5} />}
+    {estoque.erro && <div role="alert" className="nutricao-aviso">Não foi possível consultar o estoque das dietas. <Button secondary onClick={estoque.carregar}>Tentar novamente</Button></div>}
     {cobertura && <ConsumoDietas cobertura={cobertura} verValores={dados.verValores} sitios={new Map(dados.lotes.map(r => [r.lote.propriedadeId, r.lote.propriedade.nome]))} />}
     <Panel>
       <div className="dietas-lista-cabecalho"><h2>Nutrição por lote <span>{itens.length} {itens.length === 1 ? "lote" : "lotes"}</span></h2></div>

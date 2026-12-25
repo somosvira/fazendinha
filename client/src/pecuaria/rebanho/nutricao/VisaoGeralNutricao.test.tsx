@@ -7,7 +7,7 @@ import { VisaoGeralNutricao } from "./VisaoGeralNutricao";
 import { consultarVisaoNutricional, type ResumoNutricional } from "./api";
 import { navegarPara } from "../../../router";
 
-vi.mock("./api", () => ({ consultarCustoMedio: vi.fn(async () => null), consultarVisaoNutricional: vi.fn(), listarDietas: vi.fn(async () => []), listarPartidasPorProduto: vi.fn(async () => ({})) }));
+vi.mock("./api", () => ({ compartilhada: (_: string, ler: () => Promise<unknown>) => ler(), consultarCustoMedio: vi.fn(async () => null), consultarVisaoNutricional: vi.fn(), listarDietas: vi.fn(async () => []), listarPartidasPorProduto: vi.fn(async () => ({})) }));
 vi.mock("../../../estoque/api", () => ({ obterConfiguracaoEstoque: async () => ({ modo: "POR_SITIO" }), listarSaldos: async () => [] }));
 vi.mock("../../../router", () => ({ navegarPara: vi.fn() }));
 function lote(id: string, nome: string, animais: number, comDieta: boolean): ResumoNutricional {
