@@ -2,7 +2,7 @@ import type { DadosParceiro, PapelParceiro, TipoParceiro } from "../novo-api";
 
 export const PAPEIS_PARCEIRO: Record<PapelParceiro, string> = {
   CLIENTE: "Cliente", FORNECEDOR: "Fornecedor", PRESTADOR_SERVICO: "Prestador de serviço",
-  FUNCIONARIO: "Funcionário/colaborador", PROPRIETARIO: "Sócio/proprietário", OUTRO: "Outro",
+  FUNCIONARIO: "Funcionário/colaborador", PROPRIETARIO: "Sócio/proprietário", OUTRO: "Outro", SOCIO_CONDOMINIO: "Sócio de condomínio",
 };
 export const FORMAS_PAGAMENTO: Record<string, string> = {
   PIX: "Pix", TRANSFERENCIA_BANCARIA: "Transferência bancária", BOLETO: "Boleto", DINHEIRO: "Dinheiro",

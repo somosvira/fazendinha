@@ -36,4 +36,13 @@ describe("papeis", () => {
     expect(temArea({ dono: true, areas: [] }, "financeiro")).toBe(true);
     expect(PAPEIS.proprietario.areas).toEqual([...AREAS_IDS]);
   });
+
+  it("Leilões é área própria: proprietário e gestor têm, secretária não", () => {
+    expect(AREAS_IDS).toContain("leiloes");
+    expect(PAPEIS.proprietario.areas).toContain("leiloes");
+    expect(PAPEIS.gestor.areas).toContain("leiloes");
+    expect(PAPEIS.secretaria.areas).not.toContain("leiloes");
+    expect(temArea({ dono: false, areas: ["leiloes"] }, "leiloes" as never)).toBe(true);
+    expect(temArea({ dono: false, areas: ["financeiro", "pecuaria"] }, "leiloes" as never)).toBe(false);
+  });
 });

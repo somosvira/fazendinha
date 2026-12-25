@@ -38,6 +38,7 @@ export const ABAS: Aba[] = [
 export const AREAS: Area[] = [
   { id: "financeiro", label: "Financeiro", desc: "Inclui Pessoas e Folha de pagamento. A permissão de valores também libera salários." },
   { id: "pecuaria", label: "Pecuária", desc: "Rebanho, lotes, genética, sanidade, pesagens e nutrição" },
+  { id: "leiloes", label: "Leilões", desc: "Arremates, vendas e condomínios de animais" },
 ];
 
 // Permissões sensíveis (além da visibilidade de abas)

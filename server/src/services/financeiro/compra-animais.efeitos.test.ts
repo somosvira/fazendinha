@@ -14,14 +14,19 @@ const B = "00000000-0000-4000-8000-00000000000b";
 const FORNECEDOR = "00000000-0000-4000-8000-0000000000f1";
 
 type Linha = Record<string, unknown>;
-function txFalso(dados: { itens?: Linha[]; baixas?: Linha[] }) {
+function txFalso(dados: { itens?: Linha[]; baixas?: Linha[]; emCondominio?: string[] }) {
   const itemOperacao: { findMany: ReturnType<typeof vi.fn>; findFirst?: ReturnType<typeof vi.fn> } = { findMany: vi.fn(async (args: { where: Linha }) => {
     const alvo = (args.where.operacao as { tipo?: string }).tipo;
     return (dados.itens ?? []).filter((item) => item.tipoOperacao === alvo && (args.where.animalId as { in: string[] }).in.includes(item.animalId as string));
   }) };
   const baixaAnimal = { findMany: vi.fn(async (args: { where: Linha }) => (dados.baixas ?? []).filter((b) => (args.where.animalId as { in: string[] }).in.includes(b.animalId as string))) };
   Object.assign(itemOperacao, { findFirst: vi.fn() });
-  return { tx: { itemOperacao, baixaAnimal } as never, itemOperacao, baixaAnimal };
+  const condominioAnimal = { findFirst: vi.fn(async (args: { where: Linha }) => {
+    const ids = (args.where.animalId as { in: string[] }).in;
+    const achado = (dados.emCondominio ?? []).find((id) => ids.includes(id));
+    return achado ? { animalId: achado } : null;
+  }) };
+  return { tx: { itemOperacao, baixaAnimal, condominioAnimal } as never, itemOperacao, baixaAnimal };
 }
 const compra = (animalId: string, valorTotal: string, extra: Linha = {}) => ({
   tipoOperacao: "COMPRA_ANIMAIS", animalId, id: `item-${animalId}`, valorTotal: new Prisma.Decimal(valorTotal),
@@ -35,6 +40,14 @@ const item = (animalId: string, valorTotal: number) => ({ animalId, quantidade: 
 beforeEach(() => vi.clearAllMocks());
 
 describe("devolução de animais — validações em lote", () => {
+  it("recusa devolver animal que está em condomínio ativo, apontando o caminho do estorno", async () => {
+    const { tx } = txFalso({ itens: [compra(A, "3000")], emCondominio: [A] });
+    await expect(prepararAnimaisTx(tx, devolucaoCtx([item(A, 1000)]))).rejects.toMatchObject({
+      code: "CONFLITO", campo: "itens.0.animalId",
+      message: "Este animal está em condomínio. Para desfazer o arremate, cancele a compra; a devolução de parte do animal ainda não é suportada.",
+    });
+  });
+
   it("aceita valor até o pago e consulta compra, devolução e baixa uma vez para todos os animais", async () => {
     const { tx, itemOperacao, baixaAnimal } = txFalso({ itens: [compra(A, "3000"), compra(B, "2500")] });
     await expect(prepararAnimaisTx(tx, devolucaoCtx([item(A, 3000), item(B, 2000)]))).resolves.toEqual([A, B]);

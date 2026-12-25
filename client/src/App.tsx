@@ -16,7 +16,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
+import { CONFIG_FINANCEIRO, CONFIG_FOLHA, isConfiguracaoFolha, parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria, isSubrotaLeiloes } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -60,7 +60,7 @@ import { getToken, getUsuario, setSessao, clearSessao, type UsuarioSessao } from
 import { fetchMe, logout } from "./api/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, returnToInterna, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
-import { areaDaTab, podeLancarPecuaria, temAcessoArea, TODAS_AREAS } from "./lib/areas";
+import { areaDaTab, areasDaBarraLateral, podeLancarPecuaria, temAcessoArea, TODAS_AREAS } from "./lib/areas";
 import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
@@ -77,6 +77,8 @@ const PessoasPage = lazy(() => import("./pessoas/PessoasPage").then(m => ({ defa
 const GastosRecorrentesPage = lazy(() => import("./financeiro/GastosRecorrentesPage").then(m => ({ default: m.GastosRecorrentesPage })));
 const FinanceiroContent = lazy(() => import("./financeiro/FinanceiroContent").then(m => ({ default: m.FinanceiroContent })));
 const CentralRelatorios = lazy(() => import("./relatorios/CentralRelatorios"));
+const ArrematesModulo = lazy(() => import("./leiloes/LeiloesModulo").then(m => ({ default: m.ArrematesModulo })));
+const CondominiosModulo = lazy(() => import("./leiloes/LeiloesModulo").then(m => ({ default: m.CondominiosModulo })));
 const RebanhoContent = lazy(() => import("./pecuaria/rebanho/RebanhoContent").then(m => ({ default: m.RebanhoContent })));
 const Sanidade = lazy(() => import("./pecuaria/rebanho/sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
 const BezerreiroModulo = lazy(() => import("./pecuaria/rebanho/bezerreiro/BezerreiroModulo").then(m => ({ default: m.BezerreiroModulo })));
@@ -504,7 +506,7 @@ export function App() {
       : null;
     const { pathname } = window.location;
     const preservarRota = isSubrotaFinanceira(tab, pathname) || isSubrotaRebanho(tab, pathname)
-      || isSubrotaPecuaria(tab, pathname) || (tab === "relatorios" && pathToTab(pathname) === tab)
+      || isSubrotaLeiloes(tab, pathname) || isSubrotaPecuaria(tab, pathname) || (tab === "relatorios" && pathToTab(pathname) === tab)
       || (tab === "estoque" && parseProdutoEstoqueId(pathname));
     const subrotaUrl = preservarRota ? localizacaoRenderizada : null;
     // sub-rota (ex.: /pecuaria/rebanho/animais?situacao=…) já traz a própria query:
@@ -799,6 +801,10 @@ export function App() {
     ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={lancarPecuaria} />
     : tab === "pec-leite"
     ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={lancarPecuaria} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
+    : tab === "lei-arremates"
+    ? <ArrematesModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
+    : tab === "lei-condominios"
+    ? <CondominiosModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
@@ -862,7 +868,7 @@ export function App() {
         financeiro={visibleTabs}
         podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}
-        areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
+        areas={modoAppAtivo() ? ["financeiro"] : areasDaBarraLateral(effectiveUser.areas, !!effectiveUser.dono)}
         modoApp={modoAppAtivo()}
         mobileOpen={mobileOpen}
         onMobileToggle={setMobileOpen}
