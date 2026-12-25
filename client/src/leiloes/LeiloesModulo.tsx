@@ -2,6 +2,7 @@
 // As subpáginas vivem no pathname (router: isNovoArremate, parsePropostaId, parseCondominioId).
 import { useEffect, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
+import { SelectCampo } from "../financeiro/SelectCampo";
 import { brl, Button, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, type ColunaTabela, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { isNovoArremate, navegarPara, parseCondominioId, parsePropostaId, URL_NOVO_ARREMATE, urlConferirProposta } from "../router";
@@ -144,7 +145,14 @@ export function CondominiosModulo(acesso: AcessoCondominio) {
   const { podeLancar, verValores } = acesso;
   return <PaginaFinanceira>
     <PageHeader titulo="Condomínios" acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}
-      extra={<label className="text-sm">Situação <select className="ml-1 rounded-lg border border-input bg-card px-2 py-1.5" value={situacao} onChange={(e) => setSituacao(e.target.value as typeof situacao)}><option value="ativos">Ativos</option><option value="encerrados">Encerrados</option><option value="todos">Todos</option></select></label>} />
+      extra={<label className="inline-flex items-center gap-2 text-sm">Situação
+        <SelectCampo aria-label="Situação" className="w-[116px] rounded-lg border-input px-2 py-1.5 text-sm" pesquisavel={false}
+          value={situacao} onValueChange={(valor) => setSituacao(valor as typeof situacao)}>
+          <option value="ativos">Ativos</option>
+          <option value="encerrados">Encerrados</option>
+          <option value="todos">Todos</option>
+        </SelectCampo>
+      </label>} />
     <ErrorBox erro={erro} />
     {!lista ? !erro && <PaginaCarregando label="Carregando condomínios" />
       : lista.length ? <ListaCondominios condominios={lista} verValores={verValores} onAbrir={(c) => navegarPara(`/leiloes/condominios/${c.id}`)} />

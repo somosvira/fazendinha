@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { useEffect, useLayoutEffect, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { alterarControle } from "@/lib/controles.fixture";
 import type { UsuarioSessao } from "@/lib/auth";
 import { executarComGuardaNavegacao, instalarGuardaHistorico } from "@/navegacaoGuardada";
 import { setPropriedadeAtiva } from "@/propriedadeScope";
@@ -180,16 +181,6 @@ function abrir(caminho: string, anterior?: string, extras: Partial<Catalogo> = {
   render(<Rota />);
   return { requisicao, salvos, emitidas };
 }
-
-beforeAll(() => {
-  // O jsdom não implementa a rolagem até a nova seção.
-  if (!("scrollIntoView" in HTMLElement.prototype)) {
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
-    return () => {
-      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-    };
-  }
-});
 
 afterEach(() => {
   cleanup();
@@ -533,6 +524,30 @@ describe("Central de relatórios", () => {
     expect(screen.getByText("Coluna 1 · é igual a Matriz")).toBeTruthy();
     expect(screen.getByText("Nota de origem")).toBeTruthy();
   });
+  it("filtra os modelos por eixo, combina a busca e volta a todos sem alterar o acesso", async () => {
+    abrir("/relatorios", undefined, {
+      modelos: [
+        ...catalogo.modelos,
+        { id: 1011, nome: "Saldos por produto", descricao: "", fonte: "est-saldos", campos: ["produto"] },
+      ],
+    });
+    const eixo = await screen.findByRole("combobox", { name: "Filtrar por eixo" });
+    expect(eixo.textContent).toBe("Todos os eixos");
+    await alterarControle(eixo, { target: { value: "Estoque" } });
+    expect(screen.queryByText("Animais ativos")).toBeNull();
+    expect(screen.getByText("Saldos por produto")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar modelo ou campo" }), { target: { value: "Brinco" } });
+    expect(screen.getByText("Nenhum relatório encontrado")).toBeTruthy();
+    await alterarControle(eixo, { target: { value: "" } });
+    expect(eixo.textContent).toBe("Todos os eixos");
+    expect(screen.getByText("Animais ativos")).toBeTruthy();
+    expect(screen.queryByText("Saldos por produto")).toBeNull();
+    expect(screen.queryByRole("button", { name: /financeiros em PDF/i })).toBeNull();
+    await alterarControle(eixo, { target: { value: "Rebanho" } });
+    fireEvent.click(screen.getByRole("button", { name: "Meus relatórios" }));
+    expect(eixo.textContent).toBe("Todos os eixos");
+  });
+
   it("localiza o modelo pelo campo e abre a rota do catálogo sem oferecer a área financeira", async () => {
     abrir("/relatorios");
     const busca = await screen.findByRole("textbox", { name: "Buscar modelo ou campo" });

@@ -201,8 +201,7 @@
 .cr-busca {
   flex: 1;
 }
-.cr-app .cr-busca input,
-.cr-app .cr-eixo select {
+.cr-app .cr-busca input {
   padding-left: 40px;
   padding-right: 35px;
 }
@@ -224,8 +223,14 @@
   left: auto;
   padding: 6px;
 }
-.cr-app .cr-eixo select {
+.cr-app .cr-eixo [data-slot="select-trigger"] {
   width: 228px;
+  min-height: 40px;
+  padding-left: 40px;
+  border: 1px solid #7a928d;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cr-txt);
   font-size: 15px;
   font-weight: 550;
 }
@@ -764,8 +769,9 @@
   .cr-eixo {
     flex: 1;
   }
-  .cr-app .cr-eixo select {
+  .cr-app .cr-eixo [data-slot="select-trigger"] {
     width: 100%;
+    min-height: 44px;
   }
   .cr-titulo {
     flex-basis: 100%;

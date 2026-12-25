@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import "../lib/controles.fixture";
+import { alterarControle } from "../lib/controles.fixture";
 import type { Condominio } from "./api";
 import * as api from "./api";
 import { CondominiosModulo } from "./LeiloesModulo";
@@ -33,11 +33,28 @@ describe("Navegação entre condomínios", () => {
     vi.spyOn(api, "listarCondominios").mockImplementationOnce(() => new Promise((ok) => { concluir = ok; }))
       .mockResolvedValueOnce([cond("2", "Estrela", "FORA", { encerradoEm: "2026-11-01" })]);
     render(<CondominiosModulo {...props} />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Situação" }), { target: { value: "encerrados" } });
+    const situacao = screen.getByRole("combobox", { name: "Situação" });
+    expect(situacao.textContent).toBe("Ativos");
+    await alterarControle(situacao, { target: { value: "encerrados" } });
+    expect(situacao.textContent).toBe("Encerrados");
+    expect(api.listarCondominios).toHaveBeenLastCalledWith("encerrados");
     expect(await screen.findByText("Estrela")).toBeTruthy();
     await act(async () => { concluir([cond("1", "Aurora", "SITIO")]); });
     expect(screen.queryByText("Aurora")).toBeNull();
     expect(screen.getByText("Estrela")).toBeTruthy();
+  });
+
+  it("alterna as três situações sem dar acesso a lançamentos ou valores", async () => {
+    window.history.replaceState(null, "", rota);
+    const listar = vi.spyOn(api, "listarCondominios").mockResolvedValue([cond("1", "Aurora", "SITIO")]);
+    render(<CondominiosModulo {...props} podeLancar={false} verValores={false} />);
+    const campo = screen.getByRole("combobox", { name: "Situação" });
+    for (const value of ["todos", "encerrados", "ativos"]) {
+      await alterarControle(campo, { target: { value } });
+      expect(listar).toHaveBeenLastCalledWith(value);
+      expect(screen.queryByRole("button", { name: "Registrar arremate" })).toBeNull();
+      expect(screen.queryByRole("columnheader", { name: "Investido" })).toBeNull();
+    }
   });
 
   it("uma consulta atrasada nunca substitui o animal da nova URL", async () => {

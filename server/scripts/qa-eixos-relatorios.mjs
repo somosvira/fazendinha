@@ -245,6 +245,25 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
       await page.reload();
       await main.getByRole("heading", { name: animal }).waitFor();
       await main.getByText("Transferência parcial entre os sócios " + marca, { exact: false }).first().waitFor();
+      await abrir("/leiloes/condominios");
+      const linha = main.getByText(animal, { exact: true }).first();
+      await linha.waitFor();
+      for (const situacao of ["encerrados", "todos", "ativos"]) {
+        const [resposta] = await Promise.all([
+          page.waitForResponse(r => {
+            const url = new URL(r.url());
+            return url.pathname === "/api/leiloes/condominios" && url.searchParams.get("situacao") === situacao;
+          }),
+          escolher(page, "Situação", situacao),
+        ]);
+        assert.ok(resposta.ok());
+        const registros = await resposta.json();
+        assert.equal(registros.some(c => c.id === recibo.condominioId), situacao !== "encerrados");
+        if (registros.length) await main.getByRole("searchbox", { name: "Buscar", exact: true }).waitFor();
+        else await main.getByText("Nenhum condomínio encerrado.", { exact: true }).waitFor();
+        await linha.waitFor({ state: situacao === "encerrados" ? "hidden" : "visible" });
+        await conferirLargura(page);
+      }
     });
     const versoes = await prisma.composicaoCondominio.findMany({ where: { condominioId: recibo.condominioId }, include: { cotas: true } });
     assert.equal(versoes.length, 2);
@@ -293,6 +312,16 @@ async function conferirFluxosMoveis({ page, prisma, registrar, base, sitio, usua
   await verificar("Relatórios · criar do zero, filtrar e reabrir o modelo no celular", async () => {
     await prisma.centroCusto.create({ data: { nome: centro } });
     await abrir("/relatorios");
+    const grupos = main.locator(".cr-grupo");
+    await grupos.first().waitFor();
+    const total = await grupos.count();
+    assert.ok(total > 1);
+    await escolher(page, "Filtrar por eixo", "Rebanho");
+    await main.getByRole("button", { name: /^Rebanho\s*\d/ }).waitFor();
+    assert.equal(await grupos.count(), 1);
+    await escolher(page, "Filtrar por eixo", "");
+    await grupos.nth(total - 1).waitFor();
+    assert.equal(await grupos.count(), total);
     await botao(main, "Criar do zero").click();
     const campos = page.getByRole("dialog", { name: "Campos do relatório" });
     await campos.getByRole("textbox", { name: "Buscar campo" }).fill("Centros de custo");

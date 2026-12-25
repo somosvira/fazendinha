@@ -32,6 +32,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 import { podeAcessarTab } from "@/navegacaoAuth";
 import type { UsuarioSessao } from "@/lib/auth";
 import { navegarPara } from "@/router";
@@ -123,7 +124,7 @@ export function Biblioteca({
   oculta: boolean;
 }) {
   const [busca, B] = useState(""),
-    [eixo, E] = useState(""),
+    [eixoEscolhido, E] = useState(""),
     [listaSimples, L] = useState(false),
     [recolhidos, R] = useState<string[]>([]);
   if (oculta) return null;
@@ -149,6 +150,7 @@ export function Biblioteca({
   const faltaFavorito = aba === 2 && favoritos.some((chave) => !candidatos.some((item) => item.chave === chave));
   const temMais = aba === 4 ? c.proxima : (aba === 1 || aba === 3 || faltaFavorito) && c.proximosModelos;
   const eixos = [...new Set(itens.map((x) => x.eixo))];
+  const eixo = eixos.includes(eixoEscolhido) ? eixoEscolhido : "";
   const termos = norm(busca).split(/\s+/).filter(Boolean);
   function corresponde(i: Item) {
     const indice = norm(
@@ -175,7 +177,7 @@ export function Biblioteca({
       })
     : itens;
   const grupos = eixos.filter(
-    (a) => (!eixo || !eixos.includes(eixo) || eixo === a) && filtrados.some((i) => i.eixo === a),
+    (a) => (!eixo || eixo === a) && filtrados.some((i) => i.eixo === a),
   );
   const selecionar = (i: number) => {
     B("");
@@ -207,12 +209,12 @@ export function Biblioteca({
         <Busca valor={busca} alterar={B} rotulo="Buscar modelo ou campo" />
         <div className="cr-eixo">
           <ListFilter />
-          <select aria-label="Filtrar por eixo" value={eixo} onChange={(e) => E(e.target.value)}>
+          <SelectCampo aria-label="Filtrar por eixo" value={eixo} onValueChange={E} pesquisavel={false}>
             <option value="">Todos os eixos</option>
             {eixos.map((a) => (
-              <option key={a}>{a}</option>
+              <option key={a} value={a}>{a}</option>
             ))}
-          </select>
+          </SelectCampo>
         </div>
         <div className="cr-alternar">
           <button aria-pressed={!listaSimples} aria-label="Ver em grade" onClick={() => L(false)}>
