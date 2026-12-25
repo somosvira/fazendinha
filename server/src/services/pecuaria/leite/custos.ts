@@ -225,13 +225,24 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
   if (!filtro.animalId && diasGerais.size) {
     const individuais = folhas.filter(f => !diasGerais.has(f.dataOperacional)).flatMap(f => f.animais.flatMap(a => a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId)));
     const producao = resumirProducao([...individuais, ...linhasGerais], individuais.length + linhasGerais.length + totalFaltantes);
-    const populacaoConferida = [...diasGerais].every(data => {
-      const populacao = populacoes.get(data);
+    // Cada recipiente que acrescenta litros ao denominador precisa ter origem.
+    // A mesma vaca pode fornecer para mais de um recipiente da ordenha.
+    const porSessao = new Map<string, typeof linhasGerais>();
+    for (const linha of linhasGerais) {
+      const parcelas = porSessao.get(linha.sessaoId) ?? [];
+      parcelas.push(linha);
+      porSessao.set(linha.sessaoId, parcelas);
+    }
+    const populacaoConferida = dias.every(dia => {
+      if (dia.configuracao.fonteProducao !== "GERAL") return true;
+      const populacao = populacoes.get(dia.dataOperacional.toISOString().slice(0, 10));
       if (!populacao || populacao.pendentes.length || populacao.potenciais.length) return false;
       const esperados = populacao.elegiveis;
-      const sessoes = dias.find(d => d.dataOperacional.toISOString().slice(0,10) === data)!.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId);
+      const sessoes = dia.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId);
       return esperados.length > 0 && sessoes.every(s => {
-        const origens = new Set(linhasGerais.filter(l => l.data === data && l.posicaoId === s.posicaoId).flatMap(l => l.animaisOrigem));
+        const parcelas = porSessao.get(s.id) ?? [];
+        if (parcelas.some(p => (p.litros ?? 0) > 0 && !p.animaisOrigem.length)) return false;
+        const origens = new Set(parcelas.flatMap(p => p.animaisOrigem));
         return origens.size === esperados.length && esperados.every(id => origens.has(id));
       });
     });

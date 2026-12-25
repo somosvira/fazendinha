@@ -219,12 +219,19 @@ describe("consulta do custo por litro", () => {
   });
 });
 
-function prepararTanque(pendencia?: "pendentes" | "potenciais") {
+function prepararTanque(pendencia?: "pendentes" | "potenciais", outraParcela?: { litros: number; animaisOrigem: string[] }) {
   prepararCustoNatureza();
   const folha = dia();
   vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValue([{ ...folha, configuracao: { ...folha.configuracao, fonteProducao: "GERAL" } }] as never);
   vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([{ data: periodo.inicio, estado: "ELEGIVEIS", elegiveis: [animalId], pendentes: [], potenciais: [], ...(pendencia ? { [pendencia]: ["animal-incerto"] } : {}) }]);
-  vi.mocked(linhasProducaoGeralTx).mockResolvedValueOnce([{ animaisOrigem: [animalId], fonte: "GERAL", tanqueId: "tanque", medicaoGeralId: "medicao-geral", recipiente: null, sessaoId: "sessao", data: periodo.inicio, animalId: null, brinco: "Tanque", nome: "Tanque", finalidade: null, posicaoId: "manha", ordenha: "Manhã", natureza: "COMERCIAL", estado: "MEDIDO", litros: 1000, confirmada: false }]);
+  const tanque: Awaited<ReturnType<typeof linhasProducaoGeralTx>>[number] = {
+    animaisOrigem: [animalId], fonte: "GERAL", tanqueId: "tanque", medicaoGeralId: "medicao-geral",
+    recipiente: null, sessaoId: "sessao", data: periodo.inicio, animalId: null, brinco: "Tanque", nome: "Tanque",
+    finalidade: null, posicaoId: "manha", ordenha: "Manhã", natureza: "COMERCIAL", estado: "MEDIDO", litros: 1000, confirmada: false,
+  };
+  vi.mocked(linhasProducaoGeralTx).mockResolvedValueOnce(outraParcela ? [tanque, {
+    ...tanque, ...outraParcela, medicaoGeralId: "medicao-separada", natureza: "NAO_COMERCIAL", tanqueId: null, recipiente: "Balde separado",
+  }] : [tanque]);
 }
 
 it("em produção geral, usa só os litros do tanque conciliado e mantém o controle individual sem custo por litro", async () => {
@@ -256,6 +263,31 @@ it("não exige células individuais quando a rotina do dia é geral e o tanque t
   expect(r.consolidado).toMatchObject({
     producao: { litros: 1000, esperadas: 1, pendentes: 0 }, custoPorLitro: "0.90", motivos: [],
   });
+});
+
+it("uma parcela identificada não comprova a origem de outro recipiente da mesma ordenha", async () => {
+  prepararTanque(undefined, { litros: 200, animaisOrigem: [] });
+  const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
+  expect(r.consolidado).toMatchObject({
+    custos: { totalConhecido: "900.00" }, producao: { litros: 1200, medidas: 2, completa: true },
+    situacao: "NAO_APURADO", custoPorLitro: null, motivos: ["POPULACAO_GERAL_NAO_CONCILIADA"],
+  });
+  expect(r.porNatureza.find(n => n.natureza === "NAO_COMERCIAL")?.producao.litros).toBe(200);
+});
+
+it("soma os dois recipientes identificados da mesma matriz sem repetir o custo", async () => {
+  prepararTanque(undefined, { litros: 200, animaisOrigem: [animalId] });
+  const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
+  expect(r.consolidado).toMatchObject({
+    custos: { totalConhecido: "900.00" }, producao: { litros: 1200 },
+    situacao: "APURADO", custoPorLitro: "0.75", motivos: [],
+  });
+});
+
+it("a medição de zero sem origem não acrescenta litros à população já comprovada", async () => {
+  prepararTanque(undefined, { litros: 0, animaisOrigem: [] });
+  const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
+  expect(r.consolidado).toMatchObject({ producao: { litros: 1000, medidas: 2 }, custoPorLitro: "0.90", motivos: [] });
 });
 
 it.each(["pendentes", "potenciais"] as const)("não apura custo/L geral se há animais %s apesar de tanque completo", async (pendencia) => {
