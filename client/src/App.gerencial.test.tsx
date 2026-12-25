@@ -45,7 +45,6 @@ vi.mock("./financeiro/rascunhoRelatorioAtivo", async original => ({
   useRascunhoRelatorioAtivo: () => ({ rascunho: null, conhecido: true, editando: false, recuperacao: null }),
 }));
 vi.mock("./components/CommandPalette", () => ({ CommandPalette: () => null }));
-vi.mock("./components/ChatWidget", () => ({ ChatWidget: () => null }));
 
 const usuario: UsuarioSessao = {
   id: 5, nome: "Gestor", email: "gestor@example.test", papel: "proprietario", dono: true,

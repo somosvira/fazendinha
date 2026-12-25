@@ -30,7 +30,7 @@ export function EmptyState({
   titulo: string;
   /** Uma frase curta: o que essa tela guarda / o que fazer aqui. */
   descricao?: string;
-  /** CTA primário (ex.: <RebButton>+ Novo produto</RebButton>). Omitido em filtro. */
+  /** CTA primário (ex.: <Button>+ Novo produto</Button>). Omitido em filtro. */
   acao?: ReactNode;
   variant?: "vazio" | "filtro";
   /** Dentro de uma seção: menos altura, ícone menor, título da seção já existe. */

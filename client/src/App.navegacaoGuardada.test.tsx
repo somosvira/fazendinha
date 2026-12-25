@@ -35,7 +35,6 @@ vi.mock("./financeiro/rascunhoAtivo", async original => ({ ...await original<typ
 vi.mock("./financeiro/rascunhoRelatorioAtivo", async original => ({ ...await original<typeof import("./financeiro/rascunhoRelatorioAtivo")>(), limparRascunhoRelatorioAtivo: vi.fn(), useRascunhoRelatorioAtivo: () => ({ rascunho: null, conhecido: true, editando: false, recuperacao: null }) }));
 vi.mock("./financeiro/novo-api", async original => ({ ...await original<typeof import("./financeiro/novo-api")>(), obterRascunhoOperacao: vi.fn().mockResolvedValue(null), obterRascunhoRelatorioFinanceiro: vi.fn().mockResolvedValue(null) }));
 vi.mock("./components/CommandPalette", () => ({ CommandPalette: (props: { onNav: (t: "pec-rebanho", id: string, caminho: string) => void }) => <><button onClick={() => props.onNav("pec-rebanho", "a1", "/pecuaria/rebanho/animais/00000000-0000-4000-8000-000000000184?propriedadeId=2&sitio=2")}>Selecionar animal pela busca</button><button onClick={() => props.onNav("pec-rebanho", "", "/pecuaria/rebanho/animais/novo")}>Novo animal pela busca</button></> }));
-vi.mock("./components/ChatWidget", () => ({ ChatWidget: () => null }));
 
 const usuario: UsuarioSessao = { id: 5, nome: "Pessoa", email: "pessoa@example.test", papel: "proprietario", abas: ["dashboard", "lancar", "gastos", "caixinha", "cadastros", "relatorio"], areas: ["pecuaria", "financeiro", "estoque"], flags: ["lancar", "exportar", "gerenciarAcessos"], status: "ATIVO", dono: true };
 beforeEach(() => {
