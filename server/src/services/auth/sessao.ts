@@ -60,22 +60,25 @@ export async function resolverSessao(rawToken: string): Promise<UsuarioContexto 
   }
   if (s.status !== "ATIVO") return null;
   const limite = agora.getTime() - INTERVALO_ATIVIDADE_MS;
-  if (s.ultimoUso.getTime() <= limite || !s.ultimoAcesso || s.ultimoAcesso.getTime() <= limite
+  if (s.ultimoUso.getTime() <= limite
     || s.expiraEm.getTime() <= agora.getTime() + INTERVALO_ATIVIDADE_MS) {
     const renovacao = await prisma.sessao.updateMany({
       where: { id: s.sessaoId, ultimoUso: s.ultimoUso, expiraEm: { gt: agora }, usuario: { status: "ATIVO" } },
       data: { ultimoUso: agora, expiraEm: expiraSessao(agora) },
     });
-    if (renovacao.count === 1) {
-      await prisma.usuario.updateMany({
-        where: { id: s.id, status: "ATIVO", OR: [{ ultimoAcesso: null }, { ultimoAcesso: { lt: agora } }] },
-        data: { ultimoAcesso: agora },
-      });
-    } else {
+    if (renovacao.count !== 1) {
       // Outra chamada renovou, ou a sessão foi revogada enquanto a requisição esperava.
       s = await lerSessao(hash);
       if (!s || s.status !== "ATIVO" || tokenExpirado(s.expiraEm)) return null;
     }
+  }
+  // O acesso é compartilhado por todas as sessões. A condição na própria
+  // escrita impede que duas requisições atualizem o mesmo intervalo.
+  if (!s.ultimoAcesso || s.ultimoAcesso.getTime() <= limite) {
+    await prisma.usuario.updateMany({
+      where: { id: s.id, status: "ATIVO", OR: [{ ultimoAcesso: null }, { ultimoAcesso: { lte: new Date(limite) } }] },
+      data: { ultimoAcesso: agora },
+    });
   }
   return { id: s.id, nome: s.nome, email: s.email, papel: s.papel, abas: s.abas, areas: normalizarAreas(s.areas), flags: s.flags, status: s.status, dono: s.dono };
 }

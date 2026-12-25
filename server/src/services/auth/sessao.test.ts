@@ -32,7 +32,7 @@ it("usa uma leitura por chamada recente, sem cache de permissões nem gravação
 });
 
 it("confere revogação se a renovação perdeu a disputa", async () => {
-  db.$queryRaw.mockResolvedValueOnce([{ ...recente, ultimoAcesso: null }]).mockResolvedValueOnce([]);
+  db.$queryRaw.mockResolvedValueOnce([{ ...recente, ultimoUso: new Date(+agora - 35_000), ultimoAcesso: null }]).mockResolvedValueOnce([]);
   db.sessao.updateMany.mockResolvedValue({ count: 0 });
   expect(await resolverSessao("sessao")).toBeNull();
   expect(db.usuario.updateMany).not.toHaveBeenCalled();
@@ -45,4 +45,21 @@ it("renova uma sessão ainda válida perto do vencimento e rejeita a expirada", 
   expect(await resolverSessao("sessao")).toBeNull();
   expect(db.sessao.updateMany).toHaveBeenCalledTimes(1);
   expect(db.sessao.deleteMany).toHaveBeenCalledWith({ where: { id: "s", expiraEm: { lte: agora } } });
+});
+
+it("não renova de novo uma sessão entre o registro de uso e a atualização do usuário", async () => {
+  db.$queryRaw.mockResolvedValueOnce([{ ...recente, ultimoAcesso: null }]);
+  expect((await resolverSessao("sessao"))?.id).toBe(4);
+  expect(db.sessao.updateMany).not.toHaveBeenCalled();
+  expect(db.usuario.updateMany).toHaveBeenCalledWith({
+    where: { id: 4, status: "ATIVO", OR: [{ ultimoAcesso: null }, { ultimoAcesso: { lte: new Date(+agora - 30_000) } }] },
+    data: { ultimoAcesso: agora },
+  });
+});
+
+it("renova apenas a sessão quando há acesso recente em outro aparelho", async () => {
+  db.$queryRaw.mockResolvedValueOnce([{ ...recente, ultimoUso: new Date(+agora - 30_000) }]);
+  expect((await resolverSessao("sessao"))?.id).toBe(4);
+  expect(db.sessao.updateMany).toHaveBeenCalledTimes(1);
+  expect(db.usuario.updateMany).not.toHaveBeenCalled();
 });
