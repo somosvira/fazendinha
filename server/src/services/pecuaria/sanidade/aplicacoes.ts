@@ -1,3 +1,4 @@
+import { comEvidenciaAdministracao } from "../sanidade/evidencia.js";
 import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { conferirImpactosTx, aplicarImpactosTx, type ConfirmacaoImpacto } from "../reproducao/impactos.js";
 import { reconciliarAlertasReprodutivosAnimalTx } from "../reproducao/alertas/produtor.js";
@@ -388,7 +389,7 @@ export async function carenciaAnimalTx(tx: Prisma.TransactionClient, animalId: s
 export async function obterCarenciaAnimalTx(tx: Prisma.TransactionClient, animalId: string, dataReferencia?: string) {
   // A carência acompanha o animal. Uma dose aplicada no sítio anterior ainda
   // importa para o leite/carne no sítio atual; o acesso, porém, é pelo local atual.
-  const aplicacoes = await tx.aplicacaoProduto.findMany({ where: { animalId, OR: [{ status: "VALIDO" }, { consumoMantido: true, OR: [{ administracaoMantida: true }, { administracaoMantida: null }] }], ...(dataReferencia ? { data: { lte: new Date(dataReferencia + "T00:00:00Z") } } : {}) },
+  const aplicacoes = await tx.aplicacaoProduto.findMany({ where: { animalId, ...comEvidenciaAdministracao, ...(dataReferencia ? { data: { lte: new Date(dataReferencia + "T00:00:00Z") } } : {}) },
     select: { id: true, propriedadeId: true, nomeProdutoAplicado: true, status: true, data: true, aplicadaEm: true, precisaoTemporal: true, carenciaLeiteHoras: true, carenciaCarneHoras: true, estadoCarenciaLeite: true, estadoCarenciaCarne: true, aptidaoCarenciaSnapshot: true, consumoMantido: true, administracaoMantida: true } });
   const animal = await tx.animal.findUnique({ where: { id: animalId }, select: { sexo: true, destinos: { where: dataReferencia ? { desde: { lte: new Date(dataReferencia + "T00:00:00Z") }, OR: [{ ate: null }, { ate: { gt: new Date(dataReferencia + "T00:00:00Z") } }] } : { ate: null }, take: 1 } } });
   if (!animal) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");

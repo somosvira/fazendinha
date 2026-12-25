@@ -34,12 +34,23 @@ export function calcularPrazoCarencia(
   if (relevantes.some((a) => a[chaveEstado] === "NAO_INFORMADO" || a[chave] == null)) return { estado: "NAO_INFORMADO" };
   let maior = new Date(0);
   let aproximada = false;
-  for (const a of relevantes) {
+  // Uma dose sem carência não prolonga a vigência de uma dose anterior já encerrada.
+  const positivas = relevantes.filter(a => a[chave] !== 0);
+  for (const a of positivas.length ? positivas : relevantes) {
     const fim = new Date(baseDaAplicacao(a).getTime() + a[chave]! * 3_600_000);
     if (fim.getTime() > maior.getTime()) {
       maior = fim;
       aproximada = a.precisaoTemporal !== "HORA" || !a.aplicadaEm;
     }
   }
-  return { estado: "CONHECIDO", ate: maior, precisaoAproximada: aproximada, ...(relevantes.every((a) => a[chave] === 0) ? { prazoZero: true } : {}) };
+  return { estado: "CONHECIDO", ate: maior, precisaoAproximada: aproximada, ...(!positivas.length ? { prazoZero: true } : {}) };
+}
+
+export function prazoVigente(prazo: PrazoCarencia, referencia: Date) {
+  return prazo.estado === "CONHECIDO" && !prazo.prazoZero && prazo.ate > referencia;
+}
+
+export function restricoesNaBaixa(carencias: { leite: PrazoCarencia; carne: PrazoCarencia }, data: string) {
+  const inicioDia = new Date(`${data}T00:00:00-03:00`);
+  return [carencias.leite, carencias.carne].filter(p => p.estado === "NAO_INFORMADO" || prazoVigente(p, inicioDia));
 }

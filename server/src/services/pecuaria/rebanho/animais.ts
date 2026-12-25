@@ -1,3 +1,4 @@
+import { restricoesNaBaixa } from "../sanidade/carencia.calc.js";
 import { criarPartoTx } from "../reproducao/registros.js";
 import { partoAmpliadoSchema } from "../reproducao/partos.schemas.js";
 import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
@@ -1748,8 +1749,7 @@ export async function registrarBaixaTx(
     const compra = await tx.itemOperacao.findFirst({ where: { animalId, operacao: { tipo: "COMPRA_ANIMAIS", status: "CONFIRMADA" } }, select: { operacao: { select: { numero: true } } } });
     if (compra) throw new RebanhoError("CONFLITO", `Animal da compra #${compra.operacao.numero}: estorne a compra ou registre a devolução no Financeiro.`, "tipo");
   }
-  const fimDia = new Date(`${input.data}T00:00:00-03:00`);
-  const restricoes = [carencias.leite, carencias.carne].filter((p) => p.estado === "NAO_INFORMADO" || (p.estado === "CONHECIDO" && p.ate > fimDia));
+  const restricoes = restricoesNaBaixa(carencias, input.data);
   if (["VENDA", "ABATE", "NAO_DETERMINADO"].includes(input.tipo) && restricoes.length && (!input.cienciaSanitaria || !input.justificativaSanitaria?.trim())) throw new RebanhoError("VALIDACAO", "Há carência vigente ou desconhecida. Confirme ciência e justifique a baixa", "justificativaSanitaria");
   const animal = await exigirAnimal(tx, animalId);
   const [ativa, localAberta, destAberto, ultimaPesagem] = await Promise.all([

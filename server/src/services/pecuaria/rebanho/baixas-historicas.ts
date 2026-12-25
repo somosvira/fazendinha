@@ -1,3 +1,4 @@
+import { restricoesNaBaixa } from "../sanidade/carencia.calc.js";
 import { hashDados } from "../reproducao/operacoes.js";
 import { Prisma } from "@prisma/client";
 import { transacaoPecuaria } from "../transacao.js";
@@ -97,8 +98,7 @@ export async function revisarClassificacaoBaixaTx(tx: Tx, animalId: string, baix
   }
   const { carenciaAnimalTx } = await import("../sanidade/aplicacoes.js");
   const carencias = await carenciaAnimalTx(tx, animalId, baixa.data.toISOString().slice(0, 10));
-  const fimDia = new Date(`${baixa.data.toISOString().slice(0, 10)}T00:00:00-03:00`);
-  const restricoes = [carencias.leite, carencias.carne].filter((p) => p.estado === "NAO_INFORMADO" || p.estado === "CONHECIDO" && p.ate > fimDia);
+  const restricoes = restricoesNaBaixa(carencias, baixa.data.toISOString().slice(0, 10));
   if (["VENDA", "ABATE"].includes(dados.tipo) && restricoes.length && (!dados.cienciaSanitaria || !dados.justificativaSanitaria?.trim()))
     throw new RebanhoError("VALIDACAO", "Confira as carências históricas e justifique a classificação.", "justificativaSanitaria");
   const revisao = { dados, usuarioId, registradaEm: new Date().toISOString(), carencias };

@@ -255,7 +255,7 @@ export async function prepararTentativaTx(
   if (input.idadeEmbriaoDias != null && (input.tipo !== "TE" || !idadeEmbriaoValida(input.idadeEmbriaoDias))) {
     erro("Informe uma idade documentada válida somente na transferência de embrião.", "idadeEmbriaoDias");
   }
-  await travarAnimais(tx, [input.animalId]);
+  await travarAnimais(tx, input.tipo === "COBERTURA" && input.touroId ? [input.animalId, input.touroId] : [input.animalId]);
   const data = dia(input.data);
   const { animal: matriz, revisaoSanitaria } = await conferirDisponibilidadeComRevisaoTx(
     tx,
