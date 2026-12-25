@@ -12,9 +12,9 @@ async function selecionar(page, campo, valor) {
   await page.locator(`[role="option"][data-value="${valor}"]`).click();
 }
 
-// A API autentica as fixtures com os mesmos cookies da navegação. O fato em
+// A API autentica as fixtures com a mesma sessão da navegação. O fato em
 // verificação sempre parte do formulário, com confirmação pela resposta e pelo banco.
-export async function executar({ page, prisma, verificar, base, sitio }) {
+export async function executar({ page, prisma, verificar, base, sitio, token }) {
   assert.equal(process.env.CI, "true", "Exclusivo do banco descartável da CI");
   assert.ok(sitio.id && sitio.ativo, "Sítio ativo necessário");
   const propriedadeId = sitio.id;
@@ -24,7 +24,7 @@ export async function executar({ page, prisma, verificar, base, sitio }) {
   const ficha = (id, hash = "geral") => ir(`/rebanho/animais/${id}#${hash}`);
   const preparar = async (caminho, dados) => {
     const resposta = await page.request.post(base + raiz + caminho, {
-      headers: { "X-Propriedade-Id": String(propriedadeId) }, data: { propriedadeId, ...dados },
+      headers: { Authorization: `Bearer ${token}`, "X-Propriedade-Id": String(propriedadeId) }, data: { propriedadeId, ...dados },
     });
     if (!resposta.ok()) throw new Error(`Fixture ${caminho} HTTP ${resposta.status()} · ${await resposta.text()}`);
     return resposta.json();
