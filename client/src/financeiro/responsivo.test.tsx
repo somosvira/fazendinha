@@ -162,7 +162,6 @@ describe("telas financeiras — envelope e carregamento", () => {
     const { container, getByRole } = render(renderizar());
 
     expect(container.querySelector('[data-slot="skeleton"]'), "carrega com a primitiva shadcn").toBeTruthy();
-    expect(container.querySelector(".loader-figure"), "carregamento financeiro usa somente skeleton").toBeNull();
     const estado = getByRole("status");
     expect(estado.getAttribute("aria-busy")).toBe("true");
     const raiz = container.firstElementChild!;
@@ -185,7 +184,7 @@ describe("telas financeiras — envelope e carregamento", () => {
 
     const alerta = await findByRole("alert");
     expect(alerta.textContent).toContain("Falha simulada no servidor");
-    expect(container.querySelector(".loader"), "o loader some quando há erro").toBeNull();
+    expect(container.querySelector('[role="status"][aria-busy="true"]'), "encerra a espera mesmo em caso de erro").toBeNull();
   });
 
   it.each(telas)("%s não solta largura mínima fora de um contêiner rolável", async (_nome, carregar) => {

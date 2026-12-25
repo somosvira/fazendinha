@@ -989,130 +989,12 @@ body.no-scroll { overflow: hidden; }
  * cursor padrão para não sugerir uma ação possível. */
 :is(button:not(:disabled), a[href], summary, [role="button"]:not([aria-disabled="true"]), [role="tab"], [role="menuitem"], [data-slot="select-trigger"]:not([data-disabled])) { cursor: pointer; }
 
-/* ============================================================
-   LOADING — dialeto único (Loader e Skeleton)
-   Componentes em components/Loading.tsx. Cores só via tokens.
-   ============================================================ */
-
-/* ---- Trator SVG (Loader) ---- */
-.tractor { display: block; width: 100%; height: 100%; overflow: visible; }
-.tractor .t-chassis { fill: var(--cafe); }
-.tractor .t-cabin   { fill: var(--leite); }
-.tractor .t-roof    { fill: var(--cafe); }
-.tractor .t-hood    { fill: var(--leite-2); }
-.tractor .t-glass   { fill: var(--bg-card); }
-.tractor .t-light   { fill: var(--leite-soft); }
-.tractor .t-exhaust { fill: var(--cafe); }
-.tractor .t-tire    { fill: var(--cafe); }
-.tractor .t-rim     { fill: none; stroke: var(--leite-soft); stroke-width: 3; }
-.tractor .t-hub     { fill: var(--leite-2); }
-.tractor .t-spoke   { stroke: var(--leite-soft); stroke-width: 2.5; stroke-linecap: round; }
-.tractor .puff      { fill: var(--ink-mute); opacity: 0; transform-box: fill-box; transform-origin: center; }
-
-/* rodas giram em torno do próprio centro (transform-box: fill-box) */
-.tractor .tw { transform-box: fill-box; transform-origin: center; }
-.tractor--spin .tw { animation: tw-spin 1.4s linear infinite; }
-.tractor--spin .tw-front { animation-duration: 0.9s; }
-.tractor--spin { animation: tractor-bob 0.9s ease-in-out infinite; }
-.tractor--spin .puff-1 { animation: puff 1.6s ease-out infinite; }
-.tractor--spin .puff-2 { animation: puff 1.6s ease-out 0.5s infinite; }
-.tractor--spin .puff-3 { animation: puff 1.6s ease-out 1s infinite; }
-
-@keyframes tw-spin { to { transform: rotate(360deg); } }
 /* Carregamento rápido não pisca: o esqueleto só aparece se a espera passar de
  * 300ms. Até lá ele ocupa o espaço invisível, então nada pula quando os dados
  * chegam. O leitor de tela continua avisando o carregamento desde o início. */
 @keyframes esqueleto-aparecer { from { opacity: 0; } to { opacity: 1; } }
 :is(.esqueleto, .fin-carregamento) { animation: esqueleto-aparecer 0.15s ease-out 0.3s both; }
 @media (prefers-reduced-motion: reduce) { :is(.esqueleto, .fin-carregamento) { animation-duration: 0.01s; } }
-@keyframes tractor-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-1.5px); }
-}
-@keyframes puff {
-  0%   { transform: translate(0, 0) scale(0.6); opacity: 0.4; }
-  100% { transform: translate(-7px, -15px) scale(1.3); opacity: 0; }
-}
-
-/* ---- Colheita crescendo (motif alternativo — brotação em loop) ---- */
-.crop { display: block; width: 100%; height: 100%; overflow: visible; }
-.crop-ground { stroke: var(--rule); stroke-width: 2.5; stroke-linecap: round; }
-.crop-stem { fill: none; stroke: var(--outros); stroke-width: 3; stroke-linecap: round; }
-.crop-leaf { fill: var(--outros-2); }
-.crop-head { fill: var(--leite); }
-.crop-awn { stroke: var(--leite-2); stroke-width: 2; stroke-linecap: round; }
-
-/* cada haste cresce a partir da base (transform-origin: bottom) */
-.crop-stalk { transform-box: fill-box; transform-origin: bottom center; }
-.crop--anim .crop-stalk { animation: crop-grow 2.8s ease-in-out infinite; }
-
-@keyframes crop-grow {
-  0%   { transform: scaleY(0); }
-  8%   { transform: scaleY(0.06); }
-  52%  { transform: scaleY(1); }
-  80%  { transform: scaleY(1); }
-  100% { transform: scaleY(0); }
-}
-
-/* ---- Grãos de café pulando (motif alternativo — atividade café) ---- */
-.coffee { display: block; width: 100%; height: 100%; overflow: visible; }
-.bean-body { fill: var(--cafe); }
-.bean-crease { fill: none; stroke: var(--leite-soft); stroke-width: 2; stroke-linecap: round; }
-.bean-shadow { fill: var(--ink); opacity: 0.22; transform-box: fill-box; transform-origin: center; }
-
-.coffee--anim .bean-jump { animation: bean-jump 0.9s ease-in-out infinite; }
-.coffee--anim .bean-shadow { animation: bean-shadow 0.9s ease-in-out infinite; }
-
-@keyframes bean-jump {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-22px); }
-}
-@keyframes bean-shadow {
-  0%, 100% { transform: scale(1); opacity: 0.24; }
-  50% { transform: scale(0.55); opacity: 0.1; }
-}
-
-/* ---- Loader inline/seção ---- */
-.loader {
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
-  padding: 56px 24px; text-align: center;
-}
-.loader-figure { width: 96px; aspect-ratio: 132 / 100; }
-.loader--sm { padding: 28px 16px; gap: 8px; }
-.loader--sm .loader-figure { width: 56px; }
-.loader-label {
-  font-family: var(--serif); font-style: italic;
-  color: var(--ink-3); font-size: 16px;
-}
-.loader--sm .loader-label { font-size: 14px; }
-.loader-sr {
-  position: absolute; width: 1px; height: 1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-}
-/* Estado de carregamento em nível de PÁGINA.
-
-   A coluna `.pagina-carregando` mede exatamente uma viewport e o loader dentro
-   dela cresce para tomar a sobra (`flex: 1`). Assim o total nunca passa de
-   100dvh — nem quando há algo acima do loader (o botão "Voltar" do detalhe da
-   operação, por exemplo). Dar `min-height: 100dvh` direto no loader criava
-   barra de rolagem, porque o padding do contêiner e os irmãos somavam POR FORA
-   dos 100dvh e empurravam a página (40px no desktop, 96px no mobile).
-
-   Vive dentro do `.app-main`, que já desconta a sidebar no margin-left — o
-   centro é o da região de conteúdo, não o da janela, e acompanha o trilho
-   aberto (256px), recolhido (64px) ou o drawer mobile (0). `dvh` evita que a
-   barra do navegador móvel desloque o centro. */
-.pagina-carregando {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-.loader--pagina {
-  flex: 1;
-  min-height: 0;
-  justify-content: center;
-  padding: 24px;
-}
 
 /* Até o primeiro render do React. Sem duração mínima quando a página já chegou. */
 .abertura {
@@ -1121,43 +1003,6 @@ body.no-scroll { overflow: hidden; }
   place-items: center;
   color: var(--ink-3);
   font: 500 1rem/1.5 system-ui, sans-serif;
-}
-
-/* ---- Skeleton (shimmer) ---- */
-.skeleton {
-  display: block;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ink-3) 15%, transparent) 25%,
-    color-mix(in srgb, var(--ink-3) 7%, transparent) 37%,
-    color-mix(in srgb, var(--ink-3) 15%, transparent) 63%
-  );
-  background-size: 400% 100%;
-  animation: skeleton-shimmer 1.4s ease infinite;
-}
-@keyframes skeleton-shimmer {
-  0%   { background-position: 100% 0; }
-  100% { background-position: 0 0; }
-}
-.dash-skeleton { display: flex; flex-direction: column; gap: 22px; padding-top: 8px; }
-.dash-skeleton-head { display: flex; flex-direction: column; gap: 10px; }
-.dash-skeleton-kpis {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
-}
-.dash-skeleton-card {
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 18px; border: 1px solid var(--rule-soft); border-radius: 12px;
-  background: var(--bg-card);
-}
-.dash-skeleton-chart {
-  display: flex; flex-direction: column; gap: 14px;
-  padding: 18px; border: 1px solid var(--rule-soft); border-radius: 12px;
-  background: var(--bg-card);
-}
-.dash-skeleton-rows { display: flex; flex-direction: column; gap: 14px; }
-.dash-skeleton-row { display: flex; justify-content: space-between; align-items: center; }
-@media (max-width: 720px) {
-  .dash-skeleton-kpis { grid-template-columns: repeat(2, 1fr); }
 }
 
 /* Relatório financeiro gerencial: documento da emissão salva.

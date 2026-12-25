@@ -50,7 +50,7 @@ async function abrir(page, base, rota, amostras) {
   await page.goto(base + rota, { waitUntil: "networkidle" });
   const main = page.locator("#main-content");
   await main.waitFor();
-  await page.locator(".boot-splash, .terrano-intro").first().waitFor({ state: "hidden" });
+  await page.locator("#root > .abertura, .terrano-intro").first().waitFor({ state: "hidden" });
   const medidasRede = await page.evaluate(() => {
     const recursos = performance.getEntriesByType("resource");
     const api = recursos.filter(r => new URL(r.name).pathname.startsWith("/api/"));

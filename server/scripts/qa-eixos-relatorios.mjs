@@ -1093,7 +1093,7 @@ async function conferirFluxosMoveis({ page, prisma, registrar, base, sitio, usua
   const abrir = rota => page.goto(base + rota, { waitUntil: "domcontentloaded" });
   const verificar = (nome, tarefa) => registrar(nome, async () => {
     await tarefa();
-    await page.locator(".boot-splash, .terrano-intro").first().waitFor({ state: "hidden" });
+    await page.locator("#root > .abertura, .terrano-intro").first().waitFor({ state: "hidden" });
     await conferirLargura(page);
   }, true);
 
