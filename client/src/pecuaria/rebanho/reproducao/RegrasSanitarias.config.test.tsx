@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   sanidade: vi.fn(),
   tipos: vi.fn(),
 }));
-vi.mock("./api", () => ({ reqV4: mocks.req, obterReproducao: mocks.painel }));
+vi.mock("./api", () => ({ reqV4: mocks.req, obterRegrasSanitarias: mocks.painel }));
 vi.mock("../alertas/api", () => ({ requisicaoAlertas: mocks.alertas }));
 vi.mock("../sanidade/api", () => ({
   reqSanidade: mocks.sanidade,
@@ -73,6 +73,7 @@ it("configura procedimento pela rota própria sem inventar doença ou efeito cl�
     ativo: true,
     chave: expect.any(String),
   });
+  expect(mocks.painel).toHaveBeenCalledWith(7);
   expect(mocks.req).not.toHaveBeenCalled();
 });
 it("ocorrência mantém efeito clínico independente do efeito protocolar", async () => {

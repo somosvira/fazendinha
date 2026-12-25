@@ -264,11 +264,19 @@ export const reproducaoRouter = new Hono()
     try {
       const animalId = c.req.query("animalId");
       if (animalId) s.uuid.parse(animalId);
+      const propriedadeId = await resolverEscopoLeitura(c);
+      const recorte = c.req.query("recorte");
+      if (!animalId && recorte === "partos-previstos") {
+        return c.json(apresentarV4(c, await registros.listarPartosPrevistos(s.sitio.parse(propriedadeId))));
+      }
+      if (!animalId && recorte === "regras-sanitarias") {
+        return c.json(apresentarV4(c, { regrasSanitarias: await registros.listarRegrasSanitarias(s.sitio.parse(propriedadeId)) }));
+      }
       return c.json(
         apresentarV4(
           c,
           await registros.painelReproducao(
-            await resolverEscopoLeitura(c),
+            propriedadeId,
             animalId,
           ),
         ),

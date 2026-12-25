@@ -1514,6 +1514,33 @@ async function reversoesDaFicha(animalId: string, propriedadeId: number | null, 
   });
 }
 
+export function listarRegrasSanitarias(propriedadeId: number | null) {
+  return prisma.regraSanitariaReprodutiva.findMany({ where: propriedadeId == null ? {} : { propriedadeId } });
+}
+
+// O sítio é o da matriz hoje. Uma gestação iniciada antes da transferência
+// continua válida. A confirmação e a previsão seguem a mesma projeção da ficha.
+export async function listarPartosPrevistos(propriedadeId: number) {
+  const hoje = hojeFazendaDate();
+  const candidatas = await prisma.animal.findMany({
+    where: {
+      sexo: "F",
+      localizacoes: { some: { propriedadeId, desde: { lte: hoje }, OR: [{ ate: null }, { ate: { gt: hoje } }] } },
+      GestacaoAnimal: { some: { status: "VALIDO", confirmadaEm: { lte: hoje }, OR: [{ encerradaEm: null }, { encerradaEm: { gt: hoje } }] } },
+    },
+    select: { id: true, brinco: true, nome: true },
+    orderBy: { brinco: "asc" },
+  });
+  const estados = await obterEstadosReprodutivosTx(prisma, candidatas.map(a => a.id), hoje);
+  const animais = candidatas.flatMap(({ id: animalId, brinco, nome }) => {
+    const estado = estados.get(animalId);
+    if (estado?.situacao !== "GESTANTE" || !estado.gestacao) return [];
+    const { id, status, encerradaEm, previsaoParto } = estado.gestacao;
+    return [{ animalId, brinco, nome, situacao: estado.situacao, gestacao: { id, status, encerradaEm, previsaoParto } }];
+  });
+  return { animais };
+}
+
 export async function painelReproducao(
   propriedadeId: number | null,
   animalId?: string,
@@ -1591,7 +1618,7 @@ export async function painelReproducao(
       orderBy: { inicio: "desc" },
       include: { vinculosPesagemSecagem: { include: { pesagem: true }, orderBy: { criadoEm: "asc" } } },
     }),
-    prisma.regraSanitariaReprodutiva.findMany({ where: scope }),
+    listarRegrasSanitarias(propriedadeId),
     prisma.exposicaoTouro.findMany({
       where: scope,
       orderBy: { inicio: "desc" },

@@ -364,6 +364,9 @@ export async function reqV4<T>(
     );
   return resultado as T;
 }
+export const obterRegrasSanitarias = (propriedadeId: number) =>
+  reqV4<Pick<PainelReprodutivo, "regrasSanitarias">>("/reproducao?recorte=regras-sanitarias", undefined, "GET", propriedadeId);
+
 export const obterReproducao = (animalId?: string, propriedadeId?: number) =>
   reqV4<PainelReprodutivo>(
     `/reproducao${animalId ? `?animalId=${encodeURIComponent(animalId)}` : ""}`,

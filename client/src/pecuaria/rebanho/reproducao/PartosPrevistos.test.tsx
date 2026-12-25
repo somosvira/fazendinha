@@ -18,7 +18,7 @@ it("distingue previsão registrada, previsão desconhecida e gestação encerrad
   expect(screen.getAllByText("Não informada").length).toBeGreaterThan(0);
   expect(screen.queryByText("Encerrada")).toBeNull();
   expect(screen.queryByRole("columnheader",{name:"Data do parto"})).toBeNull();
-  expect(reqV4).toHaveBeenCalledWith("/reproducao",undefined,"GET",7);
+  expect(reqV4).toHaveBeenCalledWith("/reproducao?recorte=partos-previstos",undefined,"GET",7);
   expect(screen.getAllByRole("link",{name:"Ver gestação"})[0].getAttribute("href")).toContain("sitio=7#reproducao");
 });
 

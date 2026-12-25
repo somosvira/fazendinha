@@ -4,27 +4,30 @@ import { useEffect, useState } from "react";
 import { Button, ErrorBox, Panel } from "../../../financeiro/financeiro-ui";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { formatBRDateISO } from "../../../lib/hoje";
-import { reqV4, type AnimalReprodutivo, type PainelReprodutivo } from "./api";
+import { reqV4, type AnimalReprodutivo } from "./api";
 import { IdentificacaoReproducao, LinkReproducao } from "./ConsultaReproducaoUI";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 import { situacaoPrevisaoParto } from "./previsao-parto-api";
 
+type Matriz = Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome" | "situacao" | "gestacao">;
+type Previsoes = { animais: Matriz[] };
+
 /** Previsão pertence à gestação vigente; nunca deriva da data de um parto realizado. */
-export function PartosPrevistos({ propriedadeId, onRegistrar }: { propriedadeId: number; onRegistrar?: (animalId: string, painel: PainelReprodutivo) => void }) {
-  const [consulta, setConsulta] = useState<{ sitio: number; painel: PainelReprodutivo } | null>(null);
+export function PartosPrevistos({ propriedadeId, onRegistrar, abrindo }: { propriedadeId: number; onRegistrar?: (animalId: string) => void; abrindo?: boolean }) {
+  const [consulta, setConsulta] = useState<{ sitio: number; painel: Previsoes } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [revisao, setRevisao] = useState(0);
   useEffect(() => {
     let ativo = true;
     setErro(null); setCarregando(true);
-    void reqV4<PainelReprodutivo>("/reproducao", undefined, "GET", propriedadeId)
+    void reqV4<Previsoes>("/reproducao?recorte=partos-previstos", undefined, "GET", propriedadeId)
       .then(painel => { if (ativo) setConsulta({sitio:propriedadeId,painel}); })
       .catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar as previsões de parto."); })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [propriedadeId, revisao]);
-  const ordem = useOrdenacaoTabela<AnimalReprodutivo>([
+  const ordem = useOrdenacaoTabela<Matriz>([
     { chave: "matriz", rotulo: "Matriz", tipo: "texto", obter: a => `${a.brinco} ${a.nome ?? ""}` },
     { chave: "previsao", rotulo: "Previsão de parto", tipo: "data", obter: a => a.gestacao?.previsaoParto?.slice(0, 10) },
   ], "previsaoPartosOrdem");
@@ -38,7 +41,7 @@ export function PartosPrevistos({ propriedadeId, onRegistrar }: { propriedadeId:
     {chave:"previsao",titulo:"Previsão de parto",larguraMinima:160,celula:a=>a.gestacao?.previsaoParto ? <><span>{formatBRDateISO(a.gestacao.previsaoParto)}</span><small className="block text-ink-3">{situacaoPrevisaoParto(a.gestacao.previsaoParto).texto}</small></> : "Não informada"},
     {chave:"acao",titulo:"Ações",acoes:true,larguraMinima:150,celula:a=><div className="flex flex-wrap items-center gap-2">
       <LinkReproducao botao sitio={propriedadeId} href={`/pecuaria/rebanho/animais/${encodeURIComponent(a.animalId)}#reproducao`}>Ver gestação</LinkReproducao>
-      {onRegistrar && consulta && <Button secondary onClick={() => onRegistrar(a.animalId, consulta.painel)}>Registrar parto</Button>}
+      {onRegistrar && consulta && <Button secondary disabled={abrindo} onClick={() => onRegistrar(a.animalId)}>Registrar parto</Button>}
     </div>},
   ]}/> : <p className="p-4 text-sm text-muted-foreground">Nenhuma gestação vigente no sítio consultado.</p>}</>}</section></Panel>;
 }

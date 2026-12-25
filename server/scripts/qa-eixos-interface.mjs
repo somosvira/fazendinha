@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function executar({ page, verificar, base, sitio }) {
+export async function executar({ page, verificar, base, sitio, prisma, token }) {
   const abrir = caminho => page.goto(base + caminho, { waitUntil: "domcontentloaded" });
   const botao = name => page.getByRole("button", { name, exact: true });
   const alertas = "/pecuaria/rebanho/alertas";
@@ -115,5 +115,80 @@ export async function executar({ page, verificar, base, sitio }) {
     await abrir(rota);
     assert.deepEqual(await editor(), padrao);
     await botao("Cancelar").click();
+  }, true);
+
+  await verificar("Reprodução · previsões e regras equivalentes ao painel por sítio", async () => {
+    const path = "/api/pecuaria/rebanho/reproducao";
+    const sitios = await prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true } });
+    assert.ok(sitios.length >= 2);
+    for (const { id } of sitios) {
+      const consultar = async parametro => {
+        const resposta = await page.request.get(base + path + parametro, {
+          headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(id) },
+        });
+        assert.ok(resposta.ok());
+        return resposta.json();
+      };
+      const completo = await consultar("");
+      const previsto = await consultar("?recorte=partos-previstos");
+      const regras = await consultar("?recorte=regras-sanitarias");
+      const comparar = itens => itens.slice().sort((a, b) => a.id.localeCompare(b.id));
+      const vigentes = completo.animais.filter(a => a.situacao === "GESTANTE" && a.gestacao?.status === "VALIDO" && !a.gestacao.encerradaEm)
+        .map(({ animalId, brinco, nome, situacao, gestacao }) => ({
+          animalId, brinco, nome, situacao,
+          gestacao: { id: gestacao.id, status: gestacao.status, encerradaEm: null, previsaoParto: gestacao.previsaoParto },
+        }));
+      const porAnimal = (a, b) => a.animalId.localeCompare(b.animalId);
+      assert.deepEqual(previsto.animais.sort(porAnimal), vigentes.sort(porAnimal));
+      assert.deepEqual(comparar(regras.regrasSanitarias), comparar(completo.regrasSanitarias));
+      assert.deepEqual(Object.keys(previsto), ["animais"]);
+      assert.deepEqual(Object.keys(regras), ["regrasSanitarias"]);
+      const bytes = [completo, previsto, regras].map(x => Buffer.byteLength(JSON.stringify(x)));
+      console.log("PAINEL_REPRODUCAO", id === sitio.id ? "principal" : "outro", vigentes.length, ...bytes);
+    }
+  });
+
+  await verificar("Partos previstos · abrir o registro somente da matriz escolhida", async () => {
+    const caminho = "/api/pecuaria/rebanho/reproducao";
+    const pedidos = [];
+    const acompanhar = r => {
+      const url = new URL(r.url());
+      if (url.pathname === caminho) pedidos.push(url.searchParams);
+    };
+    page.on("request", acompanhar);
+    try {
+      await abrir("/pecuaria/reproducao?rotina=partos");
+      const area = page.getByRole("region", { name: "Partos previstos" });
+      const acao = area.getByRole("button", { name: "Registrar parto" }).first();
+      await acao.waitFor();
+      assert.deepEqual(pedidos.map(p => p.get("recorte")), ["partos-previstos"]);
+      await acao.click();
+      await page.getByRole("dialog").getByText("Data observada do parto").first().waitFor();
+      assert.equal(pedidos.length, 2);
+      assert.ok(pedidos[1].get("animalId"));
+    } finally {
+      page.off("request", acompanhar);
+    }
+  }, true);
+
+  await verificar("Visitas · recuperar a lista de responsáveis e alternar pessoa externa e equipe", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const caminho = "/api/pecuaria/rebanho/responsaveis";
+    await page.route("**" + caminho, r => r.abort(), { times: 1 });
+    await abrir("/pecuaria/visitas/nova");
+    const campo = page.locator("#visita-responsavel");
+    await page.getByText(/Não foi possível carregar as pessoas da fazenda/).waitFor();
+    await campo.click();
+    await page.locator('[role="option"][data-value="externo"]').click();
+    const nome = page.locator("#visita-responsavel-externo");
+    await nome.fill("Pessoa de fora");
+    const resposta = page.waitForResponse(r => r.url().endsWith(caminho));
+    await botao("Tentar novamente").click();
+    assert.ok((await resposta).ok());
+    assert.equal(await nome.inputValue(), "Pessoa de fora");
+    await campo.click();
+    await page.getByRole("option", { name: /\(você\)/ }).first().click();
+    await nome.waitFor({ state: "hidden" });
+    assert.match(await campo.innerText(), /você/);
   }, true);
 }

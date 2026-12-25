@@ -15,7 +15,7 @@ import {
   listarTiposAplicacao,
   type TipoAplicacao,
 } from "../sanidade/api";
-import { obterReproducao, reqV4 } from "./api";
+import { obterRegrasSanitarias, reqV4 } from "./api";
 import { requisicaoAlertas } from "../alertas/api";
 import { ModalPolitica } from "./ModalPolitica";
 const rotulosAcao: Record<string, string> = {
@@ -98,7 +98,7 @@ export function RegrasSanitarias({
       return;
     }
     void Promise.all([
-      obterReproducao(undefined, propriedadeId),
+      obterRegrasSanitarias(propriedadeId),
       reqSanidade<typeof doencas>("/doencas", undefined, propriedadeId),
       listarTiposAplicacao(propriedadeId),
       podeEditar
@@ -244,7 +244,7 @@ export function RegrasSanitarias({
           "POST",
           propriedadeId,
         );
-        const p = await obterReproducao(undefined, propriedadeId);
+        const p = await obterRegrasSanitarias(propriedadeId);
         if (g === geracao.current)
           setRegras((v) => [
             ...((p.regrasSanitarias ?? []) as Regra[]),
