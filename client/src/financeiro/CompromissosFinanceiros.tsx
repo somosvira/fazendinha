@@ -77,9 +77,14 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   const [carregando, setCarregando] = useState(true);
   const [visao, setVisao] = useState<VisaoCompromissos>("lista");
   const [busca, setBusca] = useState("");
+  const [selecionado, setSelecionado] = useState<Compromisso | null>(null);
+  const [revisaoAlvo, atualizarAlvo] = useState(0);
   useEffect(() => {
     const sincronizar = () => {
       if (window.location.pathname !== "/financeiro/compromissos") return;
+      // O sino pode abrir uma parcela recém-liquidada com a lista já montada.
+      setSelecionado(null);
+      if (new URLSearchParams(window.location.search).has("compromisso")) atualizarAlvo(n => n + 1);
       const proximo = periodoInicial({ inicio: "", fim: "" }, { permitirVazio: true });
       const criterios = criteriosIniciaisCompromissos();
       setPeriodo(proximo); setSituacoes(criterios.tipos); setStatus(criterios.status); setSoVencidos(criterios.vencidos);
@@ -89,7 +94,6 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   }, []);
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState(15);
-  const [selecionado, setSelecionado] = useState<Compromisso | null>(null);
   useEffect(() => {
     const alvo = new URLSearchParams(window.location.search).get("compromisso");
     if (alvo) { const item = itens.find(c => c.id === alvo); if (item) setSelecionado(item); }
@@ -119,7 +123,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     } catch (e) { if (vigente()) { setItens([]); setErro(e instanceof Error ? e.message : String(e)); } }
     finally { if (vigente()) { setCarregando(false); setCarregou(true); } }
   }, []);
-  useEffect(() => { let vigente = true; void carregar(() => vigente); return () => { vigente = false; }; }, [carregar, podeLancar]);
+  useEffect(() => { let vigente = true; void carregar(() => vigente); return () => { vigente = false; }; }, [carregar, podeLancar, revisaoAlvo]);
   const consultaColunas = useFiltrosTabelaLocal<Compromisso>([
     { chave: "parceiro", rotulo: "Parceiro", tipo: "opcoes", obter: c => c.parceiro?.id ?? "SEM", opcoes: [{ valor: "SEM", texto: "Sem parceiro" }, ...Array.from(new Map(itens.filter(c => c.parceiro).map(c => [c.parceiro!.id, { valor: c.parceiro!.id, texto: c.parceiro!.nome }])).values())] },
     { chave: "valor", rotulo: "Saldo pendente", tipo: "valor", obter: c => c.status === "CANCELADO" ? "0" : c.saldoPendente, limiteSugerido: Math.max(1, ...itens.map(c => Number(c.saldoPendente))) },

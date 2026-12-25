@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { CompromissosFinanceiros } from "./CompromissosFinanceiros";
 import { descartarRascunhoOperacao, listarCompromissos, listarContasAtivas, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
+import { navegarPara } from "../router";
 
 vi.mock("./novo-api", () => ({
   listarCompromissos: vi.fn().mockResolvedValue([]),
@@ -210,6 +211,21 @@ const compromissosSelecao = [
   { id: uid(303), seq: 303, tipo: "PAGAR" as const, status: "CANCELADO" as const, valorOriginal: "150", valorLiquidado: "0", saldoPendente: "150", dataVencimento: "2026-09-10", vencido: false, numeroParcela: 1, totalParcelas: 1, parceiro: null, operacao: { id: uid(403), numero: 403, tipo: "SERVICO", descricao: "Despesa cancelada" } },
   { id: uid(304), seq: 304, tipo: "PAGAR" as const, status: "PENDENTE" as const, valorOriginal: "200", valorLiquidado: "0", saldoPendente: "200", dataVencimento: "2026-12-10", vencido: false, numeroParcela: 1, totalParcelas: 1, parceiro: null, operacao: { id: uid(404), numero: 404, tipo: "SERVICO", descricao: "Despesa futura" } },
 ];
+
+it("abre pelo aviso a parcela atualizada quando a tela de compromissos já está aberta", async () => {
+  vi.mocked(listarCompromissos).mockResolvedValueOnce([compromissosSelecao[0]]).mockResolvedValueOnce([
+    { ...compromissosSelecao[0], status: "LIQUIDADO", valorLiquidado: "100", saldoPendente: "0", vencido: false },
+  ]);
+  render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
+  await screen.findByRole("table", { name: "Compromissos financeiros" });
+  act(() => navegarPara("/financeiro/compromissos?compromisso=" + uid(301) + "&propriedadeId=2"));
+  const detalhe = within(await screen.findByRole("dialog", { name: "Detalhes do compromisso" }));
+  expect(detalhe.getByText("Despesa atrasada")).toBeTruthy();
+  expect(detalhe.getByText(/R\$\s*0,00/)).toBeTruthy();
+  expect(listarCompromissos).toHaveBeenCalledTimes(2);
+  act(() => navegarPara("/financeiro/compromissos?propriedadeId=2"));
+  expect(screen.queryByRole("dialog", { name: "Detalhes do compromisso" })).toBeNull();
+});
 
 it("no celular mantém o parceiro na ficha e separa o toque no saldo do pagamento", async () => {
   vi.stubGlobal("innerWidth", 320);
