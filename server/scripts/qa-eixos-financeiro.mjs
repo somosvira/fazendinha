@@ -23,9 +23,21 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     nome: nome + " " + id, unidade: "KG", rastrearPartidas, categoria: { create: { nome: nome + " " + id } },
   } });
   const quantidade = p => page.getByLabel("Somar ou retirar de " + p.nome, { exact: true });
+  const custoUnitario = p => page.getByLabel(new RegExp("Valor por .* de " + p.nome));
+  const origemValor = p => page.getByLabel("Origem do valor de " + p.nome);
   async function documentar(p, custo) {
-    await page.getByLabel(new RegExp("Valor por .* de " + p.nome)).fill(custo);
-    await page.getByLabel("Origem do valor de " + p.nome).fill("Nota fiscal " + id);
+    await custoUnitario(p).fill(custo);
+    await origemValor(p).fill("Nota fiscal " + id);
+  }
+
+  async function continuarConferencia(voltar, produto, valor, custo) {
+    await botao(voltar).click();
+    const descarte = page.getByRole("dialog", { name: "Descartar alterações?", exact: true });
+    await botao("Continuar editando", descarte).click();
+    await descarte.waitFor({ state: "hidden" });
+    assert.equal(await quantidade(produto).inputValue(), valor);
+    assert.equal(await custoUnitario(produto).inputValue(), custo);
+    assert.equal(await origemValor(produto).inputValue(), "Nota fiscal " + id);
   }
 
   async function gravar(rota, confirmar, metodo = "POST") {
@@ -122,8 +134,12 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     await quantidade(b).fill("3");
     await page.getByRole("combobox", { name: "Lote de " + b.nome, exact: true }).click();
     await page.getByRole("option", { name: "Lote novo", exact: true }).click();
-    await page.getByLabel("Validade do lote novo de " + b.nome).fill("2099-06-30");
+    const validade = page.getByLabel("Validade do lote novo de " + b.nome);
+    await validade.fill("2099-06-30");
     await documentar(b, "8");
+    await continuarConferencia("Voltar ao Estoque", b, "3", "8");
+    assert.equal(await quantidade(a).inputValue(), "1");
+    assert.equal(await validade.inputValue(), "2099-06-30");
     const { pedidos, recibo } = await interromper("/estoque/ajustes", async () => {
       await confirmar();
       await page.getByText(/2 precisam de nova conferência/).waitFor();
@@ -283,6 +299,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
       await abrir("/estoque?conferir=1&produto=" + p.id);
       await quantidade(p).fill("10");
       await documentar(p, "8");
+      await continuarConferencia("Voltar ao produto", p, "10", "8");
       await botao("Revisar e confirmar").click();
       await gravar("/estoque/ajustes", () => botao("Confirmar 1 ajuste").click());
       await page.getByText("1 ajuste registrado.", { exact: true }).waitFor();
