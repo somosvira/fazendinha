@@ -189,7 +189,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
     return <PaginaFinanceira><PageHeader titulo="Contas e extratos" /><p role="status">Este sítio não usa contas e extratos.</p>{mostraBalanco && <Button secondary className="mt-3" onClick={() => onNav("balanco")}>Abrir balanço</Button>}</PaginaFinanceira>;
   }
   if (!config) return <PaginaSemDados titulo="Contas e extratos" label="Carregando contas" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
-  const coberturaParcial = Object.values(privacidade?.modos ?? config.modosPorPropriedade ?? {}).includes("GASTOS");
+  const coberturaParcial = sitio == null && Object.values(privacidade?.modos ?? config.modosPorPropriedade ?? {}).includes("GASTOS");
   const contasDoSaldo = config.contas.filter(c => c.ativo && c.incluirNoSaldoGeral);
   const saldoGeral = somarSaldos(contasDoSaldo);
   const instituicoes = Array.from(new Set(config.contas.map(c => c.instituicao).filter((i): i is string => !!i))).sort();
