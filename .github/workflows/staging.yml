@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main, staging]
   workflow_dispatch:
+    inputs:
+      somente_homologacao:
+        description: Rodar apenas a homologação no navegador
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ concurrency:
 
 jobs:
   ci:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: build + test
     runs-on: ubuntu-latest
     services:
@@ -119,6 +125,7 @@ jobs:
         run: pnpm --filter rionovo-server run test:import:pecuaria:stg $ALCANCE --passWithNoTests
 
   financeiro-integration:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: financeiro (bateria de invariantes, banco real)
     runs-on: ubuntu-latest
     services:
@@ -158,6 +165,7 @@ jobs:
         run: pnpm --filter rionovo-server run test:financeiro:integration
 
   equivalencia-baseline:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: equivalência da baseline e upgrade
     runs-on: ubuntu-latest
     services:
@@ -190,6 +198,7 @@ jobs:
         run: scripts/validar-estoque-unico.sh
 
   seed-unificada:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: baseline + seed unificada (retomada e idempotência)
     runs-on: ubuntu-latest
     services:
@@ -253,6 +262,68 @@ jobs:
           diff -u /tmp/seed-antes.json /tmp/seed-depois.json
       - name: Verificar retomada e concorrência da carga operacional de catálogo
         run: python3 server/prisma/import-stg/catalogo-operacional/testar_local.py --ci
+
+  homologacao:
+    name: homologação no navegador com a seed completa
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: fazendinha_seedatev3
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d fazendinha_seedatev3"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/fazendinha_seedatev3
+      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/fazendinha_seedatev3
+      NODE_ENV: test
+      R2_ACCOUNT_ID: seed-ci-inerte
+      R2_ACCESS_KEY_ID: seed-ci-inerte
+      R2_SECRET_ACCESS_KEY: seed-ci-inerte
+      R2_BUCKET_NOTAS: seed-ci-inerte
+      STORAGE_NAMESPACE: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter rionovo-server exec prisma generate
+      - run: printf 'DATABASE_URL=%s\nDIRECT_URL=%s\n' "$DATABASE_URL" "$DIRECT_URL" > server/.env
+      - run: pnpm --filter rionovo-server exec prisma migrate deploy
+      - run: pnpm --filter rionovo-server run seed
+      - run: pnpm --filter rionovo-client exec vite build
+      - name: Homologar fluxos com API e banco descartável
+        env:
+          NUTRICAO_MENSAL_ENABLED: "true"
+        run: |
+          (cd server && exec node --import tsx src/index.ts) > "$RUNNER_TEMP/api.log" 2>&1 &
+          api=$!
+          pnpm --filter rionovo-client exec vite preview --host 127.0.0.1 --port 41875 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
+          web=$!
+          trap 'kill "$api" "$web" 2>/dev/null || true' EXIT
+          for tentativa in $(seq 1 45); do
+            if curl --silent --fail http://127.0.0.1:41875/ > /dev/null && curl --silent http://127.0.0.1:41873/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          pnpm --filter rionovo-server exec tsx scripts/qa-homologacao.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homologacao
+          path: ${{ runner.temp }}/homologacao/
+          retention-days: 7
 
   deploy:
     name: deploy (${{ github.ref_name == 'main' && 'producao' || 'staging' }})
