@@ -86,6 +86,7 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
   const consultas = [];
   const periodo = { inicio: "2026-01-01", fim: "2026-12-31", dias: undefined };
   let casosPrincipais = [];
+  let lerPrincipal;
   async function consultar(local) {
     const modo = local.modoFinanceiro;
     const headers = {
@@ -110,7 +111,10 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
     assert.equal(catalogo.usuarioId, usuario.id);
     assert.deepEqual(catalogo.sitios.map(s => s.id), [local.id]);
     const casos = casosCatalogo(catalogo);
-    if (local.id === sitio.id) casosPrincipais = casos;
+    if (local.id === sitio.id) {
+      casosPrincipais = casos;
+      lerPrincipal = pedir;
+    }
     for (const { tipo, id, eixo, definicao } of casos) {
       const [s] = definicao.secoes;
       const registro = { modo, eixo, tipo, id, nome: definicao.nome, fonte: s.fonte, colunas: s.colunas.length };
@@ -157,6 +161,7 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
   console.log("RELATORIOS_CATALOGO", JSON.stringify(resumo));
   await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "relatorios-catalogo.json"),
     JSON.stringify({ periodo, resumo, eixos, consultas }, null, 2));
+  if (lerPrincipal) await conferirValores(prisma, verificar, sitio.id, periodo, casosPrincipais, lerPrincipal);
 
   // Abrir cada modelo do sistema e suas variações no navegador. Nos eixos
   // sem modelos, abrir uma fonte pelo mesmo link usado pelas telas de origem.
@@ -179,6 +184,154 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
       }
     });
   }
+}
+
+// Verificações sobre a seed V5 antes de alterar centros, modelos e arremates.
+// Ler também as páginas seguintes. A matriz acima só pede a primeira prévia.
+async function conferirValores(prisma, verificar, propriedadeId, periodo, casos, pedir) {
+  const data = { gte: new Date(periodo.inicio), lte: new Date(periodo.fim) };
+  const dia = d => d?.toISOString().slice(0, 10) ?? null;
+  const dias = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+  const centavos = n => {
+    assert.notEqual(n, null);
+    return Math.round(Number(n) * 100);
+  };
+  const perto = (real, esperado) => {
+    if (esperado === null) assert.equal(real, null);
+    else assert.ok(typeof real === "number" && Math.abs(real - esperado) < 1e-7, real + " ≠ " + esperado);
+  };
+  async function ler(id, parametros = {}) {
+    const definicao = { ...casos.find(c => c.id === id).definicao, ...periodo, ...parametros };
+    const campos = definicao.secoes[0].colunas.map(c => c.campo);
+    const linhas = [];
+    for (let pagina = 1; ; pagina++) {
+      const { tabelas: [t] } = await pedir("consulta", { definicao, paginas: [pagina], porPagina: 100 });
+      assert.ok(t.linhas.length > 0, "A seed deve ter dados para " + id);
+      for (const r of t.linhas) linhas.push(Object.fromEntries(campos.map((k, i) => [k, r[i]])));
+      if (linhas.length >= t.total) {
+        assert.equal(linhas.length, t.total);
+        return linhas;
+      }
+    }
+  }
+
+  await verificar("Relatórios · API e banco · 1026 e 1027, compras e classificação ABC", async () => {
+    const operacoes = await prisma.operacao.findMany({
+      where: { propriedadeId, data, status: "CONFIRMADA",
+        tipo: { in: ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO"] } },
+      select: { valorTotal: true, itens: { select: { valorTotal: true } } },
+    });
+    const valores = operacoes.flatMap(o => (o.itens.length ? o.itens : [o]).map(i => centavos(i.valorTotal)));
+    const compras = await ler(1026);
+    const curva = await ler(1027);
+    assert.deepEqual(compras.map(i => centavos(i.valor)).sort(), valores.sort());
+    const total = valores.reduce((s, n) => s + n, 0);
+    assert.ok(total > 0);
+    let acumulado = 0;
+    const percentual = n => Math.round(n * 1_000_000 / total) / 10_000;
+    for (const [i, r] of curva.entries()) {
+      assert.equal(r.classe, acumulado * 100 < 80 * total ? "A" : acumulado * 100 < 95 * total ? "B" : "C");
+      if (i > 0) assert.ok(curva[i - 1].gasto >= r.gasto);
+      acumulado += centavos(r.gasto);
+      perto(r.parcela, percentual(centavos(r.gasto)));
+      perto(r.acumulado, percentual(acumulado));
+    }
+    assert.equal(acumulado, total);
+  });
+
+  await verificar("Relatórios · API e banco · 1004, 60, 64 e 1050, animais, peso e arrobas", async () => {
+    const corte = data.lte;
+    const ativos = await prisma.animal.findMany({
+      where: {
+        dataEntrada: { lte: corte }, baixas: { none: { estornadaEm: null, data: { lte: corte } } },
+        localizacoes: { some: { propriedadeId, desde: { lte: corte }, OR: [{ ate: null }, { ate: { gt: corte } }] } },
+      },
+      select: { brinco: true, sexo: true, pesagens: {
+        where: { data: { lte: corte }, precisao: { notIn: ["ESTIMADO", "INFORMADO"] }, contextoHistorico: { not: "EXTERNO" } },
+        orderBy: [{ data: "desc" }, { id: "desc" }], take: 1, select: { data: true, pesoKg: true },
+      } },
+    });
+    const animais = await ler(1004);
+    assert.deepEqual(animais.map(a => [a.animal, a.peso]).sort(),
+      ativos.map(a => [a.brinco, a.pesagens[0]?.pesoKg.toNumber() ?? null]).sort());
+    const femeas = ativos.filter(a => a.sexo === "F").map(a => a.brinco).sort();
+    for (const id of [60, 64]) assert.deepEqual((await ler(id)).map(a => a.animal).sort(), femeas);
+    const faixas = await ler(1050);
+    assert.equal(faixas.reduce((s, f) => s + f.cabecas, 0), ativos.length);
+    for (const [sexo, grupo] of Map.groupBy(ativos, a => a.sexo)) {
+      const pesos = grupo.flatMap(a => a.pesagens).filter(p => dias(dia(p.data), periodo.fim) <= 30);
+      const elegiveis = faixas.filter(f => f.sexo === sexo && f.arrobas != null);
+      assert.equal(elegiveis.reduce((s, f) => s + f.cabecas, 0), pesos.length);
+      perto(elegiveis.reduce((s, f) => s + f.arrobas, 0), pesos.reduce((s, p) => s + p.pesoKg.toNumber(), 0) / 30);
+    }
+  });
+
+  await verificar("Relatórios · API e banco · 1012, 1053 e 1034, lactações, pico, persistência e projeção", async () => {
+    const lactacoes = await prisma.lactacaoAnimal.findMany({
+      where: { propriedadeId, inicio: data }, orderBy: [{ inicio: "desc" }, { id: "asc" }],
+      select: { id: true, Animal: { select: { brinco: true } }, inicio: true, encerradaEm: true },
+    });
+    const modelo = await ler(1012);
+    const persistencia = await ler(1053);
+    const controles = Map.groupBy(await ler("controles"), c => c.lactacaoId);
+    assert.equal(modelo.length, lactacoes.length);
+    assert.equal(persistencia.length, lactacoes.length);
+    for (const [i, l] of lactacoes.entries()) {
+      const serie = (controles.get(l.id) ?? []).sort((a, b) => a.data.localeCompare(b.data));
+      const pico = serie.length ? Math.max(...serie.map(c => c.litros)) : null;
+      const indice = serie.findIndex(c => c.litros === pico);
+      const r = modelo[i];
+      assert.equal(r.animal, l.Animal.brinco);
+      assert.equal(r.inicio, dia(l.inicio));
+      assert.equal(r.encerramento, dia(l.encerradaEm));
+      assert.equal(r.duracao, dias(r.inicio, r.encerramento && r.encerramento < periodo.fim ? r.encerramento : periodo.fim));
+      assert.equal(r.controles, serie.length);
+      assert.equal(r.pico, pico);
+      assert.equal(r.dataPico, serie[indice]?.data ?? null);
+      const pares = [];
+      if (new Set(serie.map(c => c.origem)).size === 1) {
+        for (let j = indice + 1; j < serie.length; j++) {
+          const a = serie[j - 1], b = serie[j];
+          if (Math.min(a.litros, b.litros) <= 0 || a.data === b.data) { pares.length = 0; break; }
+          pares.push(100 + (b.litros / a.litros - 1) * 3000 / dias(a.data, b.data));
+        }
+      }
+      assert.equal(persistencia[i].pares, pares.length);
+      perto(persistencia[i].persistencia, pares.length ? pares.reduce((a, b) => a + b, 0) / pares.length : null);
+    }
+    const meses = await ler(1034);
+    assert.equal(meses.length, 12);
+    for (const [i, m] of meses.entries()) {
+      if (i) assert.equal(m.inicio, meses[i - 1].fim);
+      assert.equal(m.fim, m.inicio + m.entradas - m.secagens);
+      assert.ok(m.fim >= 0);
+    }
+  });
+
+  await verificar("Relatórios · API · 62, produção e desfrute com e sem área", async () => {
+    const base = await ler("arrobas");
+    const porArea = await ler(62, { areaHa: 32 });
+    assert.equal(base.length, porArea.length);
+    for (const r of base) {
+      const outra = porArea.find(x => x.categoria === r.categoria);
+      const produzido = r.incluidos ? r.final + r.vendas - r.compras - r.inicial : null;
+      perto(r.producao, produzido);
+      perto(r.desfrute, produzido != null && r.inicial > 0 ? 100 * produzido / r.inicial : null);
+      assert.equal(r.porHa, null);
+      assert.equal(outra.area, 32);
+      perto(outra.porHa, produzido == null ? null : produzido / 32);
+    }
+  });
+
+  await verificar("Relatórios · API · 1030 e 1063, custos identificados e pendentes", async () => {
+    const fonte = await ler("cus-consumos");
+    const resumo = itens => itens.map(r => JSON.stringify([r.data, r.produto, r.centro, r.unidade, r.quantidade, r.custo])).sort();
+    for (const r of fonte) {
+      if (r.cobertura === "Identificado") assert.ok(r.centro && typeof r.custo === "number");
+      else assert.equal(r.custo, null);
+    }
+    for (const id of [1030, 1063]) assert.deepEqual(resumo(await ler(id)), resumo(fonte));
+  });
 }
 
 export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto, acompanhar, token }) {
