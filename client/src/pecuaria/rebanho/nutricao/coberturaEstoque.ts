@@ -2,7 +2,7 @@ import { listarSaldos, obterConfiguracaoEstoque, type SaldoDTO } from "../../../
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import { consultarEstoqueLeiteNutricional, consultarVisaoNutricional, listarDietas, listarPartidasPorProduto, type EstoqueLeiteNutricional, type Dieta, type PartidaNutricional, type ResumoNutricional } from "./api";
-import { diasEntre } from "./situacaoFechamento";
+import { diasEntre, exigirDietaVigente } from "./situacaoFechamento";
 
 /** Abaixo disso, o estoque de um ingrediente merece atenção. */
 export const DIAS_ATENCAO = 7;
@@ -142,7 +142,7 @@ export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoCont
   for (const r of demanda.values()) {
     const escopo = estoqueUnico ? null : r.lote.propriedadeId;
     const produtos = produtosPorEscopo.get(escopo) ?? new Set<string>();
-    for (const i of porDieta.get(r.vigente!.dieta.id)?.itens ?? []) if (!produtosLeite.has(i.produtoId)) produtos.add(i.produtoId);
+    for (const i of exigirDietaVigente(porDieta.get(r.vigente!.dieta.id)).itens) if (!produtosLeite.has(i.produtoId)) produtos.add(i.produtoId);
     produtosPorEscopo.set(escopo, produtos);
   }
 
@@ -152,7 +152,7 @@ export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoCont
     const lotesPorProduto: Promise<Record<string, PartidaNutricional[]>>[] = [];
     const ids = [...produtos];
     for (let inicio = 0; inicio < ids.length; inicio += 50) {
-      lotesPorProduto.push(listarPartidasPorProduto(ids.slice(inicio, inicio + 50), escopo).catch(() => ({})));
+      lotesPorProduto.push(listarPartidasPorProduto(ids.slice(inicio, inicio + 50), escopo));
     }
     const [saldo, ...grupos] = await Promise.all([listarSaldos({ propriedadeId: escopo }), ...lotesPorProduto]);
     saldos.set(escopo, saldo);

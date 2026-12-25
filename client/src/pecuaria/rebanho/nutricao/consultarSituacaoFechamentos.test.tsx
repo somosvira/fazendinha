@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { consultarSituacaoFechamentos } from "./situacaoFechamento";
 
-const mocks = vi.hoisted(() => ({ visao: vi.fn(), ultimo: vi.fn(), status: vi.fn(), configs: vi.fn(), meses: vi.fn() }));
-vi.mock("./api", () => ({ consultarVisaoNutricional: mocks.visao, ultimoFechamentoConfirmado: mocks.ultimo, listarDietas: async () => [], ultimosFechamentos: async () => Object.fromEntries(await Promise.all((await mocks.visao()).lotes.map(async (r: { lote: { id: string } }) => [r.lote.id, (await mocks.ultimo(r.lote.id))?.fim ?? null]))), compartilhada: (_: string, ler: () => Promise<unknown>) => ler() }));
+const mocks = vi.hoisted(() => ({ visao: vi.fn(), dietas: vi.fn(), ultimo: vi.fn(), status: vi.fn(), configs: vi.fn(), meses: vi.fn() }));
+vi.mock("./api", () => ({ consultarVisaoNutricional: mocks.visao, ultimoFechamentoConfirmado: mocks.ultimo, listarDietas: mocks.dietas, ultimosFechamentos: async () => Object.fromEntries(await Promise.all((await mocks.visao()).lotes.map(async (r: { lote: { id: string } }) => [r.lote.id, (await mocks.ultimo(r.lote.id))?.fim ?? null]))), compartilhada: (_: string, ler: () => Promise<unknown>) => ler() }));
 vi.mock("./mensal-api", () => ({ statusMensal: mocks.status, configuracoesMensais: mocks.configs, mesesNutricionais: mocks.meses, reprocessarMensal: vi.fn(), processadosMensais: async () => { const datas = (await mocks.meses()).itens.flatMap((m: { dias: Array<{ data: string }> }) => m.dias.map(d => d.data)).sort(); return datas.length ? { a: datas.at(-1) } : {}; } }));
 vi.mock("../lib/diaOperacional", () => ({ hojeOperacional: () => "2026-11-04" }));
-beforeEach(() => { vi.clearAllMocks(); mocks.status.mockResolvedValue({ habilitada: false, automacao: false }); mocks.configs.mockResolvedValue([]); mocks.meses.mockResolvedValue({ itens: [], total: 0 }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.dietas.mockResolvedValue([{ id: "d", usaLeiteProprio: false }]); mocks.status.mockResolvedValue({ habilitada: false, automacao: false }); mocks.configs.mockResolvedValue([]); mocks.meses.mockResolvedValue({ itens: [], total: 0 }); });
 
 const lote = (id: string, nome: string) => ({ id, nome, ativo: true, propriedadeId: 1, propriedade: { id: 1, nome: "Sítio principal" } });
 const resumo = (id: string, nome: string, desde: string) => ({ lote: lote(id, nome), vigente: { id: `v-${id}`, desde, ate: null, dieta: { id: "d", nome: "Dieta", versao: 1 } }, programada: null, verValores: true, custos: {} });
@@ -36,5 +36,31 @@ describe("consulta da situação dos fechamentos", () => {
     const [situacao] = await consultarSituacaoFechamentos();
     expect(situacao.dias).toBe(0);
     expect(situacao.diarios).toMatchObject({ dias: 4, inicio: "2026-10-31", fim: "2026-11-03" });
+  });
+});
+
+describe("leituras necessárias ao fechamento diário", () => {
+  beforeEach(() => {
+    mocks.visao.mockResolvedValue({ verValores: true, lotes: [resumo("a", "Crias", "2026-10-01")] });
+    mocks.status.mockResolvedValue({ habilitada: true, automacao: true });
+    mocks.configs.mockResolvedValue([{ id: "c", propriedadeId: 1, loteId: null, modelo: "MANUAL", diaConferencia: 5, autorizaValidade: false, desde: "2026-11-01" }]);
+    mocks.ultimo.mockResolvedValue({ fim: "2026-10-31" });
+  });
+  it("não converte falha ao consultar dias já processados em pendências desde a adoção", async () => {
+    mocks.meses.mockRejectedValue(new Error("Processamento indisponível"));
+    await expect(consultarSituacaoFechamentos()).rejects.toThrow("Processamento indisponível");
+  });
+  it("não classifica o lote como diário sem confirmar a composição da dieta", async () => {
+    mocks.dietas.mockRejectedValue(new Error("Falha no catálogo"));
+    await expect(consultarSituacaoFechamentos()).rejects.toThrow("Falha no catálogo");
+    mocks.dietas.mockResolvedValue([]);
+    await expect(consultarSituacaoFechamentos()).rejects.toThrow(/dieta vigente/);
+  });
+  it("dispensa consulta de dias processados quando o lote usa leite próprio", async () => {
+    mocks.dietas.mockResolvedValue([{ id: "d", usaLeiteProprio: true }]);
+    const [situacao] = await consultarSituacaoFechamentos();
+    expect(situacao).toMatchObject({ inicio: "2026-11-01", fim: "2026-11-03", dias: 3 });
+    expect(situacao.diarios).toBeUndefined();
+    expect(mocks.meses).not.toHaveBeenCalled();
   });
 });

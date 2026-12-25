@@ -1,5 +1,5 @@
 import { type ConfiguracaoMensal } from "./mensal-api";
-import { configuracaoNaData, consultarModelosFechamento, consultarSituacaoFechamentos, MODELOS, situacaoDoLote, somarDias } from "./situacaoFechamento";
+import { configuracaoNaData, consultarModelosFechamento, consultarSituacaoFechamentos, exigirDietaVigente, MODELOS, situacaoDoLote, somarDias } from "./situacaoFechamento";
 import { quantidadeNutricional, un } from "./quantidades";
 import { consultarResumoNutricional, ultimoFechamentoConfirmado, type Dieta, type ResumoNutricional } from "./api";
 import { ClipboardCheck, Leaf } from "lucide-react";
@@ -33,6 +33,7 @@ export function FormOperacaoNutricional({ acao, loteId, vigenciaId, dietaInicial
   const rotuloSituacao = (id: string) => { const s = situacoes.dados?.find(x => x.resumo.lote.id === id); return !s ? "" : s.dias ? ` · ${s.dias} ${s.dias === 1 ? "dia" : "dias"} a fechar` : s.mensal ? ` · ${MODELOS[s.mensal.modelo].rotulo.toLocaleLowerCase("pt-BR")}` : " · em dia"; };
   const opcoesLote = acao === "consumo" && situacoes.dados ? contexto.dados?.filter(l => situacoes.dados!.some(s => s.resumo.lote.id === l.id)).sort((a, b) => situacoes.dados!.findIndex(s => s.resumo.lote.id === a.id) - situacoes.dados!.findIndex(s => s.resumo.lote.id === b.id)) : contexto.dados;
   return <PainelCadastro aberto titulo={acao === "consumo" ? (consumoDoLote && lote ? `Novo fechamento · ${lote.nome}` : "Novo fechamento") : acao === "corrigir" ? "Corrigir vigência" : "Atribuir dieta ao lote"} icon={acao === "consumo" ? ClipboardCheck : Leaf} onFechar={onVoltar} bloqueado={ocupado} alteracoesExternas={alterado} largura={lote ? "ampla" : "compacta"} rodape={lote?.ativo && <span ref={setRodapeAcoes} className="contents" />}><div className="nutricao-formulario" onChangeCapture={marcarAlterado}>{acao === "corrigir" && <p className="nutricao-aviso">Fechamentos afetados devem ser estornados antes da correção.</p>}<div className="nutricao-card-corpo"><EstadoConsulta erro={contexto.erro} carregando={contexto.carregando} recarregar={contexto.carregar} />
+    {situacoes.erro && !lote && <EstadoConsulta erro={situacoes.erro} carregando={situacoes.carregando} recarregar={situacoes.carregar} />}
     {contexto.dados && <>{consumoDoLote ? null : loteId ? <p className="nutricao-contexto"><strong>{lote?.nome}</strong> · {lote?.propriedade.nome} · {lote?.animaisAtivos} animais ativos hoje</p> : <label>Lote<SelectCampo className={classeInput} disabled={ocupado} value={selecao} onValueChange={(valorSelecionado) => { marcarAlterado(); setSelecao(valorSelecionado); }}><option value="">Selecione o lote</option>{(opcoesLote ?? []).map((l) => <option key={l.id} value={l.id}>{l.nome} · {l.propriedade.nome}{acao === "consumo" ? rotuloSituacao(l.id) : ""}</option>)}</SelectCampo></label>}
       {lote && (lote.ativo ? acao === "consumo" ? <FormConsumo key={lote.id} lote={lote} acoes={rodapeAcoes} onOcupado={setOcupado} onSalvo={() => onSalvo(lote.id)} /> : <FormVigencia key={`${lote.id}:${vigenciaId}`} acoes={rodapeAcoes} acao={acao} lote={lote} vigenciaId={vigenciaId} dietaInicialId={dietaInicialId} onAlterar={marcarAlterado} onOcupado={setOcupado} onSalvo={() => onSalvo(lote.id)} /> : <p role="alert" className="nutricao-aviso">Este lote está inativo. Seu histórico permanece disponível para consulta.</p>)}
     </>}
@@ -42,10 +43,10 @@ export function FormOperacaoNutricional({ acao, loteId, vigenciaId, dietaInicial
 function FormConsumo({ lote, onSalvo, onOcupado, acoes }: { lote: Lote; onSalvo: () => void; onOcupado: (v: boolean) => void; acoes: HTMLElement | null }) {
   const centros = useConsulta(useCallback(listarCentrosNutricionais, []));
   const situacao = useConsulta(useCallback(async () => {
-    const [resumo, ultimo, modelos, dietas] = await Promise.all([consultarResumoNutricional(lote.id), ultimoFechamentoConfirmado(lote.id), consultarModelosFechamento(), listarDietas().catch(() => [])]);
+    const [resumo, ultimo, modelos, dietas] = await Promise.all([consultarResumoNutricional(lote.id), ultimoFechamentoConfirmado(lote.id), consultarModelosFechamento(), listarDietas()]);
     if (!resumo.vigente) return null;
-    const dieta = dietas.find(d => d.id === resumo.vigente!.dieta.id);
-    return { ...situacaoDoLote(resumo, ultimo?.fim.slice(0, 10) ?? null, modelos.configuracoes, undefined, null, !!dieta?.usaLeiteProprio), dieta };
+    const dieta = exigirDietaVigente(dietas.find(d => d.id === resumo.vigente!.dieta.id));
+    return { ...situacaoDoLote(resumo, ultimo?.fim.slice(0, 10) ?? null, modelos.configuracoes, undefined, null, !!dieta.usaLeiteProprio), dieta };
   }, [lote.id]));
   const s = situacao.dados;
   const conferencia = (inicial?: { inicio: string; fim: string }) => centros.dados && <ConferenciaPeriodos acoes={acoes} inicial={inicial} loteId={lote.id} propriedadeId={lote.propriedadeId} centros={centros.dados.filter((c) => c.ativo)} onOcupado={onOcupado} onSalvo={async () => onSalvo()} />;

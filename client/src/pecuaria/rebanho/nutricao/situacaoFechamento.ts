@@ -1,6 +1,6 @@
 import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import type { Lote } from "../types";
-import { compartilhada, consultarVisaoNutricional, listarDietas, ultimosFechamentos, type ResumoNutricional } from "./api";
+import { compartilhada, consultarVisaoNutricional, listarDietas, ultimosFechamentos, type Dieta, type ResumoNutricional } from "./api";
 import { configuracoesMensais, processadosMensais, statusMensal, type ConfiguracaoMensal } from "./mensal-api";
 
 export const MODELOS: Record<ConfiguracaoMensal["modelo"], { rotulo: string; texto: string }> = {
@@ -59,12 +59,30 @@ async function lerModelosFechamento() {
   return { ...status, configuracoes: status.habilitada ? await configuracoesMensais() : [] as ConfiguracaoMensal[] };
 }
 
+export function exigirDietaVigente(dieta: Dieta | undefined): Dieta {
+  if (!dieta) throw new Error("Não foi possível conferir a dieta vigente. Atualize a consulta.");
+  return dieta;
+}
+
 export async function consultarSituacaoFechamentos(): Promise<SituacaoLote[]> {
-  const [visao, modelos, dietas] = await Promise.all([consultarVisaoNutricional(), consultarModelosFechamento(), listarDietas().catch(() => [])]);
-  const comLeite = new Set(dietas.filter(d => d.usaLeiteProprio).map(d => d.id));
+  const [visao, modelos] = await Promise.all([consultarVisaoNutricional(), consultarModelosFechamento()]);
   const comDieta = visao.lotes.filter(r => r.vigente && r.lote.ativo !== false);
-  // Duas consultas para todos os lotes, em vez de uma por lote.
-  const [ultimos, processados] = await Promise.all([ultimosFechamentos(), modelos.habilitada ? processadosMensais().catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>)]);
-  return comDieta.map(resumo => situacaoDoLote(resumo, ultimos[resumo.lote.id] ?? null, modelos.configuracoes, hoje(), comLeite.has(resumo.vigente!.dieta.id) || !adocaoMensal(modelos.configuracoes, resumo.lote) ? null : processados[resumo.lote.id] ?? null, comLeite.has(resumo.vigente!.dieta.id)))
-    .sort((a, b) => b.dias + (b.diarios?.dias ?? 0) - a.dias - (a.diarios?.dias ?? 0) || a.resumo.lote.nome.localeCompare(b.resumo.lote.nome, "pt-BR"));
+  if (!comDieta.length) return [];
+  // Sem adoção, todos fecham por período. Uma falha no catálogo ou no
+  // processamento nunca deve virar uma lista vazia de dias já fechados.
+  const lotes = comDieta.map(resumo => ({ resumo, adocao: adocaoMensal(modelos.configuracoes, resumo.lote) }));
+  const [ultimos, dietas] = await Promise.all([
+    ultimosFechamentos(), lotes.some(l => l.adocao) ? listarDietas() : [],
+  ]);
+  const receitas = new Map(dietas.map(d => [d.id, d]));
+  const dia = hoje();
+  const contextos = lotes.map(({ resumo, adocao }) => {
+    const leiteProprio = !!adocao && !!exigirDietaVigente(receitas.get(resumo.vigente!.dieta.id)).usaLeiteProprio;
+    return { resumo, leiteProprio, processaDias: !!adocao && adocao < dia && !leiteProprio };
+  });
+  const processados: Record<string, string> = contextos.some(l => l.processaDias) ? await processadosMensais() : {};
+  return contextos.map(({ resumo, leiteProprio, processaDias }) => situacaoDoLote(
+    resumo, ultimos[resumo.lote.id] ?? null, modelos.configuracoes, dia,
+    processaDias ? processados[resumo.lote.id] ?? null : null, leiteProprio,
+  )).sort((a, b) => b.dias + (b.diarios?.dias ?? 0) - a.dias - (a.diarios?.dias ?? 0) || a.resumo.lote.nome.localeCompare(b.resumo.lote.nome, "pt-BR"));
 }

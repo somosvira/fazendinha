@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.mocked(api.obterVigencia).mockResolvedValue({ id: "v", loteId: "lote", desde: "2026-09-01", ate: null, dieta: { id: "publicada", nome: "Dieta publicada", versao: 1 } });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-const comDieta = (desde: string) => ({ lote, vigente: { id: "v", desde, ate: null, dieta: { id: "d", nome: "Dieta", versao: 1 } }, programada: null, verValores: false, custos: { fechamentos: 0, animalDias: 0, custoConhecido: null, custoPorAnimalDia: null, coberturaCustoCompleta: true } });
+const comDieta = (desde: string) => ({ lote, vigente: { id: "v", desde, ate: null, dieta: { id: "publicada", nome: "Dieta publicada", versao: 1 } }, programada: null, verValores: false, custos: { fechamentos: 0, animalDias: 0, custoConhecido: null, custoPorAnimalDia: null, coberturaCustoCompleta: true } });
 const fixarHoje = () => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-04T12:00:00-03:00")); };
 describe("formulários próprios de nutrição", () => {
   it("no consolidado requer lote explícito e atribui apenas uma versão publicada ao sítio desse lote", async () => {
@@ -156,4 +156,19 @@ it("não consulta configurações quando a funcionalidade mensal está desativad
   await screen.findByText("Dieta atual");
   expect(screen.queryByText(/Conferência dia/)).toBeNull();
   expect(mensal.configuracoesMensais).not.toHaveBeenCalled();
+});
+
+it("aguarda a receita após falha de leitura antes de escolher o modelo de fechamento", async () => {
+  fixarHoje();
+  vi.mocked(mensal.statusMensal).mockResolvedValue({ habilitada: true, automacao: true });
+  vi.mocked(mensal.configuracoesMensais).mockResolvedValue([{ id: "c", propriedadeId: 2, loteId: null, modelo: "MANUAL", diaConferencia: 5, autorizaValidade: false, desde: "2026-11-01" }]);
+  vi.mocked(api.consultarResumoNutricional).mockResolvedValue(comDieta("2026-11-01"));
+  vi.mocked(api.listarDietas).mockRejectedValueOnce(new Error("Falha ao consultar a receita")).mockResolvedValueOnce([
+    { id: "publicada", nome: "Dieta publicada", versao: 1, publicadaEm: "2026-10-01", itens: [], usaLeiteProprio: true },
+  ]);
+  render(<FormOperacaoNutricional acao="consumo" loteId="lote" onVoltar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByText("Falha ao consultar a receita");
+  expect(screen.queryByRole("link", { name: "Ver fechamentos do lote" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  expect(await screen.findByText("Consumo lote no sítio 2 de 2026-11-01 a 2026-11-03")).toBeTruthy();
 });
