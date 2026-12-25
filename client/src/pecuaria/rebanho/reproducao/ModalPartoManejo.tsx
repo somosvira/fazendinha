@@ -28,6 +28,17 @@ import "./parto-coletivo.css";
 
 export type { MatrizPartoManejo } from "./rascunhoPartoManejo";
 const PAGINA = 12;
+const CAMPOS_CONTEXTO = new Set([
+  "gestacaoId", "tentativaConfirmadaId", "previsaoPartoConferida", "partosConferidosNaData", "declaracaoId", "lactacaoAnterior",
+]);
+
+function recusaDefinitiva(erro: unknown, repeticao: boolean): erro is RebanhoApiError {
+  if (!(erro instanceof RebanhoApiError)) return false;
+  if (!repeticao) return erro.status >= 400 && erro.status < 500 && ![408, 429].includes(erro.status);
+  // Conflito de chave ou de recuperação do recibo não garante que o parto foi recusado.
+  return erro.status === 422 || (erro.status === 409 && erro.code === "CONFLITO" &&
+    (erro.campo === "impacto" || CAMPOS_CONTEXTO.has(erro.campo ?? "")));
+}
 
 type Props = {
   animais: MatrizPartoManejo[];
@@ -226,9 +237,9 @@ function RegistroPartoManejo({ animais, propriedadeId, onFechar, onSalvo, onReti
           atualizar(id, { salvo: resultado, enviado: undefined, erro: undefined });
           sucessos.push(id);
         } catch (e) {
-          const recusado = e instanceof RebanhoApiError && (e.status === 422 || e.status >= 400 && e.status < 500 && ![408, 429].includes(e.status) && !repeticao);
+          const recusado = recusaDefinitiva(e, repeticao);
           const impacto = recusado && e.campo === "impacto";
-          const reconferir = recusado && !impacto && (e.status === 409 || ["gestacaoId", "tentativaConfirmadaId", "previsaoPartoConferida", "partosConferidosNaData", "declaracaoId", "lactacaoAnterior"].includes(e.campo ?? ""));
+          const reconferir = recusado && !impacto && (e.status === 409 || CAMPOS_CONTEXTO.has(e.campo ?? ""));
           atualizar(id, { enviado: recusado ? undefined : input, erro: e instanceof Error ? e.message : String(e),
             ...(reconferir ? { contexto: undefined, declaracoes: undefined } : {}),
             ...(impacto || reconferir ? { previa: undefined, cienciaImpacto: false } : {}) });

@@ -8,6 +8,7 @@ import { setPropriedadeAtiva } from "@/propriedadeScope";
 import { navegarPara } from "@/router";
 import CentralRelatorios from "./CentralRelatorios";
 import { Impressao } from "./Tabelas";
+import { Janelas } from "./Janelas";
 import type { Catalogo, Definicao, Resultado, Salvo, Valor } from "./dados";
 import type { PedidoArquivo, RespostaArquivo } from "./exportacao";
 
@@ -361,6 +362,23 @@ describe("Central de relatórios", () => {
         }),
       }),
     );
+  });
+
+  it.each([null, 7])("só pede área para arrobas quando há sítio selecionado (%s)", (propriedadeId) => {
+    const alterar = vi.fn();
+    const d: Definicao = {
+      versao: 1, modelo: 62, nome: "Produção", descricao: "", inicio: "2026-01-01", fim: "2026-10-31",
+      secoes: [{ fonte: "arrobas", colunas: [{ fonte: "arrobas", campo: "porHa" }], filtros: [] }],
+    };
+    render(<Janelas c={{ ...catalogo, propriedadeId }} d={d} janela={{ tipo: "periodo" }}
+      indice={0} ocupado={false} erro="" abrangencia="" ampliada={null} alterar={alterar} fechar={vi.fn()}
+      selecionar={vi.fn()} adicionar={vi.fn()} salvar={vi.fn()} excluir={vi.fn()} emitir={vi.fn()} sair={vi.fn()} />);
+    if (propriedadeId == null) {
+      expect(screen.queryByLabelText("Área considerada (ha)")).toBeNull();
+      expect(screen.getByText(/Selecione um sítio para informar a área/)).toBeTruthy();
+    } else fireEvent.change(screen.getByLabelText("Área considerada (ha)"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+    expect(alterar).toHaveBeenCalledWith(propriedadeId == null ? d : { ...d, areaHa: 20 });
   });
 
   it("reaplicar o mesmo período preserva dados, emissão e saída sem confirmação indevida", async () => {

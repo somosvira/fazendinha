@@ -29,6 +29,8 @@ Em **Aplicação**, preencha no topo os dados que se repetem. A quantidade comum
 
 Na planilha, ajuste as exceções por animal. Use os atalhos **Aplicação**, **Origem** e **Carências** para chegar às colunas desejadas. Se um animal recebeu outro medicamento, escolha-o na própria linha e informe a quantidade desse produto. Confira a unidade, a via e os prazos do novo medicamento. Se ele tiver rastreio, selecione o lote. As outras linhas mantêm seus dados.
 
+Na linha de um animal, a quantidade e a unidade permanecem juntas quando você altera o cabeçalho. Se devolver as duas ao padrão do grupo, a linha volta a acompanhar o cabeçalho. O mesmo vale para a situação e o prazo de cada carência.
+
 Clique em **Revisar aplicações** e abra cada animal para conferir os dados que serão gravados. Confira também os impactos que o sistema apresentar antes de confirmar.
 
 Em **Coleta**, escolha o tipo de exame do grupo. Ajuste a data e os resultados em cada linha. Uma linha sem resultado registra somente a coleta. Ao preencher parte de um resultado composto, complete os campos obrigatórios daquele exame. Em **Revisar coletas**, confira quem já tem resultado e quem ainda aguarda.

@@ -194,10 +194,24 @@ const rotulos: Record<string, Record<string, string>> = {
   },
 };
 export const opcoesFiltro = (col: Coluna) => (col.agregacao !== "contagem" ? rotulos[ref(col)] : undefined);
+const custoUnitario = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 4,
+});
+
+export function casasMoeda(k: Campo, col: Coluna) {
+  if (col.agregacao === "contagem" || k.unidade !== "R$") return null;
+  return k.id === "unitario" || k.id === "medio" ? 4 : 2;
+}
 export function valor(v: Valor, k: Campo, col: Coluna) {
   if (/^anotacao[1-6]$/.test(k.id)) return "";
   if (v == null || (typeof v === "string" && !v.trim())) return "—";
-  const moeda = col.agregacao !== "contagem" && k.unidade === "R$";
+  const moeda = casasMoeda(k, col);
+  if (moeda === 4 && (typeof v === "number" || (typeof v === "string" && /^-?\d+(?:\.\d+)?$/.test(v))))
+    return custoUnitario.format(Number(v));
+  // Uma medição pode ter mais casas em exames com vários parâmetros. Mantenha a precisão da origem.
+  if (typeof v === "number" && k.id === "resultado" && k.tipo === "texto") return String(v).replace(".", ",");
   if (typeof v === "string" && k.tipo !== "data" && !moeda) {
     const opcoes = opcoesFiltro(col);
     return opcoes && Object.hasOwn(opcoes, v) ? opcoes[v] : textoIdeagri(v);

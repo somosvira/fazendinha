@@ -328,7 +328,9 @@ export function Janelas({
               ))}
             </div>
           )}
-          {ha && (
+          {ha && (c.propriedadeId == null ? (
+            <small>Selecione um sítio para informar a área e calcular a produção por hectare.</small>
+          ) : (
             <label>
               Área considerada (ha)
               <input
@@ -339,7 +341,7 @@ export function Janelas({
                 onChange={(e) => D({ ...def, areaHa: e.target.value ? Number(e.target.value) : undefined })}
               />
             </label>
-          )}
+          ))}
         </>,
         "Aplicar período",
         () => {

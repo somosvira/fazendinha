@@ -1,6 +1,6 @@
 import { unzlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { type Catalogo, type Grafico, type Resultado, type Valor } from "./dados";
+import { textoCSV, type Catalogo, type Grafico, type Resultado, type Valor } from "./dados";
 import { gerarPdf } from "./pdf";
 
 const c: Catalogo = {
@@ -52,8 +52,8 @@ function resultado(linhas: Valor[][]): Resultado {
 
 // Os textos são objetos PDF pesquisáveis. Descomprimir as páginas geradas pelo
 // jsPDF permite inspecionar a saída real do módulo sem executar um navegador.
-function paginas(r: Resultado) {
-  const bytes = gerarPdf(c, r);
+function paginas(r: Resultado, catalogo = c) {
+  const bytes = gerarPdf(catalogo, r);
   const decodificador = new TextDecoder("latin1");
   const pdf = decodificador.decode(bytes);
   expect(pdf.startsWith("%PDF-")).toBe(true);
@@ -69,6 +69,23 @@ function paginas(r: Resultado) {
   return texto;
 }
 describe("Relatório em PDF", () => {
+  it("preserva as quatro casas dos resultados e do custo unitário no PDF e no CSV", () => {
+    const catalogo = structuredClone(c);
+    catalogo.fontes[0].campos = [
+      { id: "resultado", nome: "Resultado", tipo: "texto" },
+      { id: "unitario", nome: "Custo unitário", tipo: "numero", unidade: "R$" },
+      { id: "medio", nome: "Custo médio", tipo: "numero", unidade: "R$" },
+      { id: "valor", nome: "Total", tipo: "numero", unidade: "R$" },
+    ];
+    const r = resultado([[7.1253, 0.0005, 1.1234, 10], [7.1254, 0, 0, 0]]);
+    r.definicao.secoes[0].colunas = catalogo.fontes[0].campos.map(({ id }) => ({ fonte: "producao", campo: id }));
+    r.definicao.secoes[0].filtros = [];
+    const [doc] = paginas(r, catalogo);
+    for (const texto of ["7,1253", "7,1254", "R$ 0,0005", "R$ 1,1234", "R$ 0,00", "R$ 10,00"])
+      expect(doc).toContain(texto);
+    expect(textoCSV(catalogo, r)).toContain('"7,1253";"0,0005";"1,1234";"10"');
+  });
+
   it("inclui o recorte, a emissão no horário da fazenda, unidades e totais do resultado inteiro", () => {
     const r = resultado([
       ["2026-11-08", 100.25, "001", 1220.5],

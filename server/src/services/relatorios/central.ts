@@ -204,6 +204,8 @@ const cadastrosFazenda = new Set([
 const posicoesEstoque = new Set(["est-lotes", "est-saldos"]);
 export async function consultar(e: Escopo, d: Definicao, paginas?: number[], porPagina = 25) {
   validar(d, e.catalogo);
+  if (e.propriedadeId == null && d.areaHa != null)
+    throw new ErroRelatorio("Selecione um sítio para informar a área e calcular a produção por hectare.");
   // Não unir por animal entre sítios diferentes. A posição de cada sítio é independente.
   const tabelas: Tabela[] = [];
   const orcamento = criarOrcamento();

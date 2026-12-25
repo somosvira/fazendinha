@@ -8,6 +8,9 @@ import { relatoriosRouter } from "./relatorios.js";
 // Exercita o roteador, a resolução de sítio, o catálogo e os provedores reais.
 const banco = vi.hoisted(() => ({
   propriedade: { findMany: vi.fn() },
+  animal: { findMany: vi.fn() },
+  categoriaAnimal: { findMany: vi.fn() },
+  exameAnimal: { findMany: vi.fn() },
   centroCusto: { findMany: vi.fn() },
   operacao: { findMany: vi.fn() },
   modeloRelatorioCentral: {
@@ -88,6 +91,73 @@ beforeEach(() => {
 });
 
 describe("Central de relatórios — autorização e escopo", () => {
+  it("compara os resultados numéricos de exames sem arredondar ou converter opções textuais", async () => {
+    const chamar = api({ ...autor, areas: ["pecuaria"] });
+    banco.exameAnimal.findMany.mockResolvedValue(
+      [7.1253, 7.1254, 0, "001", "1", "7,12540"].map((valor) => ({
+        tipoExameId: "x",
+        animal: { brinco: "001" },
+        data: new Date("2026-10-03"),
+        formatoSnapshot: { tipoResultado: typeof valor === "number" ? "NUMERO" : "TEXTO", nome: "Exame" },
+        resultados: [],
+        tipoExame: { contexto: "SANITARIO", nome: "Exame" },
+        resultadoNumero: typeof valor === "number" ? { toNumber: () => valor } : null,
+        resultadoTexto: typeof valor === "string" ? valor : null,
+      })),
+    );
+    const d = relatorio("resultadosExames", "resultado");
+    d.modelo = 65;
+    async function filtrar(valor: string, op: "igual" | "diferente" | "contem" = "igual") {
+      d.secoes[0].filtros = [{ indice: 0, op, valor }];
+      const resposta = await chamar("consulta", { definicao: d });
+      expect(resposta.status).toBe(200);
+      return (await resposta.json()).tabelas[0].linhas;
+    }
+    expect(await filtrar("7,1254")).toEqual([[7.1254]]);
+    expect(await filtrar("7.1254")).toEqual([[7.1254]]);
+    expect(await filtrar("7,125")).toEqual([]);
+    expect(await filtrar("7,1253", "contem")).toEqual([[7.1253]]);
+    expect(await filtrar("0,0000")).toEqual([[0]]);
+    expect(await filtrar("001")).toEqual([["001"]]);
+    expect(await filtrar("1")).toEqual([["1"]]);
+    expect(await filtrar("7,1254", "diferente")).toEqual([[7.1253], [0], ["001"], ["1"], ["7,12540"]]);
+    d.secoes = relatorio("exames", "resultado").secoes;
+    delete d.modelo;
+    expect(await filtrar("7,1254")).toEqual([[7.1254]]);
+    expect(await filtrar("001")).toEqual([["001"]]);
+  });
+
+  it("calcula arrobas por hectare apenas com a área do sítio selecionado", async () => {
+    const usuario = { ...autor, areas: ["pecuaria"] };
+    const d = relatorio("arrobas", "producao");
+    d.modelo = 62;
+    d.inicio = "2026-01-01";
+    d.secoes[0].colunas.push({ fonte: "arrobas", campo: "area" }, { fonte: "arrobas", campo: "porHa" });
+    banco.categoriaAnimal.findMany.mockResolvedValue([]);
+    banco.animal.findMany.mockResolvedValue(Array.from({ length: 10 }, () => ({
+      sexo: "M", origem: "COMPRADO", dataNascimento: new Date("2024-01-01"), dataEntrada: new Date("2025-01-01"),
+      partosAntesDaEntrada: 0, categoriasManuais: [], baixas: [],
+      localizacoes: [{ desde: new Date("2025-01-01"), ate: null }],
+      pesagens: [
+        { data: new Date(d.inicio), pesoKg: { toNumber: () => 200 } },
+        { data: new Date(d.fim), pesoKg: { toNumber: () => 500 } },
+      ],
+    })));
+    const todos = api(usuario, null);
+    const invalida = await todos("consulta", { definicao: { ...d, areaHa: 10 } });
+    expect(invalida.status).toBe(422);
+    expect(await invalida.json()).toMatchObject({ error: expect.stringContaining("Selecione um sítio") });
+    expect(banco.animal.findMany).not.toHaveBeenCalled();
+    const geral = await todos("consulta", { definicao: d });
+    expect(await geral.json()).toMatchObject({
+      tabelas: [{ linhas: [[100, null, null]] }, { linhas: [[100, null, null]] }],
+    });
+    for (const [sitio, areaHa, porHa] of [[7, 10, 10], [8, 20, 5]]) {
+      const parcial = await api(usuario, sitio)("consulta", { definicao: { ...d, areaHa } });
+      expect(await parcial.json()).toMatchObject({ tabelas: [{ linhas: [[100, areaHa, porHa]] }] });
+    }
+  });
+
   it("rejeita nomes, datas e versões inválidos antes de chegar ao banco", async () => {
     const chamar = api();
     const modelo = "modelos/" + uid(3);

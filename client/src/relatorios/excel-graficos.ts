@@ -14,7 +14,7 @@ import {
 } from "./excel-xml";
 
 export const nomeGraficos = "Gráficos";
-export type GraficoExcel = GraficoPronto & { origem: string; moedas: boolean[] };
+export type GraficoExcel = GraficoPronto & { origem: string; estilosValores: number[] };
 
 function tituloEixo(v: string) {
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${xml(v)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
@@ -145,7 +145,7 @@ export function adicionarGraficos(pacote: Pacote, folha: number, itens: GraficoE
           texto("A" + n, p.rotulo) +
             p.valores
               .map((v, i) =>
-                v === null ? "" : numero(coluna(i + 1) + n, v, g.moedas[i] ? estilo.moeda : estilo.normal),
+                v === null ? "" : numero(coluna(i + 1) + n, v, g.estilosValores[i]),
               )
               .join(""),
         );

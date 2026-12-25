@@ -266,6 +266,35 @@ it("permite corrigir uma matriz quando o reenvio recebe recusa definitiva", asyn
   expect(vi.mocked(registrarParto).mock.calls[3][0].chave).not.toBe(vi.mocked(registrarParto).mock.calls[2][0].chave);
 });
 
+it("reconfere somente o parto recusado por mudança de previsão após uma queda de rede", async () => {
+  vi.mocked(registrarParto).mockRejectedValueOnce(new TypeError("Sem rede"))
+    .mockResolvedValueOnce({ id: "p-b", animalId: "b", data: "2026-12-19" })
+    .mockRejectedValueOnce(new RebanhoApiError("A previsão mudou", 409, "CONFLITO", "previsaoPartoConferida"))
+    .mockResolvedValueOnce({ id: "p-a", animalId: "a", data: "2026-12-19" });
+  const salvos = await preencherDuas();
+  await revisarESalvar(2);
+  await waitFor(() => expect(salvos).toHaveBeenCalledWith(["b"]));
+  vi.mocked(consultarContextoParto).mockClear().mockResolvedValueOnce({
+    situacao: "GESTANTE", gestacao: { id: "g-a", tentativaId: "t-a", previsaoParto: "2026-12-20" },
+    tentativas: [{ id: "t-a", data: "2026-03-01", tipo: "IA" }], lactacaoAnterior: null,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  const a = grupo("A-01 · Aurora");
+  const tentativa = await a.findByLabelText("Tentativa compatível");
+  await waitFor(() => expect(tentativa).toHaveProperty("disabled", false));
+  expect(vi.mocked(consultarContextoParto).mock.calls.map(([id]) => id)).toEqual(["a"]);
+  expect(a.getByLabelText("Brinco")).toHaveProperty("value", "Cria-a");
+  expect(grupo("B-02 · Brisa").getByText("Parto registrado")).toBeTruthy();
+  await alterarControle(tentativa, { target: { value: "t-a" } });
+  await revisarESalvar(1);
+  await waitFor(() => expect(salvos).toHaveBeenCalledWith(["a"]));
+  const pedidos = vi.mocked(registrarParto).mock.calls.map(([p]) => p);
+  expect(pedidos.map(p => p.animalId)).toEqual(["a", "b", "a", "a"]);
+  expect(pedidos[2]).toEqual(pedidos[0]);
+  expect(pedidos[3].previsaoPartoConferida).toBe("2026-12-20");
+  expect(pedidos[3].chave).not.toBe(pedidos[0].chave);
+}, 20000);
+
 it("permite limpar um desfecho marcado por engano sem criar parto", async () => {
   render(<PlanilhaPartoColetivo animais={animais} propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()}/>);
   const linha = grupo("A-01 · Aurora");
@@ -1168,10 +1197,10 @@ it("ignora declaração e lactação anterior das matrizes sem lançamento", asy
 });
 
 
-it.each([401, 403])("preserva o envio incerto do parto após HTTP %i no reenvio", async status => {
+it.each([401, 403, 409])("preserva o envio incerto do parto após HTTP %i sem campo no reenvio", async status => {
   vi.mocked(registrarParto).mockRejectedValueOnce(new Error("Sem rede"))
     .mockResolvedValueOnce({ id: "p-b", animalId: "b", data: "2026-12-19" })
-    .mockRejectedValueOnce(new RebanhoApiError("Acesso indisponível", status))
+    .mockRejectedValueOnce(new RebanhoApiError("Recibo indisponível", status, status === 409 ? "CONFLITO" : undefined))
     .mockResolvedValueOnce({ id: "p-a", animalId: "a", data: "2026-12-19" });
   const fechar = vi.fn();
   const salvos = await preencherDuas(vi.fn(), fechar);
@@ -1179,7 +1208,7 @@ it.each([401, 403])("preserva o envio incerto do parto após HTTP %i no reenvio"
   await waitFor(() => expect(salvos).toHaveBeenCalledWith(["b"]));
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   const a = grupo("A-01 · Aurora");
-  await a.findByText("Acesso indisponível");
+  await a.findByText("Recibo indisponível");
   expect(a.queryByLabelText("Brinco")).toBeNull();
   expect(a.queryByRole("button", { name: "Retirar A-01 da seleção" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Revisar partos" })).toBeNull();
