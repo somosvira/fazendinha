@@ -12,7 +12,7 @@ import { registrarEventoTarefaTx } from "../protocolos/eventos.js";
 import { demandaDispensada } from "./agenda-demanda.calc.js";
 import { carregarAgendaRetornosTx, carregarRetornosNaDataTx, contextoRetornoNaData } from "./contexto-retorno.js";
 import { parametrosSanitariosVisita } from "./parametros-sanitarios-visita.calc.js";
-import { obterContextosAnimaisNaDataTx } from "./contexto-animal.js";
+import { obterEstadosComContextoTx } from "./estados.js";
 import { diaIatf } from "./horarios.calc.js";
 import { condicaoSituacaoTarefa } from "../protocolos/situacao.js";
 import { conferirFormatoReprodutivo } from "../exames/formatos.js";
@@ -45,7 +45,7 @@ import {
   dataOuHorario,
   type CriteriosVisita,
 } from "./schemas.js";
-import { criarAvaliacaoTx, prepararAvaliacaoTx, resumirPreviaAvaliacaoTx, dia, erro, obterEstadosReprodutivosTx } from "./registros.js";
+import { criarAvaliacaoTx, prepararAvaliacaoTx, resumirPreviaAvaliacaoTx, dia, erro } from "./registros.js";
 import {
   contextoTarefaTx,
   executarTarefaTx,
@@ -764,17 +764,16 @@ function correspondeCriterios(a: Record<string, unknown>, c: CriteriosVisita) {
 }
 export async function carregarContextosVisitaTx(tx: Prisma.TransactionClient, ids: string[], data: Date, retornosCarregados?: Map<string, Date | null>) {
   const periodo = { desde: { lte: data }, OR: [{ ate: null }, { ate: { gt: data } }] };
-  const [animais, locais, estados, categorias, manuais, destinos, ocorrencias, regras, papeis, temporais, retornos] = await Promise.all([
+  const [animais, locais, { estados, temporais }, categorias, manuais, destinos, ocorrencias, regras, papeis, retornos] = await Promise.all([
     tx.animal.findMany({ where: { id: { in: ids } }, include: { partosDeclarados: PARTOS_DA_CATEGORIA.partosDeclarados } }),
     tx.localizacaoAnimal.findMany({ where: { animalId: { in: ids }, ...periodo }, include: { lote: true } }),
-    obterEstadosReprodutivosTx(tx, ids, data),
+    obterEstadosComContextoTx(tx, ids, data),
     tx.categoriaAnimal.findMany({ orderBy: [{ ordem: "asc" }, { nome: "asc" }] }),
     tx.categoriaManualAnimal.findMany({ where: { animalId: { in: ids }, ...periodo }, include: { categoria: true } }),
     tx.finalidadeAnimal.findMany({ where: { animalId: { in: ids }, ...periodo } }),
     tx.ocorrenciaSanitaria.findMany({ where: { animalId: { in: ids }, status: "VALIDO", inicio: { lte: data }, OR: [{ fim: null }, { fim: { gte: data } }] } }),
     tx.regraSanitariaReprodutiva.findMany({ where: { ativo: true }, orderBy: { id: "asc" } }),
     tx.periodoReprodutivoAnimal.findMany({ where: { animalId: { in: ids }, revogadoEm: null } }),
-    obterContextosAnimaisNaDataTx(tx, ids, data),
     retornosCarregados ?? carregarRetornosNaDataTx(tx, ids, data),
   ]);
   return { animais, locais, estados, categorias, manuais, destinos, ocorrencias, regras, papeis, temporais, retornos };

@@ -4,7 +4,7 @@ export { conferirIntervaloLactacaoTx } from "./lactacao-parto.js";
 import { idadeEmbriaoValida } from "./previsao-parto.calc.js";
 import { calcularPrevisaoParto } from "./previsao-parto.calc.js";
 import { obterConfiguracaoPrevisaoPartoTx } from "./previsao-parto.js";
-import { previsaoNaData, resumoGestacaoNaData, historicoTemporal } from "./leitura-previsao.js";
+import { previsaoNaData, historicoTemporal } from "./leitura-previsao.js";
 import { conferirLocalMaternidade, declaracaoSemPartoValido } from "./maternidade.js";
 import { completarGenitoresDoVinculoTx } from "../rebanho/animais.js";
 import { resolverResponsavelCorrecaoTx, resolverResponsavelTx } from "../responsaveis/responsaveis.js";
@@ -25,6 +25,9 @@ import {carregarDadosElegibilidadeTx} from "./elegibilidade.js";
 import { criarDemandasDoFatoTx, preverConclusoesAvaliacaoTx, preverDemandasNovaGestacaoTx, reconciliarDemandasAnimalTx, vincularConclusoesExameTx, vincularExameDemandaTx } from "./acompanhamento.js";
 import { vincularPoliticaCicloTx } from "./elegibilidade.js";
 import { aplicarEscorePartoTx } from "./escore-parto.js";
+import { agruparPor } from "../agrupar-por-animal.js";
+import { obterEstadosComContextoTx, obterEstadosReprodutivosTx } from "./estados.js";
+export { obterEstadosReprodutivosTx };
 import { obterContextosAnimaisNaDataTx } from "./contexto-animal.js";
 import { normalizarDetalhesParto, aplicarRetencaoPartoTx, aplicarPesoPartoTx, corrigirPesosCriasTx, lerPartoTx } from "./partos.js";
 import type { CorrecaoPartoAmpliadaInput } from "./partos.schemas.js";
@@ -55,7 +58,7 @@ import { calcularComposicaoFilho } from "../rebanho/composicao.calc.js";
 import { diaIatf } from "./horarios.calc.js";
 import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
 import { totalAtribuidoServicoTx } from "./atribuicoes-servico.js";
-import { contadoresCiclo, situacaoReprodutiva, intervalosSobrepostos, resumirAcompanhamentoReprodutivo } from "./regras.calc.js";
+import { situacaoReprodutiva, intervalosSobrepostos } from "./regras.calc.js";
 import type { AvaliacaoInput, PartoInput, TentativaInput } from "./schemas.js";
 import { z } from "zod";
 import {
@@ -174,40 +177,6 @@ async function conferirDisponibilidadeComRevisaoTx(
   const revisaoSanitaria = conferirAlertasSanitarios(alertas, cienciaSanitaria, conferencia);
   if (["IA", "TE", "IATF", "COBERTURA"].includes(acao)) await conferirAptidaoParaAcaoTx(tx, animalId, propriedadeId, data, acao === "IATF" ? "PROTOCOLO" : acao as "IA" | "TE" | "COBERTURA");
   return { animal, revisaoSanitaria };
-}
-/** Projeção clínica acompanha o animal; o chamador autoriza sua localização na data consultada. */
-export async function obterEstadosReprodutivosTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date, ignorarGestacaoId?: string) {
-  const base = { animalId: { in: animalIds }, status: "VALIDO" as const, data: { lte: data } };
-  const [animais, tentativas, avaliacoes, partos, restricoes, gestacoes, iniciais] = await Promise.all([
-    tx.animal.findMany({ where: { id: { in: animalIds } }, select: { id: true, partosAntesDaEntrada: true } }),
-    tx.tentativaReprodutiva.findMany({ where: base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], select: { id: true, animalId: true, data: true, tipo: true, status: true, ordem: true, ciclo: true, touroId: true, touroExternoId: true, geneticaSnapshot: true } }),
-    tx.avaliacaoReprodutiva.findMany({ where: ignorarGestacaoId
-      ? { ...base, OR: [{ gestacaoId: null }, { gestacaoId: { not: ignorarGestacaoId } }] }
-      : base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], select: { id: true, animalId: true, data: true, resultado: true, sexoFetal: true, gestacaoId: true } }),
-    tx.partoAnimal.findMany({ where: base, orderBy: { data: "desc" }, select: { id: true, animalId: true, data: true, tipo: true, status: true, incluidoSaldoAnterior: true, retencaoPlacenta: true } }),
-    tx.restricaoReprodutiva.findMany({ where: { ...base, OR: [{ ate: null }, { ate: { gt: data } }] }, select: { id: true, animalId: true, tipo: true, data: true, ate: true, motivo: true, acoes: true, status: true } }),
-    tx.gestacaoAnimal.findMany({ where: { ...(ignorarGestacaoId ? { id: { not: ignorarGestacaoId } } : {}), animalId: { in: animalIds }, status: "VALIDO", confirmadaEm: { lte: data } }, orderBy: { confirmadaEm: "desc" }, select: { id: true, animalId: true, confirmadaEm: true, encerradaEm: true, tipoEncerramento:true, tentativaId: true, previsaoParto: true, HistoricoPrevisaoParto: historicoTemporal, sexoFetal: true, status: true } }),
-    tx.situacaoInicialReprodutiva.findMany({ where: base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }], select: { animalId: true, data: true, situacao: true, status: true } }),
-  ]);
-  return new Map(animais.map((a) => {
-    const registroGestacao = gestacoes.find((g) => g.animalId === a.id);
-    const gestacaoConhecida = registroGestacao ? resumoGestacaoNaData(registroGestacao, data.toISOString().slice(0, 10)) : null;
-    const avaliacoesAnimal = avaliacoes.filter((v) => v.animalId === a.id);
-    const tentativasAnimal = tentativas.filter((t) => t.animalId === a.id);
-    const partosAnimal = partos.filter((p) => p.animalId === a.id);
-    const gestacao = gestacaoConhecida && (!gestacaoConhecida.encerradaEm || gestacaoConhecida.encerradaEm > data)
-      ? { ...gestacaoConhecida, encerradaEm: null, sexoFetal: avaliacoesAnimal.find((v) => v.gestacaoId === gestacaoConhecida.id && v.sexoFetal)?.sexoFetal ?? null }
-      : null;
-    const ultimaTentativa = tentativasAnimal[0] ?? null;
-    const ultimoParto = partosAnimal[0] ?? null;
-    return [a.id, {
-      situacao: situacaoReprodutiva({ referencia: data, gestacao: gestacaoConhecida, avaliacoes: avaliacoesAnimal, ultimaTentativa, ultimoParto, inicial: iniciais.find((i) => i.animalId === a.id) }),
-      ...contadoresCiclo(a.partosAntesDaEntrada, partosAnimal, tentativasAnimal, data),
-      resumoAcompanhamento: resumirAcompanhamentoReprodutivo(partosAnimal, iniciais.filter(i => i.animalId === a.id), tentativasAnimal, data),
-      gestacao, ultimaTentativa, ultimoParto, avaliacoes: avaliacoesAnimal,
-      restricoes: restricoes.filter((r) => r.animalId === a.id),
-    }] as const;
-  }));
 }
 export async function obterEstadoReprodutivoTx(tx: Prisma.TransactionClient, animalId: string, data: Date, ignorarGestacaoId?: string) {
   const estado = (await obterEstadosReprodutivosTx(tx, [animalId], data, ignorarGestacaoId)).get(animalId);
@@ -1654,8 +1623,7 @@ export async function painelReproducao(
     saldo.set(linha.saldoAnterior, linha._count._all);
     declaradosPorAnimal.set(linha.animalId, saldo);
   }
-  const estados = await obterEstadosReprodutivosTx(prisma, animais.map((a) => a.id), hoje);
-  const temporais = await obterContextosAnimaisNaDataTx(prisma, animais.map((a) => a.id), hoje);
+  const { estados, temporais } = await obterEstadosComContextoTx(prisma, animais.map(a => a.id), hoje);
   if (
     animalId &&
     !animais.length &&
@@ -1679,48 +1647,35 @@ export async function painelReproducao(
   }
   const idsPartos = partos.map((p) => p.id),
     idsExposicoes = exposicoes.map((e) => e.id);
-  const [crias, participacoesExposicao] = await Promise.all([
-    prisma.criaParto.findMany({ where: { partoId: { in: idsPartos } } }),
-    prisma.participacaoExposicao.findMany({
-      where: {
-        exposicaoId: { in: idsExposicoes },
-        ...(animalId ? { animalId } : {}),
-      },
-    }),
+  const [crias, participacoesExposicao, historicosPrevisao, periodosReprodutivos, locaisExposicoes, evidencias] = await Promise.all([
+    idsPartos.length ? prisma.criaParto.findMany({ where: { partoId: { in: idsPartos } } }) : [],
+    idsExposicoes.length ? prisma.participacaoExposicao.findMany({
+      where: { exposicaoId: { in: idsExposicoes }, ...(animalId ? { animalId } : {}) },
+    }) : [],
+    gestacoes.length ? prisma.historicoPrevisaoParto.findMany({
+      where: { gestacaoId: { in: gestacoes.map(g => g.id) } },
+      orderBy: { criadoEm: "desc" },
+    }) : [],
+    prisma.periodoReprodutivoAnimal.findMany({ where: fatos, orderBy: { inicio: "desc" } }),
+    exposicoes.length ? prisma.localizacaoAnimal.findMany({
+      where: { ...fatos, loteId: { in: [...new Set(exposicoes.map(e => e.loteId))] }, animal: { sexo: "F" } },
+      select: { id: true, loteId: true, propriedadeId: true, animalId: true, desde: true, ate: true },
+    }) : [],
+    avaliacoes.length ? prisma.interpretacaoReprodutiva.findMany({
+      where: { id: { in: avaliacoes.map(a => a.id) } },
+      select: { id: true, decisaoIatf:true, resultadoAptidao:true, retornoAptidaoEm:true, exame: { select: { id:true, tipoExameId:true, finalidades:true, finalidadePrincipal:true, realizacao:true, responsavel:true, formatoSnapshot:true, resultados:{ where:{vigente:true}, select:{campo:true,valor:true,unidade:true} } } } },
+    }) : [],
   ]);
-  const [animaisCrias, historicosPrevisao, periodosReprodutivos] =
-    await Promise.all([
-      prisma.animal.findMany({
-        where: {
-          id: { in: crias.flatMap((c) => (c.animalId ? [c.animalId] : [])) },
-        },
-        select: {
-          id: true,
-          brinco: true,
-          nome: true,
-          identificacaoProvisoria: true,
-          codigoProvisorio: true,
-        },
-      }),
-      prisma.historicoPrevisaoParto.findMany({
-        where: { gestacaoId: { in: gestacoes.map((g) => g.id) } },
-        orderBy: { criadoEm: "desc" },
-      }),
-      prisma.periodoReprodutivoAnimal.findMany({
-        where: fatos,
-        orderBy: { inicio: "desc" },
-      }),
-    ]);
-  const locaisExposicoes = await prisma.localizacaoAnimal.findMany({
-    where: {
-      loteId: { in: exposicoes.map((e) => e.loteId) },
-      animal: { sexo: "F" },
-    },
-  });
-  const evidencias = await prisma.interpretacaoReprodutiva.findMany({
-    where: { id: { in: avaliacoes.map(a => a.id) } },
-    select: { id: true, decisaoIatf:true, resultadoAptidao:true, retornoAptidaoEm:true, exame: { select: { id:true, tipoExameId:true, finalidades:true, finalidadePrincipal:true, realizacao:true, responsavel:true, formatoSnapshot:true, resultados:{ where:{vigente:true}, select:{campo:true,valor:true,unidade:true} } } } },
-  });
+  const idsCrias = crias.flatMap(c => c.animalId ? [c.animalId] : []);
+  const animaisCrias = idsCrias.length ? await prisma.animal.findMany({
+    where: { id: { in: idsCrias } },
+    select: { id: true, brinco: true, nome: true, identificacaoProvisoria: true, codigoProvisorio: true },
+  }) : [];
+  const criaPorId = new Map(animaisCrias.map(a => [a.id, a]));
+  const criasPorParto = agruparPor(crias, c => c.partoId);
+  const historicoPorGestacao = agruparPor(historicosPrevisao, h => h.gestacaoId);
+  const locaisPorLote = agruparPor(locaisExposicoes, l => l.loteId);
+  const participacoesPorExposicao = agruparPor(participacoesExposicao, p => p.exposicaoId);
   const examesPorAvaliacao = new Map(evidencias.map(e => [e.id, e.exame]));
   const decisoesPorAvaliacao = new Map(evidencias.map(e => [e.id, e]));
   let marcos:ReturnType<typeof construirMarcosReprodutivos>|null=null;
@@ -1771,8 +1726,8 @@ export async function painelReproducao(
         ...parto,
         previsaoPartoNaData: GestacaoAnimal && previsaoNaData(GestacaoAnimal, p.data.toISOString().slice(0, 10)),
         tentativaConfirmadaId: tentativaId && tentativasNoEscopo.has(tentativaId) ? tentativaId : null,
-        crias: crias.filter(c => c.partoId === p.id).map(c => ({
-          ...c, animal: animaisCrias.find(a => a.id === c.animalId) ?? null,
+        crias: (criasPorParto.get(p.id) ?? []).map(c => ({
+          ...c, animal: c.animalId ? criaPorId.get(c.animalId) ?? null : null,
         })),
       };
     }),
@@ -1782,9 +1737,7 @@ export async function painelReproducao(
     gestacoes: gestacoes.map((g) => ({
       ...g,
       animal: identidadePorAnimal.get(g.animalId),
-      historicoPrevisao: historicosPrevisao.filter(
-        (h) => h.gestacaoId === g.id,
-      ),
+      historicoPrevisao: historicoPorGestacao.get(g.id) ?? [],
     })),
     situacoesIniciais,
     lactacoes: lactacoes.map(l => ({ ...lactacaoNoEscopo(l, propriedadeId), vinculosPesagemSecagem: l.vinculosPesagemSecagem.filter(v => propriedadeId == null || v.propriedadeId === propriedadeId).map(v => ({ ...v, pesagem: { ...v.pesagem, pesoKg: Number(v.pesagem.pesoKg) } })) })),
@@ -1792,10 +1745,9 @@ export async function painelReproducao(
     periodosReprodutivos,
     exposicoes: exposicoes.map((e) => ({
       ...e,
-      participantes: locaisExposicoes
+      participantes: (locaisPorLote.get(e.loteId) ?? [])
         .filter(
           (l) =>
-            l.loteId === e.loteId &&
             l.propriedadeId === e.propriedadeId &&
             (!animalId || l.animalId === animalId) &&
             l.desde <= (e.fim ?? hoje) &&
@@ -1804,9 +1756,8 @@ export async function painelReproducao(
         .map((l) => {
           const inicio = l.desde > e.inicio ? l.desde : e.inicio;
           const fim = l.ate && (!e.fim || l.ate < e.fim) ? l.ate : e.fim;
-          const registrada = participacoesExposicao.find(
+          const registrada = participacoesPorExposicao.get(e.id)?.find(
             (p) =>
-              p.exposicaoId === e.id &&
               p.animalId === l.animalId &&
               p.inicio.getTime() === inicio.getTime(),
           );

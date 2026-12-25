@@ -11,6 +11,21 @@ type LeitorContextoAnimal = Pick<Prisma.TransactionClient,
   | "localizacaoAnimal" | "avaliacaoReprodutiva" | "situacaoInicialReprodutiva"
 >;
 
+export async function obterProducaoELocalizacaoTx(tx: LeitorContextoAnimal, ids: string[], referencia: Date) {
+  const animalId = { in: ids };
+  const [lactacoes, localizacoes] = await Promise.all([
+    tx.lactacaoAnimal.findMany({
+      where: { animalId, inicio: { lte: referencia } },
+      select: { id: true, animalId: true, propriedadeId: true, partoId: true, inicio: true, encerradaEm: true, origem: true },
+    }),
+    tx.localizacaoAnimal.findMany({
+      where: { animalId, desde: { lte: referencia }, OR: [{ ate: null }, { ate: { gt: referencia } }] },
+      select: { id: true, animalId: true, propriedadeId: true, loteId: true, desde: true, ate: true },
+    }),
+  ]);
+  return { lactacoes: agruparPorAnimal(lactacoes), localizacoes: agruparPorAnimal(localizacoes) };
+}
+
 /**
  * Leitura clínica em lote. O chamador deve autorizar os animais na localização da data
  * consultada; fatos anteriores acompanham o animal entre sítios e não expõem custos.
@@ -26,7 +41,7 @@ export async function obterContextosAnimaisNaDataTx(
   if (!ids.length) return new Map();
   const animalId = { in: ids };
   const fatos = { animalId, status: "VALIDO" as const, data: { lte: referencia } };
-  const [animais, partos, tentativas, lactacoes, gestacoes, localizacoes, avaliacoes, iniciais] = await Promise.all([
+  const [animais, partos, tentativas, producao, gestacoes, avaliacoes, iniciais] = await Promise.all([
     tx.animal.findMany({
       where: { id: { in: ids } }, select: { id: true, dataEntrada: true, partosAntesDaEntrada: true },
     }),
@@ -38,17 +53,10 @@ export async function obterContextosAnimaisNaDataTx(
       where: fatos,
       select: { id: true, animalId: true, propriedadeId: true, data: true, status: true, tipo: true, ciclo: true, ordem: true, criadoEm: true, idadeEmbriaoDias: true },
     }),
-    tx.lactacaoAnimal.findMany({
-      where: { animalId, inicio: { lte: referencia } },
-      select: { id: true, animalId: true, propriedadeId: true, partoId: true, inicio: true, encerradaEm: true, origem: true },
-    }),
+    obterProducaoELocalizacaoTx(tx, ids, referencia),
     tx.gestacaoAnimal.findMany({
       where: { animalId, status: "VALIDO", confirmadaEm: { lte: referencia } },
       select: { id: true, animalId: true, propriedadeId: true, tentativaId: true, confirmadaEm: true, encerradaEm: true, tipoEncerramento:true, status: true },
-    }),
-    tx.localizacaoAnimal.findMany({
-      where: { animalId, desde: { lte: referencia }, OR: [{ ate: null }, { ate: { gt: referencia } }] },
-      select: { id: true, animalId: true, propriedadeId: true, loteId: true, desde: true, ate: true },
     }),
     // Projeção de leitura da evidência comum; não grava pela view de compatibilidade.
     tx.avaliacaoReprodutiva.findMany({
@@ -60,8 +68,8 @@ export async function obterContextosAnimaisNaDataTx(
   ]);
   const porAnimal = {
     partos: agruparPorAnimal(partos), tentativas: agruparPorAnimal(tentativas),
-    lactacoes: agruparPorAnimal(lactacoes), gestacoes: agruparPorAnimal(gestacoes),
-    localizacoes: agruparPorAnimal(localizacoes), avaliacoes: agruparPorAnimal(avaliacoes), iniciais: agruparPorAnimal(iniciais),
+    ...producao, gestacoes: agruparPorAnimal(gestacoes),
+    avaliacoes: agruparPorAnimal(avaliacoes), iniciais: agruparPorAnimal(iniciais),
   };
   return new Map(animais.map(animal => [animal.id, calcularContextoAnimalNaData({
     animal,
