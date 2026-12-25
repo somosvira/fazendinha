@@ -83,8 +83,10 @@ export type ItemCaixaNotificacoes = { id: string; titulo: string; corpo: string;
 export type CaixaNotificacoes = { novas: number; itens: ItemCaixaNotificacoes[] };
 /** Disparado quando chega um aviso com o app aberto: o sininho recarrega o número. */
 export const EVENTO_CAIXA = "terrano:caixa-notificacoes";
-export const obterCaixa = () => api<CaixaNotificacoes>("/notificacoes/caixa");
-export const marcarCaixaLida = () => api<{ marcadas: number }>("/notificacoes/caixa/lidas", { method: "POST" });
+export const obterNumeroNovas = () => api<{ novas: number }>("/notificacoes/caixa?resumo=1", { cache: "no-store" });
+export const obterCaixa = () => api<CaixaNotificacoes>("/notificacoes/caixa", { cache: "no-store" });
+export const marcarCaixaLida = (ate: string) =>
+  api<{ marcadas: number }>(`/notificacoes/caixa/lidas?ate=${encodeURIComponent(ate)}`, { method: "POST" });
 
 export async function aparelhoInscrito(): Promise<boolean> {
   return (await inscricaoAtual()) != null && permissaoAtual() === "granted";

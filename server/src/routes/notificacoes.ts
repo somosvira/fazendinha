@@ -1,16 +1,24 @@
 // Notificações no celular: o app inscreve o aparelho e escolhe os avisos.
 import { Hono } from "hono";
+import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { getUsuario } from "../middleware/permissao.js";
 import * as svc from "../services/notificacoes/inscricoes.js";
-import { caixa, marcarLidas } from "../services/notificacoes/caixa.js";
+import { caixa, contarNovas, marcarLidas } from "../services/notificacoes/caixa.js";
 
 export const notificacoesRouter = new Hono()
   .use("/notificacoes", async (c, next) => (getUsuario(c) ? next() : c.json({ error: "não autenticado" }, 401)))
   .use("/notificacoes/*", async (c, next) => (getUsuario(c) ? next() : c.json({ error: "não autenticado" }, 401)))
   .get("/notificacoes", async (c) => c.json(await svc.situacao(getUsuario(c)!.id)))
-  .get("/notificacoes/caixa", async (c) => c.json(await caixa(getUsuario(c)!)))
-  .post("/notificacoes/caixa/lidas", async (c) => c.json(await marcarLidas(getUsuario(c)!.id)))
+  .get("/notificacoes/caixa", async (c) => {
+    const usuario = getUsuario(c)!;
+    if (c.req.query("resumo") === "1") return c.json({ novas: await contarNovas(usuario) });
+    return c.json(await caixa(usuario));
+  })
+  .post("/notificacoes/caixa/lidas", zValidator("query", z.object({ ate: z.string().datetime().optional() })), async (c) => {
+    const { ate } = c.req.valid("query");
+    return c.json(await marcarLidas(getUsuario(c)!, ate ? new Date(ate) : undefined));
+  })
   .post("/notificacoes/inscricoes", zValidator("json", svc.inscricaoSchema), async (c) => {
     try {
       return c.json(await svc.inscrever(getUsuario(c)!.id, c.req.valid("json"), c.req.header("user-agent")));

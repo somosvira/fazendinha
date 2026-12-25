@@ -19,6 +19,7 @@ type Linha = { usuarioId: number; corpo: string; url: string };
 function cenario(falharEm: number, vencimento = false) {
   const chaves = new Set<string>();
   const caixas: Linha[] = [];
+  const lotes = vi.fn();
   const vencidos = vi.fn(async () => vencimento ? [{ produtoId: "p1" }] : []);
   const db = {
     usuario: { findMany: async () => [2, 3].map(id => ({
@@ -46,7 +47,8 @@ function cenario(falharEm: number, vencimento = false) {
           return ids.filter(id => !reserva.has(id)).map(chave => { reserva.add(chave); return { chave }; });
         },
         notificacaoUsuario: { createMany: async ({ data }: { data: Linha[] }) => {
-          if (falharEm === novas.length + 1) {
+          lotes(data.length);
+          if (falharEm > 0 && falharEm <= data.length) {
             falharEm = 0;
             throw new Error("Falha de gravação");
           }
@@ -59,17 +61,18 @@ function cenario(falharEm: number, vencimento = false) {
     },
   };
   const enviar = vi.fn(async () => ({ ok: true, status: 201, expirada: false }));
-  return { caixas, chaves, enviar, vencidos, executar: () => processarNotificacoes(agora, { db: db as unknown as typeof prisma, enviar }) };
+  return { caixas, chaves, enviar, vencidos, lotes, executar: () => processarNotificacoes(agora, { db: db as unknown as typeof prisma, enviar }) };
 }
 
 it.each([1, 2])("falha na caixa %i desfaz reservas e não envia push antes do commit", async posicao => {
-  const { caixas, chaves, executar, enviar } = cenario(posicao);
+  const { caixas, chaves, executar, enviar, lotes } = cenario(posicao);
   await expect(executar()).rejects.toThrow("Falha de gravação");
   expect(caixas).toHaveLength(0);
   expect(chaves.size).toBe(0);
   expect(enviar).not.toHaveBeenCalled();
   expect(await executar()).toEqual({ fatos: 1, avisos: 2, enviados: 2 });
   expect(await executar()).toEqual({ fatos: 0, avisos: 0, enviados: 0 });
+  expect(lotes.mock.calls).toEqual([[2], [2]]);
   expect(caixas.map(a => a.usuarioId)).toEqual([2, 3]);
   expect(caixas[0].url).toBe("/financeiro/operacoes/op1?propriedadeId=2&foco=operacao");
   expect(enviar).toHaveBeenCalledTimes(2);

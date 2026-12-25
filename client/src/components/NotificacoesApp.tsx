@@ -20,18 +20,22 @@ export function NotificacoesApp({ aberto, onFechar }: { aberto: boolean; onFecha
   const [inscrito, setInscrito] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
   const suporte = suportePush();
 
   useEffect(() => {
     if (!aberto) return;
     setMensagem(null);
+    setSituacao(null);
+    setInscrito(false);
+    if (suporte !== "ok") return;
     let vivo = true;
     void prepararAparelho().catch(() => undefined);
     void Promise.all([obterSituacao(), aparelhoInscrito()])
       .then(([s, i]) => { if (vivo) { setSituacao(s); setInscrito(i); } })
       .catch((erro: unknown) => { if (vivo) setMensagem({ tipo: "erro", texto: erro instanceof Error ? erro.message : "Não foi possível carregar." }); });
     return () => { vivo = false; };
-  }, [aberto]);
+  }, [aberto, tentativa, suporte]);
 
   async function executar(acao: () => Promise<void>) {
     setOcupado(true);
@@ -69,7 +73,7 @@ export function NotificacoesApp({ aberto, onFechar }: { aberto: boolean; onFecha
           Avisos no celular quando outra pessoa lança no financeiro ou mexe no estoque.
         </SheetDescription>
 
-        <div className="app-movel-notificacoes-corpo">
+        <div className="app-movel-notificacoes-corpo" aria-busy={ocupado}>
           {suporte === "instalar" ? (
             <p className="app-movel-notificacoes-aviso">Para receber notificações no iPhone, adicione o Terrano à Tela de Início e abra pelo ícone.</p>
           ) : suporte === "sem-suporte" ? (
@@ -109,14 +113,16 @@ export function NotificacoesApp({ aberto, onFechar }: { aberto: boolean; onFecha
               </fieldset>
             </>
           ) : !mensagem ? (
-            <p className="app-movel-notificacoes-aviso">Carregando…</p>
+            <p className="app-movel-notificacoes-aviso" role="status" aria-busy="true">Carregando preferências…</p>
           ) : null}
 
+          {ocupado && <p role="status" className="app-movel-notificacoes-aviso">Aguarde…</p>}
           {mensagem && (
             <p role={mensagem.tipo === "erro" ? "alert" : "status"} className={`app-movel-notificacoes-msg ${mensagem.tipo === "erro" ? "is-erro" : ""}`}>
               {mensagem.texto}
             </p>
           )}
+          {mensagem?.tipo === "erro" && !situacao && <button type="button" className="app-movel-botao app-movel-botao-discreto" onClick={() => setTentativa(t => t + 1)}>Tentar novamente</button>}
         </div>
       </SheetContent>
     </Sheet>

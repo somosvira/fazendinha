@@ -10,7 +10,7 @@ import { listarSaldosTx } from "../estoque/estoque.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import {
-  destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
+  DIAS_CAIXA, destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
   ROTULO_OPERACAO, ROTULO_ORIGEM_ESTOQUE, ROTULO_TRANSACAO,
   type Aviso, type Destinatario, type Fato,
 } from "./mensagens.js";
@@ -18,8 +18,6 @@ import { enviarPush, type ChavesVapid } from "./webpush.js";
 
 /** Janela relida a cada rodada: cobre transação demorada e rodada perdida do cron. */
 export const JANELA_MINUTOS = 15;
-/** A caixa do sininho guarda os avisos dos últimos dias. */
-export const DIAS_CAIXA = 30;
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -267,7 +265,7 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: t
   if (pessoas.length === 0) return vazio;
 
   const desde = new Date(agora.getTime() - JANELA_MINUTOS * 60_000);
-  const jaAvisados = async (lista: string[]) =>
+  const jaAvisados = async (lista: string[]) => !lista.length ? new Set<string>() :
     new Set((await db.avisoNotificacao.findMany({ where: { chave: { in: lista } }, select: { chave: true } })).map((a) => a.chave));
   const movimentos = await movimentosNovos(db, desde);
   const avisadosMov = await jaAvisados(movimentos.map((m) => `movimento:${m.id}`));
@@ -291,14 +289,11 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: t
       usuarioId: pessoa.id,
       lista: montarAvisos(fatos.filter(f => podeReceber(pessoa, f)).map(f => destinoDoAviso(f, pessoa)).filter(f => f !== null)),
     })).filter(e => e.lista.length > 0);
-    let avisos = 0;
-    for (const { lista, usuarioId } of entregas) {
-      await tx.notificacaoUsuario.createMany({
-        data: lista.map(a => ({ usuarioId, tipo: a.tipo, titulo: a.titulo, corpo: a.corpo, url: a.url, createdAt: agora })),
-      });
-      avisos += lista.length;
-    }
-    return { fatos: fatos.length, avisos, entregas };
+    const caixas = entregas.flatMap(({ lista, usuarioId }) =>
+      lista.map(a => ({ usuarioId, tipo: a.tipo, titulo: a.titulo, corpo: a.corpo, url: a.url, createdAt: agora })),
+    );
+    if (caixas.length) await tx.notificacaoUsuario.createMany({ data: caixas });
+    return { fatos: fatos.length, avisos: caixas.length, entregas };
   }, { timeout: 30_000 });
 
   let enviados = 0;

@@ -1,6 +1,7 @@
 // Regras puras dos avisos: quem recebe cada fato e como rajadas viram um aviso só.
 import { temArea, temPermissao } from "../auth/papeis.js";
 
+export const DIAS_CAIXA = 30;
 export const TIPOS_NOTIFICACAO = ["financeiro", "estoque", "estoqueMinimo"] as const;
 export type TipoNotificacao = (typeof TIPOS_NOTIFICACAO)[number];
 

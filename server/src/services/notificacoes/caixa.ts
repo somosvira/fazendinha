@@ -1,36 +1,43 @@
-/* Caixa de notificações do app (o sininho do topo): os avisos que o vigia
- * montou para a pessoa nos últimos dias e quantos ela ainda não viu. */
-
+/* A caixa respeita as permissões atuais e o prazo informado no app mesmo se
+ * a limpeza do vigia ainda não tiver rodado. */
 import { prisma } from "../../db.js";
-import { podeVerTipo, TIPOS_NOTIFICACAO } from "./mensagens.js";
+import { DIAS_CAIXA, podeVerTipo, TIPOS_NOTIFICACAO } from "./mensagens.js";
 
 export const LIMITE_CAIXA = 50;
-
 export type ItemCaixa = { id: string; titulo: string; corpo: string; url: string; createdAt: Date; lida: boolean };
-
 type Leitor = { id: number; dono: boolean; areas: string[]; flags: string[] };
 
-/** Os tipos que a pessoa pode ver agora: quem perdeu "ver valores" deixa de ver
- * os avisos do financeiro já guardados, que trazem valores no texto. */
-function filtro(u: Leitor) {
-  return { usuarioId: u.id, tipo: { in: TIPOS_NOTIFICACAO.filter((t) => podeVerTipo(u, t)) } };
+function filtro(u: Leitor, agora: Date) {
+  return {
+    usuarioId: u.id,
+    tipo: { in: TIPOS_NOTIFICACAO.filter(t => podeVerTipo(u, t)) },
+    createdAt: { gte: new Date(agora.getTime() - DIAS_CAIXA * 86_400_000), lte: agora },
+  };
 }
 
-export async function caixa(u: Leitor): Promise<{ novas: number; itens: ItemCaixa[] }> {
+/** Na atualização periódica basta o contador, sem carregar os textos da caixa. */
+export function contarNovas(u: Leitor, agora = new Date()) {
+  return prisma.notificacaoUsuario.count({ where: { ...filtro(u, agora), lidaEm: null } });
+}
+
+export async function caixa(u: Leitor, agora = new Date()): Promise<{ novas: number; itens: ItemCaixa[] }> {
   const [linhas, novas] = await Promise.all([
     prisma.notificacaoUsuario.findMany({
-      where: filtro(u),
-      orderBy: { createdAt: "desc" },
+      where: filtro(u, agora),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: LIMITE_CAIXA,
       select: { id: true, titulo: true, corpo: true, url: true, createdAt: true, lidaEm: true },
     }),
-    prisma.notificacaoUsuario.count({ where: { ...filtro(u), lidaEm: null } }),
+    contarNovas(u, agora),
   ]);
   return { novas, itens: linhas.map(({ lidaEm, ...item }) => ({ ...item, lida: lidaEm != null })) };
 }
 
-/** Abrir a caixa marca tudo como visto: o número do sininho volta a zero. */
-export async function marcarLidas(usuarioId: number, agora = new Date()): Promise<{ marcadas: number }> {
-  const r = await prisma.notificacaoUsuario.updateMany({ where: { usuarioId, lidaEm: null }, data: { lidaEm: agora } });
+/** A abertura marca a caixa permitida até o aviso mais recente daquela leitura.
+ * Não consome avisos que chegaram durante a resposta ou mudaram de permissão. */
+export async function marcarLidas(u: Leitor, ate?: Date, agora = new Date()): Promise<{ marcadas: number }> {
+  const where = filtro(u, agora);
+  if (ate && ate < agora) where.createdAt.lte = ate;
+  const r = await prisma.notificacaoUsuario.updateMany({ where: { ...where, lidaEm: null }, data: { lidaEm: agora } });
   return { marcadas: r.count };
 }

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ obterCaixa: vi.fn(), marcarCaixaLida: vi.fn() }));
+const api = vi.hoisted(() => ({ obterNumeroNovas: vi.fn(), obterCaixa: vi.fn(), marcarCaixaLida: vi.fn() }));
 const navegarPara = vi.hoisted(() => vi.fn());
 vi.mock("../lib/notificacoesPush", () => ({ ...api, EVENTO_CAIXA: "terrano:caixa-notificacoes" }));
 vi.mock("../router", () => ({ navegarPara }));
@@ -13,6 +13,7 @@ import { quandoChegou, SininhoApp } from "./SininhoApp";
 const item = { id: "a", titulo: "Pagamento registrado", corpo: "Marco pagou R$ 50,00", url: "/financeiro/operacoes?operacao=1", createdAt: new Date().toISOString(), lida: false };
 
 beforeEach(() => {
+  api.obterNumeroNovas.mockResolvedValue({ novas: 3 });
   api.obterCaixa.mockResolvedValue({ novas: 3, itens: [item] });
   api.marcarCaixaLida.mockResolvedValue({ marcadas: 3 });
 });
@@ -23,6 +24,7 @@ describe("SininhoApp", () => {
     render(<SininhoApp />);
     expect(await screen.findByRole("button", { name: "Notificações: 3 novas" })).not.toBeNull();
     expect(screen.getByText("3")).not.toBeNull();
+    expect(api.obterCaixa).not.toHaveBeenCalled();
   });
 
   it("abrir lista os avisos, zera o número e leva à tela do aviso", async () => {
@@ -39,9 +41,35 @@ describe("SininhoApp", () => {
   it("recarrega o número quando chega um aviso com o app aberto", async () => {
     render(<SininhoApp />);
     await screen.findByRole("button", { name: "Notificações: 3 novas" });
-    api.obterCaixa.mockResolvedValue({ novas: 4, itens: [] });
+    api.obterNumeroNovas.mockResolvedValue({ novas: 4 });
     act(() => { window.dispatchEvent(new Event("terrano:caixa-notificacoes")); });
     expect(await screen.findByRole("button", { name: "Notificações: 4 novas" })).not.toBeNull();
+  });
+
+  it("descarta a leitura que terminou depois de fechar e não marca como visto", async () => {
+    let liberar!: () => void;
+    api.obterCaixa.mockReturnValueOnce(new Promise(resolve => { liberar = () => resolve({ novas: 1, itens: [item] }); }));
+    render(<SininhoApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Notificações: 3 novas" }));
+    await screen.findByText("Carregando notificações…");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await act(async () => liberar());
+    expect(api.marcarCaixaLida).not.toHaveBeenCalled();
+  });
+
+  it("recupera falha na caixa sem fechar e preserva aviso recebido durante a leitura", async () => {
+    let liberar!: () => void;
+    api.obterCaixa.mockRejectedValueOnce(new Error());
+    api.marcarCaixaLida.mockReturnValueOnce(new Promise(resolve => { liberar = () => resolve({ marcadas: 3 }); }));
+    render(<SininhoApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Notificações: 3 novas" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await screen.findByRole("button", { name: /Pagamento registrado/ });
+    expect(api.marcarCaixaLida).toHaveBeenCalledWith(item.createdAt);
+    api.obterNumeroNovas.mockResolvedValue({ novas: 1 });
+    act(() => { window.dispatchEvent(new Event("terrano:caixa-notificacoes")); });
+    await act(async () => liberar());
+    await screen.findByRole("button", { name: "Notificações: 1 nova", hidden: true });
   });
 
   it("a configuração dos avisos abre pelo rodapé da lista", async () => {

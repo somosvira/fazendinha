@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ situacao: vi.fn(), inscrever: vi.fn(), desinscrever: vi.fn(), salvarPreferencias: vi.fn(), enviarTeste: vi.fn() }));
 vi.mock("../services/notificacoes/inscricoes.js", async (original) => ({ ...(await original<typeof import("../services/notificacoes/inscricoes.js")>()), ...mocks }));
-const caixaMocks = vi.hoisted(() => ({ caixa: vi.fn(), marcarLidas: vi.fn() }));
+const caixaMocks = vi.hoisted(() => ({ caixa: vi.fn(), contarNovas: vi.fn(), marcarLidas: vi.fn() }));
 vi.mock("../services/notificacoes/caixa.js", () => caixaMocks);
 import { notificacoesRouter } from "./notificacoes.js";
 
@@ -21,7 +21,14 @@ describe("rotas de notificações", () => {
     expect(await (await app().request("/notificacoes/caixa")).json()).toEqual({ novas: 2, itens: [] });
     expect(caixaMocks.caixa).toHaveBeenCalledWith(expect.objectContaining({ id: 7, areas: ["financeiro"], flags: [] }));
     expect((await app().request("/notificacoes/caixa/lidas", { method: "POST" })).status).toBe(200);
-    expect(caixaMocks.marcarLidas).toHaveBeenCalledWith(7);
+    expect(caixaMocks.marcarLidas).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), undefined);
+    caixaMocks.contarNovas.mockResolvedValue(1);
+    expect(await (await app().request("/notificacoes/caixa?resumo=1")).json()).toEqual({ novas: 1 });
+    expect(caixaMocks.caixa).toHaveBeenCalledTimes(1);
+    const ate = "2026-12-25T10:00:00.000Z";
+    expect((await app().request("/notificacoes/caixa/lidas?ate=" + ate, { method: "POST" })).status).toBe(200);
+    expect(caixaMocks.marcarLidas).toHaveBeenLastCalledWith(expect.objectContaining({ id: 7 }), new Date(ate));
+    expect((await app().request("/notificacoes/caixa/lidas?ate=ontem", { method: "POST" })).status).toBe(400);
     expect((await app(false).request("/notificacoes/caixa")).status).toBe(401);
   });
 
