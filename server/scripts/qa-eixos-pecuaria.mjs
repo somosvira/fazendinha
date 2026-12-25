@@ -415,10 +415,10 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(salvo.fases[0].ate, null);
   });
 
-  await verificar("Ciclo da matriz · conferir cobertura, gestação, filiação, lactação e ordenha na mesma ficha", async () => {
+  const prepararCobertura = async rotulo => {
     const dataEntrada = deslocar(hoje, -310);
-    const animal = await criarAnimal("ciclo", { dataEntrada });
-    const touro = await criarAnimal("touro", { sexo: "M", dataEntrada });
+    const animal = await criarAnimal(rotulo, { dataEntrada });
+    const touro = await criarAnimal("touro-" + rotulo, { sexo: "M", dataEntrada });
     const animalId = animal.id;
     const fato = dias => ({ chave: randomUUID(), animalId, data: deslocar(hoje, dias) });
     const conferirFase = async (situacao, rotulo, tentativasCiclo) => {
@@ -454,9 +454,70 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     });
     const aguardando = await conferirFase("AGUARDANDO_DIAGNOSTICO", "Aguardando diagnóstico", 1);
     assert.equal(aguardando.ultimaTentativa.id, tentativa.id);
-    const dg = await preparar("/reproducao/avaliacoes", {
-      ...fato(-262), resultado: "POSITIVO", tentativaId: tentativa.id, responsavel: "Veterinária de teste",
+    const diagnostico = resultado => preparar("/reproducao/avaliacoes", {
+      ...fato(-262), resultado, tentativaId: tentativa.id, responsavel: "Veterinária de teste",
     });
+    return { animalId, touro, fato, tentativa, conferirFase, diagnostico };
+  };
+
+  await verificar("Ciclo da matriz · anular o DG negativo e voltar a aguardar o diagnóstico da mesma cobertura", async () => {
+    const { animalId, tentativa, conferirFase, diagnostico } = await prepararCobertura("dgneg");
+    const dg = await diagnostico("NEGATIVO");
+    const vazia = await conferirFase("VAZIA", "Vazia", 1);
+    assert.equal(vazia.gestacao, null);
+    const evidencia = await prisma.interpretacaoReprodutiva.findUniqueOrThrow({
+      where: { id: dg.id }, include: { exame: { include: { resultados: true } } },
+    });
+    assert.equal(evidencia.tentativaId, tentativa.id);
+    assert.equal(evidencia.exame.status, "VALIDO");
+    assert.ok(evidencia.exame.resultados.some(r => r.campo === "CONCLUSAO_GESTACIONAL" && r.valor === "NEGATIVO" && r.vigente));
+    const caminho = "/reproducao/avaliacoes/" + dg.id + "/anulacao";
+    const previa = await consultar(caminho + "/previa", { propriedadeId });
+    assert.equal(previa.animalId, animalId);
+    assert.deepEqual(previa.impedimentos, []);
+    const recibo = await preparar(caminho, {
+      chave: randomUUID(), motivo: "Laudo divergente na conferência do DG", fingerprint: previa.fingerprint,
+    });
+    assert.deepEqual([recibo.id, recibo.status], [dg.id, "ANULADO"]);
+    const exame = await prisma.exameAnimal.findUniqueOrThrow({ where: { id: evidencia.exameId } });
+    assert.deepEqual([exame.animalId, exame.propriedadeId, exame.status], [animalId, propriedadeId, "ANULADO"]);
+    assert.equal(await prisma.gestacaoAnimal.count({ where: { animalId } }), 0);
+    const aguardando = await conferirFase("AGUARDANDO_DIAGNOSTICO", "Aguardando diagnóstico", 1);
+    assert.equal(aguardando.ultimaTentativa.id, tentativa.id);
+  });
+
+  await verificar("Ciclo da matriz · impedir DG negativo durante a gestação e registrar perda pela ficha", async () => {
+    const { animalId, tentativa, fato, conferirFase, diagnostico } = await prepararCobertura("perda");
+    const dg = await diagnostico("POSITIVO");
+    const gestante = await conferirFase("GESTANTE", "Gestante", 1);
+    assert.equal(gestante.gestacao.id, dg.gestacaoId);
+    const recusa = await enviar("/reproducao/avaliacoes", {
+      ...fato(-1), resultado: "NEGATIVO", responsavel: "Veterinária de teste",
+    });
+    assert.equal(recusa.status(), 422);
+    const erro = await recusa.json();
+    assert.equal(erro.campo, "resultado");
+    assert.match(erro.error, /registre a perda ou corrija o diagnóstico/i);
+    await botao(page.getByRole("navigation", { name: "Consultas da matriz" }), "Gestação").click();
+    await botao(page.getByRole("dialog", { name: "Gestação", exact: true }), "Registrar perda").click();
+    const modal = page.getByRole("dialog", { name: "Registrar perda gestacional" });
+    const motivo = "Perda confirmada na avaliação de teste " + sufixo;
+    await modal.getByLabel("Motivo", { exact: true }).fill(motivo);
+    const perda = await gravar(botao(modal, "Registrar perda"), "/reproducao/perdas");
+    assert.equal(perda.id, dg.gestacaoId);
+    const registro = await prisma.gestacaoAnimal.findUniqueOrThrow({ where: { id: dg.gestacaoId } });
+    assert.deepEqual([registro.animalId, registro.propriedadeId, registro.tentativaId], [animalId, propriedadeId, tentativa.id]);
+    assert.deepEqual([registro.tipoEncerramento, registro.motivoEncerramento, registro.encerradaEm.toISOString().slice(0, 10)], ["PERDA", motivo, hoje]);
+    assert.equal(await prisma.partoAnimal.count({ where: { animalId } }), 0);
+    assert.equal(await prisma.lactacaoAnimal.count({ where: { animalId } }), 0);
+    const vazia = await conferirFase("VAZIA", "Vazia", 1);
+    assert.equal(vazia.partos, 0);
+    assert.equal(vazia.contextoTemporal.lactacaoVigente, null);
+  });
+
+  await verificar("Ciclo da matriz · conferir cobertura, gestação, filiação, lactação e ordenha na mesma ficha", async () => {
+    const { animalId, touro, fato, tentativa, conferirFase, diagnostico } = await prepararCobertura("ciclo");
+    const dg = await diagnostico("POSITIVO");
     assert.ok(dg.gestacaoId);
     const gestante = await conferirFase("GESTANTE", "Gestante", 1);
     assert.equal(gestante.gestacao.id, dg.gestacaoId);
