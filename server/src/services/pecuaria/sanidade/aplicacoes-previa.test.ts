@@ -39,6 +39,19 @@ beforeEach(() => {
 const tx = () => mocks.tx as unknown as Prisma.TransactionClient;
 
 describe("preparação compartilhada da aplicação", () => {
+  it.each([["0.003", "L"], ["3", "ML"]] as const)("mantém %s %s na ficha e baixa 3 mL na unidade do estoque", async (dose, unidadeDose) => {
+    mocks.tx.movimentoEstoque.findMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(10) }]);
+    mocks.saldoPartida.mockResolvedValue(new Prisma.Decimal(10));
+    const fato = await criarAplicacaoTx(tx(), { ...input, tarefaId: undefined, dose, unidadeDose }, 7);
+    expect(fato.unidadeDose).toBe(unidadeDose);
+    expect(fato.dose?.toString()).toBe(dose);
+    expect(fato.carenciaLeiteHoras).toBe(0);
+    expect(mocks.tx.movimentoEstoque.create).toHaveBeenCalledTimes(1);
+    expect(mocks.tx.movimentoEstoque.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      tipo: "SAIDA", origem: "SANIDADE", produtoId: "produto", quantidade: new Prisma.Decimal(3),
+    }) });
+  });
+
   it("ordena todas as origens, usos e produtos antes de consumir, mesmo invertendo o conjunto", async () => {
     const itens: AplicacaoInput[] = [
       { ...input, produtoId: "b" }, { ...input, produtoId: "a" },
