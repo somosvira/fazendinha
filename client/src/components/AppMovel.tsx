@@ -4,7 +4,8 @@
  * sistema; aqui muda apenas como se navega entre elas no celular. */
 
 import { useState } from "react";
-import { ArrowLeftRight, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Sparkles, Wallet, Users, Banknote, type LucideIcon } from "lucide-react";
+import { useContagensAvisos } from "../avisos/useContagensAvisos";
+import { ArrowLeftRight, PanelsTopLeft, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Sparkles, Wallet, Users, Banknote, type LucideIcon } from "lucide-react";
 import type { Tab } from "./Shell";
 import { AppFarmPicker } from "./FarmPicker";
 import { UserPicker } from "./Header";
@@ -19,11 +20,13 @@ type ItemApp = { id: Tab; label: string; icone: LucideIcon; ativoEm?: Tab[] };
 const ABAS_PRINCIPAIS: ItemApp[] = [
   { id: "dashboard", label: "Início", icone: Home },
   { id: "lancar", label: "Operações", icone: ArrowLeftRight },
-  { id: "estoque", label: "Estoque", icone: Boxes },
+  { id: "estoque", label: "Estoque", icone: Boxes, ativoEm: ["estoque-avisos"] },
   { id: "assistente", label: "Assistente", icone: Sparkles },
 ];
 
 const ITENS_MAIS: ItemApp[] = [
+  { id: "avisos", label: "Avisos gerais", icone: PanelsTopLeft },
+  { id: "financeiro-avisos", label: "Avisos financeiros", icone: PanelsTopLeft },
   { id: "gastos", label: "Compromissos", icone: CalendarClock },
   { id: "recorrentes", label: "Folha de pagamento", icone: Banknote },
   { id: "pessoas", label: "Pessoas", icone: Users },
@@ -57,6 +60,7 @@ export function AbasApp({ atual, podeVer, onNav }: {
   onNav: (tab: Tab) => void;
 }) {
   const [maisAberto, setMaisAberto] = useState(false);
+  const contagem = useContagensAvisos(atual);
   const principais = ABAS_PRINCIPAIS.filter((item) => podeVer(item.id));
   const mais = ITENS_MAIS.filter((item) => podeVer(item.id));
   const noMais = mais.some((item) => item.id === atual || item.ativoEm?.includes(atual));
@@ -65,8 +69,8 @@ export function AbasApp({ atual, podeVer, onNav }: {
   return (
     <>
       <nav className="app-movel-abas print:hidden" aria-label="Navegação principal">
-        {principais.map(({ id, label, icone: Icone }) => (
-          <button key={id} type="button" className="app-movel-aba" aria-current={atual === id ? "page" : undefined} onClick={() => ir(id)}>
+        {principais.map(({ id, label, icone: Icone, ativoEm }) => (
+          <button key={id} type="button" className="app-movel-aba" aria-current={atual === id || ativoEm?.includes(atual) ? "page" : undefined} onClick={() => ir(id)}>
             <Icone size={22} aria-hidden />
             <span>{label}</span>
           </button>
@@ -79,13 +83,13 @@ export function AbasApp({ atual, podeVer, onNav }: {
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="app-movel-mais gap-0 rounded-t-[16px] p-0">
           <SheetTitle className="app-movel-mais-titulo">Mais</SheetTitle>
-          <SheetDescription className="sr-only">Outras telas do Financeiro</SheetDescription>
+          <SheetDescription className="sr-only">Avisos e outras telas disponíveis</SheetDescription>
           <ul>
             {mais.map(({ id, label, icone: Icone, ativoEm }) => (
               <li key={id}>
                 <button type="button" aria-current={atual === id || ativoEm?.includes(atual) ? "page" : undefined} onClick={() => ir(id)}>
                   <Icone size={20} aria-hidden />
-                  <span>{label}</span>
+                  <span>{label}{contagem(id) != null && <span className="ml-2 tabular-nums">{contagem(id)}</span>}</span>
                   <ChevronRight size={18} aria-hidden />
                 </button>
               </li>

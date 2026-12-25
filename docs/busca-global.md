@@ -2,6 +2,14 @@
 
 A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. Quando os registros encontrados são de mais de uma família, uma segunda linha de mini abas (Todos, Animais, Reprodução, Sanidade, Leite, Nutrição, Financeiro, Estoque, Cadastros, Administração) mostra a contagem de cada família e restringe a lista a ela, sem páginas nem ações. Os registros aparecem agrupados nessa ordem, então o animal vem antes dos fatos e documentos ligados a ele. A família vem do `tipo` em `client/src/lib/searchIndex.ts`; programações seguem a aba de destino. Mudar o termo ou o filtro volta para Todos. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
 
+## Avisos gerenciais
+
+A busca por “avisos” oferece as páginas autorizadas do perfil. **Avisos gerais** abre `/avisos`. **Avisos de estoque**, **Avisos financeiros** e **Avisos da pecuária** abrem `/estoque/avisos`, `/financeiro/avisos` e `/pecuaria/avisos`. Ao trocar entre essas páginas, a navegação conserva sítio, visualização e data. A busca e os filtros da página anterior ficam para trás.
+
+O acesso geral depende de pelo menos uma fonte disponível. Estoque admite quem tem acesso ao Financeiro ou à Pecuária. A consulta financeira exige Compromissos e visualização de valores. A folha depende também das permissões salariais na origem. A página de Pecuária exige acesso a esse eixo. No aplicativo de celular, apenas Estoque e Financeiro podem integrar a consulta geral, conforme as permissões.
+
+Os cartões são condições calculadas que dependem do sítio, da data e das permissões da consulta. Por isso o índice global inclui as páginas e deixa a pesquisa de ocorrências dentro de Avisos. A Central de Alertas da Pecuária mantém sua navegação própria.
+
 ## Relatórios
 
 **Relatórios** abre **Modelos** em `/relatorios`. O atalho **Criar relatório do zero** abre `/relatorios/novo`. A busca e a barra lateral oferecem a central no navegador para contas pessoais ativas com acesso a Pecuária, Financeiro ou administração de acessos. O perfil sem valores pode consultar as fontes permitidas, inclusive Estoque. O servidor confere cada fonte, campo e modelo. O app instalado mantém o recorte de consulta financeira.

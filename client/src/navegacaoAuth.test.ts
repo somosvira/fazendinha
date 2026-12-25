@@ -201,3 +201,33 @@ it("consulta da Pecuária mantém relatórios financeiros e recusa atalhos de la
     expect(podeAcessarCaminho(u, path), path).toBe(false);
   }
 });
+
+describe("acesso aos avisos gerenciais", () => {
+  it("permite consultar sem Gestão e preserva os eixos do perfil", () => {
+    const perfil = { ...usuarioPecuaria, flags: ["restringirGestao"] };
+    expect(podeAcessarTab(perfil, "gerencial")).toBe(false);
+    for (const rota of ["/avisos", "/pecuaria/avisos", "/estoque/avisos"]) {
+      expect(podeAcessarCaminho(perfil, rota)).toBe(true);
+    }
+    expect(podeAcessarCaminho(perfil, "/financeiro/avisos")).toBe(false);
+    expect(podeAcessarCaminho(perfil, "/avisos?filtro=financeiro")).toBe(false);
+    expect(podeAcessarCaminho(perfil, "/pecuaria/avisos?filtro=estoque")).toBe(false);
+  });
+
+  it("exige aba Compromissos e valores para os avisos financeiros", () => {
+    const perfil = { ...usuarioFinanceiro, flags: ["verValores"] };
+    expect(podeAcessarCaminho(usuarioFinanceiro, "/estoque/avisos")).toBe(true);
+    expect(podeAcessarCaminho(usuarioFinanceiro, "/financeiro/avisos")).toBe(false);
+    expect(podeAcessarCaminho({ ...perfil, abas: [] }, "/financeiro/avisos")).toBe(false);
+    expect(podeAcessarCaminho(perfil, "/financeiro/avisos")).toBe(true);
+    expect(podeAcessarCaminho(perfil, "/avisos?filtro=financeiro")).toBe(true);
+    expect(podeAcessarCaminho(perfil, "/pecuaria/avisos")).toBe(false);
+  });
+
+  it("recusa a ponte compartilhada, conta inativa e perfil sem fonte", () => {
+    for (const perfil of [{ ...usuarioPecuaria, id: 0, dono: true }, { ...usuarioPecuaria, status: "INATIVO" }, { ...usuarioPecuaria, areas: [] }]) {
+      expect(podeAcessarCaminho(perfil, "/avisos")).toBe(false);
+      expect(podeAcessarCaminho(perfil, "/estoque/avisos")).toBe(false);
+    }
+  });
+});
