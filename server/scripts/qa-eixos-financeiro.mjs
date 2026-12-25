@@ -120,7 +120,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     await abrir("/estoque?conferir=1");
     await quantidade(a).fill("1");
     await quantidade(b).fill("3");
-    await page.getByLabel("Lote de " + b.nome, { exact: true }).selectOption("novo");
+    await page.getByRole("combobox", { name: "Lote de " + b.nome, exact: true }).click();
+    await page.getByRole("option", { name: "Lote novo", exact: true }).click();
     await page.getByLabel("Validade do lote novo de " + b.nome).fill("2099-06-30");
     await documentar(b, "8");
     const { pedidos, recibo } = await interromper("/estoque/ajustes", async () => {

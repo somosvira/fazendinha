@@ -1,3 +1,4 @@
+import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ClipboardCheck, Minus, Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -210,7 +211,9 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const semValor = alteradas.length - prontas.length;
 
   const editar = (id: string, patch: Partial<Entrada>) => {
-    const mudaLote = patch.lote != null || patch.validade != null;
+    const anterior = entradas[id] ?? ENTRADA_VAZIA;
+    const mudaLote = (patch.lote != null && patch.lote !== anterior.lote)
+      || (patch.validade != null && patch.validade !== anterior.validade);
     if (patch.valor != null && entradas[id]?.saldoEmRevisao != null && mesmoEscopo()) {
       recarregarSaldos();
       if (porId.get(id)?.rastrearPartidas) carregarLotes(id);
@@ -332,11 +335,11 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     if (diferenca < 0 && !possiveis.length) return <p role="alert" className="conferencia-erro">Nenhum lote com saldo neste sítio.</p>;
     return <div className="conferencia-lote">
       <label>{diferenca > 0 ? "Somar no lote" : "Retirar do lote"}
-        <select aria-label={`Lote de ${produto.nome}`} value={escolhido} onChange={e => editar(produto.produtoId, { lote: e.target.value })}>
+        <SelectCampo aria-label={`Lote de ${produto.nome}`} value={escolhido} onValueChange={lote => editar(produto.produtoId, { lote })}>
           {!escolhido && <option value="">Escolha o lote</option>}
           {possiveis.map(l => <option key={l.id} value={l.id}>{nomeLoteProduto(l)} · {quantidadePrincipal(produto, Number(l.saldo))}</option>)}
           {diferenca > 0 && <option value={NOVO_LOTE}>Lote novo</option>}
-        </select>
+        </SelectCampo>
       </label>
       {escolhido === NOVO_LOTE && <label>Validade
         <Input type="date" aria-label={`Validade do lote novo de ${produto.nome}`} value={entrada.validade} onChange={e => editar(produto.produtoId, { validade: e.target.value })} />

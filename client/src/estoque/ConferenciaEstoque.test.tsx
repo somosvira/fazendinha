@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { alterarControle } from "@/lib/controles.fixture";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConferenciaEstoque, diferencaDaLinha, lerNumero } from "./ConferenciaEstoque";
@@ -225,9 +226,12 @@ describe("conferência rápida do estoque", () => {
     render(<ConferenciaEstoque saldos={[saldo({ rastrearPartidas: true, nome: "Ganaseg" })]} onConfirmado={vi.fn()} autoFoco={false} />);
     expect(screen.queryByRole("button", { name: "Ajustar por lote" })).toBeNull();
     fireEvent.change(screen.getByRole("textbox", { name: "Somar ou retirar de Ganaseg" }), { target: { value: "-1" } });
-    const seletor = await screen.findByRole("combobox", { name: "Lote de Ganaseg" }) as HTMLSelectElement;
-    expect(seletor.value).toBe("l1");
-    expect(within(seletor).queryByRole("option", { name: /Lote vazio/ })).toBeNull();
+    const seletor = await screen.findByRole("combobox", { name: "Lote de Ganaseg" }) as HTMLButtonElement;
+    expect(seletor.textContent).toContain("Lote março");
+    fireEvent.click(seletor);
+    await screen.findByRole("option", { name: /Lote março/ });
+    expect(screen.queryByRole("option", { name: /Lote vazio/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await aguardarPrevia();
     await waitFor(() => expect((screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
@@ -245,15 +249,15 @@ describe("conferência rápida do estoque", () => {
     vi.mocked(confirmarAjusteConferencia).mockResolvedValue({ id: "m1", operacaoId: "o1", saldoAnterior: 2, quantidadeContada: 5, diferenca: 3, valorTotal: 82.5, custoUnitario: 27.5 });
     render(<ConferenciaEstoque saldos={[saldo({ rastrearPartidas: true, nome: "Ganaseg" })]} onConfirmado={vi.fn()} autoFoco={false} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Somar ou retirar de Ganaseg" }), { target: { value: "3" } });
-    const seletor = await screen.findByRole("combobox", { name: "Lote de Ganaseg" }) as HTMLSelectElement;
-    expect(seletor.value).toBe("");
+    const seletor = await screen.findByRole("combobox", { name: "Lote de Ganaseg" }) as HTMLButtonElement;
+    expect(seletor.textContent).toContain("Escolha o lote");
     await aguardarPrevia();
     expect(screen.getByText(/1 com pendência/)).toBeTruthy();
-    fireEvent.change(seletor, { target: { value: "l1" } });
+    await alterarControle(seletor, { target: { value: "l1" } });
     await aguardarPrevia();
     expect(previaAjusteEstoque).toHaveBeenLastCalledWith(expect.objectContaining({ partidas: [{ partidaId: "l1", quantidade: 3 }] }), expect.any(AbortSignal));
     vi.mocked(previaAjusteEstoque).mockImplementation(async dados => previa({ semBase: true, diferenca: 3, valorTotal: dados.custoUnitario == null ? null : dados.custoUnitario * 3 }));
-    fireEvent.change(seletor, { target: { value: "novo" } });
+    await alterarControle(seletor, { target: { value: "novo" } });
     fireEvent.change(screen.getByLabelText("Validade do lote novo de Ganaseg"), { target: { value: "2027-06-30" } });
     const revisar = screen.getByRole("button", { name: "Revisar e confirmar" }) as HTMLButtonElement;
     expect(revisar.disabled).toBe(true);
