@@ -85,6 +85,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
     : [], [consultaExtratoConta, privacidade, selecionada, sitio]); const [erro, setErro] = useState<string | null>(null); const [transferindo, setTransferindo] = useState(false); const [origemId, setOrigemId] = useState(""); const [destinoId, setDestinoId] = useState(""); const [valor, setValor] = useState("");
   const [dataTransferencia, setDataTransferencia] = useState(hoje);
   const transferenciaEmCurso = useRef(false);
+  const intencaoTransferencia = useRef<{ assinatura: string; chave: string } | null>(null);
   const [registrandoTransferencia, setRegistrandoTransferencia] = useState(false);
   const fecharTransferencia = () => { if (!transferenciaEmCurso.current) setTransferindo(false); };
   const [aba, setAba] = useState<AbaContas>(abaDaUrl);
@@ -188,7 +189,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
     return <PaginaFinanceira><PageHeader titulo="Contas e extratos" /><p role="status">Este sítio não usa contas e extratos.</p>{mostraBalanco && <Button secondary className="mt-3" onClick={() => onNav("balanco")}>Abrir balanço</Button>}</PaginaFinanceira>;
   }
   if (!config) return <PaginaSemDados titulo="Contas e extratos" label="Carregando contas" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
-  const coberturaParcial = Object.values(privacidade?.modos ?? config.modosPorPropriedade ?? {}).includes("GASTOS");
+  const coberturaParcial = sitio == null && Object.values(privacidade?.modos ?? config.modosPorPropriedade ?? {}).includes("GASTOS");
   const contasDoSaldo = config.contas.filter(c => c.ativo && c.incluirNoSaldoGeral);
   const saldoGeral = somarSaldos(contasDoSaldo);
   const contasBase = config.contas.filter(c => {
@@ -214,7 +215,11 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
     setRegistrandoTransferencia(true);
     setErro(null);
     try {
-      await transferir({ contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas", ...(origem.propriedadeId != null ? { propriedadeId: origem.propriedadeId } : {}) });
+      const dados = { contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas", ...(origem.propriedadeId != null ? { propriedadeId: origem.propriedadeId } : {}) };
+      const assinatura = JSON.stringify(dados);
+      if (intencaoTransferencia.current?.assinatura !== assinatura) intencaoTransferencia.current = { assinatura, chave: crypto.randomUUID() };
+      await transferir({ ...dados, chave: intencaoTransferencia.current.chave });
+      intencaoTransferencia.current = null;
       setTransferindo(false); setOrigemId(""); setDestinoId(""); setValor(""); setDataTransferencia(hoje());
       await carregar();
     } catch (e) {

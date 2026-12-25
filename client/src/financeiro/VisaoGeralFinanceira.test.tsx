@@ -5,6 +5,7 @@ import { baseFinanceiraVazia } from "./dashboard.fixture";
 import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
 import { descartarRascunhoOperacao, listarLancamentosRealizados, obterRascunhoOperacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
+import { setPropriedadeAtiva } from "../propriedadeScope";
 
 vi.mock("./novo-api", () => ({
   obterDashboardFinanceiro: vi.fn().mockResolvedValue({
@@ -76,9 +77,9 @@ describe("Visão geral — período global", () => {
   it("preserva o recorte da fonte do assistente ao abrir e ao navegar na mesma tela", async () => {
     window.history.replaceState(null, "", "/financeiro?inicio=2026-09-01&fim=2026-09-30");
     render(<VisaoGeralFinanceira onNav={vi.fn()} />);
-    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenCalledWith("2026-09-01", "2026-09-30"));
+    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenCalledWith("2026-09-01", "2026-09-30", { base: false }));
     act(() => { window.history.pushState(null, "", "/financeiro?inicio=2026-08-01&fim=2026-08-31"); window.dispatchEvent(new PopStateEvent("popstate")); });
-    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenCalledWith("2026-08-01", "2026-08-31"));
+    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenCalledWith("2026-08-01", "2026-08-31", { base: false }));
   });
   it("recarrega toda a visão em uma consulta, preserva os dados anteriores durante a atualização e ignora respostas atrasadas", async () => {
     const snapshot = (total: string): DashboardFinanceiro => ({ periodo: { inicio: "2026-01-01", fim: "2026-12-31" }, saldoGeral: "0", contas: [], realizado: { entradas: total, saidas: "0", resultado: total }, fluxo: [], compromissos: { aPagar: "0", aReceber: "0" }, despesasPorCategoria: [], proximosCompromissos: [], base: { ...baseFinanceiraVazia(), volumeEconomico: total, porTipo: [{ tipo: "VENDA", valor: total }] } });
@@ -139,6 +140,35 @@ describe("Visão geral — grid operacional", () => {
     expect(screen.getByRole("table", { name: "Compromissos do período" }).querySelectorAll("tbody tr")).toHaveLength(5);
     expect(screen.queryByRole("tab", { name: /Próximos 7 dias/ })).toBeNull();
   });
+});
+
+it("indica saldo parcial apenas no consolidado que combina Gastos e Contas", async () => {
+  const aviso = "Saldo apenas dos sítios que usam Contas e extratos.";
+  const cobertura = { modosPorPropriedade: { 1: "CONTAS", 2: "GASTOS" } } as const;
+  try {
+    for (const sitio of [null, 1, 2, null]) {
+      setPropriedadeAtiva(sitio);
+      vi.mocked(obterDashboardFinanceiro).mockResolvedValueOnce({
+        periodo: { inicio: "2026-12-01", fim: "2026-12-31" }, saldoGeral: sitio === 2 ? null : "3200",
+        contas: sitio === 2 ? [] : [{ id: uid(1), nome: "Conta da sede", propriedadeId: 1, tipo: "BANCO", instituicao: null, identificacao: null,
+          saldoAbertura: "3200", dataSaldoAbertura: "2026-12-01", saldoAtual: "3200", incluirNoSaldoGeral: true, ativo: true, temMovimentos: false }],
+        realizado: { entradas: "0", saidas: "0", resultado: "0" }, fluxo: [], compromissos: { aPagar: "0", aReceber: "0" },
+        despesasPorCategoria: [], base: baseFinanceiraVazia(), proximosCompromissos: [],
+      });
+      const { unmount } = render(<VisaoGeralFinanceira onNav={vi.fn()} mostraContas={sitio !== 2} cobertura={cobertura} />);
+      await screen.findByRole("button", { name: "Ver a pagar" });
+      expect(Boolean(screen.queryByText(aviso))).toBe(sitio == null);
+      expect(Boolean(screen.queryByText("Contas e disponibilidade"))).toBe(sitio !== 2);
+      expect(screen.queryAllByText(/R\$\s*3\.200,00/)).toHaveLength(sitio === 2 ? 0 : 2);
+      unmount();
+    }
+    setPropriedadeAtiva(null);
+    render(<VisaoGeralFinanceira onNav={vi.fn()} cobertura={{ modosPorPropriedade: { 1: "CONTAS" } }} />);
+    await screen.findByText("Contas e disponibilidade");
+    expect(screen.queryByText(aviso)).toBeNull();
+  } finally {
+    setPropriedadeAtiva(null);
+  }
 });
 
 it("reúne os indicadores realizados no topo e abre a lista de compromissos sem navegar", async () => {

@@ -4,6 +4,7 @@ import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
+  executeRaw: vi.fn(),
   periodo: vi.fn(),
   transacaoFindFirst: vi.fn(),
   transacaoFindUniqueOrThrow: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   compromissoUpdateMany: vi.fn(),
   liquidacaoCreate: vi.fn(),
   operacaoFindFirst: vi.fn(),
+  operacaoCreate: vi.fn(),
   operacaoUpdate: vi.fn(),
   movimentoEstoqueCreate: vi.fn(),
   movimentoEstoqueUpdate: vi.fn(),
@@ -32,13 +34,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../estoque/valorizacao.js", () => ({ travarValorizacaoTx: vi.fn(), registrarInversoValorizadoTx: vi.fn(), planejarSaidaTx: vi.fn(), registrarEntradaValorizadaTx: vi.fn(), registrarSaidaValorizadaTx: vi.fn() }));
 vi.mock("../../db.js", () => {
   const tx = {
-      $executeRaw: vi.fn().mockResolvedValue(0),
+    $executeRaw: mocks.executeRaw,
     periodoFinanceiro: { findUnique: mocks.periodo },
     propriedade: { findUnique: mocks.configuracao },
     transacaoFinanceira: { findFirst: mocks.transacaoFindFirst, findUniqueOrThrow: mocks.transacaoFindUniqueOrThrow, create: mocks.transacaoCreate, update: mocks.transacaoUpdate },
     compromissoFinanceiro: { findUniqueOrThrow: mocks.compromissoFindUniqueOrThrow, findUnique: mocks.compromissoFindUnique, update: mocks.compromissoUpdate, updateMany: mocks.compromissoUpdateMany },
     liquidacao: { create: mocks.liquidacaoCreate },
-    operacao: { findFirst: mocks.operacaoFindFirst, update: mocks.operacaoUpdate },
+    operacao: { findFirst: mocks.operacaoFindFirst, update: mocks.operacaoUpdate, create: mocks.operacaoCreate },
     movimentoConta: { findMany: vi.fn().mockResolvedValue([]) },
     movimentoEstoque: { findMany: vi.fn().mockResolvedValue([]), create: mocks.movimentoEstoqueCreate, update: mocks.movimentoEstoqueUpdate },
     auditoriaFinanceira: { create: mocks.auditoriaCreate, findFirst: mocks.auditoriaFindFirst },
@@ -59,6 +61,7 @@ const decimal = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.executeRaw.mockResolvedValue(0);
   mocks.queryRaw.mockResolvedValue([{ id: uid(5) }]); // bloqueio FOR NO KEY UPDATE encontra a linha
   mocks.periodo.mockResolvedValue(null); // sem PeriodoFinanceiro cadastrado = mês aberto
   mocks.configuracao.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: [] });
@@ -158,6 +161,40 @@ describe("estornarTransacao", () => {
 
     expect(mocks.compromissoUpdate).toHaveBeenCalledWith({ where: { id: uid(77) }, data: { status: "LIQUIDADO" } });
   });
+});
+
+it("reenvia uma transferência sem duplicar movimentos e recusa outra intenção, sítio ou autor", async () => {
+  mocks.contaFindFirst.mockResolvedValue({ ativo: true });
+  mocks.operacaoCreate.mockResolvedValue({ id: uid(20), descricao: "Transferência entre contas" });
+  const dados = { chave: uid(55), data: new Date("2026-09-20"), contaOrigemId: uid(1), contaDestinoId: uid(2), valor: 1000, propriedadeId: 1, usuarioId: 7 };
+  // Simula a espera pelo primeiro commit. A segunda transação não pode
+  // consultar o recibo antes de adquirir o mesmo bloqueio.
+  let liberar!: () => void;
+  const bloqueio = new Promise<void>(resolve => { liberar = resolve; });
+  mocks.executeRaw.mockResolvedValueOnce(0).mockReturnValueOnce(bloqueio);
+  const primeira = transferir(dados);
+  const segunda = transferir(dados);
+  const recibo = await primeira;
+  expect(mocks.executeRaw.mock.calls[0][0].join("")).toContain("pg_advisory_xact_lock");
+  expect(mocks.executeRaw.mock.calls[1]).toEqual(mocks.executeRaw.mock.calls[0]);
+  expect(mocks.auditoriaFindFirst).toHaveBeenCalledOnce();
+  mocks.transacaoFindUniqueOrThrow.mockResolvedValue(recibo);
+  mocks.auditoriaFindFirst.mockResolvedValue(mocks.auditoriaCreate.mock.calls[0][0].data);
+  liberar();
+  await expect(segunda).resolves.toEqual(recibo);
+  expect(mocks.transacaoFindUniqueOrThrow).toHaveBeenCalledWith(expect.objectContaining({ where: { id: recibo.id, propriedadeId: 1 } }));
+  for (const troca of [{ valor: 1001 }, { propriedadeId: 2 }, { usuarioId: 8 }]) {
+    await expect(transferir({ ...dados, ...troca })).rejects.toMatchObject({ code: "CONFLITO" });
+  }
+  expect(mocks.operacaoCreate).toHaveBeenCalledOnce();
+  expect(mocks.transacaoCreate).toHaveBeenCalledOnce();
+  expect(mocks.transacaoCreate.mock.calls[0][0].data.movimentos.create).toMatchObject([
+    { contaId: uid(1), direcao: "SAIDA" }, { contaId: uid(2), direcao: "ENTRADA" },
+  ]);
+  expect(mocks.auditoriaCreate).toHaveBeenCalledOnce();
+  mocks.auditoriaFindFirst.mockResolvedValue(null);
+  await transferir({ ...dados, chave: uid(56) });
+  expect(mocks.transacaoCreate).toHaveBeenCalledTimes(2);
 });
 
 describe("escritas financeiras no modo Gastos", () => {

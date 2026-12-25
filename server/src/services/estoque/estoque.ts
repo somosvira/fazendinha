@@ -4,6 +4,7 @@ import { prisma } from "../../db.js";
 import { Prisma, UnidadeMedida, type OrigemMovimentoEstoque, type TipoMovimento } from "@prisma/client";
 import { z } from "zod";
 import { custoMedioDaBase, type BaseCusto } from "./estoque.calc.js";
+import { reservarConfirmacaoTx } from "../financeiro/idempotencia.js";
 import { auditar } from "../financeiro/regras.js";
 import { propriedadePrincipalId, escopoPadraoLeitura } from "../propriedade.js";
 import { filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
@@ -12,7 +13,7 @@ import { resolverCentroSaida } from "./centro.calc.js";
 import { rotuloUnidade } from "./unidades.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 import { planejarSaidaTx, registrarEntradaValorizadaTx, registrarSaidaValorizadaTx, registrarInversoValorizadoTx, saldosBasesTx, travarValorizacaoTx, ValorizacaoError } from "./valorizacao.js";
-import { conferirSaldoEstornoPartidasTx, idsGrupoPartidaTx, prepararPartidasTx } from "./partidas.js";
+import { buscarGrupoValidadeTx, conferirQuantidadesPartidas, conferirSaldoEstornoPartidasTx, idsGrupoPartidaTx, prepararPartidasTx, resolverLotePrincipalTx } from "./partidas.js";
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
@@ -83,8 +84,11 @@ export const previaAjusteSchema = z.object({
   data: naoFutura.optional(),
   propriedadeId: z.number().int().positive().optional(),
   custoUnitario: custoPrimeiraEntrada.custoUnitario,
+  // A conferência rápida escolhe um lote por produto. Sem escolha, o valor é estimado.
+  partidas: distribuicaoPartidasSchema.unwrap().max(1).optional(),
 }).superRefine(umaQuantidade);
 export const ajusteContagemSchema = z.object({
+  chave: z.string().uuid().optional(),
   produtoId: z.string().uuid(),
   quantidadeContada: quantidadeAjusteSchema(false, true).optional(),
   diferenca: quantidadeAjusteSchema(true, false).optional(),
@@ -707,9 +711,8 @@ async function saldoAjusteTx(tx: Prisma.TransactionClient, produtoId: string, pr
 
 /**
  * Prévia da conferência rápida, sem gravar nada: saldo novo e o valor que o ajuste moverá,
- * pelas mesmas bases que `registrarMovimentoTx` usa. Produto com lotes sai pela média do
- * conjunto (`estimado`), porque o valor exato depende dos lotes escolhidos. Produto sem base
- * de valor devolve `semBase` e só tem valor com o custo informado.
+ * pelas mesmas bases que `registrarMovimentoTx` usa. A média do conjunto é apenas
+ * uma estimativa enquanto não há lote escolhido. Lote sem base exige valor documentado.
  */
 export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & { propriedadeId: number }) {
   const data = resolverDataFisica(input.data);
@@ -726,10 +729,23 @@ export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & {
     if (saldo.plus(delta).isNegative()) return { ...resposta, impedimento: `A retirada passa do saldo: há ${saldo.toNumber().toLocaleString("pt-BR")} no estoque.` };
     try {
       let valor: Prisma.Decimal;
-      if (delta.isNegative() && !produto.rastrearPartidas) {
-        valor = (await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, quantidade: delta.abs(), data, partidas: [] })).valorTotal.negated();
+      const escolha = input.partidas?.[0];
+      let loteId: string | undefined;
+      if (escolha) {
+        if (!produto.rastrearPartidas) throw new EstoqueError("VALIDACAO", "Este Produto não controla lotes");
+        conferirQuantidadesPartidas([escolha], delta, { negativo: delta.isNegative() });
+        if (delta.isNegative() && !escolha.partidaId) throw new EstoqueError("VALIDACAO", "Selecione um lote existente para a saída");
+        loteId = escolha.partidaId
+          ? (await resolverLotePrincipalTx(tx, escolha.partidaId, produto.id)).id
+          : (await buscarGrupoValidadeTx(tx, produto.id, escolha)).existente?.id;
+        resposta.estimado = false;
+      }
+      if (delta.isNegative() && (!produto.rastrearPartidas || loteId)) {
+        const partidas = loteId ? [{ partidaId: loteId, quantidade: delta.abs() }] : [];
+        valor = (await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, quantidade: delta.abs(), data, partidas })).valorTotal.negated();
       } else {
-        const bases = await saldosBasesTx(tx, produto.id, input.propriedadeId, data);
+        const saldos = await saldosBasesTx(tx, produto.id, input.propriedadeId, data);
+        const bases = escolha ? saldos.filter(b => loteId && b.partidaId === loteId) : saldos;
         const quantidadeBase = bases.reduce((q, b) => q.plus(b.quantidade), new Prisma.Decimal(0));
         if (!quantidadeBase.gt(0)) {
           if (delta.isNegative()) return { ...resposta, impedimento: "Este produto não tem valor registrado para dar saída." };
@@ -747,6 +763,10 @@ export async function previaAjuste(input: z.infer<typeof previaAjusteSchema> & {
   });
 }
 
+type ReciboContagem = Awaited<ReturnType<typeof registrarMovimentoTx>> & {
+  saldoAnterior: number; quantidadeContada: number; diferenca: number;
+};
+
 export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema> & { usuarioId?: number | null }) {
   const data = resolverDataFisica(input.data);
   if (!data) throw new EstoqueError("VALIDACAO", "Informe uma data válida até hoje.", "data");
@@ -754,6 +774,12 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
   if (propriedadeId == null) throw new EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
   try {
     return await transacaoValidada(async tx => {
+      const confirmacao = await reservarConfirmacaoTx(tx, "AJUSTE_CONTAGEM", { ...input, propriedadeId },
+        () => new EstoqueError("CONFLITO", "Chave de reenvio usada com outros dados. Confira o ajuste antes de confirmar novamente."));
+      if (confirmacao?.anterior) {
+        // O saldo pode ter mudado desde a gravação. Devolva o efeito do ajuste original.
+        return (confirmacao.anterior.estadoPosterior as { recibo: ReciboContagem }).recibo;
+      }
       await travarValorizacaoTx(tx, [input.produtoId]);
       const produto = await tx.produto.findFirst({ where: { id: input.produtoId, ativo: true }, include: {
         produtoCatalogo: { select: selecionarEmbalagemCatalogo },
@@ -768,11 +794,13 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
       if (!quantidadeEstoqueRepresentavel(delta, { permiteNegativo: true })) throw new EstoqueError("VALIDACAO", "A diferença excede o limite permitido para um ajuste.", "quantidadeContada");
       const resultado = await registrarMovimentoTx(tx, { produtoId: input.produtoId, tipo: "AJUSTE", quantidade: delta.toNumber(), data, observacao: input.observacao, centroCustoId: input.centroCustoId, partidas: input.partidas,
         custoUnitario: input.custoUnitario, referenciaValor: input.referenciaValor, evidenciaValor: input.evidenciaValor }, propriedadeId, input.usuarioId);
+      const recibo = { ...resultado, saldoAnterior: saldo.toNumber(), quantidadeContada: contada.toNumber(), diferenca: delta.toNumber() };
       await auditar(tx, { entidade: "Operacao", entidadeId: resultado.operacaoId, acao: "AJUSTE_CONTAGEM", usuarioId: input.usuarioId, motivo: input.observacao,
         antes: { produtoId: produto.id, propriedadeId, quantidade: saldo.toNumber() },
         depois: { quantidade: contada.toNumber(), diferenca: delta.toNumber(), movimentoId: resultado.id, valorTotal: resultado.valorTotal,
+          ...(confirmacao ? { ...confirmacao.identidade, recibo } : {}),
           ...(input.contagemEmbalagem ? { contagemEmbalagem: input.contagemEmbalagem } : {}) } });
-      return { ...resultado, saldoAnterior: saldo.toNumber(), quantidadeContada: contada.toNumber(), diferenca: delta.toNumber() };
+      return recibo;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (error) {
     if (conflitoTransacaoValidada(error)) throw new EstoqueError("CONFLITO", "O estoque mudou durante a confirmação. Atualize o saldo e tente novamente.");

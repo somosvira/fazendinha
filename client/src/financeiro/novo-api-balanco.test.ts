@@ -2,12 +2,21 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { clearSessao, setSessao } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
-import { listarLancamentosBalanco, listarLancamentosRealizados, obterDetalheLancamentoBalanco } from "./novo-api";
+import { obterDashboardFinanceiro, listarLancamentosBalanco, listarLancamentosRealizados, obterDetalheLancamentoBalanco } from "./novo-api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   clearSessao();
   sessionStorage.clear();
+});
+
+it("pede o painel resumido explicitamente e mantém o contrato padrão completo", async () => {
+  const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+  vi.stubGlobal("fetch", fetch);
+  await obterDashboardFinanceiro("2026-12-01", "2026-12-31", { base: false });
+  await obterDashboardFinanceiro("2026-12-01", "2026-12-31");
+  expect(fetch).toHaveBeenNthCalledWith(1, "/api/financeiro/dashboard?inicio=2026-12-01&fim=2026-12-31&base=0", expect.anything());
+  expect(fetch).toHaveBeenNthCalledWith(2, "/api/financeiro/dashboard?inicio=2026-12-01&fim=2026-12-31", expect.anything());
 });
 
 it("preserva o escopo solicitado do Balanço independentemente da seleção global", async () => {

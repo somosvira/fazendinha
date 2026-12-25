@@ -227,9 +227,34 @@ it("confirma a transferência pelo rodapé associado ao formulário", async () =
   fireEvent.change(within(dialogo).getByLabelText("Data da transferência"), { target: { value: "2026-09-10" } });
   fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar transferência" }));
   await waitFor(() => expect(transferir).toHaveBeenCalledWith({
-    contaOrigemId: uid(1), contaDestinoId: uid(2), valor: 25, data: "2026-09-10", descricao: "Transferência entre contas",
+    chave: expect.any(String), contaOrigemId: uid(1), contaDestinoId: uid(2), valor: 25, data: "2026-09-10", descricao: "Transferência entre contas",
   }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova transferência" })).toBeNull());
+});
+
+it("repete a chave se perder a resposta e cria outra para uma transferência deliberada igual", async () => {
+  vi.mocked(transferir).mockRejectedValueOnce(new Error("Resposta perdida")).mockResolvedValue({ id: uid(90) });
+  render(<ContasFinanceiras onNav={vi.fn()} />);
+  const preencher = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Transferir" }));
+    const modal = within(screen.getByRole("dialog", { name: "Nova transferência" }));
+    await alterarControle(modal.getByLabelText("Conta de origem"), { target: { value: uid(1) } });
+    await alterarControle(modal.getByLabelText("Conta de destino"), { target: { value: uid(2) } });
+    fireEvent.change(modal.getByLabelText("Valor"), { target: { value: "1000" } });
+    return modal.getByRole("button", { name: "Registrar transferência" });
+  };
+  const confirmar = await preencher();
+  fireEvent.click(confirmar);
+  await waitFor(() => expect((confirmar as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(confirmar);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(await preencher());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const chamadas = vi.mocked(transferir).mock.calls.map(([dados]) => dados as { chave: string });
+  expect(chamadas).toHaveLength(3);
+  expect(chamadas[0].chave).toBeTruthy();
+  expect(chamadas[1]).toEqual(chamadas[0]);
+  expect(chamadas[2].chave).not.toBe(chamadas[0].chave);
 });
 
 it("mantém o saldo geral independente da consulta e preserva busca ao alternar abas", async () => {

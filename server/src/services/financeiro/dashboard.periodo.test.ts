@@ -9,7 +9,7 @@ vi.mock("../../db.js", () => ({ prisma: {
 vi.mock("./lancamentos-realizados.js", () => ({ consultarLancamentosRealizados: mocks.movimentos }));
 vi.mock("./configuracao-gastos.js", async importar => ({ ...await importar<typeof import("./configuracao-gastos.js")>(), temPropriedadeComContas: vi.fn().mockResolvedValue(true) }));
 vi.mock("./contas.js", () => ({ resumoSaldos: mocks.saldos }));
-import { obterDashboard } from "./dashboard.js";
+import { obterDashboard, obterResumoDashboard } from "./dashboard.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { uid } from "../../lib/uid.fixture.js";
 const dinheiro = (valor: string) => new Prisma.Decimal(valor);
@@ -21,6 +21,21 @@ beforeEach(() => {
   mocks.operacoes.mockResolvedValue([]); mocks.saldos.mockResolvedValue({ saldoGeral: dinheiro("1234.56"), contas: [] });
 });
 describe("dashboard no período global", () => {
+  it("entrega o mesmo painel sem os cinco diagnósticos e mantém a leitura de gastos por tipo", async () => {
+    mocks.operacoes.mockImplementation(async ({ by }) => by[0] === "tipo" ? [{ tipo: "COMPRA_ESTOQUE", _sum: { valorTotal: dinheiro("120") }, _count: 2 }] : []);
+    const { base, ...completo } = await obterDashboard(7, inicio, fim, false);
+    expect(base.porTipo).toHaveLength(1);
+    vi.clearAllMocks();
+    const resumo = await obterResumoDashboard(7, inicio, fim, false);
+    expect(resumo).toEqual(completo);
+    expect(resumo.gastosContratados.toString()).toBe("120");
+    expect(mocks.saldos).toHaveBeenCalledWith(7, false);
+    expect(mocks.operacoes).toHaveBeenCalledOnce();
+    expect(mocks.operacoes).toHaveBeenCalledWith(expect.objectContaining({ by: ["tipo"] }));
+    expect(mocks.count).not.toHaveBeenCalled();
+    expect(mocks.transacoes).not.toHaveBeenCalled();
+  });
+
   it("usa o mesmo intervalo e propriedade em fatos, vencimentos, transações e movimentos", async () => {
     const dashboard = await obterDashboard(7, inicio, fim);
     expect(mocks.movimentos).toHaveBeenCalledWith(expect.anything(), 7, inicio, fim, false, true);

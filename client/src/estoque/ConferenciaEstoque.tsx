@@ -8,14 +8,16 @@ import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { podeVerValoresFinanceiros } from "@/financeiro/permissoes";
 import { brl, Button, ErrorBox } from "../financeiro/financeiro-ui";
 import { getUsuario } from "../lib/auth";
-import { confirmarAjusteConferencia, listarPartidasProduto, previaAjusteEstoque, type LoteProdutoDTO, type PreviaAjusteDTO, type SaldoDTO } from "./api";
+import { getPropriedadeAtiva } from "../propriedadeScope";
+import { ApiError, type AjusteConferenciaInput, confirmarAjusteConferencia, listarPartidasProduto, previaAjusteEstoque, type LoteProdutoDTO, type PreviaAjusteDTO, type SaldoDTO } from "./api";
 import { nomeLoteProduto } from "./SelecaoPartidas";
 import { exigeContagemInteira, fatorEmbalagem, nomeEmbalagem, nomeUnidadeBase, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
 import "./conferencia-estoque.css";
 
 export type ModoConferencia = "DIFERENCA" | "CONTAGEM";
 /** lote: id do lote, NOVO_LOTE para uma entrada em lote novo, vazio = ainda não escolhido. */
-type Entrada = { valor: string; custo: string; origem: string; lote: string; validade: string };
+type Tentativa = { dados: AjusteConferenciaInput; produto: SaldoDTO; previa: PreviaAjusteDTO; lote: string };
+type Entrada = { valor: string; custo: string; origem: string; lote: string; validade: string; reenvio?: Tentativa };
 type LotesProduto = LoteProdutoDTO[] | "carregando" | { erro: string };
 type Resultado = { ok: true; operacaoNumero?: number; saldoNovo: number } | { ok: false; erro: string };
 
@@ -82,13 +84,15 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const [modo, setModo] = useState<ModoConferencia>("DIFERENCA");
   const [busca, setBusca] = useState("");
   const [entradas, setEntradas] = useState<Record<string, Entrada>>({});
-  const [previas, setPrevias] = useState<Record<string, PreviaAjusteDTO | "carregando">>({});
+  const [previas, setPrevias] = useState<Record<string, { chave: string; previa: PreviaAjusteDTO }>>({});
   const [resultados, setResultados] = useState<Record<string, Resultado>>({});
   const [revisando, setRevisando] = useState(false);
   const [justificativa, setJustificativa] = useState(() => `Conferência ${hojeCurto()}${getUsuario()?.nome ? ` · ${getUsuario()!.nome}` : ""}`);
   const [lotes, setLotes] = useState<Record<string, LotesProduto>>({});
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
+  const emCurso = useRef(false);
+  const [escopo] = useState(() => ({ usuario: getUsuario()?.id, sitio: getPropriedadeAtiva() }));
   const campos = useRef(new Map<string, HTMLInputElement>());
   // Um produto só (vindo da ficha): o campo já abre pronto para digitar.
   const unico = produtoIds?.length === 1 ? produtoIds[0] : null;
@@ -106,12 +110,12 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
 
   // Linhas com diferença, na ordem da lista (a revisão e o envio seguem a mesma ordem).
   const alteradas = useMemo(() => Object.entries(entradas)
-    .map(([id, entrada]) => { const produto = porId.get(id); const diferenca = produto ? diferencaDaLinha(produto, modo, entrada.valor) : null; return produto && diferenca != null ? { produto, entrada, diferenca } : null; })
+    .map(([id, entrada]) => { const produto = entrada.reenvio?.produto ?? porId.get(id); const diferenca = produto ? diferencaDaLinha(produto, modo, entrada.valor) : null; return produto && diferenca != null ? { produto, entrada, diferenca } : null; })
     .filter((linha): linha is NonNullable<typeof linha> => !!linha)
     .sort((a, b) => a.produto.nome.localeCompare(b.produto.nome, "pt-BR")), [entradas, porId, modo]);
 
   // Produto com lotes: carrega os lotes do sítio quando a linha muda pela primeira vez.
-  const comLotes = alteradas.filter(l => l.produto.rastrearPartidas).map(l => l.produto.produtoId).join(",");
+  const comLotes = alteradas.filter(l => l.produto.rastrearPartidas && !l.entrada.reenvio).map(l => l.produto.produtoId).join(",");
   useEffect(() => {
     for (const id of comLotes ? comLotes.split(",") : []) {
       if (lotes[id] && !(typeof lotes[id] === "object" && "erro" in (lotes[id] as object))) continue;
@@ -141,25 +145,41 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   };
 
   // Prévia no servidor com atraso curto: o valor sai da mesma regra que grava o ajuste.
-  const chavePrevias = JSON.stringify(alteradas.map(l => [l.produto.produtoId, l.diferenca, saldoConferido(l.produto), custoPorBase(l.produto, l.entrada.custo)]));
+  const consultas = alteradas.flatMap(({ produto, entrada, diferenca }) => {
+    if (entrada.reenvio || saldoConferido(produto) + diferenca < 0) return [];
+    const partidas = partidasDaLinha(produto, entrada, diferenca);
+    if (produto.rastrearPartidas && !partidas) return [];
+    const custo = custoPorBase(produto, entrada.custo);
+    const dados = { produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca,
+      ...(partidas ? { partidas } : {}), ...(custo != null ? { custoUnitario: custo } : {}) };
+    return [{ dados, chave: JSON.stringify(dados) }];
+  });
+  const chaves = new Map(consultas.map(c => [c.dados.produtoId, c.chave]));
+  const chavePrevias = JSON.stringify(consultas.map(c => c.chave));
   useEffect(() => {
-    if (!alteradas.length) { setPrevias({}); return; }
+    if (!consultas.length) { setPrevias({}); return; }
     const controle = new AbortController();
     const temporizador = window.setTimeout(() => {
-      for (const { produto, entrada, diferenca } of alteradas) {
-        const custo = custoPorBase(produto, entrada.custo);
-        setPrevias(atual => ({ ...atual, [produto.produtoId]: "carregando" }));
-        previaAjusteEstoque({ produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca, ...(custo != null ? { custoUnitario: custo } : {}) }, controle.signal)
-          .then(previa => setPrevias(atual => ({ ...atual, [produto.produtoId]: previa })))
-          .catch(falha => { if (!controle.signal.aborted) setPrevias(atual => ({ ...atual, [produto.produtoId]: { saldoAnterior: saldoConferido(produto), saldoNovo: saldoConferido(produto) + diferenca, diferenca, saldoMudou: false, semBase: false, estimado: false, valorTotal: null, custoUnitario: null, impedimento: falha instanceof Error ? falha.message : String(falha) } })); });
+      for (const { dados, chave } of consultas) {
+        const receber = (previa: PreviaAjusteDTO) => {
+          if (!controle.signal.aborted) setPrevias(atual => ({ ...atual, [dados.produtoId]: { chave, previa } }));
+        };
+        previaAjusteEstoque(dados, controle.signal)
+          .then(receber)
+          .catch(falha => receber({ saldoAnterior: dados.saldoEsperado, saldoNovo: dados.saldoEsperado + dados.diferenca, diferenca: dados.diferenca,
+            saldoMudou: false, semBase: false, estimado: false, valorTotal: null, custoUnitario: null, impedimento: falha instanceof Error ? falha.message : String(falha) }));
       }
     }, 300);
     return () => { controle.abort(); window.clearTimeout(temporizador); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chavePrevias]);
 
-  const previaPronta = (id: string) => { const p = previas[id]; return p && p !== "carregando" ? p : null; };
+  // Não liberar uma linha com a prévia de outro lote ou quantidade durante a espera.
+  const previaPronta = (id: string) => entradas[id]?.reenvio?.previa
+    ?? (previas[id]?.chave === chaves.get(id) ? previas[id]?.previa : null);
+  const retiradaDemais = (produto: SaldoDTO) => `A retirada passa do saldo: há ${quantidadePrincipal(produto, saldoConferido(produto))} no estoque.`;
   const pendenciaDaLinha = (linha: (typeof alteradas)[number]): string | null => {
+    if (linha.entrada.reenvio) return null;
     const previa = previaPronta(linha.produto.produtoId);
     if (saldoConferido(linha.produto) + linha.diferenca < 0) return retiradaDemais(linha.produto);
     if (linha.produto.rastrearPartidas) {
@@ -171,6 +191,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       if (escolhido && linha.diferenca < 0 && Number(escolhido.saldo) + linha.diferenca < -1e-9) return `O lote ${nomeLoteProduto(escolhido)} tem só ${quantidadePrincipal(linha.produto, Number(escolhido.saldo))}.`;
     }
     if (previa?.impedimento) return previa.impedimento;
+    if (previa?.saldoMudou) return "O saldo mudou.";
     if (previa?.semBase && (custoPorBase(linha.produto, linha.entrada.custo) == null || linha.entrada.origem.trim().length < 5)) return "Informe o valor e de onde ele vem.";
     if (!previa) return "Calculando…";
     return null;
@@ -179,9 +200,11 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const totalValor = prontas.reduce((soma, l) => soma + (previaPronta(l.produto.produtoId)?.valorTotal ?? 0), 0);
   const semValor = alteradas.length - prontas.length;
 
-  const retiradaDemais = (produto: SaldoDTO) => `A retirada passa do saldo: há ${quantidadePrincipal(produto, saldoConferido(produto))} no estoque.`;
   const editar = (id: string, patch: Partial<Entrada>) => {
-    setEntradas(atual => ({ ...atual, [id]: { ...(atual[id] ?? ENTRADA_VAZIA), ...patch } }));
+    const mudaLote = patch.lote != null || patch.validade != null;
+    if (mudaLote) setPrevias(atual => { const { [id]: _, ...resto } = atual; return resto; });
+    setEntradas(atual => ({ ...atual, [id]: { ...(atual[id] ?? ENTRADA_VAZIA),
+      ...(mudaLote ? { custo: "", origem: "" } : {}), reenvio: undefined, ...patch } }));
     setResultados(atual => { if (!atual[id] || atual[id].ok) return atual; const { [id]: _, ...resto } = atual; return resto; });
   };
   const passo = (produto: SaldoDTO, direcao: 1 | -1) => {
@@ -194,7 +217,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     if (novo !== "DIFERENCA" && novo !== "CONTAGEM") return;
     // Converte o que já foi digitado para não perder a conferência ao trocar o modo.
     setEntradas(atual => Object.fromEntries(Object.entries(atual).map(([id, entrada]) => {
-      const produto = porId.get(id); const numero = lerNumero(entrada.valor);
+      const produto = entrada.reenvio?.produto ?? porId.get(id); const numero = lerNumero(entrada.valor);
       if (!produto || numero == null) return [id, entrada];
       const saldo = saldoConferido(produto) / passoBase(produto);
       const convertido = novo === "CONTAGEM" ? saldo + numero : numero - saldo;
@@ -211,27 +234,47 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   };
 
   async function confirmar() {
+    if (emCurso.current || !prontas.length) return;
     if (justificativa.trim().length < 5) { setErroEnvio("Escreva uma justificativa com pelo menos 5 caracteres."); return; }
+    emCurso.current = true;
     setEnviando(true); setErroEnvio(null);
     const novos: Record<string, Resultado> = {};
+    const pendentes: Record<string, Tentativa> = {};
     // Um de cada vez: os ajustes do mesmo sítio disputam o mesmo controle de valorização.
     for (const { produto, entrada, diferenca } of prontas) {
+      const id = produto.produtoId;
+      if (getUsuario()?.id !== escopo.usuario || getPropriedadeAtiva() !== escopo.sitio) {
+        novos[id] = { ok: false, erro: "A sessão ou o sítio mudou. Confira o estoque antes de continuar." };
+        if (entrada.reenvio) pendentes[id] = entrada.reenvio;
+        continue;
+      }
+      const previa = previaPronta(id)!;
       const custo = custoPorBase(produto, entrada.custo);
-      const previa = previaPronta(produto.produtoId);
+      const partidas = partidasDaLinha(produto, entrada, diferenca);
+      const tentativa = entrada.reenvio ?? {
+        produto, previa, lote: rotuloLote(produto, entrada, diferenca),
+        dados: { chave: crypto.randomUUID(), produtoId: id, saldoEsperado: saldoConferido(produto), diferenca, observacao: justificativa.trim(),
+          ...(partidas ? { partidas } : {}),
+          ...(previa.semBase && custo != null ? { custoUnitario: custo, referenciaValor: entrada.origem.trim().slice(0, 200), evidenciaValor: entrada.origem.trim() } : {}) },
+      };
       try {
-        const partidas = partidasDaLinha(produto, entrada, diferenca);
-        const r = await confirmarAjusteConferencia({ produtoId: produto.produtoId, saldoEsperado: saldoConferido(produto), diferenca, observacao: justificativa.trim(), ...(partidas ? { partidas } : {}),
-          ...(previa?.semBase && custo != null ? { custoUnitario: custo, referenciaValor: entrada.origem.trim().slice(0, 200), evidenciaValor: entrada.origem.trim() } : {}) });
-        novos[produto.produtoId] = { ok: true, saldoNovo: r.quantidadeContada };
+        const r = await confirmarAjusteConferencia(tentativa.dados);
+        novos[id] = { ok: true, saldoNovo: r.quantidadeContada };
       } catch (falha) {
-        novos[produto.produtoId] = { ok: false, erro: falha instanceof Error ? falha.message : String(falha) };
+        // Uma falha de transporte pode ocorrer depois do commit. A releitura de saldo
+        // não pode transformar o reenvio em um segundo ajuste.
+        if (!(falha instanceof ApiError && falha.status >= 400 && falha.status < 500)) pendentes[id] = tentativa;
+        novos[id] = { ok: false, erro: falha instanceof Error ? falha.message : String(falha) };
       }
     }
     setResultados(atual => ({ ...atual, ...novos }));
-    setEntradas(atual => Object.fromEntries(Object.entries(atual).filter(([id]) => !novos[id]?.ok)));
-    if (Object.values(novos).some(r => r.ok)) setLotes({});
+    setPrevias(atual => Object.fromEntries(Object.entries(atual).filter(([id]) => !novos[id]?.ok && !pendentes[id])));
+    setEntradas(atual => Object.fromEntries(Object.entries(atual).filter(([id]) => !novos[id]?.ok)
+      .map(([id, entrada]) => [id, { ...entrada, reenvio: pendentes[id] }])));
+    setLotes(atual => Object.fromEntries(Object.entries(atual).filter(([id]) => !novos[id]?.ok)));
+    emCurso.current = false;
     setEnviando(false); setRevisando(false);
-    onConfirmado();
+    if (getUsuario()?.id === escopo.usuario && getPropriedadeAtiva() === escopo.sitio) onConfirmado();
   }
 
   const registrados = Object.entries(resultados).filter(([, r]) => r.ok).length;
@@ -252,6 +295,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
 
   const previaLinha = (produto: SaldoDTO) => {
     const entrada = entradas[produto.produtoId] ?? ENTRADA_VAZIA;
+    produto = entrada.reenvio?.produto ?? produto;
     const diferenca = diferencaDaLinha(produto, modo, entrada.valor);
     if (diferenca == null) return <span className="conferencia-sem-alteracao">sem alteração</span>;
     const previa = previaPronta(produto.produtoId);
@@ -261,7 +305,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       {verValores && (previa?.valorTotal != null
         ? <strong className={previa.valorTotal >= 0 ? "conferencia-mais" : "conferencia-menos"}>{previa.estimado ? "≈ " : ""}{valorComSinal(previa.valorTotal)}</strong>
         : previa?.semBase ? <span className="conferencia-sem-alteracao">valor a informar</span>
-          : previas[produto.produtoId] === "carregando" ? <span className="conferencia-sem-alteracao">calculando…</span> : null)}
+          : !previa && chaves.has(produto.produtoId) ? <span className="conferencia-sem-alteracao">calculando…</span> : null)}
     </div>;
   };
 
@@ -291,15 +335,20 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     const entrada = entradas[produto.produtoId] ?? ENTRADA_VAZIA;
     const previa = previaPronta(produto.produtoId);
     const resultado = resultados[produto.produtoId];
+    if (entrada.reenvio) return <p role="alert" className="conferencia-erro">
+      {resultado && !resultado.ok && resultado.erro} Reenvie para conferir o ajuste original. Editar a quantidade inicia outro ajuste.
+    </p>;
     const alterada = diferencaDaLinha(produto, modo, entrada.valor) != null;
+    // Preserva o foco do campo enquanto a mudança de custo recalcula o valor.
+    const semBase = (previa ?? previas[produto.produtoId]?.previa)?.semBase;
     return <>
       {produto.rastrearPartidas && alterada && seletorLote(produto, entrada, diferencaDaLinha(produto, modo, entrada.valor)!)}
-      {alterada && previa?.semBase && verValores && <div className="conferencia-primeira-entrada">
+      {alterada && semBase && verValores && <div className="conferencia-primeira-entrada">
         <label>Valor por {nomePasso(produto, 1)} *<Input aria-label={`Valor por ${nomePasso(produto, 1)} de ${produto.nome}`} inputMode="decimal" placeholder="R$ 0,00" value={entrada.custo} onChange={e => editar(produto.produtoId, { custo: e.target.value })} /></label>
         <label>De onde vem o valor *<Input aria-label={`Origem do valor de ${produto.nome}`} placeholder="Ex.: NF 4512 de 10/12" value={entrada.origem} onChange={e => editar(produto.produtoId, { origem: e.target.value })} /></label>
-        <p className="conferencia-aviso">Primeira entrada com valor deste produto: informe o valor pago e de onde ele vem.</p>
+        <p className="conferencia-aviso">Primeira entrada com valor {produto.rastrearPartidas ? "deste lote" : "deste produto"}: informe o valor pago e de onde ele vem.</p>
       </div>}
-      {alterada && previa?.semBase && !verValores && <p className="conferencia-aviso">Este produto ainda não tem valor registrado. Peça a quem vê valores para fazer a primeira entrada.</p>}
+      {alterada && semBase && !verValores && <p className="conferencia-aviso">{produto.rastrearPartidas ? "Este lote" : "Este produto"} ainda não tem valor registrado. Peça a quem vê valores para fazer a primeira entrada.</p>}
       {alterada && saldoConferido(produto) + diferencaDaLinha(produto, modo, entrada.valor)! < 0
         ? <p role="alert" className="conferencia-erro">{retiradaDemais(produto)}</p>
         : alterada && previa?.impedimento && <p role="alert" className="conferencia-erro">{previa.impedimento}</p>}
@@ -373,7 +422,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       <table className="conferencia-revisao" aria-label="Ajustes a confirmar">
         <thead><tr><th>Produto</th><th className="num col-saldo">Saldo</th><th className="num">Ajuste</th>{verValores && <th className="num">Efeito</th>}</tr></thead>
         <tbody>{prontas.map(({ produto, diferenca, entrada }) => { const previa = previaPronta(produto.produtoId); return <tr key={produto.produtoId}>
-          <td>{produto.nome}{produto.rastrearPartidas && <div className="conferencia-meta">{rotuloLote(produto, entrada, diferenca)}</div>}{previa?.semBase && <div className="conferencia-meta">{brl(lerNumero(entrada.custo))} por {nomePasso(produto, 1)} · {entrada.origem}</div>}</td>
+          <td>{produto.nome}{entrada.reenvio && <div className="conferencia-meta">Reenvio do ajuste original · {entrada.reenvio.dados.observacao}</div>}{produto.rastrearPartidas && <div className="conferencia-meta">{entrada.reenvio?.lote ?? rotuloLote(produto, entrada, diferenca)}</div>}{previa?.semBase && <div className="conferencia-meta">{brl(lerNumero(entrada.custo))} por {nomePasso(produto, 1)} · {entrada.origem}</div>}</td>
           <td className="num col-saldo">{quantidadePrincipal(produto, saldoConferido(produto))} → {quantidadePrincipal(produto, saldoConferido(produto) + diferenca)}</td>
           <td className="num">{sinal(Math.round((diferenca / passoBase(produto)) * MILESIMOS) / MILESIMOS)} {nomePasso(produto, Math.abs(diferenca / passoBase(produto)))}</td>
           {verValores && <td className={`num ${(previa?.valorTotal ?? 0) >= 0 ? "conferencia-mais" : "conferencia-menos"}`}>{previa?.valorTotal == null ? "—" : `${previa.estimado ? "≈ " : ""}${valorComSinal(previa.valorTotal)}`}</td>}
@@ -381,7 +430,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
         {verValores && <tfoot><tr><td>Efeito no estoque</td><td className="col-saldo" /><td /><td className={`num ${totalValor >= 0 ? "conferencia-mais" : "conferencia-menos"}`}>{valorComSinal(totalValor)}</td></tr></tfoot>}
       </table>
       <label className="conferencia-justificativa">Justificativa *
-        <Textarea aria-label="Justificativa" maxLength={200} enterKeyHint="go" value={justificativa} onChange={e => setJustificativa(e.target.value)}
+        <Textarea aria-label="Justificativa" disabled={enviando} readOnly={prontas.every(l => l.entrada.reenvio)} maxLength={200} enterKeyHint="go" value={justificativa} onChange={e => setJustificativa(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void confirmar(); } }} />
       </label>
       {erroEnvio && <p role="alert" className="conferencia-erro">{erroEnvio}</p>}

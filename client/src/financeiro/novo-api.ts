@@ -291,7 +291,14 @@ export function listarLancamentosBalanco(inicio: string, fim: string, propriedad
 export const obterDetalheLancamentoBalanco = (id: string, propriedadeId: number | null, signal?: AbortSignal) =>
   req<DetalheLancamentoBalanco>(`/financeiro/lancamentos-realizados/${encodeURIComponent(id)}`, { signal, cache: "no-store" }, propriedadeId);
 
-export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
+export type ResumoDashboardFinanceiro = Omit<DashboardFinanceiro, "base">;
+export function obterDashboardFinanceiro(inicio: string, fim: string, opcoes: { base: false }): Promise<ResumoDashboardFinanceiro>;
+export function obterDashboardFinanceiro(inicio?: string, fim?: string): Promise<DashboardFinanceiro>;
+export function obterDashboardFinanceiro(inicio?: string, fim?: string, opcoes?: { base: false }) {
+  const parametros = new URLSearchParams(inicio && fim ? { inicio, fim } : {});
+  if (opcoes?.base === false) parametros.set("base", "0");
+  return req<ResumoDashboardFinanceiro>(`/financeiro/dashboard${parametros.size ? `?${parametros}` : ""}`);
+}
 type RecorteProdutosConfiguracao = "nenhum" | "cadastro";
 
 export async function obterConfiguracoesFinanceiras(
@@ -331,7 +338,7 @@ export async function obterOperacao(id: string) {
 export const listarCompromissos = (periodo?: { inicio: string; fim: string }) => req<Compromisso[]>(`/financeiro/compromissos${periodo?.inicio && periodo.fim ? `?${new URLSearchParams(periodo)}` : ""}`);
 export const obterExtratoConta = (id: string) => req<MovimentoConta[]>(`/financeiro/contas/${id}/extrato`);
 export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId);
-export type AjusteEstoqueInput = { produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
+export type AjusteEstoqueInput = { chave?: string; produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
 export type AjusteEstoqueResultado = { id: string; operacaoId: string; saldoAnterior: number; quantidadeContada: number; diferenca: number };
 /** Ajuste por contagem de estoque: o servidor recalcula o saldo, recusa (CONFLITO/409) se ele mudou desde `saldoEsperado` e cria a Operacao AJUSTE_ESTOQUE + movimento físico. */
 export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteEstoqueResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });

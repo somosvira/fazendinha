@@ -316,6 +316,7 @@ export const listarPartidasProduto = (produtoId: string, propriedadeId?: number 
 // Mesmo POST /estoque/ajustes do formulário de operação; aqui com `diferenca`
 // (somar/retirar) e, para produto sem valor registrado, o custo documentado.
 export type AjusteConferenciaInput = {
+  chave?: string;
   produtoId: string; saldoEsperado: number; observacao: string;
   diferenca?: number; quantidadeContada?: number;
   custoUnitario?: number; referenciaValor?: string; evidenciaValor?: string;
@@ -331,7 +332,7 @@ export type PreviaAjusteDTO = {
   estimado: boolean;
   valorTotal: number | null; custoUnitario: number | null; impedimento: string | null;
 };
-export const previaAjusteEstoque = (input: Pick<AjusteConferenciaInput, "produtoId" | "saldoEsperado" | "diferenca" | "quantidadeContada" | "custoUnitario">, signal?: AbortSignal) =>
+export const previaAjusteEstoque = (input: Pick<AjusteConferenciaInput, "produtoId" | "saldoEsperado" | "diferenca" | "quantidadeContada" | "custoUnitario" | "partidas">, signal?: AbortSignal) =>
   req<PreviaAjusteDTO>("/estoque/ajustes/previa", { method: "POST", body: JSON.stringify(input), signal });
 export const confirmarAjusteConferencia = (input: AjusteConferenciaInput) =>
   req<AjusteConferenciaResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });
