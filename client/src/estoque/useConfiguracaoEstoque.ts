@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { obterConfiguracaoEstoque, type ConfiguracaoEstoqueDTO } from "./api";
-import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
+import { chaveConsulta, consultarComCache, lerConsulta } from "./cacheConsulta";
 
 export function useConfiguracaoEstoque(habilitada = true) {
   const [dados, setDados] = useState<ConfiguracaoEstoqueDTO | null>(() => lerConsulta<ConfiguracaoEstoqueDTO>(chaveConsulta("configuracao")) ?? null);
@@ -15,8 +15,7 @@ export function useConfiguracaoEstoque(habilitada = true) {
     const guardada = lerConsulta<ConfiguracaoEstoqueDTO>(chave);
     if (guardada) { setDados(guardada); setCarregando(false); } else setCarregando(true);
     setErro(null);
-    obterConfiguracaoEstoque(controle.signal).then(dados => {
-      gravarConsulta(chave, dados);
+    consultarComCache(chave, obterConfiguracaoEstoque(controle.signal)).then(dados => {
       if (!controle.signal.aborted) setDados(dados);
     }).catch(falha => {
       if (!controle.signal.aborted) setErro(falha instanceof Error ? falha.message : String(falha));

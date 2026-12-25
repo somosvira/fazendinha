@@ -9,9 +9,11 @@ import { getPropriedadeAtiva } from "../propriedadeScope";
  */
 const VALIDADE_MS = 10 * 60 * 1000;
 const cache = new Map<string, { valor: unknown; em: number }>();
+const emCurso = new Map<string, Promise<unknown>>();
 
 export function chaveConsulta(...partes: unknown[]): string {
-  return JSON.stringify([getUsuario()?.id ?? null, getPropriedadeAtiva(), ...partes]);
+  const usuario = getUsuario();
+  return JSON.stringify([usuario?.id ?? null, usuario?.dono, usuario?.areas, usuario?.flags, getPropriedadeAtiva(), ...partes]);
 }
 
 export function lerConsulta<T>(chave: string): T | undefined {
@@ -21,10 +23,20 @@ export function lerConsulta<T>(chave: string): T | undefined {
   return entrada.valor as T;
 }
 
-export function gravarConsulta(chave: string, valor: unknown): void {
-  cache.set(chave, { valor, em: Date.now() });
+/** Uma leitura iniciada antes de outra leitura ou de uma escrita não pode
+ * substituir o resultado atual, mesmo se a tela original já tiver fechado. */
+export async function consultarComCache<T>(chave: string, pedido: Promise<T>): Promise<T> {
+  emCurso.set(chave, pedido);
+  try {
+    const valor = await pedido;
+    if (emCurso.get(chave) === pedido) cache.set(chave, { valor, em: Date.now() });
+    return valor;
+  } finally {
+    if (emCurso.get(chave) === pedido) emCurso.delete(chave);
+  }
 }
 
 export function limparConsultasEstoque(): void {
+  emCurso.clear();
   cache.clear();
 }

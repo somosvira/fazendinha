@@ -21,7 +21,7 @@ import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColuna
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
@@ -37,7 +37,7 @@ import { BaixaEstoque, type BaixaSalva, type ProdutoInicialBaixa } from "./Baixa
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { FormProduto } from "../financeiro/FormProduto";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
-import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
+import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type PaginaMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
 import {
   abrirAjusteEstoque, destinoDoMovimento, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
@@ -46,7 +46,7 @@ import { ReposicaoEstoque } from "./ReposicaoEstoque";
 import { ConferenciaEstoque } from "./ConferenciaEstoque";
 import { Dica } from "@/components/Dica";
 import { AjusteOperacaoEstoque } from "./AjusteOperacaoEstoque";
-import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
+import { useConsultaEstoque } from "./useConsultaEstoque";
 import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
@@ -106,28 +106,10 @@ function IconeAbaixoMinimo({ size = 16 }: { size?: number }) {
   return <TriangleAlert data-testid="icone-abaixo-minimo" size={size} aria-hidden="true" className="shrink-0 text-[var(--fin-pendente)]" />;
 }
 
-// Descarta a resposta de uma busca que já foi superada por outro filtro/página.
+const SEM_MOVIMENTOS: PaginaMovimentos = { itens: [], total: 0 };
 function useMovimentos(f: FiltroMovimentos, habilitada = true) {
-  const key = JSON.stringify(f);
-  const inicial = () => lerConsulta<{ itens: MovimentoDTO[]; total: number }>(chaveConsulta("movimentos", key));
-  const [data, setData] = useState<MovimentoDTO[]>(() => inicial()?.itens ?? []);
-  const [total, setTotal] = useState(() => inicial()?.total ?? 0);
-  const [loading, setLoading] = useState(() => !inicial());
-  const [erro, setErro] = useState<string | null>(null);
-  const idRef = useRef(0);
-  const recarregar = useCallback(() => {
-    const id = ++idRef.current;
-    const chave = chaveConsulta("movimentos", key);
-    const guardado = lerConsulta<{ itens: MovimentoDTO[]; total: number }>(chave);
-    if (guardado) { setData(guardado.itens); setTotal(guardado.total); setLoading(false); } else setLoading(true);
-    setErro(null);
-    listarMovimentos(f).then((r) => { gravarConsulta(chave, r); if (id === idRef.current) { setData(r.itens); setTotal(r.total); } })
-      .catch((e) => { if (id === idRef.current) setErro(e.message); })
-      .finally(() => { if (id === idRef.current) setLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  useEffect(() => { if (!habilitada) return; recarregar(); return () => { idRef.current++; }; }, [habilitada, recarregar]);
-  return { data, total, loading, erro, recarregar };
+  const { data, ...consulta } = useConsultaEstoque("movimentos", f, listarMovimentos, SEM_MOVIMENTOS, habilitada);
+  return { ...consulta, data: data.itens, total: data.total };
 }
 
 export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {

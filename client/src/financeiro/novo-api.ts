@@ -6,6 +6,7 @@ import { getUsuario } from "../lib/auth";
 import { removerCachesRascunhoUsuario } from "./cacheCadastroAnimal";
 import { consultarRascunhoRelatorio, prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import type { UnidadeMedida } from "../lib/unidades";
+import { limparConsultasEstoque } from "../estoque/cacheConsulta";
 import type { ApresentacaoEmbalagem, EmbalagemSnapshot } from "../estoque/embalagem";
 import type { UnidadesProduto } from "../estoque/unidadesProduto";
 import type { DistribuicaoPartida } from "../estoque/SelecaoPartidas";
@@ -337,11 +338,11 @@ export async function obterOperacao(id: string) {
 }
 export const listarCompromissos = (periodo?: { inicio: string; fim: string }) => req<Compromisso[]>(`/financeiro/compromissos${periodo?.inicio && periodo.fim ? `?${new URLSearchParams(periodo)}` : ""}`);
 export const obterExtratoConta = (id: string) => req<MovimentoConta[]>(`/financeiro/contas/${id}/extrato`);
-export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId);
+export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId).finally(limparConsultasEstoque);
 export type AjusteEstoqueInput = { chave?: string; produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
 export type AjusteEstoqueResultado = { id: string; operacaoId: string; saldoAnterior: number; quantidadeContada: number; diferenca: number };
 /** Ajuste por contagem de estoque: o servidor recalcula o saldo, recusa (CONFLITO/409) se ele mudou desde `saldoEsperado` e cria a Operacao AJUSTE_ESTOQUE + movimento físico. */
-export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteEstoqueResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });
+export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteEstoqueResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) }).finally(limparConsultasEstoque);
 export const simularParcelasOperacao = (input: unknown) => req<SimulacaoParcelas>("/financeiro/operacoes/simulacao-parcelas", { method: "POST", body: JSON.stringify(input) });
 // As quatro chamadas abaixo publicam o resultado em `rascunhoAtivo`, que alimenta
 // o atalho "Trabalho ativo" da sidebar e a própria tela de operações.
@@ -366,7 +367,7 @@ export const confirmarRascunhoOperacao = (versao?: number, chave?: string, cienc
   const { rascunho } = estadoRascunhoAtivo();
   const rascunhoId = propriedadeId == null || rascunho?.propriedadeId === propriedadeId ? rascunho?.id : undefined;
   const publicar = prepararPublicacaoRascunho("escrita");
-  return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }, propriedadeId).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
+  return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }, propriedadeId).finally(limparConsultasEstoque).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
 };
 export const listarRelatoriosFinanceiros = () => req<RelatorioFinanceiro[]>("/financeiro/relatorios");
 export const obterRascunhoRelatorioFinanceiro = () =>
@@ -430,7 +431,7 @@ export const removerDocumentoRascunho = (id: string, propriedadeId?: number) =>
 export const atualizarDocumentoRascunho = (id: string, input: { tipo?: string; numero?: string | null }, propriedadeId?: number) => req<DocumentoFinanceiro>(`/financeiro/operacoes/rascunho/documentos/${id}`, { method: "PATCH", body: JSON.stringify(input) }, propriedadeId);
 export const anexarDocumentoOperacao = (operacaoId: string, input: { arquivo: File; tipo: string; numero?: string }, propriedadeId?: number) =>
   enviarDocumentoDireto(`/financeiro/operacoes/${operacaoId}/documentos/intencao`, `/financeiro/operacoes/${operacaoId}/documentos/confirmacao-upload`, input, propriedadeId);
-export const estornarOperacao = (id: string, motivo: string, propriedadeId?: number) => req<Operacao>(`/financeiro/operacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId);
+export const estornarOperacao = (id: string, motivo: string, propriedadeId?: number) => req<Operacao>(`/financeiro/operacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId).finally(limparConsultasEstoque);
 export const estornarTransacao = (id: string, motivo: string, propriedadeId?: number) => req<TransacaoOperacao>(`/financeiro/transacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId);
 export const liquidarCompromisso = (id: string, input: LiquidacaoInput, propriedadeId?: number) => req(`/financeiro/compromissos/${id}/liquidacoes`, {
   method: "POST", body: JSON.stringify(input),
@@ -459,8 +460,8 @@ export const criarCategoria = (input: CategoriaInput) => req<Categoria>("/financ
 export const atualizarCategoria = (id: string, input: Partial<CategoriaInput> & { ativo?: boolean }) => req<Categoria>(`/financeiro/categorias/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export const criarCentroCusto = (input: CentroCustoInput) => req<CentroCusto>("/financeiro/centros-custo", { method: "POST", body: JSON.stringify(input) });
 export const atualizarCentroCusto = (id: string, input: Partial<CentroCustoInput> & { ativo?: boolean }) => req<CentroCusto>(`/financeiro/centros-custo/${id}`, { method: "PATCH", body: JSON.stringify(input) });
-export const criarProduto = (input: ProdutoInput) => req<Produto>("/financeiro/produtos", { method: "POST", body: JSON.stringify(input) });
-export const atualizarProduto = (id: string, input: Partial<ProdutoInput> & { ativo?: boolean }) => req<Produto>(`/financeiro/produtos/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+export const criarProduto = (input: ProdutoInput) => req<Produto>("/financeiro/produtos", { method: "POST", body: JSON.stringify(input) }).finally(limparConsultasEstoque);
+export const atualizarProduto = (id: string, input: Partial<ProdutoInput> & { ativo?: boolean }) => req<Produto>(`/financeiro/produtos/${id}`, { method: "PATCH", body: JSON.stringify(input) }).finally(limparConsultasEstoque);
 export const transferir = (input: unknown) => req("/financeiro/transferencias", { method: "POST", body: JSON.stringify(input) });
 
 export type MovimentoGeral = MovimentoConta & { contaId: string; conta: { id: string; nome: string; instituicao: string | null; propriedadeId?: number | null } };
