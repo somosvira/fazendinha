@@ -219,13 +219,34 @@ describe("consulta do custo por litro", () => {
   });
 });
 
-it.each(["pendentes", "potenciais"] as const)("não apura custo/L geral se há animais %s apesar de tanque completo", async (pendencia) => {
-  vi.mocked(prisma.medicaoLeite.count).mockResolvedValue(1);
+function prepararTanque(pendencia?: "pendentes" | "potenciais") {
+  prepararCustoNatureza();
   const folha = dia();
   vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValue([{ ...folha, configuracao: { ...folha.configuracao, fonteProducao: "GERAL" } }] as never);
-  vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([{ data: periodo.inicio, estado: "ELEGIVEIS", elegiveis: [animalId], pendentes: [], potenciais: [], [pendencia]: ["animal-incerto"] }]);
+  vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([{ data: periodo.inicio, estado: "ELEGIVEIS", elegiveis: [animalId], pendentes: [], potenciais: [], ...(pendencia ? { [pendencia]: ["animal-incerto"] } : {}) }]);
   vi.mocked(linhasProducaoGeralTx).mockResolvedValueOnce([{ animaisOrigem: [animalId], fonte: "GERAL", tanqueId: "tanque", medicaoGeralId: "medicao-geral", recipiente: null, sessaoId: "sessao", data: periodo.inicio, animalId: null, brinco: "Tanque", nome: "Tanque", finalidade: null, posicaoId: "manha", ordenha: "Manhã", natureza: "COMERCIAL", estado: "MEDIDO", litros: 1000, confirmada: false }]);
-  vi.mocked(carregarFontesCustoTx).mockResolvedValue([]);
+}
+
+it("em produção geral, usa só os litros do tanque conciliado e mantém o controle individual sem custo por litro", async () => {
+  prepararTanque();
+  const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
+  expect(r.consolidado).toMatchObject({
+    custos: { totalConhecido: "900.00", cobertura: "COMPLETO" }, producao: { litros: 1000 },
+    situacao: "APURADO", custoPorLitro: "0.90", motivos: [],
+  });
+  expect(r.animais[0]).toMatchObject({
+    animalId, producao: { litros: 600 }, custoPorLitro: null, situacao: "NAO_APURADO",
+    motivos: ["PRODUCAO_INDIVIDUAL_PERIODICA"],
+  });
+  const individual = await consultarCustosLeiteTx(prisma, 3, { ...periodo, animalId }, true);
+  expect(individual.consolidado).toMatchObject({
+    custos: { totalConhecido: "900.00", cobertura: "COMPLETO" }, producao: { litros: 600 },
+    situacao: "NAO_APURADO", custoPorLitro: null, motivos: ["PRODUCAO_INDIVIDUAL_PERIODICA"],
+  });
+});
+
+it.each(["pendentes", "potenciais"] as const)("não apura custo/L geral se há animais %s apesar de tanque completo", async (pendencia) => {
+  prepararTanque(pendencia);
   const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
   expect(r.consolidado.producao.litros).toBe(1000);
   expect(r.consolidado.custoPorLitro).toBeNull();
