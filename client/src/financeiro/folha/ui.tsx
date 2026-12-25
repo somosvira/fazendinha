@@ -1,3 +1,4 @@
+import { useChaveReenvio } from "../useChaveReenvio";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { codigoOperacao } from "../../estoque/navegacao";
@@ -36,17 +37,9 @@ export function useConsultaFolha<T>(consultar: (signal: AbortSignal) => Promise<
 /** Uma tentativa pendente bloqueia cliques e a mesma intenção conserva a chave nos reenvios. */
 export function useGravacaoFolha() {
   const emCurso = useRef(false);
-  const ultimaIntencao = useRef<{ assinatura: string; chave: string }>();
+  const { chavePara } = useChaveReenvio();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-
-  function chavePara(dados: unknown) {
-    const assinatura = JSON.stringify(dados);
-    if (ultimaIntencao.current?.assinatura !== assinatura) {
-      ultimaIntencao.current = { assinatura, chave: crypto.randomUUID() };
-    }
-    return ultimaIntencao.current.chave;
-  }
 
   async function executar<T>(comando: () => Promise<T>, aoFalhar?: (erro: unknown) => void) {
     if (emCurso.current) return null;

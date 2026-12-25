@@ -7,7 +7,7 @@ import { uid } from "../lib/uid.fixture";
 import { TransferirEstoque } from "./TransferirEstoque";
 import { buscarPaginaProdutos } from "./api";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
-vi.mock("./api", () => ({ buscarPaginaProdutos: vi.fn().mockResolvedValue({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: false }], pagina: 1, porPagina: 10, total: 1 }) }));
+vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), buscarPaginaProdutos: vi.fn().mockResolvedValue({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: false }], pagina: 1, porPagina: 10, total: 1 }) }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 3, nome: "Rio Novo" }, { id: 4, nome: "Serra" }]) }));
 vi.mock("../pecuaria/rebanho/nutricao/api", () => ({ listarPartidasNutricionais: vi.fn().mockResolvedValue([]) }));
 vi.mock("../propriedadeScope", () => ({ getPropriedadeAtiva: () => 3, comPropriedade: (headers: unknown) => headers }));
@@ -68,6 +68,25 @@ describe("transferência de estoque", () => {
     await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
     expect(fetchMock.mock.calls[0][0]).toBe("/api/estoque/transferencias");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ produtoId: uid(1), origemId: 3, destinoId: 4, quantidade: "2", motivo: "Embalagem danificada" });
+  });
+  it("uma falha de rede conserva a chave se só muda a formatação e a troca se mudar a quantidade", async () => {
+    const onSalvo = await preparar();
+    fetchMock.mockRejectedValueOnce(new Error("Resposta perdida")).mockRejectedValueOnce(new Error("Rede indisponível"));
+    const enviar = () => fireEvent.click(screen.getByRole("button", { name: "Confirmar transferência" }));
+    await alterarControle(screen.getByLabelText("Motivo"), { target: { value: "Remessa semanal" } });
+    enviar();
+    await screen.findByText("Resposta perdida");
+    await alterarControle(screen.getByLabelText("Motivo"), { target: { value: " Remessa semanal " } });
+    await alterarControle(screen.getByLabelText("Quantidade (mL)"), { target: { value: "2.0" } });
+    enviar();
+    await screen.findByText("Rede indisponível");
+    await alterarControle(screen.getByLabelText("Quantidade (mL)"), { target: { value: "3" } });
+    enviar();
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const [primeiro, segundo, terceiro] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(primeiro.chave).toBeTruthy();
+    expect(segundo).toEqual(primeiro);
+    expect(terceiro.chave).not.toBe(primeiro.chave);
   });
   it("erro de motivo retornado pela API permanece junto ao campo", async () => {
     await preparar();

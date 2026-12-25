@@ -1,3 +1,4 @@
+import { useChaveReenvio } from "../financeiro/useChaveReenvio";
 import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, UserRound, PackageMinus } from "lucide-react";
@@ -73,7 +74,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   const [erros, setErros] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
   const enviando = useRef(false);
-  const tentativa = useRef<{ corpo: string; chave: string } | null>(null);
+  const { chavePara } = useChaveReenvio();
   const pessoaRef = useRef<HTMLInputElement>(null);
   const foco = useErrosCadastro(erros, erroGravacao);
   const chaveContexto = produtoId && (!porSitio || origemId != null) ? `${produtoId}:${origemId ?? "unico"}` : "";
@@ -249,13 +250,11 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
       ...(vincularPessoa && pessoa.trim() ? { pessoaVinculada: pessoa.trim() } : {}),
       ...(partidas ? { partidas } : {}),
     };
-    const assinatura = JSON.stringify(corpo);
-    if (tentativa.current?.corpo !== assinatura) tentativa.current = { corpo: assinatura, chave: crypto.randomUUID() };
     setAvisoAtualizacao(null);
     setSalvando(true);
     enviando.current = true;
     try {
-      const baixa = await registrarBaixaEstoque({ ...corpo, chave: tentativa.current.chave });
+      const baixa = await registrarBaixaEstoque({ ...corpo, chave: chavePara(corpo) });
       const local = porSitio ? `Saldo em ${sitios.find(sitio => sitio.id === origemId)?.nome ?? "sítio de origem"}` : "Saldo da fazenda";
       onSalvo({ ...baixa, origemId: origemId ?? null, unidade, aviso: `Baixa registrada. ${local}: ${formatarSaldo(baixa.saldoApos)}.` });
     } catch (erro) {

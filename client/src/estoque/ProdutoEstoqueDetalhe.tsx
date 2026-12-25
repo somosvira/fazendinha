@@ -1,3 +1,4 @@
+import type { TentativaReenvio } from "../financeiro/useChaveReenvio";
 import { quantidadePrincipal } from "./unidadesProduto";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
@@ -100,7 +101,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [revisao, setRevisao] = useState(0);
   const [editando, setEditando] = useState(false);
   const [retiradaAberta, setRetiradaAberta] = useState(false);
-  const tentativaRetirada = useRef<{ assinatura: string; chave: string } | null>(null);
+  const tentativaRetirada = useRef<TentativaReenvio | null>(null);
   const retornoRetirada = useRef<HTMLSpanElement>(null);
   const [dandoBaixa, setDandoBaixa] = useState(false);
   const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);

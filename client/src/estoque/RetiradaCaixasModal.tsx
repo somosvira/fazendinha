@@ -1,3 +1,4 @@
+import { identificarTentativa, type TentativaReenvio } from "../financeiro/useChaveReenvio";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { classeInput } from "@/financeiro/PainelCadastro";
 import { Minus, Plus, PackageMinus } from "lucide-react";
@@ -14,8 +15,6 @@ import { caixasDisponiveis } from "./retiradaCaixas";
 import { conferirDistribuicaoPartidas, ErroDistribuicaoPartidas, SelecaoPartidas, type DistribuicaoPartida } from "./SelecaoPartidas";
 import "./retirada-caixas.css";
 
-type TentativaRetirada = { assinatura: string; chave: string };
-
 export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, estoqueUnico, escopo, atualizando, tentativa, onFechar, onSalvo, onAtualizar }: {
   produto: ProdutoEstoqueDTO;
   sitioId?: number;
@@ -23,7 +22,7 @@ export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, e
   estoqueUnico: boolean;
   escopo: string;
   atualizando: boolean;
-  tentativa: MutableRefObject<TentativaRetirada | null>;
+  tentativa: MutableRefObject<TentativaReenvio | null>;
   onFechar: () => void;
   onSalvo: (retirada: RetiradaCaixasDTO) => void;
   onAtualizar: () => void;
@@ -87,8 +86,7 @@ export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, e
     }
 
     const dados = { produtoId: produto.id, ...(emBase ? { quantidadeBase: String(quantidade) } : { quantidadeCaixas: quantidade }), fatorCaixaConferido: fator, propriedadeId: sitioId, partidas: partidasConvertidas };
-    const assinatura = JSON.stringify(dados);
-    if (tentativa.current?.assinatura !== assinatura) tentativa.current = { assinatura, chave: crypto.randomUUID() };
+    tentativa.current = identificarTentativa(dados, tentativa.current);
     enviando.current = true;
     setOcupado(true);
     try {
@@ -99,7 +97,7 @@ export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, e
       const mensagem = e instanceof Error ? e.message : String(e);
       if (e instanceof ApiError && (e.campo === "partidas" || e.campo?.startsWith("partidas."))) setErroPartidas({ campo: e.campo, mensagem });
       else setErro(mensagem);
-      if (e instanceof ApiError && e.status < 500) tentativa.current = null;
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) tentativa.current = null;
       if (e instanceof ApiError && e.code === "CONFLITO" && (e.campo === "fatorCaixaConferido" || e.campo === "quantidadeCaixas" || e.campo === "quantidadeBase")) onAtualizar();
     } finally {
       enviando.current = false;

@@ -1,3 +1,4 @@
+import { useChaveReenvio } from "./useChaveReenvio";
 import { CampoBancoReferencia } from "./CampoBancoReferencia";
 import { EstadoConsultaContas } from "./EstadoConsultaContas";
 import { useConfiguracaoLiquidacao, useContasParaLiquidacao } from "./useConfiguracaoLiquidacao";
@@ -40,7 +41,7 @@ export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, 
   const rotuloData = !gastos ? "Data da liquidação" : compromisso.tipo === "PAGAR" ? "Data do pagamento" : "Data do recebimento";
   const consultaContas = useContasParaLiquidacao(contas, sitio, modo);
   const contasDoSitio = consultaContas.contas.filter(conta => conta.ativo && (sitio == null || conta.propriedadeId == null || conta.propriedadeId === sitio));
-  const intencao = useRef<{ assinatura: string; chave: string } | null>(null);
+  const { chavePara } = useChaveReenvio();
   const [valor, setValor] = useState(String(Number(compromisso.saldoPendente)));
   const [processando, setProcessando] = useState(false);
   const emCurso = useRef(false);
@@ -73,9 +74,8 @@ export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, 
         return;
       }
       const dados = { ...vinculoDaLiquidacao(modo, contaId, bancoReferencia), valor: valorNumerico, data, formaPagamento };
-      const assinatura = JSON.stringify(dados);
-      if (intencao.current?.assinatura !== assinatura) intencao.current = { assinatura, chave: crypto.randomUUID() };
-      await liquidarCompromisso(compromisso.id, { ...dados, chave: intencao.current.chave }, sitio ?? undefined);
+      const chave = chavePara({ compromissoId: compromisso.id, sitio, ...dados });
+      await liquidarCompromisso(compromisso.id, { ...dados, chave }, sitio ?? undefined);
       onClose();
       try {
         await onLiquidado();

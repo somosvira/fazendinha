@@ -1,3 +1,4 @@
+import { identificarTentativa, type TentativaReenvio } from "./useChaveReenvio";
 import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { useEffect, useRef, useState } from "react";
 import { Plus, ArrowLeftRight } from "lucide-react";
@@ -46,7 +47,7 @@ function NovaTransacaoAvulsa({ config, cobertura, onFechar, onSalvo }: {
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const emCurso = useRef(false);
-  const intencoes = useRef(new Map<number, { assinatura: string; chave: string }>());
+  const intencoes = useRef(new Map<number, TentativaReenvio>());
   const bancoValido = !banco || bancos.includes(banco);
   const valido = bancoValido && sitioDestino != null && modo === "GASTOS" && !!data && data <= hoje() && Number(valor) > 0 && descricao.trim().length >= 2;
   const fechar = () => { if (!emCurso.current) onFechar(); };
@@ -62,11 +63,9 @@ function NovaTransacaoAvulsa({ config, cobertura, onFechar, onSalvo }: {
           ...(parceiroId ? { parceiroId } : {}),
           ...vinculoDaLiquidacao("GASTOS", "", banco),
         };
-        const assinatura = JSON.stringify(dados);
-        const anterior = intencoes.current.get(sitioDestino);
-        const chave = anterior?.assinatura === assinatura ? anterior.chave : crypto.randomUUID();
-        intencoes.current.set(sitioDestino, { assinatura, chave });
-        const transacao = await criarTransacaoAvulsa({ ...dados, chave }, sitioDestino);
+        const tentativa = identificarTentativa(dados, intencoes.current.get(sitioDestino));
+        intencoes.current.set(sitioDestino, tentativa);
+        const transacao = await criarTransacaoAvulsa({ ...dados, chave: tentativa.chave }, sitioDestino);
         onSalvo(transacao.id);
       } catch (falha) { setErro(falha instanceof Error ? falha.message : String(falha)); }
       finally { emCurso.current = false; setSalvando(false); }

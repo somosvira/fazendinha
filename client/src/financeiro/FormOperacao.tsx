@@ -1,3 +1,4 @@
+import { useChaveReenvio } from "./useChaveReenvio";
 import { SeletorProdutoLocal } from "../estoque/SeletorProdutoLocal";
 import { chaveNomeBanco } from "./lib/bancoReferencia";
 import { revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
@@ -302,7 +303,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const [estadoSalvamento, setEstadoSalvamento] = useState<"ALTERADO" | "SALVANDO" | "SALVO" | "ERRO">(recuperacaoInicial ? recuperacaoInicial.erro ? "ERRO" : "ALTERADO" : rascunho ? "SALVO" : "ALTERADO");
   const versaoRef = useRef(rascunho?.versao);
   const salvamentoEmCursoRef = useRef<Promise<RascunhoOperacao> | null>(null);
-  const identidadeAjuste = useRef<{ assinatura: string; chave: string } | null>(null);
+  const identidadeAjuste = useChaveReenvio();
   const identidadeOperacao = useRef({ assinatura: "", chave: typeof recuperacaoInicial?.dados.operacao?.chave === "string" ? recuperacaoInicial.dados.operacao.chave : typeof rascunho?.dados.operacao?.chave === "string" ? rascunho.dados.operacao.chave : crypto.randomUUID() });
   const confirmacaoPendenteRef = useRef<{ chave: string; versao: number; propriedadeId?: number } | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -1210,9 +1211,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
           saldoEsperado: Math.round(saldoParaContagem! * 1000) / 1000, observacao: descricao.trim(), centroCustoId: centroCustoId || undefined,
           ...(partidasAjuste.length ? { partidas: partidasAjuste.map(p => ({ ...p, quantidade: Number(p.quantidade) * (diferencaMilesimos! < 0 ? -1 : 1) })) } : {}),
         };
-        const assinatura = JSON.stringify(dados);
-        if (identidadeAjuste.current?.assinatura !== assinatura) identidadeAjuste.current = { assinatura, chave: crypto.randomUUID() };
-        const resultado = await registrarAjusteEstoque({ ...dados, chave: identidadeAjuste.current.chave });
+        const resultado = await registrarAjusteEstoque({ ...dados, chave: identidadeAjuste.chavePara(dados) });
         concluidaRef.current = true;
         onSalvo({ id: resultado.operacaoId });
         return;

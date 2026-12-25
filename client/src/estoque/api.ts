@@ -109,6 +109,13 @@ export type BaixaEstoqueInput = {
   partidas?: { partidaId: string; quantidade: string; cienciaValidadeDesconhecida?: boolean }[];
 } & ({ unidadeInformada: "BASE" } | { unidadeInformada: "EMBALAGEM"; embalagemConferida: EmbalagemConferida })
   & ({ tipo: "CONSUMO_INTERNO"; centroCustoId: string } | { tipo: "PERDA"; motivoPerda: MotivoPerdaEstoque });
+type TransferenciaEstoqueInput = {
+  chave: string; produtoId: string; origemId: number; destinoId: number;
+  quantidade: string; data: string; motivo: string;
+  partidas?: { partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }[];
+};
+export const transferirEstoque = (input: TransferenciaEstoqueInput) =>
+  req<{ operacaoId: string }>("/estoque/transferencias", { method: "POST", body: JSON.stringify(input) }, input.origemId);
 export type BaixaEstoqueResult = { id: string; quantidade: string; saldoApos: string };
 export const registrarBaixaEstoque = (input: BaixaEstoqueInput) =>
   req<BaixaEstoqueResult>("/estoque/baixas", { method: "POST", body: JSON.stringify(input) }, input.origemId ?? null);
