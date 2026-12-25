@@ -218,9 +218,24 @@ export function valor(v: Valor, k: Campo, col: Coluna) {
   }
   return formatarCelula(v, moeda ? "R$" : undefined);
 }
+// Consultas da Pecuária e modelos antigos aceitam também datas brasileiras e
+// booleanos codificados. Os controles nativos precisam de uma opção válida.
+export function valorDoFiltro(tipo: string | undefined, filtro: Filtro) {
+  const { op, valor } = filtro;
+  if (tipo === "data" && op !== "contem")
+    return valor.trim().replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, "$3-$2-$1");
+  if (tipo === "booleano" && op !== "contem") {
+    const codigo = norm(valor);
+    if (["sim", "true", "1"].includes(codigo)) return "Sim";
+    if (["nao", "false", "0"].includes(codigo)) return "Não";
+  }
+  return valor;
+}
 export function resumoFiltro(c: Catalogo, s: Secao, x: Filtro) {
   const col = s.colunas[x.indice];
-  const texto = x.op === "vazio" || x.op === "informado" ? "" : " " + valor(x.valor, campo(c, col), col);
+  const k = campo(c, col);
+  const tipo = col.agregacao === "contagem" ? "numero" : k.tipo;
+  const texto = x.op === "vazio" || x.op === "informado" ? "" : " " + valor(valorDoFiltro(tipo, x), k, col);
   return titulo(c, col) + " · " + operacoes[x.op] + texto;
 }
 export function usaPeriodo(c: Catalogo, d: Definicao) {

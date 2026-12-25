@@ -364,6 +364,33 @@ describe("Central de relatórios", () => {
     );
   });
 
+  it("reabre filtros de data, booleano e zero nos controles sem alterar a definição salva", () => {
+    const c = { ...catalogo, fontes: [{ ...leite, campos: [
+      ...leite.campos,
+      { id: "descartado", nome: "Descartado", tipo: "booleano" },
+    ] }] };
+    const d: Definicao = {
+      versao: 1, nome: "Produção", descricao: "", inicio: "2026-01-01", fim: "2026-10-31",
+      secoes: [{
+        fonte: "leite",
+        colunas: ["descartado", "registro", "litros"].map((campo) => ({ fonte: "leite", campo })),
+        filtros: [
+          { indice: 0, op: "igual", valor: "false" },
+          { indice: 1, op: "igual", valor: "23/05/2026" },
+          { indice: 2, op: "igual", valor: "0" },
+        ],
+      }],
+    };
+    const alterar = vi.fn();
+    render(<Janelas c={c} d={d} janela={{ tipo: "filtros" }}
+      indice={0} ocupado={false} erro="" abrangencia="" ampliada={null} alterar={alterar} fechar={vi.fn()}
+      selecionar={vi.fn()} adicionar={vi.fn()} salvar={vi.fn()} excluir={vi.fn()} emitir={vi.fn()} sair={vi.fn()} />);
+    const campos = screen.getAllByLabelText<HTMLInputElement | HTMLSelectElement>("Valor do filtro");
+    expect(campos.map((el) => el.value)).toEqual(["Não", "2026-05-23", "0"]);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    expect(alterar).toHaveBeenCalledWith(d);
+  });
+
   it.each([null, 7])("só pede área para arrobas quando há sítio selecionado (%s)", (propriedadeId) => {
     const alterar = vi.fn();
     const d: Definicao = {

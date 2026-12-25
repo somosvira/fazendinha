@@ -7,6 +7,7 @@ import {
   reorganizar,
   textoCSV,
   valor,
+  valorDoFiltro,
   titulo,
   type Catalogo,
   type Resultado,
@@ -38,6 +39,16 @@ const c: Catalogo = {
 };
 
 describe("Definições e arquivos da central", () => {
+  it("só converte valores de filtros quando o tipo exige e mantém pesquisas parciais", () => {
+    const f = { indice: 0, op: "igual" as const, valor: "0" };
+    expect(valorDoFiltro("booleano", f)).toBe("Não");
+    expect(valorDoFiltro("booleano", { ...f, valor: "true" })).toBe("Sim");
+    expect(valorDoFiltro("numero", f)).toBe("0");
+    expect(valorDoFiltro("texto", { ...f, valor: "001" })).toBe("001");
+    expect(valorDoFiltro("data", { ...f, valor: "03/07/2026" })).toBe("2026-07-03");
+    expect(valorDoFiltro("data", { ...f, op: "contem", valor: "03/07" })).toBe("03/07");
+  });
+
   it("distingue exames por quatro casas, preserva textos e mantém totais monetários em centavos", () => {
     const resultado = { id: "resultado", nome: "Resultado", tipo: "texto" };
     const col = { fonte: "resultadosExames", campo: "resultado" };
