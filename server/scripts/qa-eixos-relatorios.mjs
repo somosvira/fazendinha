@@ -320,12 +320,10 @@ async function conferirSitios({ page, prisma, base, sitio, gastos, usuario, toke
   }
 }
 
-async function conferirGestor({ page, prisma, base, sitio, token, periodo }) {
+async function comPerfil({ page, base, sitio, token }, papel, testar) {
   const dono = clienteApi(page, base, token, sitio.id);
-  const definicao = definicaoAnimais(periodo);
-  const modelo = { definicao, compartilhado: true };
   const convite = await dono("usuarios", {
-    nome: "Gestor de relatórios QA", email: randomUUID() + "@example.test", papel: "gestor",
+    nome: "Equipe QA " + papel, email: randomUUID() + "@example.test", papel,
   }, 201);
   const conta = "usuarios/" + convite.usuario.id;
   try {
@@ -333,7 +331,29 @@ async function conferirGestor({ page, prisma, base, sitio, token, periodo }) {
     const sessao = await publico("auth/convite/aceitar", {
       token: new URL(convite.conviteLink, base).pathname.split("/").at(-1), senha: randomUUID(),
     });
-    const gestor = clienteApi(page, base, sessao.token, sitio.id);
+    const perfil = clienteApi(page, base, sessao.token, sitio.id);
+    const navegador = await page.context().browser().newPage({ locale: "pt-BR", storageState: {
+      cookies: [], origins: [{ origin: new URL(base).origin, localStorage: [
+        { name: "rionovo:auth-token", value: sessao.token },
+        { name: "rionovo:usuario", value: JSON.stringify(sessao.usuario) },
+        { name: "terrano:sitio-ativo:" + sessao.usuario.id, value: String(sitio.id) },
+      ] }],
+    } });
+    try {
+      navegador.setDefaultTimeout(12_000);
+      await testar({ dono, conta, sessao, perfil, navegador });
+    } finally {
+      await navegador.close();
+    }
+  } finally {
+    await dono(conta, undefined, 200, "DELETE");
+  }
+}
+
+async function conferirGestor({ page, prisma, base, sitio, token, periodo }) {
+  const definicao = definicaoAnimais(periodo);
+  const modelo = { definicao, compartilhado: true };
+  await comPerfil({ page, base, sitio, token }, "gestor", async ({ dono, conta, sessao, perfil: gestor, navegador }) => {
     const salvo = await dono("relatorios/modelos", modelo, 201);
     const caminho = "relatorios/modelos/" + salvo.id;
     const incluir = "relatorios/catalogo?incluir=" + salvo.id;
@@ -344,45 +364,224 @@ async function conferirGestor({ page, prisma, base, sitio, token, periodo }) {
       await gestor(caminho, { ...modelo, versao: salvo.versao }, 409, "PUT");
       await gestor(caminho + "?versao=" + salvo.versao, undefined, 409, "DELETE");
       await gestor("relatorios/emissoes", { definicao, solicitacao: randomUUID() }, 403);
-      const navegador = await page.context().browser().newPage({ locale: "pt-BR", storageState: {
-        cookies: [], origins: [{ origin: new URL(base).origin, localStorage: [
-          { name: "rionovo:auth-token", value: sessao.token },
-          { name: "rionovo:usuario", value: JSON.stringify(sessao.usuario) },
-          { name: "terrano:sitio-ativo:" + sessao.usuario.id, value: String(sitio.id) },
-        ] }],
-      } });
-      try {
-        navegador.setDefaultTimeout(12_000);
-        await navegador.goto(base + "/relatorios");
-        const main = navegador.locator("#main-content");
-        await botao(main, "Compartilhados").click();
-        await main.locator(".cr-cartao").filter({ hasText: definicao.nome }).click();
-        await main.locator(".cr-tabela tbody tr").first().waitFor();
-        assert.equal(await botao(main, "Excluir modelo").count(), 0);
-        assert.equal(await botao(main, "Gerar relatório").count(), 0);
-        await dono(conta, { flags: ["verValores", "exportar"] }, 200, "PATCH");
-        const emitida = await gestor("relatorios/emissoes", { definicao, solicitacao: randomUUID() }, 201);
-        const historico = "relatorios/emissoes/" + emitida.id;
-        assert.equal((await gestor(historico)).id, emitida.id);
-        await dono(historico, undefined, 404);
-        await dono(conta, { areas: ["financeiro"] }, 200, "PATCH");
-        const restrito = await gestor(incluir);
-        assert.ok(!restrito.salvos.some(m => m.id === salvo.id));
-        assert.ok(!restrito.emissoes.some(m => m.id === emitida.id));
-        await gestor("relatorios/consulta", { definicao }, 403);
-        await gestor(historico, undefined, 404);
-        await navegador.reload();
-        await main.getByText("Este modelo não está disponível neste sítio.", { exact: true }).waitFor();
-        assert.equal(await main.locator(".cr-tabela").count(), 0);
-        assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { autorId: sessao.usuario.id } }), 1);
-      } finally {
-        await navegador.close();
-      }
+      await navegador.goto(base + "/relatorios");
+      const main = navegador.locator("#main-content");
+      await botao(main, "Compartilhados").click();
+      await main.locator(".cr-cartao").filter({ hasText: definicao.nome }).click();
+      await main.locator(".cr-tabela tbody tr").first().waitFor();
+      assert.equal(await botao(main, "Excluir modelo").count(), 0);
+      assert.equal(await botao(main, "Gerar relatório").count(), 0);
+      await dono(conta, { flags: ["verValores", "exportar"] }, 200, "PATCH");
+      const emitida = await gestor("relatorios/emissoes", { definicao, solicitacao: randomUUID() }, 201);
+      const historico = "relatorios/emissoes/" + emitida.id;
+      assert.equal((await gestor(historico)).id, emitida.id);
+      await dono(historico, undefined, 404);
+      await dono(conta, { areas: ["financeiro"] }, 200, "PATCH");
+      const restrito = await gestor(incluir);
+      assert.ok(!restrito.salvos.some(m => m.id === salvo.id));
+      assert.ok(!restrito.emissoes.some(m => m.id === emitida.id));
+      await gestor("relatorios/consulta", { definicao }, 403);
+      await gestor(historico, undefined, 404);
+      await navegador.reload();
+      await main.getByText("Este modelo não está disponível neste sítio.", { exact: true }).waitFor();
+      assert.equal(await main.locator(".cr-tabela").count(), 0);
+      assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { autorId: sessao.usuario.id } }), 1);
     } finally {
       await dono(caminho + "?versao=" + salvo.versao, undefined, 200, "DELETE");
     }
+  });
+}
+
+async function conferirRetomada({ page, prisma, base, sitio, token }) {
+  await comPerfil({ page, base, sitio, token }, "secretaria", async ({ dono, sessao, perfil, navegador }) => {
+    const rota = "configuracao-inicial";
+    const inicial = await perfil(rota);
+    assert.deepEqual(inicial.eixos.map(e => e.id), ["financeiro"]);
+    assert.equal(inicial.concluidos, 0);
+    assert.equal(inicial.dispensado, false);
+    const antes = await dono(rota);
+    const main = navegador.locator("#main-content");
+    const continuar = botao(main, "Continuar configuração");
+    const concluir = botao(main, "Concluir");
+    const conferir = botao(main, "Marcar como conferido");
+    const hub = () => navegador.waitForURL(url => url.pathname === "/configuracoes");
+    await navegador.goto(base + "/configuracoes/inicial");
+    await gravar(navegador, "/api/configuracao-inicial/dispensar", () => botao(main, "Sair e continuar depois").click());
+    await hub();
+    await continuar.waitFor();
+    const dispensado = await perfil(rota);
+    assert.equal(dispensado.dispensado, true);
+    assert.equal(dispensado.pendente, true);
+    const conta = await prisma.usuario.findUniqueOrThrow({
+      where: { id: sessao.usuario.id }, select: { configuracaoInicialDispensadaEm: true },
+    });
+    assert.ok(conta.configuracaoInicialDispensadaEm);
+    await navegador.reload();
+    await continuar.click();
+    await conferir.waitFor();
+    const item = "financeiro.categorias";
+    const where = { item_escopo: { item, escopo: "geral" } };
+    try {
+      const novo = await gravar(navegador, "/api/configuracao-inicial/marcacoes", () => conferir.click());
+      assert.deepEqual([novo.concluidos, novo.total, novo.pendente], [1, 1, false]);
+      await main.getByText("Essenciais concluídos", { exact: true }).waitFor();
+      await concluir.click();
+      await hub();
+      await main.locator(".pec-config-grid").waitFor();
+      await navegador.reload();
+      await main.locator(".pec-config-grid").waitFor();
+      await main.getByLabel("Carregando progresso da configuração inicial").waitFor({ state: "hidden" });
+      assert.equal(await continuar.count(), 0);
+      assert.equal((await perfil(rota)).pendente, false);
+      const geral = await dono(rota);
+      assert.equal(geral.dispensado, antes.dispensado);
+      assert.equal(geral.concluidos, antes.concluidos + 1);
+      assert.equal(geral.eixos.find(e => e.id === "financeiro").concluido, true);
+      assert.equal((await prisma.conferenciaConfiguracaoInicial.findUniqueOrThrow({ where })).usuarioId, sessao.usuario.id);
+    } finally {
+      if ((await prisma.conferenciaConfiguracaoInicial.findUnique({ where }))?.usuarioId === sessao.usuario.id) {
+        await perfil(rota + "/marcacoes", { tipo: "CONFERIDO", item, propriedadeId: null, marcado: false });
+      }
+    }
+  });
+}
+
+// Mesmos dois métodos de storage substituídos em financeiro/relatorios.test.ts.
+// Só a geração e o download passam pelo Hono no processo do teste. Não iniciar
+// servidor, filas ou jobs. Rascunho, histórico e detalhe usam HTTP normalmente.
+async function comPdfEmMemoria(page, base, testar) {
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.NODE_ENV, "test");
+  assert.equal(process.env.STORAGE_NAMESPACE, "test");
+  assert.equal(process.env.R2_ACCOUNT_ID, "seed-ci-inerte");
+  assert.equal(new URL(process.env.DATABASE_URL).hostname, "127.0.0.1");
+  const { mock } = await import("node:test");
+  const { S3Client } = await import("@aws-sdk/client-s3");
+  const bloqueio = mock.method(S3Client.prototype, "send", () => { throw Error("R2 bloqueado no teste"); });
+  const objetos = new Map();
+  const simulados = [bloqueio];
+  try {
+    const { getStorage } = await import("../src/lib/storage.ts");
+    const storage = await getStorage();
+    simulados.push(mock.method(storage, "putObject", async ({ key, body, contentType }) => {
+      assert.equal(contentType, "application/pdf");
+      assert.ok(!objetos.has(key));
+      objetos.set(key, Buffer.from(body));
+      return { storageDriver: "r2", bucket: "seed-ci-inerte", storageKey: key };
+    }));
+    simulados.push(mock.method(storage, "getObjectBuffer", async ({ key }) => {
+      assert.ok(objetos.has(key));
+      return Buffer.from(objetos.get(key));
+    }));
+    const { Hono } = await import("hono");
+    const { authMiddleware } = await import("../src/middleware/auth.ts");
+    const { exigeArea } = await import("../src/middleware/permissao.ts");
+    const { relatoriosFinanceirosRouter } = await import("../src/routes/relatorios-financeiros.ts");
+    const app = new Hono().use("/api/*", authMiddleware).use("/api/financeiro/*", exigeArea("financeiro"))
+      .route("/api", relatoriosFinanceirosRouter);
+    const caminho = "/api/financeiro/relatorios";
+    const padrao = url => url.origin === base && (url.pathname === caminho || url.pathname.startsWith(caminho + "/"));
+    const atender = async rota => {
+      const req = rota.request();
+      const { pathname } = new URL(req.url());
+      if (!(pathname === caminho && req.method() === "POST") && !pathname.endsWith("/download")) return rota.continue();
+      const resposta = await app.request(req.url(), {
+        method: req.method(), headers: await req.allHeaders(), body: req.postDataBuffer() ?? undefined,
+      });
+      await rota.fulfill({
+        status: resposta.status, headers: Object.fromEntries(resposta.headers), body: Buffer.from(await resposta.arrayBuffer()),
+      });
+    };
+    await page.route(padrao, atender);
+    try {
+      await testar(objetos);
+    } finally {
+      await page.unroute(padrao, atender);
+    }
   } finally {
-    await dono(conta, undefined, 200, "DELETE");
+    const tentativas = bloqueio.mock.callCount();
+    for (const simulado of simulados.reverse()) simulado.mock.restore();
+    console.log("RELATORIO_FINANCEIRO_STORAGE", JSON.stringify({
+      emissaoEDownload: "Hono no processo do teste", armazenamento: "memória", objetos: objetos.size, tentativasR2: tentativas,
+    }));
+    assert.equal(tentativas, 0);
+  }
+}
+
+async function conferirFinanceiro({ page, prisma, base, sitio, usuario, token }) {
+  const api = clienteApi(page, base, token, sitio.id);
+  const caminho = "financeiro/relatorios";
+  const rascunho = caminho + "/rascunho";
+  const nome = "Compras QA " + randomUUID().slice(0, 7);
+  const tipos = ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO"];
+  const data = { gte: new Date("2026-01-01"), lt: new Date("2027-01-01") };
+  const operacoes = await prisma.operacao.findMany({
+    where: { propriedadeId: sitio.id, data, status: "CONFIRMADA", tipo: { in: tipos } },
+    select: { id: true, valorTotal: true, itens: { select: { valorTotal: true } } },
+  });
+  const previstos = operacoes.flatMap(o => (o.itens.length ? o.itens : [o])
+    .map(i => [o.id, i.valorTotal.toFixed(2)]));
+  const centavos = valor => Math.round(Number(valor) * 100);
+  const total = previstos.reduce((s, [, valor]) => s + centavos(valor), 0);
+  assert.ok(total > 0);
+  const moeda = (total / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const main = page.locator("#main-content");
+  const campo = main.getByRole("textbox", { name: "Nome do relatório" });
+  const lista = base + "/" + caminho;
+  assert.equal(await api(rascunho), null);
+  // Período absoluto da seed em vez de depender do mês de execução.
+  const inicial = await api(rascunho, { configuracao: {
+    nome: nome + " preliminar", dataInicio: "2026-01-01", dataFim: "2026-12-31", tipos, status: ["CONFIRMADA"], regime: "ambos",
+  } }, 200, "PUT");
+  try {
+    await page.goto(lista);
+    await botao(main, "Continuar rascunho").click();
+    const salvo = await gravar(page, "/api/" + rascunho, () => campo.fill(nome), "PUT");
+    assert.equal(salvo.versao, inicial.versao + 1);
+    await main.getByText("Rascunho salvo", { exact: true }).waitFor();
+    await page.reload();
+    assert.equal(await campo.inputValue(), nome);
+    await comPdfEmMemoria(page, base, async objetos => {
+      const [emitido, arquivo] = await Promise.all([
+        gravar(page, "/api/" + caminho, () => botao(main, "Gerar relatório").click()),
+        page.waitForEvent("download", { timeout: 30_000 }),
+      ]);
+      assert.equal(arquivo.suggestedFilename(), nome + ".pdf");
+      const pdf = await readFile(await arquivo.path());
+      const registro = await prisma.relatorioFinanceiro.findUniqueOrThrow({ where: { id: emitido.id } });
+      assert.equal(registro.status, "CONCLUIDO");
+      assert.equal(registro.autorId, usuario.id);
+      assert.equal(registro.propriedadeId, sitio.id);
+      assert.equal(registro.storageKey, "test/relatorios-financeiros/" + sitio.id + "/" + emitido.id + ".pdf");
+      assert.deepEqual(registro.snapshot.configuracao, salvo.configuracao);
+      assert.equal(await api(rascunho), null);
+      const { composicao } = registro.snapshot;
+      assert.equal(composicao.totalLinhas, previstos.length);
+      assert.deepEqual(composicao.linhas.map(l => [l.operacaoId, l.valor]).sort(), previstos.sort());
+      assert.equal(centavos(composicao.despesas.total), total);
+      for (const grupos of [composicao.porTipo, composicao.despesas.porCentro, composicao.despesas.porCategoria, composicao.despesas.porGrupo]) {
+        assert.equal(grupos.reduce((s, g) => s + centavos(g.total), 0), total);
+      }
+      assert.ok(pdf.equals(objetos.get(registro.storageKey)));
+      assert.equal(pdf.subarray(0, 8).toString(), "%PDF-1.4");
+      const { extractText } = await import("unpdf");
+      const { text, totalPages } = await extractText(new Uint8Array(pdf), { mergePages: true });
+      const compacto = s => s.replace(/\s+/g, "");
+      assert.ok(totalPages > 0 && text.includes(nome));
+      assert.ok(compacto(text).includes(compacto("Compras e serviços (competência)" + moeda)), "Resumo do PDF divergente");
+      await page.goto(lista);
+      await main.getByText(nome, { exact: true }).click();
+      const valor = main.getByRole("region", { name: "Compras e serviços", exact: true }).locator("strong").first();
+      assert.equal(compacto(await valor.innerText()), compacto(moeda));
+      assert.ok(pdf.equals(await baixar(page, "PDF", "pdf")), "O histórico entregou outro PDF");
+      console.log("RELATORIO_FINANCEIRO_PDF", JSON.stringify({
+        operacoes: operacoes.length, itens: previstos.length, totalCentavos: total, paginas: totalPages, bytes: pdf.length,
+      }));
+    });
+  } finally {
+    await prisma.rascunhoRelatorioFinanceiro.deleteMany({ where: { id: inicial.id, propriedadeId: sitio.id, criadoPorId: usuario.id } });
+    // O arquivo foi temporário. Não deixar uma emissão sem PDF para os demais eixos.
+    await prisma.relatorioFinanceiro.deleteMany({ where: { autorId: usuario.id, propriedadeId: sitio.id, nome } });
   }
 }
 
@@ -570,6 +769,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   try {
     await definirSitio([String(sitio.id), String(sitio.id)]);
     await conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token });
+    await verificar("Financeiro · retomar rascunho, conciliar compras e reabrir PDF com storage em memória",
+      () => conferirFinanceiro({ page, prisma, base, sitio, usuario, token }));
     await conferirFluxos({ page, prisma, verificar, base, sitio, usuario });
     const celular = await contexto.browser().newPage({
       storageState: await contexto.storageState(),
@@ -582,6 +783,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     } finally {
       await celular.close();
     }
+    await verificar("Configuração inicial · dispensar por pessoa, retomar e concluir o eixo do perfil",
+      () => conferirRetomada({ page, prisma, base, sitio, token }));
   } finally {
     if (tamanho) await page.setViewportSize(tamanho);
     await definirSitio(anterior);
