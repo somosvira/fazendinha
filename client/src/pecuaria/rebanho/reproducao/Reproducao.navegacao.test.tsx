@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Reproducao, ReproducaoAnimal } from "./Reproducao";
+import { Reproducao } from "./Reproducao";
+import { ReproducaoIndividual } from "./ReproducaoIndividual";
 import { obterReproducao } from "./api";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { Iatf } from "./Iatf";
@@ -84,7 +85,7 @@ it("elegibilidade individual recebe localização comprovada mesmo com outro sí
   window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a#reproducao");
   // A aptidão de hoje pertence ao efetivo atual; a fixture precisa conter a matriz.
   vi.mocked(obterReproducao).mockResolvedValue({ animais: [{ animalId: "a", brinco: "M-01", nome: null, situacao: "VAZIA", partos: 0, tentativasCiclo: 0, gestacao: null, restricoes: [] }], tentativas: [], avaliacoes: [], partos: [], restricoes: [] });
-  render(<ReproducaoAnimal animalId="a" propriedadeId={7} podeLancar />);
+  render(<ReproducaoIndividual animalId="a" propriedadeId={7} podeLancar />);
   fireEvent.click(await screen.findByRole("button", { name: "Aptidão e restrições" }));
   await screen.findByText("Elegibilidade no sítio 7");
   expect(obterReproducao).toHaveBeenCalledWith("a", 7);

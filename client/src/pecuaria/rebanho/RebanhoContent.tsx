@@ -1,13 +1,12 @@
 import "./rebanho-layout.css";
-import { ParticipantesAlertas } from "./alertas/ParticipantesAlertas";
-import { CentralAlertas } from "./alertas/CentralAlertas";
-// Entrypoint do módulo Rebanho. A aba "pec-rebanho" é única — as cinco telas
+// A aba "pec-rebanho" é única. As telas
 // abaixo vivem todas sob o mesmo path canônico /pecuaria/rebanho e a navegação
 // entre elas é só pushState + popstate (mesmo padrão de OperacoesFinanceiras),
 // sem depender de react-router. App.tsx preserva a sub-rota via
 // isSubrotaRebanho ao trocar de aba.
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { EsqueletoFormulario, EsqueletoPagina } from "../../components/Esqueleto";
 import {
   isCadastrosRebanho,
   isListaAnimaisRebanho,
@@ -19,14 +18,18 @@ import {
 } from "../../router";
 import { VisaoGeral } from "./telas/VisaoGeral";
 import { ListaAnimais } from "./telas/ListaAnimais";
-import { NovoAnimal } from "./telas/NovoAnimal";
-import { DetalheAnimal } from "./telas/DetalheAnimal";
-import { ListaLotes } from "./telas/ListaLotes";
-import { DetalheLote } from "./telas/DetalheLote";
-import { Cadastros } from "./telas/Cadastros";
-import { Sanidade } from "./sanidade/Sanidade";
-import { Nutricao } from "./nutricao/Nutricao";
 import { abrirNovoAnimal, fecharNovoAnimal, linkFichaAnimal, linkFichaLote, retornoRebanhoDaUrl, rotuloRetornoRebanho } from "./lib/navegacao";
+
+// Lista e visão geral são entradas frequentes. As demais rotinas carregam na primeira abertura.
+const ParticipantesAlertas = lazy(() => import("./alertas/ParticipantesAlertas").then(m => ({ default: m.ParticipantesAlertas })));
+const CentralAlertas = lazy(() => import("./alertas/CentralAlertas").then(m => ({ default: m.CentralAlertas })));
+const NovoAnimal = lazy(() => import("./telas/NovoAnimal").then(m => ({ default: m.NovoAnimal })));
+const DetalheAnimal = lazy(() => import("./telas/DetalheAnimal").then(m => ({ default: m.DetalheAnimal })));
+const ListaLotes = lazy(() => import("./telas/ListaLotes").then(m => ({ default: m.ListaLotes })));
+const DetalheLote = lazy(() => import("./telas/DetalheLote").then(m => ({ default: m.DetalheLote })));
+const Cadastros = lazy(() => import("./telas/Cadastros").then(m => ({ default: m.Cadastros })));
+const Sanidade = lazy(() => import("./sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
+const Nutricao = lazy(() => import("./nutricao/Nutricao").then(m => ({ default: m.Nutricao })));
 
 type Tela =
   | { tipo: "visao-geral" }
@@ -67,16 +70,21 @@ function TelasRebanho({ podeLancar = true }: { podeLancar?: boolean }) {
     return () => window.removeEventListener("popstate", aoNavegar);
   }, []);
 
+  const cadastro = tela.tipo === "novo-animal" && (
+    <Suspense fallback={<EsqueletoFormulario label="Carregando cadastro do animal" />}>
+      <NovoAnimal podeLancar={podeLancar} onVoltar={fecharNovoAnimal} />
+    </Suspense>
+  );
   if (tela.tipo === "animais" || tela.tipo === "novo-animal" && anterior.current?.tipo === "animais") {
     return <>
       <ListaAnimais podeLancar={podeLancar} onAbrirAnimal={(id) => navegarPara(linkFichaAnimal(id))} onNovoAnimal={abrirNovoAnimal} />
-      {tela.tipo === "novo-animal" && <NovoAnimal podeLancar={podeLancar} onVoltar={fecharNovoAnimal} />}
+      {cadastro}
     </>;
   }
   if (tela.tipo === "novo-animal" || tela.tipo === "visao-geral") {
     return <>
       {(tela.tipo === "visao-geral" || anterior.current?.tipo === "visao-geral") && <VisaoGeral podeLancar={podeLancar} />}
-      {tela.tipo === "novo-animal" && <NovoAnimal podeLancar={podeLancar} onVoltar={fecharNovoAnimal} />}
+      {cadastro}
     </>;
   }
   if (tela.tipo === "detalhe-animal") {
@@ -98,5 +106,9 @@ function TelasRebanho({ podeLancar = true }: { podeLancar?: boolean }) {
 }
 
 export function RebanhoContent(props: { podeLancar?: boolean }) {
-  return <div className="rebanho-content"><TelasRebanho {...props} /></div>;
+  return <div className="rebanho-content">
+    <Suspense fallback={<EsqueletoPagina label="Carregando rebanho" />}>
+      <TelasRebanho {...props} />
+    </Suspense>
+  </div>;
 }

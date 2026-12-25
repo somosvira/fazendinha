@@ -15,7 +15,7 @@ import { linkFichaAnimal, linkFichaLote } from "../lib/navegacao";
 // Ações principais no cabeçalho; alterações secundárias em Mais ações.
 // Finalidade representa FinalidadeAnimal; o papel reprodutivo tem histórico próprio.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { HeartPulse, History, GitBranch, Milk, Leaf, Plus, ArchiveX, ArrowLeft, Baby, CalendarDays, Dna, Hash, Home, IdCard, LogIn, MapPin, Mars, Nfc, Scale, Target, TriangleAlert, Venus, ArrowLeftRight, Archive, Scissors, Tags } from "lucide-react";
 import { ContextoModaisFicha, ModalTerrano } from "@/components/ModalTerrano";
 import { fracaoReduzida } from "../lib/composicao";
@@ -46,21 +46,22 @@ import { linkOperacaoFinanceira } from "../../../financeiro/navegacao";
 import { PesoEGanho } from "../components/PesoEGanho";
 import { BaixaOriginal, ImpactoCategoria, ImpactoFinalidade, ImpactoMovimentacao } from "../components/ImpactosFichaAnimal";
 import { HistoricoBaixas } from "../components/HistoricoBaixas";
-import { HistoricoProdutivoLeite } from "../leite/HistoricoProdutivoLeite";
 import { HistoricoMovimentacoes } from "../components/HistoricoMovimentacoes";
 import { DetalheMovimentacao } from "../components/DetalheMovimentacao";
-import { SanidadeAnimal } from "../sanidade/SanidadeAnimal";
-import { ManejoAnimal } from "../manejo/ManejoAnimal";
 import { IdentificarCria } from "../reproducao/IdentificarCria";
 import { ControlesDocumentaisAnimal } from "../leite/ControlesDocumentaisAnimal";
-import { ReproducaoAnimal } from "../reproducao/Reproducao";
 import { StatusOperacionaisAnimal } from "../components/StatusOperacionaisAnimal";
 import { SinaisClinicosAnimal } from "../components/SinaisClinicosAnimal";
 import { consultarCarencia, type CarenciaAnimal } from "../sanidade/api";
 import { obterReproducao } from "../reproducao/api";
-import { NutricaoAnimal } from "../nutricao/NutricaoAnimal";
 import { EsqueletoFicha, EsqueletoFichaCorpo } from "../../../components/Esqueleto";
 import { Skeleton } from "@/components/ui/skeleton";
+
+const HistoricoProdutivoLeite = lazy(() => import("../leite/HistoricoProdutivoLeite").then(m => ({ default: m.HistoricoProdutivoLeite })));
+const ReproducaoIndividual = lazy(() => import("../reproducao/ReproducaoIndividual").then(m => ({ default: m.ReproducaoIndividual })));
+const NutricaoAnimal = lazy(() => import("../nutricao/NutricaoAnimal").then(m => ({ default: m.NutricaoAnimal })));
+const SanidadeAnimal = lazy(() => import("../sanidade/SanidadeAnimal").then(m => ({ default: m.SanidadeAnimal })));
+const ManejoAnimal = lazy(() => import("../manejo/ManejoAnimal").then(m => ({ default: m.ManejoAnimal })));
 
 const ABAS_FICHA = [["geral", "Geral"], ["producao", "Produção"], ["reproducao", "Reprodução"], ["sanidade", "Sanidade"], ["nutricao", "Nutrição"], ["bezerreiro", "Bezerreiro"], ["alertas", "Alertas"]] as const;
 const ICONES_FICHA = {geral: IdCard, producao: Milk, reproducao: GitBranch, sanidade: HeartPulse, nutricao: Leaf, bezerreiro: Baby, alertas: TriangleAlert, cadastro: IdCard};
@@ -501,10 +502,10 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
 <ModalTerrano aberto={manejoDetalhe} titulo="Desmama e castração" contexto={identificacaoAnimal} icone={Scissors}
   rodape={podeLancar && localizacaoAtual?.propriedade?.id ? <div className="flex justify-end" ref={setAcoesManejo} /> : undefined}
   onFechar={() => setManejoDetalhe(false)}>
-  <ManejoAnimal emConsulta portalAcao={acoesManejo} identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></ModalTerrano>
+  <Suspense fallback={<EsqueletoFicha label="Carregando manejo" />}><ManejoAnimal emConsulta portalAcao={acoesManejo} identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></Suspense></ModalTerrano>
       {animal.sexo === "F" && <section id="ficha-painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden={secaoAtiva !== "producao"}>
         {abasAbertas.has("producao") && <div id="producao-leite">
-          <HistoricoProdutivoLeite
+          <Suspense fallback={<EsqueletoFicha label="Carregando produção de leite" />}><HistoricoProdutivoLeite
             key={animal.id}
             animalId={animal.id}
             animalRotulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")}
@@ -514,19 +515,19 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
             podeRegistrarAfericao={ativo && podeLancar}
             recarregarToken={refreshToken}
             lactacao={{ propriedadeId: sitioAcaoProducao, podeLancar, onMudou: () => { void carregar(); } }}
-          />
+          /></Suspense>
         </div>}
       </section>}
-      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal
+      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <Suspense fallback={<EsqueletoFicha label="Carregando reprodução" />}><ReproducaoIndividual
         menuFicha={acoesAbertas && ativo && podeLancar && secaoAtiva === "reproducao" ? {
           acoes: comandosAnimal, fechar: () => setAcoesAbertas(false)
         } : undefined}
-        animalId={animal.id} identificacaoAnimal={identificacaoAnimal} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
+        animalId={animal.id} identificacaoAnimal={identificacaoAnimal} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} /></Suspense>}</section>}
       <section id="ficha-painel-sanidade" role="tabpanel" aria-labelledby="aba-sanidade" hidden={secaoAtiva !== "sanidade"} className="scroll-mt-6">
-      {abasAbertas.has("sanidade") && <SanidadeAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}
+      {abasAbertas.has("sanidade") && <Suspense fallback={<EsqueletoFicha label="Carregando sanidade" />}><SanidadeAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} /></Suspense>}
       </section>
       <section id="ficha-painel-nutricao" role="tabpanel" aria-labelledby="aba-nutricao" hidden={secaoAtiva !== "nutricao"} className="scroll-mt-6">
-      {abasAbertas.has("nutricao") && <NutricaoAnimal animalId={animal.id} recarregarToken={refreshToken} />}
+      {abasAbertas.has("nutricao") && <Suspense fallback={<EsqueletoFicha label="Carregando nutrição" />}><NutricaoAnimal animalId={animal.id} recarregarToken={refreshToken} /></Suspense>}
 
       </section>
     {identificandoCria && <IdentificarCria identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id??null} nomeInicial={animal.nome} onFechar={()=>setIdentificandoCria(false)} onSalvo={()=>{setIdentificandoCria(false);void carregar();}} />}

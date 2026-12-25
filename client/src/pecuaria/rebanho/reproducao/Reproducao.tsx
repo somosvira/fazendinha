@@ -19,7 +19,6 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { useOrdenacaoTabela } from "@/financeiro/OrdenarConsulta";
 import "./reproducao-v4.css";
-import { ReproducaoIndividual } from "./ReproducaoIndividual";
 import { ManejoReprodutivo } from "./ManejoReprodutivo";
 import { ListaManejoReprodutivo } from "./ListaManejoReprodutivo";
 import { navegarConsultaComSitio, urlConsultaComSitio } from "./contexto-consulta";
@@ -74,37 +73,6 @@ const ROTULOS: Record<string, string> = {
   NAO_AVALIADO: "Não avaliado",
   INCONCLUSIVO: "Inconclusivo",
 };
-export function ReproducaoAnimal({
-  menuFicha,
-  animalId,
-  identificacaoAnimal,
-  podeLancar,
-  recarregarToken = 0,
-  onSituacao,
-  onMudou,
-  propriedadeId,
-}: {
-  menuFicha?: import("./ReproducaoIndividual").ReproducaoIndividualProps["menuFicha"];
-  animalId: string;
-  identificacaoAnimal?: string;
-  propriedadeId?: number | null;
-  podeLancar: boolean;
-  recarregarToken?: number;
-  onSituacao?: (situacao: string | null) => void;
-  onMudou?: () => void;
-}) {
-  return (
-    <ReproducaoIndividual menuFicha={menuFicha}
-      onSituacao={onSituacao}
-      onMudou={onMudou}
-      animalId={animalId}
-      identificacaoAnimal={identificacaoAnimal}
-      podeLancar={podeLancar}
-      recarregarToken={recarregarToken}
-      propriedadeId={propriedadeId ?? null}
-    />
-  );
-}
 const ROTINAS = [
   { id:"geral", label:"Visão geral" },
   { id: "ciclos", label: "Animais e acompanhamentos" },

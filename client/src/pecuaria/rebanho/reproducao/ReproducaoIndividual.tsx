@@ -35,6 +35,7 @@ import { useConsultaHistoricoAnimal } from "./consulta-historico-animal";
 import { ProtocolosReprodutivosAnimal, urlParticipacaoReprodutiva, useHistoricoProtocolosReprodutivos } from "./ProtocolosReprodutivosAnimal";
 import { ContextoModalHistoria, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { fatoDaDemanda, indexarHistoria, tituloDetalheHistoria, vinculosHistoria } from "./vinculos-historia";
+import "./reproducao-v4.css";
 import "./reproducao-individual.css";
 import { EsqueletoLista } from "../../../components/Esqueleto";
 import { dataValida } from "./periodo-consulta";
