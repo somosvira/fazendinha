@@ -75,7 +75,7 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
   ];
   const mostrarProgresso = /^\/(configuracoes(\/pecuaria)?|acessos|configuracoes\/sitios|financeiro\/configuracoes\/categorias)\/?$/.test(path);
   const statusInicial = useStatusConfiguracaoInicial(mostrarProgresso && tabs.length > 0);
-  const aguardando = useAguardarProgresso(statusInicial === undefined && /^\/configuracoes(\/pecuaria)?\/?$/.test(path));
+  const aguardando = useAguardarProgresso(statusInicial === undefined);
   // Configuração inicial (#412): página própria, sem as sub-abas.
   if (path.startsWith(ROTA_CONFIGURACAO_INICIAL)) {
     return <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracaoInicial onSelecionarSitio={onSelecionarSitio} /></div>;
@@ -136,8 +136,14 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
         {!grupos.length && <EmptyState titulo="Nenhuma configuração encontrada" descricao="Tente outro termo de busca." />}
       </div>}
       {!aguardando && atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} statusInicial={statusInicial} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
-      {atual === "sitios" && isAdmin && <Suspense fallback={<EsqueletoPagina label="Carregando sítios" />}><Sitios /></Suspense>}
-      {atual === "acessos" && isAdmin && <Suspense fallback={<EsqueletoPagina label="Carregando acessos" />}><Acessos /></Suspense>}
+      {/* As listas já consultam em paralelo. O aviso não desloca uma ação visível ao chegar. */}
+      {isAdmin && (atual === "sitios" || atual === "acessos") && (
+        <div style={{ display: aguardando ? "none" : "contents" }}>
+          <Suspense fallback={<EsqueletoPagina label={atual === "sitios" ? "Carregando sítios" : "Carregando acessos"} />}>
+            {atual === "sitios" ? <Sitios /> : <Acessos />}
+          </Suspense>
+        </div>
+      )}
     </>
   );
 }

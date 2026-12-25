@@ -93,3 +93,20 @@ it("não oferece contas quando o modo financeiro não usa contas", () => {
   expect(screen.getByRole("link", { name: "Modo de operação" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Pessoas" })).toBeNull();
 });
+
+vi.mock("./Acessos", () => ({ Acessos: () => <button>Convidar pessoa</button> }));
+vi.mock("./configuracoes/Sitios", () => ({ Sitios: () => <button>Novo sítio</button> }));
+
+it.each([
+  ["/acessos", "acessos", "Convidar pessoa"],
+  ["/configuracoes/sitios", "sitios", "Novo sítio"],
+] as const)("inicia a lista em paralelo e libera as ações com o aviso em %s", async (caminho, tab, acao) => {
+  window.history.replaceState(null, "", caminho);
+  let resolver!: (resposta: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { resolver = resolve; }));
+  render(<ConfiguracoesHub tab={tab} isAdmin onNav={vi.fn()} />);
+  await screen.findByText(acao);
+  expect(screen.queryByRole("button", { name: acao })).toBeNull();
+  resolver(Response.json({ pendente: false, eixos: [] }));
+  await screen.findByRole("button", { name: acao });
+});
