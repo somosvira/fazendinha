@@ -19,9 +19,13 @@ Uma resposta não substitui a outra. “Descarte” pode ser restrição reprodu
 
 ## Preparar e conferir um relatório
 
-Em **Pecuária → Relatórios**, escolha a consulta e o sítio. Defina o período e confira população, unidade e cobertura. No construtor, selecione a fonte, escolha as variáveis e ajuste a ordem das colunas. Verifique se o resultado ou a exportação cobre a página exibida ou o período inteiro. Um modelo salvo guarda a seleção de campos para uso posterior.
+Abra **Relatórios** na barra lateral e confira o sítio selecionado. Em **Modelos**, procure um nome ou campo, ou filtre por eixo. Abra o modelo e confira o período, o que cada linha representa, as unidades e a cobertura. Use **Personalizar** para ajustar as colunas. Para começar sem um modelo, escolha **Criar do zero**.
 
-Para recuperar exatamente o que foi emitido, abra a emissão no histórico. Para conhecer a posição atual depois de uma correção, faça uma nova consulta. Na produção de leite, uma retirada para Casa ou Funcionários tem destino próprio e pode ser conferida separadamente do descarte físico. A exibição de valores depende da sua permissão atual.
+Para acompanhar a produção diária de leite, escolha **Leite · ordenhas** e inclua a data operacional e o volume total. Clique em **+ Gráfico**, escolha **Linha**, use a data no eixo horizontal e marque o volume total com **Soma**. Ao aplicar, confira o gráfico acima da tabela. Ele considera todas as páginas filtradas. Uma ordenha sem medição fica fora da soma.
+
+Escolha um sítio para salvar o modelo ou gerar uma emissão. Em **Meus relatórios**, o modelo começa privado e pode ser compartilhado com o sítio. Ao escolher **Gerar relatório**, baixe **Excel editável**, **PDF** ou **CSV**, conforme sua permissão. Para mudar os valores do gráfico no Excel, edite a tabela de resumo na aba **Gráficos**. Em **Emissões**, pode rever o resultado registrado quando gerou o relatório e baixar em outro formato. Para consultar históricos anteriores, use **Consultas de Pecuária** ou **Relatórios financeiros em PDF**, conforme seu acesso.
+
+Para conhecer a posição atual depois de uma correção, faça uma nova consulta. Na produção de leite, uma retirada para Casa ou Funcionários tem destino próprio e pode ser conferida separadamente do descarte físico. A exibição de valores depende da sua permissão atual.
 
 ```mermaid
 flowchart TD

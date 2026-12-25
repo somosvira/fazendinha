@@ -1,13 +1,10 @@
-/* Documento do relatório gerencial — o MESMO nó serve de pré-visualização e de
- * fonte do PDF (html2pdf). Identidade Terrano: papel creme, Newsreader nos
- * títulos, DM Sans no corpo, latão nos eyebrows. Estilos em base.css (.rg-*). */
-import { forwardRef, type ReactNode } from "react";
+/* Documento de leitura do snapshot financeiro. O PDF emitido é gerado e preservado pelo servidor. */
+import type { ReactNode } from "react";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { TerranoSymbol } from "../TerranoLogo";
 import { fmtMoneyExact } from "../charts";
-import { rotuloSaldoContas, ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./export";
-import { rotuloSecao, secoesVisiveis } from "./template";
-import type { BlocoCompromisso, RelatorioGerencialDTO, SecaoId, TemplateRelatorio } from "./types";
+import { rotuloSecao, secoesDoDocumento, rotuloSaldoContas, ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./rotulos";
+import type { BlocoCompromisso, RelatorioGerencialDTO, SecaoId } from "./types";
 
 const dataBR = (iso: string) => { const [a, m, d] = iso.slice(0, 10).split("-"); return `${d}/${m}/${a}`; };
 const dataHoraBR = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -58,24 +55,26 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
   switch (id) {
     case "resumo": {
       const r = dto.resumo;
+      const realizado = dto.meta.regime !== "previsto" && r.entradas != null;
+      const previsto = dto.meta.regime !== "realizado" && r.aPagar != null;
       return (
-        <Secao id={id} regime={r.entradas != null ? "Realizado" : "Previsto"}>
-          {r.entradas != null && (
+        <Secao id={id} regime={realizado && previsto ? "Recorte" : realizado ? "Realizado" : "Previsto"}>
+          {realizado && (
             <div className="rg-kpis">
-              <Kpi rotulo="Entradas realizadas" valor={money(r.entradas)} />
+              <Kpi rotulo="Entradas realizadas" valor={money(r.entradas ?? 0)} />
               <Kpi rotulo="Saídas realizadas" valor={money(r.saidas ?? 0)} />
               <Kpi rotulo="Resultado do período" valor={money(r.resultado ?? 0)} className={sinal(r.resultado ?? 0)} />
               {r.saldoContasFinal != null && <Kpi rotulo={rotuloSaldoContas(dto, "Saldo das contas no fim do período")} valor={money(r.saldoContasFinal)} />}
             </div>
           )}
-          {r.entradas != null && <p className="rg-nota">{r.nLancamentos ?? 0} lançamentos realizados no período.</p>}
-          {r.aPagar != null && (
+          {realizado && <p className="rg-nota">{r.nLancamentos ?? 0} lançamentos realizados no período.</p>}
+          {previsto && (
             <div className="rg-kpis rg-kpis-previsto">
-              <Kpi rotulo="Previsto — a pagar" valor={money(r.aPagar)} />
+              <Kpi rotulo="Previsto — a pagar" valor={money(r.aPagar ?? 0)} />
               <Kpi rotulo="Previsto — a receber" valor={money(r.aReceber ?? 0)} />
             </div>
           )}
-          {r.aPagar != null && <p className="rg-nota">Compromissos futuros não são somados ao saldo atual.</p>}
+          {previsto && <p className="rg-nota">Compromissos futuros não são somados ao saldo atual.</p>}
         </Secao>
       );
     }
@@ -208,31 +207,22 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
   }
 }
 
-export const RelatorioGerencialDocumento = forwardRef<HTMLDivElement, { dto: RelatorioGerencialDTO; template: TemplateRelatorio }>(
-  function RelatorioGerencialDocumento({ dto, template }, ref) {
-    const escopo = dto.meta.propriedade?.nome ?? "Todos os sítios";
-    const periodo = `${dataBR(dto.meta.periodo.inicio)} a ${dataBR(dto.meta.periodo.fim)}`;
-    const regime = `Regime: ${ROTULO_REGIME[dto.meta.regime]}`;
-    return (
-      <article ref={ref} className="rg-doc">
-        <header className="rg-capa rg-bloco">
-          <div className="rg-marca"><TerranoSymbol size={34} tone="light" strokeWidth={4.4} /><span>Terrano · Fazenda Rio Novo</span></div>
-          <p className="rg-eyebrow">Financeiro · Relatório gerencial</p>
-          <h1>{template.titulo}</h1>
-          {template.subtitulo && <p className="rg-subtitulo">{template.subtitulo}</p>}
-          <p className="rg-meta">Gerado em {dataHoraBR(dto.meta.geradoEm)} · {escopo} · Período {periodo} · {regime}</p>
-        </header>
-        {secoesVisiveis(template, dto.meta.regime).map((id) => <div key={id}>{renderSecao(id, dto)}</div>)}
-        {template.observacoes && (
-          <section className="rg-secao rg-bloco" aria-label="Observações">
-            <div className="rg-secao-cabecalho"><h2>Observações</h2></div>
-            <p className="rg-observacoes">{template.observacoes}</p>
-          </section>
-        )}
-        <footer className="rg-rodape">
-          Filtros: {escopo} · {periodo} · {regime}. Valores em reais, regime de caixa; estornos excluídos. Documento gerencial, sem valor contábil ou fiscal.
-        </footer>
-      </article>
-    );
-  },
-);
+export function RelatorioGerencialDocumento({ dto, titulo }: { dto: RelatorioGerencialDTO; titulo: string }) {
+  const escopo = dto.meta.propriedade?.nome ?? "Todos os sítios";
+  const periodo = `${dataBR(dto.meta.periodo.inicio)} a ${dataBR(dto.meta.periodo.fim)}`;
+  const regime = `Regime: ${ROTULO_REGIME[dto.meta.regime]}`;
+  return (
+    <article className="rg-doc">
+      <header className="rg-capa rg-bloco">
+        <div className="rg-marca"><TerranoSymbol size={34} tone="light" strokeWidth={4.4} /><span>Terrano · {escopo}</span></div>
+        <p className="rg-eyebrow">Financeiro · Relatório gerencial</p>
+        <h1>{titulo}</h1>
+        <p className="rg-meta">Gerado em {dataHoraBR(dto.meta.geradoEm)} · Período {periodo} · {regime}</p>
+      </header>
+      {secoesDoDocumento(dto.meta.regime).map((id) => <div key={id}>{renderSecao(id, dto)}</div>)}
+      <footer className="rg-rodape">
+        {escopo} · {periodo} · {regime}. Valores em reais. Documento gerencial, sem valor contábil ou fiscal.
+      </footer>
+    </article>
+  );
+}

@@ -23,15 +23,31 @@ export async function coberturaAlertas(agora = new Date(), produtor?: "sanidade"
   const pior=[...coberturas].sort((a,b)=>prioridade[a.estado]-prioridade[b.estado])[0]!;
   return {...pior,produtores:coberturas};
 }
+type FiltroBase = Omit<ConsultaAlertas, "disposicao" | "pagina" | "tamanho"> & {
+  disposicao: ConsultaAlertas["disposicao"] | "TODAS";
+};
 /** CTE única autoriza e filtra antes de agrupar/paginar; nunca resolve detalhes individuais para listar. */
-function baseConsulta(propriedadeId: number | null, filtro: ConsultaAlertas, agora: Date, aplicarFiltros = true) {
+function baseConsulta(propriedadeId: number | null, filtro: FiltroBase, agora: Date, aplicarFiltros = true) {
   const hoje=dataCivil(diaCivil(agora));
   const referencia=Prisma.sql`COALESCE(a."dataReferencia",NULLIF(a."resumo"->>'inicioJanela','')::date)`;
   const operacional=Prisma.sql`CASE WHEN a."situacao" IN ('ADIADO','SUSPENSO') THEN COALESCE(nr."revisaoEm",n."dataAtencao",a."prazo") ELSE COALESCE(nr."revisaoEm",n."dataAtencao",${referencia}) END`;
-  const disposicao = filtro.disposicao === "HISTORICO" ? Prisma.sql`a."ciclo" <> 'ABERTO'` : filtro.disposicao === "PROXIMOS" ? Prisma.sql`a."ciclo" = 'ABERTO' AND a."situacao" = 'PROXIMO' AND ${referencia} > ${hoje}` : filtro.disposicao === "PROGRAMADOS" ? Prisma.sql`a."ciclo" = 'ABERTO' AND (a."situacao" = 'PROGRAMADO' OR (a."situacao" IN ('ADIADO','SUSPENSO') AND ${operacional}>${hoje}))` : Prisma.sql`a."ciclo" = 'ABERTO' AND (a."situacao" NOT IN ('PROXIMO','PROGRAMADO','ADIADO','SUSPENSO') OR (a."situacao" = 'PROXIMO' AND ${referencia} <= ${hoje}) OR (a."situacao" IN ('ADIADO','SUSPENSO') AND (${operacional}<=${hoje} OR ${operacional} IS NULL)))`;
+  const regras = {
+    HISTORICO: Prisma.sql`a."ciclo" <> 'ABERTO'`,
+    PROXIMOS: Prisma.sql`a."ciclo" = 'ABERTO' AND a."situacao" = 'PROXIMO' AND ${referencia} > ${hoje}`,
+    PROGRAMADOS: Prisma.sql`a."ciclo" = 'ABERTO' AND (a."situacao" = 'PROGRAMADO' OR (a."situacao" IN ('ADIADO','SUSPENSO') AND ${operacional}>${hoje}))`,
+    ATENCAO: Prisma.sql`a."ciclo" = 'ABERTO' AND (a."situacao" NOT IN ('PROXIMO','PROGRAMADO','ADIADO','SUSPENSO') OR (a."situacao" = 'PROXIMO' AND ${referencia} <= ${hoje}) OR (a."situacao" IN ('ADIADO','SUSPENSO') AND (${operacional}<=${hoje} OR ${operacional} IS NULL)))`,
+  };
+  // TODAS é interno ao relatório. A lista mantém o filtro da aba e a mesma projeção.
+  const disposicao = filtro.disposicao === "TODAS" ? Prisma.sql`TRUE` : regras[filtro.disposicao];
+  const classificacao = filtro.disposicao === "TODAS" ? Prisma.sql`,
+      CASE WHEN ${regras.HISTORICO} THEN 'HISTORICO'
+           WHEN ${regras.PROXIMOS} THEN 'PROXIMOS'
+           WHEN ${regras.PROGRAMADOS} THEN 'PROGRAMADOS'
+           WHEN ${regras.ATENCAO} THEN 'ATENCAO'
+      END AS "disposicao"` : Prisma.empty;
   return Prisma.sql`WITH base AS (
     SELECT a.*, COALESCE(n."id", np."id", nr."id") AS "necessidadeId", ${operacional} AS "dataAtencaoOperacional", an."brinco", an."nome" AS "animalNome", l."loteId", lt."nome" AS "loteNome",
-      CASE WHEN a."situacao" IN ('PROXIMO','PENDENTE','ADIADO') AND ${operacional} <= ${hoje} THEN CASE WHEN a."prazo" < ${hoje} THEN 'ATRASADO' ELSE 'PENDENTE' END ELSE a."situacao" END AS "situacaoAtual"
+      CASE WHEN a."situacao" IN ('PROXIMO','PENDENTE','ADIADO') AND ${operacional} <= ${hoje} THEN CASE WHEN a."prazo" < ${hoje} THEN 'ATRASADO' ELSE 'PENDENTE' END ELSE a."situacao" END AS "situacaoAtual"${classificacao}
     FROM "public"."Alerta" a
     LEFT JOIN "pecuaria"."NecessidadeReprodutiva" nr ON nr."alertaId"=a."id"
     LEFT JOIN "pecuaria"."NecessidadeSanitaria" n ON n."alertaId"=a."id"
@@ -80,4 +96,33 @@ export async function consultarParticipantes(propriedadeId:number|null,chave:str
   ]);
   const itens:ParticipanteAlertaDTO[]=linhas.map(l=>({id:l.id,necessidadeId:l.necessidadeId,animalId:l.sujeitoId,brinco:l.brinco,nome:l.animalNome,loteId:l.loteId,loteNome:l.loteNome,titulo:l.titulo,motivo:l.motivo,situacao:l.situacaoAtual,dataReferencia:l.dataReferencia?.toISOString().slice(0,10)??null,dataAtencao:l.dataAtencaoOperacional?.toISOString().slice(0,10)??null,revisao:l.revisao,chaveAgrupamento:l.chaveAgrupamento,propriedadeId:l.propriedadeId}));
   return {itens,total:Number(contagem[0]?.necessidades??0),pagina:filtro.pagina,tamanho:filtro.tamanho,totaisFiltrados:totals(contagem[0])};
+}
+
+type AlertaRelatorio = {
+  animalId: string | null; brinco: string | null; animalNome: string | null; loteNome: string | null;
+  produtor: "sanidade" | "reproducao"; tipo: string; titulo: string; motivo: string; ciclo: string;
+  disposicao: ConsultaAlertas["disposicao"]; situacaoAtual: string; revisao: number;
+  dataReferencia: Date | null; dataAtencaoOperacional: Date | null; visivelDesde: Date | null; prazo: Date | null;
+  produtoNome: string | null;
+};
+
+/** Uma necessidade visível por linha. Não agrupa cuidados nem descarta os que não têm data. */
+export async function consultarAlertasRelatorio(
+  propriedadeId: number,
+  filtro: Pick<ConsultaAlertas, "animalId" | "loteId">,
+  limite: number,
+  agora = new Date(),
+) {
+  const base = baseConsulta(propriedadeId, { ...filtro, disposicao: "TODAS" }, agora);
+  const [itens, cobertura] = await Promise.all([
+    prisma.$queryRaw<AlertaRelatorio[]>(Prisma.sql`${base}
+      SELECT CASE WHEN "sujeitoTipo" = 'ANIMAL' THEN "sujeitoId" END AS "animalId",
+        "brinco", "animalNome", "loteNome", "produtor", "tipo", "titulo", "motivo", "ciclo",
+        "disposicao", "situacaoAtual", "revisao", "dataReferencia", "dataAtencaoOperacional",
+        "visivelDesde", "prazo", "resumo"->>'produtoNome' AS "produtoNome"
+      FROM filtrada WHERE "disposicao" IS NOT NULL
+      ORDER BY "dataAtencaoOperacional" DESC NULLS LAST, "id" LIMIT ${limite + 1}`),
+    coberturaAlertas(agora),
+  ]);
+  return { itens, cobertura };
 }

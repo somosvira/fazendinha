@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, Pi
 import { ChartContainer, ChartTooltip } from "../components/ui/chart";
 import { fmtBRL, fmtMoneyExact } from "../components/charts";
 import type { RelatorioGerencialDTO } from "../components/relatorio-gerencial/types";
-import { ROTULO_MES } from "../components/relatorio-gerencial/export";
+import { ROTULO_MES } from "../components/relatorio-gerencial/rotulos";
 import type { TotalGrupoRelatorio } from "./novo-api";
 import { serieCaixaMensal } from "./lib/relatorio-graficos";
 import { Empty } from "@/financeiro/financeiro-ui";

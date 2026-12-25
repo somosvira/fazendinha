@@ -13,7 +13,7 @@
 import "./sidebar-clara.css";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
+import { Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, ChartColumn, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -34,7 +34,6 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
   lancar: <><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></>,
   caixinha: <><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M4 12h16M12 12v3"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></>,
   plano: <><path d="M4 6h16M4 12h16M4 18h10"/></>,
-  relatorio: <><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></>,
   ia: <path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>,
   acessos: <><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></>,
   cadastros: <><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
@@ -44,9 +43,11 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
 
 type IconeNavegacao = ComponentType<SVGProps<SVGSVGElement>>;
 
-const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { pessoas: Users, recorrentes: Files, gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
+const ICON_GERAL: Partial<Record<Tab, IconeNavegacao>> = { gerencial: LayoutDashboard, assistente: Sparkles, metas: Target, relatorios: ChartColumn };
 
-const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk };
+const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { pessoas: Users, recorrentes: Files, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings };
+
+const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-leite": Milk };
 
 type AreaTrabalhoId = "pecuaria";
 type NavItem = { id: Tab; label: string };
@@ -76,7 +77,6 @@ const AREAS_TRABALHO: AreaTrabalho[] = [
       { id: "pec-leite", label: "Leite" },
       { id: "pec-reproducao", label: "Reprodução" },
       { id: "pec-visitas", label: "Visitas veterinárias" },
-      { id: "pec-relatorios", label: "Relatórios" },
     ],
   },
 
@@ -106,7 +106,7 @@ function Item({ id, label, current, onNav, nested, chevron, activeWhen }: {
   id: Tab; label: string; current: Tab | null; onNav: (t: Tab) => void; nested?: boolean; chevron?: boolean; activeWhen?: Tab[];
 }) {
   const isOn = current != null && (current === id || (activeWhen?.includes(current) ?? false));
-  const Icone = id === "assistente" ? Sparkles : id === "metas" ? Target : ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
+  const Icone = ICON_GERAL[id] ?? ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
   return (
     <Button variant="ghost"
       type="button"
@@ -279,6 +279,8 @@ export function AppSidebar({
   modoApp?: boolean;
 }) {
   const areasEfetivas = areas ?? ["pecuaria"];
+  const mostraEstoque = temAcessoEstoque(areasEfetivas);
+  const mostraRelatorios = !modoApp && podeVer("relatorios");
   const areasVisiveis = AREAS_TRABALHO.filter(
     (area) => temAcessoArea(areasEfetivas, area.permissao as "pecuaria"),
   );
@@ -331,9 +333,11 @@ export function AppSidebar({
     return () => mq.removeEventListener("change", onChange);
   }, [mobileOpen, onMobileToggle]);
 
-  // IDs antigos de caixinha/categorias continuam aceitos por links históricos,
-  // mas não aparecem como áreas financeiras independentes.
+  // A aba financeira de relatórios ainda controla os PDFs e rascunhos.
+  // A entrada de navegação é compartilhada por todos os eixos.
   const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
+  // O aplicativo instalado conserva a consulta financeira própria.
+  if (mostraRelatorios) DOBRADAS.add("relatorio");
   // Perfis sem a central de configurações mantêm os atalhos já autorizados.
   const central = !modoApp && podeVer("config");
   const naCentral = central && (current === "config" || current === "pessoas" || current === "cadastros" || current === "plano");
@@ -447,9 +451,10 @@ export function AppSidebar({
         );
       })}
 
-      {temAcessoEstoque(areasEfetivas) && (
+      {(mostraEstoque || mostraRelatorios) && (
         <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
-          <Item id="estoque" label="Estoque" current={current} onNav={nav} />
+          {mostraEstoque && <Item id="estoque" label="Estoque" current={current} onNav={nav} />}
+          {mostraRelatorios && <Item id="relatorios" label="Relatórios" current={current} onNav={nav} activeWhen={["relatorio", "pec-relatorios"]} />}
         </div>
       )}
 

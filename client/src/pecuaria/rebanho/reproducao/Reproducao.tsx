@@ -28,8 +28,6 @@ import {DemandasAcompanhamento,type DemandaAcompanhamento} from "./DemandasAcomp
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { SubTabs } from "../../../components/SubTabs";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-// Aba Indicadores oculta por ora; os indicadores seguem em Relatórios da Pecuária.
-// import { IndicadoresReprodutivos } from "./IndicadoresReprodutivos";
 import { ConsultaPorSitio } from "./ConsultaPorSitio";
 import { DetalheParto } from "./DetalheParto";
 import { PartosPosParto } from "./PartosPosParto";
@@ -114,7 +112,6 @@ const ROTINAS = [
   { id: "programacoes", label: "Protocolos" },
   { id: "partos", label: "Partos e pós-parto" },
   { id: "historico", label: "Histórico" },
-  // Oculta por ora: { id: "indicadores", label: "Indicadores" },
 ] as const;
 type Rotina = typeof ROTINAS[number]["id"];
 const chavesHistorico = ["animalId", "fatoId", "tentativaId", "acao"];
@@ -190,7 +187,6 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
     const consolidado = <div key={`consolidado:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null} podeLancar={podeLancar}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={null}/>
-        // : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao="consolidado" podeLancar={podeLancar}/>
         : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={null} podeLancar={podeLancar} secao="programacoes"/>
         : lista(null)}
@@ -198,7 +194,6 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>
-        // : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={sitioId} podeLancar={podeLancar} modo="painel"/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao={sitioId} propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={sitioId} podeLancar={podeLancar} secao="programacoes"/>
         : lista(sitioId)

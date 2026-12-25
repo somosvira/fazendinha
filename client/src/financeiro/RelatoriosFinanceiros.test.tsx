@@ -1,3 +1,4 @@
+import { definirModoAppParaTeste } from "../lib/modoApp";
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
 import { limparRascunhoRelatorioAtivo, estadoRascunhoRelatorioAtivo } from "./rascunhoRelatorioAtivo";
 import { alterarControle } from "../lib/controles.fixture";
@@ -32,7 +33,7 @@ beforeEach(() => {
   vi.mocked(obterRascunhoRelatorioFinanceiro).mockResolvedValue(null);
   vi.mocked(obterRelatorioFinanceiro).mockReturnValue(new Promise(() => {}));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); definirModoAppParaTeste(null); vi.useRealTimers(); vi.clearAllMocks(); });
 
 describe("central de relatórios financeiros", () => {
   it("lista o histórico com período, autor, recorte e situação", async () => {
@@ -81,7 +82,7 @@ describe("central de relatórios financeiros", () => {
     render(<RelatoriosFinanceiros />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar rascunho" }));
     expect(window.location.pathname).toBe("/financeiro/relatorios/novo");
-    expect(screen.getByLabelText<HTMLInputElement>("Nome do relatório").value).toBe("Rascunho antigo");
+    expect((await screen.findByLabelText<HTMLInputElement>("Nome do relatório")).value).toBe("Rascunho antigo");
     expect(descartarRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
 
     cleanup(); window.history.replaceState(null, "", "/financeiro/relatorios");
@@ -90,7 +91,7 @@ describe("central de relatórios financeiros", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descartar e criar" }));
     await waitFor(() => expect(window.location.pathname).toBe("/financeiro/relatorios/novo"));
     expect(descartarRascunhoRelatorioFinanceiro).toHaveBeenCalled();
-    expect(screen.getByLabelText<HTMLInputElement>("Nome do relatório").value).toMatch(/^Relatório financeiro — /);
+    expect((await screen.findByLabelText<HTMLInputElement>("Nome do relatório")).value).toMatch(/^Relatório financeiro — /);
   });
 
   it("sem permissão de exportar, só consulta o histórico", async () => {
@@ -99,6 +100,38 @@ describe("central de relatórios financeiros", () => {
     expect(screen.queryByRole("button", { name: "Novo relatório" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Baixar PDF/ })).toBeNull();
     expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+    expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
+  });
+
+  it("consulta o PDF salvo pelo link sem carregar lista, rascunho ou cadastros", async () => {
+    window.history.replaceState(null, "", `/financeiro/relatorios/${uid(12)}`);
+    render(<RelatoriosFinanceiros />);
+    await waitFor(() => expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12)));
+    expect(listarRelatoriosFinanceiros).not.toHaveBeenCalled();
+    expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+    expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
+  });
+
+  it("mantém o app instalado em consulta e download sem carregar o formulário", async () => {
+    definirModoAppParaTeste(true);
+    render(<RelatoriosFinanceiros />);
+    await screen.findAllByRole("table", { name: "Relatórios gerados" });
+    expect(screen.queryByRole("button", { name: "Novo relatório" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Baixar PDF" })).toHaveLength(1);
+    expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+    expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
+  });
+
+  it("um erro no rascunho não impede baixar uma emissão nem deixa sobrescrever o que ainda não foi lido", async () => {
+    vi.mocked(obterRascunhoRelatorioFinanceiro).mockRejectedValueOnce(new Error("Rascunho indisponível"));
+    render(<RelatoriosFinanceiros />);
+    await screen.findAllByRole("table", { name: "Relatórios gerados" });
+    expect(screen.getAllByRole("button", { name: "Baixar PDF" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Novo relatório" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await screen.findByRole("button", { name: "Novo relatório" });
+    expect(listarRelatoriosFinanceiros).toHaveBeenCalledTimes(1);
+    expect(obterRascunhoRelatorioFinanceiro).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -125,6 +158,18 @@ it("remove atualização habitual e recarrega o histórico ao voltar do detalhe"
   await waitFor(() => expect(listarRelatoriosFinanceiros).toHaveBeenCalledTimes(2));
 });
 
+it("ignora a carga antiga se voltar à lista enquanto ela ainda estiver pendente", async () => {
+  let resolver!: (lista: RelatorioFinanceiro[]) => void;
+  vi.mocked(listarRelatoriosFinanceiros).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; }));
+  render(<RelatoriosFinanceiros />);
+  act(() => { window.history.replaceState(null, "", `/financeiro/relatorios/${uid(12)}`); window.dispatchEvent(new PopStateEvent("popstate")); });
+  act(() => { window.history.replaceState(null, "", "/financeiro/relatorios"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  await screen.findAllByRole("table", { name: "Relatórios gerados" });
+  await act(async () => { resolver([]); });
+  expect(screen.getAllByText("Pecuária — agosto").length).toBeGreaterThan(0);
+  expect(listarRelatoriosFinanceiros).toHaveBeenCalledTimes(2);
+});
+
 it("oferece nova tentativa quando a primeira carga falha", async () => {
   vi.mocked(listarRelatoriosFinanceiros).mockRejectedValueOnce(new Error("Não foi possível carregar."));
   render(<RelatoriosFinanceiros />);
@@ -142,6 +187,8 @@ it("revalida apenas o histórico em processamento e para após a conclusão", as
   expect(listarRelatoriosFinanceiros).toHaveBeenCalledTimes(2);
   await act(async () => { await vi.advanceTimersByTimeAsync(12000); });
   expect(listarRelatoriosFinanceiros).toHaveBeenCalledTimes(2);
+  expect(obterRascunhoRelatorioFinanceiro).toHaveBeenCalledTimes(1);
+  expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
 });
 
 it("pausa a revalidação enquanto oculto, retoma ao mostrar e cancela ao sair", async () => {
@@ -176,13 +223,13 @@ it("popstate volta à lista antes de 700 ms e permite recuperar edição após f
   vi.mocked(salvarRascunhoRelatorioFinanceiro).mockRejectedValue(new Error("Rede indisponível"));
   render(<RelatoriosFinanceiros />);
   fireEvent.click(await screen.findByRole("button", { name: "Novo relatório" }));
-  await alterarControle(screen.getByLabelText("Nome do relatório"), { target: { value: "Resumo recém-editado" } });
+  await alterarControle(await screen.findByLabelText("Nome do relatório"), { target: { value: "Resumo recém-editado" } });
   act(() => { window.history.replaceState(null, "", "/financeiro/relatorios"); window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(screen.getByRole("heading", { name: "Relatórios financeiros" })).toBeTruthy();
   await waitFor(() => expect(salvarRascunhoRelatorioFinanceiro).toHaveBeenCalled());
   fireEvent.click(screen.getByRole("button", { name: "Continuar rascunho" }));
   expect(window.location.pathname).toBe("/financeiro/relatorios/novo");
-  expect(screen.getByLabelText<HTMLInputElement>("Nome do relatório").value).toBe("Resumo recém-editado");
+  expect((await screen.findByLabelText<HTMLInputElement>("Nome do relatório")).value).toBe("Resumo recém-editado");
 });
 
 it("novo relatório espera a gravação em andamento antes de descartar e limpa recuperação", async () => {
@@ -191,7 +238,7 @@ it("novo relatório espera a gravação em andamento antes de descartar e limpa 
   vi.mocked(descartarRascunhoRelatorioFinanceiro).mockResolvedValue(undefined);
   render(<RelatoriosFinanceiros />);
   fireEvent.click(await screen.findByRole("button", { name: "Novo relatório" }));
-  await alterarControle(screen.getByLabelText("Nome do relatório"), { target: { value: "Não recriar este rascunho" } });
+  await alterarControle(await screen.findByLabelText("Nome do relatório"), { target: { value: "Não recriar este rascunho" } });
   await waitFor(() => expect(salvarRascunhoRelatorioFinanceiro).toHaveBeenCalledTimes(1), { timeout: 2000 });
   act(() => { window.history.replaceState(null, "", "/financeiro/relatorios"); window.dispatchEvent(new PopStateEvent("popstate")); });
   fireEvent.click(screen.getByRole("button", { name: "Novo relatório" }));
@@ -201,7 +248,7 @@ it("novo relatório espera a gravação em andamento antes de descartar e limpa 
   await waitFor(() => expect(descartarRascunhoRelatorioFinanceiro).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(window.location.pathname).toBe("/financeiro/relatorios/novo"));
   expect(estadoRascunhoRelatorioAtivo().recuperacao).toBeNull();
-  expect(screen.getByLabelText<HTMLInputElement>("Nome do relatório").value).toMatch(/^Relatório financeiro — /);
+  expect((await screen.findByLabelText<HTMLInputElement>("Nome do relatório")).value).toMatch(/^Relatório financeiro — /);
 });
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.

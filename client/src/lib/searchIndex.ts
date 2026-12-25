@@ -42,6 +42,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "assistente", tab: "assistente", label: "IA Terrano", grupo: "IA Terrano", caminho: "/assistente", sinonimos: ["assistente", "chat", "conversa", "inteligência artificial"], descricao: "Conversar sobre os dados e o uso do Terrano" },
   { id: "assistente-radar", tab: "assistente", label: "Radar da fazenda", grupo: "IA Terrano", caminho: "/assistente?aba=radar", sinonimos: ["insights", "análise diária", "avisos"], descricao: "Análises e avisos das áreas autorizadas" },
   { id: "metas", tab: "metas", label: "Metas da fazenda", grupo: "Gestão", caminho: "/metas", sinonimos: ["objetivos", "progresso", "indicadores"], descricao: "Acompanhar e cadastrar metas" },
+  { id: "relatorios", tab: "relatorios", label: "Relatórios", grupo: "Gestão", sinonimos: ["central de relatórios", "modelos", "meus relatórios", "compartilhados", "favoritos", "emissões", "excel", "xlsx", "pdf", "csv", "gráficos", "imprimir"], descricao: "Encontrar modelos e consultar relatórios no sítio selecionado" },
   // — Financeiro (grupo "Visão & gestão" / abas do ABAS) —
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
   { id: "gestao-pessoas", tab: "pessoas", label: "Pessoas", grupo: "Financeiro", sinonimos: ["funcionários", "colaboradores", "trabalhadores", "admissão", "equipe"] },
@@ -53,7 +54,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "fin-caixinha", tab: "caixinha", label: "Contas e extratos", grupo: "Financeiro", sinonimos: ["caixinha", "fundo fixo", "dinheiro", "troco", "caixa pequeno", "vale"], descricao: "Saldos e movimentos das contas" },
   // "fin-plano"/"fin-ia" removidos: abas Categorias e IA financeira ocultas até
   // terem backend real (ver data/acessos.ts).
-  { id: "fin-relatorio", tab: "relatorio", label: "Relatórios", grupo: "Financeiro", sinonimos: ["central de relatórios", "relatório gerencial", "dre", "fluxo de caixa"], descricao: "Central de relatórios de toda a fazenda" },
+  { id: "fin-relatorio", tab: "relatorio", label: "Relatórios financeiros em PDF", grupo: "Financeiro", sinonimos: ["relatório gerencial", "relatório financeiro", "saldo por conta", "compromissos", "fluxo de caixa", "exportar PDF"], descricao: "Consultar o histórico de PDFs financeiros" },
   { id: "estoque", tab: "estoque", label: "Estoque", grupo: "Financeiro", sinonimos: ["insumo", "insumos", "saldo", "almoxarifado", "medicamento", "produto", "defensivo", "fertilizante"], descricao: "Estoque de insumos — saldos, movimentos e ajustes" },
   { id: "acao-conferir-estoque", tab: "estoque", label: "Conferir estoque", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/estoque?conferir=1", sinonimos: ["ajustar estoque", "ajuste de estoque", "contagem", "inventário", "somar estoque", "retirar do estoque", "conciliação"], descricao: "Somar, retirar ou informar a contagem de vários produtos de uma vez" },
   { id: "estoque-reposicao", tab: "estoque", label: "Reposição de estoque", grupo: "Financeiro", caminho: "/estoque?aba=reposicao", sinonimos: ["reposição", "estoque mínimo", "repor materiais"], descricao: "Saldos com necessidade ou aviso de reposição" },
@@ -61,7 +62,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   // — Pecuária: cadastro individual único, independentemente da finalidade —
   { id: "pec-rebanho", tab: "pec-rebanho", label: "Rebanho", grupo: "Pecuária", sinonimos: ["rebanho", "pecuária", "vaca", "vacas", "boi", "gado", "bovino", "animais", "brinco", "ficha do animal", "geral", "histórico do animal", "auditoria do animal", "lote", "movimentar", "saída", "pesagem", "peso", "gmd", "manejo"], descricao: "Cadastro de animais do rebanho" },
   { id: "pec-sanidade", tab: "pec-sanidade", label: "Sanidade", grupo: "Pecuária", sinonimos: ["vacina", "tratamento", "protocolo", "exame"], descricao: "Agenda e registros sanitários" },
-  { id: "pec-relatorios", tab: "pec-relatorios", label: "Relatórios da Pecuária", grupo: "Pecuária", sinonimos: ["partos", "indicadores", "emissões", "exportar", "reprodução"], descricao: "Consultar, salvar e reimprimir relatórios reprodutivos" },
+  { id: "pec-relatorios", tab: "pec-relatorios", caminho: "/pecuaria/relatorios?tipo=partos", label: "Relatórios da Pecuária", grupo: "Pecuária", sinonimos: ["partos", "indicadores", "emissões", "exportar", "reprodução"], descricao: "Consultar partos, indicadores e emissões anteriores" },
   { id: "pec-bezerreiro", tab: "pec-bezerreiro", label: "Bezerreiro", grupo: "Pecuária", sinonimos: ["bezerros", "colostragem", "aleitamento", "coleiras", "localização", "entrada no bezerreiro", "regularizar participação"], descricao: "Animais, alimentação e colostro" },
   { id: "pec-nutricao", tab: "pec-nutricao", label: "Nutrição", grupo: "Pecuária", sinonimos: ["dieta", "receita", "consumo"], descricao: "Dietas e consumo por lote" },
   { id: "acao-novo-animal", caminho: "/pecuaria/rebanho/animais/novo", exigeLancamento: true, tab: "pec-rebanho", label: "Novo animal", grupo: "Ações", acao: true, sinonimos: ["cadastrar animal", "novo animal", "cadastrar gado", "nova vaca", "registrar gado", "novo bovino"], descricao: "Cadastrar um novo animal no rebanho" },
@@ -82,8 +83,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
 
   // — Ações (atalhos para a aba certa) —
   { id: "acao-lancar-gasto", tab: "lancar", label: "Abrir operações", grupo: "Ações", acao: true, sinonimos: ["nova despesa", "registrar saída", "novo lançamento", "lançar despesa", "registrar gasto"], descricao: "Consultar operações e iniciar um novo registro" },
-  { id: "acao-relatorio-gerencial", tab: "relatorio", label: "Relatório financeiro gerencial", grupo: "Ações", acao: true, sinonimos: ["relatório gerencial", "saldo por conta", "compromissos", "exportar pdf", "exportar csv", "relatório financeiro"], descricao: "Montar e exportar o relatório financeiro do período" },
-  { id: "acao-relatorio", tab: "relatorio", label: "Abrir relatórios", grupo: "Ações", acao: true, sinonimos: ["criar relatório", "exportar", "pdf", "csv", "fechamento"], descricao: "Abrir a central de relatórios" },
+  { id: "acao-relatorio", tab: "relatorios", caminho: "/relatorios/novo", label: "Criar relatório do zero", grupo: "Ações", acao: true, sinonimos: ["novo relatório", "montar relatório", "personalizar", "construtor", "selecionar campos", "criar gráfico", "exportar csv"], descricao: "Escolher campos e organizar as seções do relatório" },
   { id: "acao-cadastros", tab: "cadastros", label: "Cadastros", grupo: "Ações", acao: true, sinonimos: ["produtos", "fornecedores", "registrar cadastro"], descricao: "Abrir os cadastros" },
   { id: "gerencial", tab: "gerencial", label: "Painel administrativo", grupo: "Administração", sinonimos: ["gestão", "gerencial", "indicadores", "visão da fazenda"] },
   { id: "pec-animais", tab: "pec-rebanho", label: "Animais", grupo: "Pecuária", caminho: "/pecuaria/rebanho/animais", sinonimos: ["brinco", "sisbov", "cadastro", "rebanho"] },
@@ -157,7 +157,7 @@ const CURADORIA_IDS = [
   "fin-dashboard",
   "fin-gastos",
   "fin-lancar",
-  "fin-relatorio",
+  "relatorios",
   "pec-rebanho",
 ];
 

@@ -104,11 +104,27 @@ describe("roteamento da pecuária", () => {
     expect(pathToTab("/financeiro/contas")).toBe("caixinha");
     expect(pathToTab("/caixinha")).toBe("caixinha");
   });
-  it("ancora relatórios no módulo financeiro e mantém endereços antigos compatíveis", () => {
+  it("distingue a central e o editor dos PDFs financeiros", () => {
+    expect(tabToPath("relatorios")).toBe("/relatorios");
+    expect(pathToTab("/relatorios")).toBe("relatorios");
+    expect(pathToTab("/relatorios/novo/")).toBe("relatorios");
+    expect(pathToTab("/relatorios/modelos/1004")).toBe("relatorios");
+    expect(pathToTab(`/relatorios/modelos/${uid(5)}`)).toBe("relatorios");
+    expect(pathToTab("/relatorios/modelos/")).toBeNull();
+    expect(pathToTab("/relatorios/modelos/1004/editar")).toBeNull();
     expect(tabToPath("relatorio")).toBe("/financeiro/relatorios");
     expect(pathToTab("/financeiro/relatorios")).toBe("relatorio");
-    expect(pathToTab("/relatorios")).toBe("relatorio");
     expect(pathToTab("/relatorio")).toBe("relatorio");
+  });
+  it("leva favoritos do editor anterior à central sem perder fonte, contexto, período e âncora", () => {
+    const antigo = "/pecuaria/relatorios?tipo=builder&fonte=custos&sitio=7&inicio=2026-01-01&fim=2026-02-01&animalId=a#resultado";
+    const destino = "/relatorios/novo?fonte=custos&inicio=2026-01-01&fim=2026-02-01&animalId=a&propriedadeId=7#resultado";
+    expect(normalizarRotaPecuaria(antigo)).toBe(destino);
+    expect(normalizarRotaPecuaria(destino)).toBe(destino);
+    expect(normalizarRotaPecuaria("/pecuaria/relatorios?tipo=builder")).toBe("/relatorios/novo?fonte=partos");
+    expect(normalizarRotaPecuaria("/pecuaria/relatorios")).toBe("/relatorios");
+    const historico = "/pecuaria/relatorios?tipo=indicadores&sitio=7#emissoes";
+    expect(normalizarRotaPecuaria(historico)).toBe(historico);
   });
   it("converte a aba do rebanho v1 para o pathname canônico", () => {
     expect(tabToPath("pec-rebanho")).toBe("/pecuaria/rebanho");

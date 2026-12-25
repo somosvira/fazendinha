@@ -28,3 +28,12 @@ it("ordena a consulta visual inteira sem reordenar o snapshot emitido", () => {
   expect(tabela.getByRole("columnheader", { name: "Matriz" }).getAttribute("aria-sort")).toBe("ascending");
   expect(partos.map(p => p.id)).toEqual(ids);
 });
+
+it('autoriza impressão e CSV sem exigir permissão para lançar',async()=>{
+  render(<RelatorioPartos propriedadeId={7} podeLancar={false} podeExportar/>);
+  await screen.findAllByText('Nenhum parto válido neste período.');
+  expect(screen.getByRole('button',{name:'Imprimir ficha'})).toHaveProperty('disabled', false);
+  fireEvent.keyDown(screen.getByRole('button',{name:'Exportar e gerenciar relatório'}),{key:'ArrowDown'});
+  expect(await screen.findByRole('menuitem',{name:'Exportar CSV'})).toBeTruthy();
+  expect(screen.queryByRole('menuitem',{name:'Preservar emissão'})).toBeNull();
+});
