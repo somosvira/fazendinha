@@ -236,9 +236,18 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
 
   await verificar("Sessão · sair, recarregar e conferir a revogação", async () => {
     await abrir("/financeiro");
-    await acao("Menu da conta");
-    await page.getByRole("menuitem", { name: "Sair" }).click();
-    await page.locator("#login-email").waitFor();
+    const vizinha = await page.context().newPage();
+    try {
+      await vizinha.goto(base + "/estoque", { waitUntil: "networkidle" });
+      await vizinha.locator("#main-content").waitFor();
+      await acao("Menu da conta");
+      await page.getByRole("menuitem", { name: "Sair" }).click();
+      await page.locator("#login-email").waitFor();
+      await vizinha.locator("#login-email").waitFor();
+      assert.equal(await vizinha.locator("#main-content").count(), 0);
+    } finally {
+      await vizinha.close();
+    }
     await page.reload();
     await page.locator("#login-email").waitFor();
     const me = await page.request.get(base + "/api/auth/me", { headers: { Authorization: "Bearer " + token } });

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { criarSessao, revogarSessao } from "../src/services/auth/sessao.ts";
+import { PAPEIS } from "../src/services/auth/papeis.ts";
 
 export async function executar({ page, verificar, base, sitio, prisma, token }) {
   const abrir = caminho => page.goto(base + caminho, { waitUntil: "domcontentloaded" });
@@ -114,6 +117,70 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
     await gravar("Restaurar padrão", "DELETE");
     await abrir(rota);
     assert.deepEqual(await editor(), padrao);
+    await botao("Cancelar").click();
+  }, true);
+
+  await verificar("Reprodução · compartilhar colunas de manejo e preservar a consulta do gestor", async () => {
+    const tabela = "reproducao.manejo";
+    const rota = "/pecuaria/reproducao?rotina=ciclos&visao=filas";
+    const previa = page.locator(".editor-colunas-previa");
+    const abrirEditor = async () => {
+      await abrir(rota);
+      await page.locator(".manejo-v4").getByRole("button", { name: "Colunas", exact: true }).click();
+      await previa.waitFor();
+    };
+    const gravar = async (nome, metodo) => {
+      const retorno = page.waitForResponse(r => r.request().method() === metodo && new URL(r.url()).pathname === colunas + "/" + tabela);
+      await botao(nome).click();
+      assert.ok((await retorno).ok());
+      await previa.waitFor({ state: "hidden" });
+    };
+    await abrirEditor();
+    const padrao = await previa.locator("li").allTextContents();
+    assert.ok(padrao.includes("Aptidão"));
+    assert.equal(await botao("Tirar Animal").count(), 0);
+    await botao("Tirar Aptidão").click();
+    await gravar("Salvar para a fazenda", "PUT");
+    const salvo = await prisma.configuracaoColunasTabela.findUniqueOrThrow({ where: { tabela } });
+    assert.ok(salvo.colunas.includes("animal"));
+    assert.ok(!salvo.colunas.includes("aptidao"));
+
+    const gestor = await prisma.usuario.create({ data: {
+      nome: "Consulta de manejo", email: randomUUID() + "@example.invalid",
+      papel: "gestor", ...PAPEIS.gestor, status: "ATIVO",
+    }, select: { id: true } });
+    const acesso = await criarSessao(gestor.id);
+    const headers = { Authorization: "Bearer " + acesso };
+    const perfil = await page.request.get(base + "/api/auth/me", { headers });
+    assert.ok(perfil.ok());
+    const { usuario } = await perfil.json();
+    const outra = await page.context().browser().newPage({
+      locale: "pt-BR", viewport: { width: 1366, height: 900 },
+      storageState: { cookies: [], origins: [{ origin: base, localStorage: [
+        { name: "rionovo:auth-token", value: acesso },
+        { name: "rionovo:usuario", value: JSON.stringify(usuario) },
+        { name: "terrano:sitio-ativo:" + gestor.id, value: String(sitio.id) },
+      ] }] },
+    });
+    try {
+      outra.setDefaultTimeout(12_000);
+      await outra.goto(base + rota);
+      const manejo = outra.locator(".manejo-v4");
+      await manejo.getByText(/Colunas definidas por/).waitFor();
+      assert.equal(await manejo.getByRole("button", { name: "Colunas" }).count(), 0);
+      assert.equal(await manejo.getByRole("columnheader", { name: /Aptidão/ }).count(), 0);
+      const destino = base + colunas + "/" + tabela;
+      assert.equal((await outra.request.put(destino, { headers, data: { colunas: ["animal", "aptidao"] } })).status(), 403);
+      assert.equal((await outra.request.delete(destino, { headers })).status(), 403);
+    } finally {
+      await outra.close();
+      await revogarSessao(acesso);
+    }
+    await abrirEditor();
+    assert.deepEqual(await previa.locator("li").allTextContents(), padrao.filter(c => c !== "Aptidão"));
+    await gravar("Restaurar padrão", "DELETE");
+    await abrirEditor();
+    assert.deepEqual(await previa.locator("li").allTextContents(), padrao);
     await botao("Cancelar").click();
   }, true);
 
