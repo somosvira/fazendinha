@@ -1,7 +1,7 @@
 /** O navegador pode receber os cabeçalhos de sucesso e perder o corpo ao
  * navegar ou cair a rede. Uma leitura interrompida não é um resultado vazio. */
 export async function lerRespostaJson(resposta: Response, metodo = "GET") {
-  if (resposta.status === 204 || resposta.status === 205) return undefined;
+  if ((resposta.status === 204 || resposta.status === 205) && metodo.toUpperCase() !== "GET") return undefined;
   try {
     const dados = await resposta.json();
     // Um rascunho inexistente é um null legítimo. Os erros HTTP podem vir

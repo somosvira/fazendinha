@@ -508,6 +508,22 @@ export function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  // Outra aba encerrou ou trocou a conta. Feche a tela antiga antes de
+  // aceitar lançamentos e preserve a sessão que está aberta na outra aba.
+  useEffect(() => {
+    if (!token) return;
+    const conferirSessao = () => {
+      if (getToken() === token) return;
+      setTokenState(null);
+      setUsuario(null);
+      setShowIntro(false);
+      setBuscaAberta(null);
+      guardarEmailAutenticacao("");
+    };
+    window.addEventListener("storage", conferirSessao);
+    return () => window.removeEventListener("storage", conferirSessao);
+  }, [token]);
+
   // Revalida a sessão no backend quando há token: se caiu (revogado/expirado),
   // desloga; se ainda vale, refresca o usuário guardado.
   useEffect(() => {

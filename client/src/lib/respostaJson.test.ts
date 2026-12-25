@@ -23,3 +23,7 @@ it("propaga o cancelamento ao ler o corpo", async () => {
   resposta.json = () => Promise.reject(erro);
   await expect(lerRespostaJson(resposta)).rejects.toBe(erro);
 });
+
+it("recusa uma leitura sem o conteúdo esperado", async () => {
+  await expect(lerRespostaJson(new Response(null, { status: 204 }))).rejects.toThrow(/resposta ficou incompleta/);
+});

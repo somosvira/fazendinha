@@ -1,6 +1,7 @@
 // Cadastro de propriedades (sítios) — compartilhado por todos os módulos.
 // Fala com /api/propriedades; o envelope padrão (auth + sítio ativo) vem de comPropriedade().
 import { useCallback, useEffect, useRef, useState } from "react";
+import { lerRespostaJson } from "../lib/respostaJson";
 import { comPropriedade } from "../propriedadeScope";
 import { guardarPropriedadesConhecidas } from "./propriedadesConhecidas";
 
@@ -18,18 +19,21 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     else if (b?.error?.issues?.length) msg = b.error.issues.map((i: any) => i.message).join("; ");
     throw new Error(msg);
   }
-  return res.json();
+  return lerRespostaJson(res, init?.method);
 }
 
 // Toda escrita avisa as listas abertas (seletor da sidebar, formulários de lote…)
 // para recarregarem: o cadastro mora em Configurações, longe de quem exibe os sítios.
 const EVENTO_MUDOU = "terrano:propriedades-mudaram";
 async function escrever<T>(fn: () => Promise<T>): Promise<T> {
-  const r = await fn();
-  emCurso.clear();
-  abertura = undefined;
-  window.dispatchEvent(new Event(EVENTO_MUDOU));
-  return r;
+  try {
+    return await fn();
+  } finally {
+    // Um recibo incompleto não permite saber se a escrita já foi aplicada.
+    emCurso.clear();
+    abertura = undefined;
+    window.dispatchEvent(new Event(EVENTO_MUDOU));
+  }
 }
 
 // Apenas a montagem de uma tela assíncrona pode aproveitar os sítios que o
@@ -73,16 +77,18 @@ export function usePropriedades(opts?: { incluirInativos?: boolean }) {
   const revisao = useRef(0);
   const recarregar = useCallback(() => {
     const atual = ++revisao.current;
+    const sessao = comPropriedade().authorization;
+    const vigente = () => atual === revisao.current && sessao === comPropriedade().authorization;
     setLoading(true);
     setErro(undefined);
     listarPropriedades({ incluirInativos }).then(lista => {
-      if (atual === revisao.current) setData(lista);
+      if (vigente()) setData(lista);
     }).catch(() => {
-      if (atual === revisao.current) {
+      if (vigente()) {
         setData([]);
         setErro("Não foi possível carregar os sítios.");
       }
-    }).finally(() => { if (atual === revisao.current) setLoading(false); });
+    }).finally(() => { if (vigente()) setLoading(false); });
   }, [incluirInativos]);
   useEffect(() => {
     if (!incluirInativos && abertura && abertura.ate > Date.now() && abertura.contexto === chaveConsulta("/propriedades")) {
@@ -90,9 +96,22 @@ export function usePropriedades(opts?: { incluirInativos?: boolean }) {
       setLoading(false);
       setErro(undefined);
     } else recarregar();
+    let sessao = comPropriedade().authorization;
+    const atualizarSessao = () => {
+      const nova = comPropriedade().authorization;
+      if (sessao === nova) return;
+      sessao = nova;
+      revisao.current++;
+      setData([]);
+      setErro(undefined);
+      if (nova) recarregar();
+      else setLoading(false);
+    };
+    window.addEventListener("storage", atualizarSessao);
     window.addEventListener(EVENTO_MUDOU, recarregar);
     return () => {
       revisao.current++;
+      window.removeEventListener("storage", atualizarSessao);
       window.removeEventListener(EVENTO_MUDOU, recarregar);
     };
   }, [recarregar]);

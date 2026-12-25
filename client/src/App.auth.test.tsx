@@ -156,3 +156,18 @@ it.each([
   expect(sessionStorage.getItem("terrano:configuracao-inicial:verificada:712")).toBe("1");
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === "/api/configuracao-inicial")).toBe(false);
 }, 30000);
+
+it("fecha a tela antiga quando outra aba muda a conta, sem revogar a nova sessão", async () => {
+  localStorage.setItem("rionovo:auth-token", "anterior");
+  localStorage.setItem("rionovo:usuario", JSON.stringify(proprietaria));
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  history.replaceState(null, "", "/estoque");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  render(<App />);
+  expect(document.getElementById("main-content")).toBeTruthy();
+  localStorage.setItem("rionovo:auth-token", "nova");
+  fireEvent(window, new StorageEvent("storage", { key: "rionovo:auth-token" }));
+  await screen.findByRole("heading", { name: "Entrar" });
+  expect(document.getElementById("main-content")).toBeNull();
+  expect(localStorage.getItem("rionovo:auth-token")).toBe("nova");
+});

@@ -74,3 +74,34 @@ it("limpa os nomes ao trocar de conta e só mostra a nova lista quando chegar", 
   await waitFor(() => expect(result.current.conhecidos[0]?.nome).toBe("Nova conta"));
   expect(api).toHaveBeenCalledTimes(2);
 });
+
+it("descarta a leitura em voo se a conta for substituída em outra aba", async () => {
+  let primeira!: (r: Response) => void;
+  const api = vi.fn().mockImplementationOnce(() => new Promise(resolve => { primeira = resolve; }))
+    .mockResolvedValueOnce(lista("Atual"));
+  vi.stubGlobal("fetch", api);
+  setToken("antiga");
+  const { result } = renderHook(() => ({ consulta: usePropriedades(), conhecidos: usePropriedadesConhecidas() }));
+  act(() => {
+    setToken("outra-aba");
+    window.dispatchEvent(new StorageEvent("storage", { key: "rionovo:auth-token" }));
+  });
+  await waitFor(() => expect(result.current.consulta.data[0]?.nome).toBe("Atual"));
+  await act(async () => primeira(lista("Anterior")));
+  expect(result.current.consulta.data[0]?.nome).toBe("Atual");
+  expect(result.current.conhecidos[0]?.nome).toBe("Atual");
+});
+
+it("reconsulta após perder o recibo da alteração de sítio", async () => {
+  const api = vi.fn().mockResolvedValueOnce(lista("Anterior"))
+    .mockResolvedValueOnce(new Response('{"id":')).mockResolvedValueOnce(lista("Alterado"));
+  setToken("edicao");
+  vi.stubGlobal("fetch", api);
+  const { result } = renderHook(() => usePropriedades());
+  await waitFor(() => expect(result.current.data[0]?.nome).toBe("Anterior"));
+  await act(async () => {
+    await expect(editarPropriedade(1, { nome: "Alterado" })).rejects.toThrow(/confirmação ficou incompleta/);
+  });
+  await waitFor(() => expect(result.current.data[0]?.nome).toBe("Alterado"));
+  expect(api).toHaveBeenCalledTimes(3);
+});
