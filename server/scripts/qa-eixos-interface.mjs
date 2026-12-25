@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { criarSessao, revogarSessao } from "../src/services/auth/sessao.ts";
 import { hojeFazenda } from "../src/services/pecuaria/rebanho/regras.ts";
+import { ACESSO_IA_METAS_ATIVO } from "../src/featureFlags.ts";
 import { PAPEIS } from "../src/services/auth/papeis.ts";
 
 export async function executar({ page, verificar, base, sitio, prisma, token }) {
@@ -10,6 +11,28 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
   const alertas = "/pecuaria/rebanho/alertas";
   const colunas = "/api/colunas";
   const painel = "**/api/gerencial/resumo**";
+
+  if (!ACESSO_IA_METAS_ATIVO) await verificar("Acessos · redirecionar IA e Metas suspensas sem disparar consultas", async () => {
+    const feitas = [];
+    const acompanhar = req => {
+      const caminho = new URL(req.url()).pathname;
+      if (/^\/api\/(assistente|metas)(\/|$)/.test(caminho)) feitas.push(caminho);
+    };
+    page.on("request", acompanhar);
+    try {
+      for (const recurso of ["assistente", "metas"]) {
+        await page.goto(base + "/" + recurso, { waitUntil: "networkidle" });
+        assert.doesNotMatch(new URL(page.url()).pathname, /^\/(assistente|metas|signin)(\/|$)/);
+        assert.ok((await page.locator("#main-content").innerText()).trim().length > 10);
+        const bloqueio = await page.request.get(base + "/api/" + recurso, { headers: { Authorization: "Bearer " + token } });
+        assert.equal(bloqueio.status(), 503);
+        assert.equal((await bloqueio.json()).code, "FEATURE_DISABLED");
+      }
+      assert.deepEqual(feitas, []);
+    } finally {
+      page.off("request", acompanhar);
+    }
+  });
 
   await verificar("Painel · espera, escopo e limite de período antes da consulta", async () => {
     const feitas = [];
