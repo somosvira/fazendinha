@@ -19,7 +19,16 @@ async function abrir(page, base, rota) {
   const main = page.locator("#main-content");
   await main.waitFor();
   await page.locator(".boot-splash, .terrano-intro").first().waitFor({ state: "hidden" });
-  const texto = (await main.innerText()).trim();
+  // No link direto o cadastro fica em um portal fora do conteúdo principal.
+  const novoAnimal = rota === "/pecuaria/rebanho/animais/novo";
+  const conteudo = novoAnimal ? page.getByRole("dialog", { name: "Novo animal" }) : main;
+  if (novoAnimal) {
+    await conteudo.locator("#form-novo-animal #novo-animal-brinco").waitFor();
+    await conteudo.locator('button[form="form-novo-animal"]:enabled').waitFor();
+    await conteudo.getByRole("button", { name: "Salvar animal" }).click();
+    await conteudo.getByText("Informe o brinco", { exact: true }).waitFor();
+  }
+  const texto = (await conteudo.innerText()).trim();
   assert.ok(texto.length > 10, "Sem conteúdo em " + rota);
   assert.doesNotMatch(texto, /Não foi possível abrir|Você não tem acesso|Erro ao carregar/i);
   const destino = new URL(page.url());

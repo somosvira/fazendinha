@@ -17,7 +17,8 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
     await campos.first().fill("31/02/2025");
     await acao("Aplicar período");
     assert.ok(await campos.first().evaluate(c => !c.validity.valid));
-    const data = hoje();
+    // Ontem difere do período padrão mesmo no primeiro dia do mês.
+    const data = new Date(Date.parse(hoje()) - 86_400_000).toISOString().slice(0, 10);
     await campos.last().fill(dataBR(data));
     await campos.first().fill(dataBR(data));
     const atualizacao = page.waitForResponse(r => r.url().includes("/api/gerencial/resumo?"));

@@ -63,6 +63,13 @@ jobs:
       - run: pnpm --filter rionovo-server exec prisma generate
       - name: Build (server + client)
         run: pnpm -r run build
+      - name: Conferir a remoção do painel demonstrativo no pacote web
+        run: |
+          test -d client/dist/assets
+          if grep -rFl --include='*.js' 'rioNovo.ia.memoria.v1' client/dist/assets; then
+            echo 'O pacote ainda contém o painel demonstrativo antigo'
+            exit 1
+          fi
       - name: Voltar em Nova operação e folha em desktop e celular
         env:
           R2_ACCOUNT_ID: folha-ci-inerte
@@ -326,6 +333,8 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/scripts/qa-integridade.sql
           # Apenas o PostgreSQL deste job. O app e as integrações externas ficam desligados.
+          # Papel existente, sem login, para testar a recusa de SET ROLE.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE fazendinha NOLOGIN'
           senha=$(openssl rand -hex 20)
           echo "::add-mask::$senha"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE terrano_ia LOGIN PASSWORD '$senha'"
@@ -343,7 +352,13 @@ jobs:
           export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/qa_volume_c1
           export DIRECT_URL="$DATABASE_URL"
           pnpm --filter rionovo-server exec prisma migrate deploy
-          pnpm --filter rionovo-server exec vitest run --fileParallelism=false src/services/pecuaria/nutricao/{mensal,volume}.integration.test.ts
+          # A integração mensal exige fazendinha_test e não pode compartilhar
+          # as fixtures de volume. Copiar o esquema antes de popular a base.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE fazendinha_test TEMPLATE qa_volume_c1'
+          pnpm --filter rionovo-server exec vitest run src/services/pecuaria/nutricao/volume.integration.test.ts
+          export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/fazendinha_test
+          export DIRECT_URL="$DATABASE_URL"
+          pnpm --filter rionovo-server exec vitest run src/services/pecuaria/nutricao/mensal.integration.test.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -7,6 +7,14 @@ DECLARE
   orfas int := 0;
   falha boolean;
 BEGIN
+  IF to_regclass('pecuaria."ProgramacaoRetiradaLeite_propriedadeId_vigenteDesde_idx"') IS NOT NULL
+    OR NOT EXISTS (
+      SELECT 1 FROM pg_index
+      WHERE indexrelid = to_regclass('pecuaria."ProgramacaoRetiradaLeite_propriedadeId_vigenteDesde_key"')
+        AND indisunique AND indisvalid
+    ) THEN
+    RAISE EXCEPTION 'A vigência da retirada deve manter apenas o índice único válido';
+  END IF;
   FOR fk IN
     SELECT c.conname, c.conrelid::regclass AS origem, c.confrelid::regclass AS destino,
       string_agg(format('o.%I IS NOT NULL', a.attname), ' AND ') AS presentes,
