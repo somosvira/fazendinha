@@ -1,3 +1,4 @@
+import { ColunasProvider } from "./components/colunas/ColunasProvider";
 import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/busca-contrato";
 import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
@@ -810,7 +811,7 @@ export function App() {
     );
 
   return (
-    <>
+    <ColunasProvider key={usuario.id}>
       {/* Sem BootSplash quando a abertura Terrano vai rodar — o overlay dela já
           cobre o app (fundo desfocado) e evita dois splashes empilhados. */}
       {booting && !showIntro && <BootSplash leaving={bootLeaving} />}
@@ -909,6 +910,6 @@ export function App() {
     </PrivacidadeFinanceiraContexto.Provider>
     </UsuarioBuscaContexto.Provider>
     </Fragment>
-    </>
+    </ColunasProvider>
   );
 }

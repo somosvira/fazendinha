@@ -1,3 +1,5 @@
+import type { CatalogoColunas } from "../../../components/colunas/aplicarColunas";
+import { useColunasConfiguradas } from "../../../components/colunas/useColunasConfiguradas";
 import "../telas/rotinas-aprovadas.css";
 import {Plus} from "lucide-react";
 import {VacaIcon} from "../../../components/icons/VacaIcon";
@@ -15,7 +17,7 @@ import { CampoFiltro } from "@/financeiro/PainelFiltros";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { useEffect, useState } from "react";
 import { ClipboardList, Search, Stethoscope, TriangleAlert, Venus } from "lucide-react";
-import { ErrorBox, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { type ColunaTabela, ErrorBox, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { Paginacao } from "../ui";
@@ -62,6 +64,12 @@ async function carregarFilasConsolidadas(hoje: string, ativo: () => boolean) {
   if (sitios.length && respostas.every(r => r.status === "rejected")) throw (respostas[0] as PromiseRejectedResult).reason;
   return { filas, falhas: respostas.flatMap((r, i) => r.status === "rejected" ? [sitios[i].apelido || sitios[i].nome] : []) };
 }
+const CATALOGO_COLUNAS_MANEJO: CatalogoColunas = {
+  tabela: "reproducao.manejo", nome: "Reprodução › Filas de manejo", fixa: "animal", automaticasFim: ["acao"], contextuais: ["sitio"],
+  padrao: ["animal", "lote", "data", "situacao", "situacaoReprodutiva", "aptidao", "motivo"],
+  grupos: { animal: "Identificação", aptidao: "Identificação", sitio: "Localização", lote: "Localização", data: "Reprodução", situacao: "Reprodução", situacaoReprodutiva: "Reprodução", motivo: "Reprodução" },
+};
+
 export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento, recarregarToken = 0 }: {
   /** null = Todos os sítios (consulta, sem lançamento). */
   propriedadeId?: number | null; podeLancar: boolean; onRegistrarEvento?: () => void; onConsultarHistorico?: () => void; recarregarToken?: number;
@@ -133,6 +141,18 @@ export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento
     {chave:"ordem",colunas:[],ativo:consulta.ordem!=="maior-espera",limpar:()=>edicaoFiltros.editar("ordem","maior-espera"),conteudo:<CampoFiltro rotulo="Ordenar por"><SelectCampo aria-label="Ordenar animais" value={edicaoFiltros.rascunho.ordem} onValueChange={v=>edicaoFiltros.editar("ordem",v as ConsultaManejo["ordem"])}><option value="maior-espera">Maior espera</option><option value="menor-espera">Menor espera</option><option value="animal">Identificação do animal · A–Z</option><option value="animal-desc">Identificação do animal · Z–A</option></SelectCampo></CampoFiltro>},
   ];
   const ordenacao: ControleOrdenacao = { campo: consulta.ordem.startsWith("animal") ? "animal" : "espera", direcao: consulta.ordem === "menor-espera" || consulta.ordem === "animal" ? "asc" : "desc", campos: [{chave:"espera",rotulo:"Espera",tipo:"numero"},{chave:"animal",rotulo:"Animal",tipo:"texto"}], mudar: v=>mudar({ordem:v.campo==="animal"?(v.direcao==="asc"?"animal":"animal-desc"):(v.direcao==="asc"?"menor-espera":"maior-espera")}), restaurar:()=>mudar({ordem:"maior-espera"}) };
+  const colunasTodas: ColunaTabela<LinhaComSitio>[] = [
+      { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 160, celula: (a: LinhaComSitio) => <IdentificacaoReproducao id={a.animalId} brinco={a.brinco} nome={a.nome} sitio={a.sitio?.id ?? propriedadeId ?? undefined}/> },
+      ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (a: LinhaComSitio) => a.sitio?.nome ?? "—" }] : []),
+      { chave: "lote", titulo: "Lote", larguraMinima: 110, celula: a => a.lote?.nome ?? "Não informado" },
+      { chave: "data", titulo: "Data de referência", celula: a => a.data ? <div>{formatBRDateISO(a.data)}<p className="text-sm text-muted-foreground">{prazo(a)}</p></div> : "Não comprovada" },
+      { chave: "situacao", titulo: "Fila de manejo", celula: a => <div><span>{filasDe(a.animalId)[0]?.titulo ?? "Conferência necessária"}</span>{filasDe(a.animalId).length > 1 && <span className="block text-sm text-muted-foreground">+{filasDe(a.animalId).length - 1} acompanhamentos</span>}</div> },
+      { chave: "situacaoReprodutiva", titulo: "Situação reprodutiva", celula: a => rotuloSituacao(a) },
+      { chave: "aptidao", titulo: "Aptidão", celula: a => rotuloAptidao(a) },
+      { chave: "motivo", titulo: "Acompanhamento e pendências", larguraMinima: 240, celula: a => filaDe(a.animalId) === "pendencias" ? <ul className="space-y-1 text-sm">{a.motivos.map(m => <li key={m}>{descreverMotivo(m)}</li>)}</ul> : proximoAcompanhamento(a) },
+      { chave: "acao", titulo: "Ação", acoes: true, celula: (a: LinhaComSitio) => <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setDetalhe(a)}>Ver acompanhamento</Button><LinkReproducao botao sitio={a.sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/rebanho/animais/${a.animalId}#reproducao`}>Abrir ficha</LinkReproducao>{a.visitas?.map(v => <LinkReproducao key={v.id} botao sitio={a.sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/visitas/${v.id}`}>{v.nome}</LinkReproducao>)}</div> },
+  ];
+  const { colunas: colunasManejo, botao: botaoColunas, autoria: autoriaColunas } = useColunasConfiguradas(CATALOGO_COLUNAS_MANEJO, colunasTodas);
   return <section className="manejo-v4 space-y-5" aria-label="Manejo reprodutivo">
     <ErrorBox erro={erro}/>
     {visivel && visivel.falhas.length > 0 && <ErrorBox erro={`Não foi possível consultar: ${visivel.falhas.join(", ")}.`}/>}
@@ -142,22 +162,12 @@ export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento
     <Panel className="overflow-hidden">
       <header>
 
-        <BarraConsulta ordenacao={ordenacao} campos={campos} edicaoFiltros={edicaoFiltros} acao={onRegistrarEvento && podeLancar && !consolidado ? <Button onClick={onRegistrarEvento}><Plus size={18}/>Registrar evento</Button> : undefined} criterios={[...(consulta.fila!=="manejo"?[{id:"fila",rotulo:atual?.titulo??"Todas as filas",limpar:()=>mudar({fila:"manejo"})}]:[]),...(consulta.lote?[{id:"lote",rotulo:`Lote: ${lotes.find(l=>l.id===consulta.lote)?.nome??"Sem lote informado"}`,limpar:()=>mudar({lote:""})}]:[]),...(consulta.ordem!=="maior-espera"?[{id:"ordem",rotulo:`Ordenação: ${consulta.ordem.startsWith("animal")?`Identificação (${consulta.ordem==="animal"?"A–Z":"Z–A"})`:"Menor espera"}`,limpar:()=>mudar({ordem:"maior-espera"})}]:[])]}><label className="fin-filtro-busca relative"><Search aria-hidden size={18} className="pointer-events-none absolute left-3 top-3.5 text-muted-foreground"/><Input aria-label="Buscar animal" placeholder="Buscar animal" className={`${classeInput} pl-10`} value={consulta.busca} onChange={e=>mudar({busca:e.target.value})}/></label><label className="min-w-56 text-sm">Fila de manejo<SelectCampo aria-label="Fila de manejo" value={consulta.fila} onValueChange={v => mudar({ fila: v as ConsultaManejo["fila"] })}><option value="manejo">Avaliações e serviços</option><option value="todas">Todas as filas</option>{FILAS.map(f => <option key={f.id} value={f.id}>{f.titulo}</option>)}</SelectCampo></label></BarraConsulta>
+        <BarraConsulta ordenacao={ordenacao} campos={campos} edicaoFiltros={edicaoFiltros} acao={onRegistrarEvento && podeLancar && !consolidado ? <Button onClick={onRegistrarEvento}><Plus size={18}/>Registrar evento</Button> : undefined} criterios={[...(consulta.fila!=="manejo"?[{id:"fila",rotulo:atual?.titulo??"Todas as filas",limpar:()=>mudar({fila:"manejo"})}]:[]),...(consulta.lote?[{id:"lote",rotulo:`Lote: ${lotes.find(l=>l.id===consulta.lote)?.nome??"Sem lote informado"}`,limpar:()=>mudar({lote:""})}]:[]),...(consulta.ordem!=="maior-espera"?[{id:"ordem",rotulo:`Ordenação: ${consulta.ordem.startsWith("animal")?`Identificação (${consulta.ordem==="animal"?"A–Z":"Z–A"})`:"Menor espera"}`,limpar:()=>mudar({ordem:"maior-espera"})}]:[])]}><label className="fin-filtro-busca relative"><Search aria-hidden size={18} className="pointer-events-none absolute left-3 top-3.5 text-muted-foreground"/><Input aria-label="Buscar animal" placeholder="Buscar animal" className={`${classeInput} pl-10`} value={consulta.busca} onChange={e=>mudar({busca:e.target.value})}/></label><label className="min-w-56 text-sm">Fila de manejo<SelectCampo aria-label="Fila de manejo" value={consulta.fila} onValueChange={v => mudar({ fila: v as ConsultaManejo["fila"] })}><option value="manejo">Avaliações e serviços</option><option value="todas">Todas as filas</option>{FILAS.map(f => <option key={f.id} value={f.id}>{f.titulo}</option>)}</SelectCampo></label>{botaoColunas}</BarraConsulta>
       </header>
       {carregando && <EsqueletoTabela label="Carregando filas de manejo" className="p-5" />}
       {visivel && <>
-        <div className="repro-consulta-titulo"><div><h2>Filas de manejo <span>{linhas.length} animais</span></h2>{atual?.descricao && <p>{atual.descricao}</p>}</div></div>
-        <TabelaFinanceira icone={IconeVaca} filtrosColunas={filtrosDasColunas(campos,edicaoFiltros)} rotulo={atual?.titulo ?? "Animais e acompanhamentos"} itens={linhas.slice((pagina - 1) * consulta.tamanho, pagina * consulta.tamanho)} chaveDe={a => a.animalId} onAbrir={setDetalhe} colunas={[
-          { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 160, celula: (a: LinhaComSitio) => <IdentificacaoReproducao id={a.animalId} brinco={a.brinco} nome={a.nome} sitio={a.sitio?.id ?? propriedadeId ?? undefined}/> },
-          ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (a: LinhaComSitio) => a.sitio?.nome ?? "—" }] : []),
-          { chave: "lote", titulo: "Lote", larguraMinima: 110, celula: a => a.lote?.nome ?? "Não informado" },
-          { chave: "data", titulo: "Data de referência", celula: a => a.data ? <div>{formatBRDateISO(a.data)}<p className="text-sm text-muted-foreground">{prazo(a)}</p></div> : "Não comprovada" },
-          { chave: "situacao", titulo: "Fila de manejo", celula: a => <div><span>{filasDe(a.animalId)[0]?.titulo ?? "Conferência necessária"}</span>{filasDe(a.animalId).length > 1 && <span className="block text-sm text-muted-foreground">+{filasDe(a.animalId).length - 1} acompanhamentos</span>}</div> },
-          { chave: "situacaoReprodutiva", titulo: "Situação reprodutiva", celula: a => rotuloSituacao(a) },
-          { chave: "aptidao", titulo: "Aptidão", celula: a => rotuloAptidao(a) },
-          { chave: "motivo", titulo: "Acompanhamento e pendências", larguraMinima: 240, celula: a => filaDe(a.animalId) === "pendencias" ? <ul className="space-y-1 text-sm">{a.motivos.map(m => <li key={m}>{descreverMotivo(m)}</li>)}</ul> : proximoAcompanhamento(a) },
-          { chave: "acao", titulo: "Ação", acoes: true, celula: (a: LinhaComSitio) => <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setDetalhe(a)}>Ver acompanhamento</Button><LinkReproducao botao sitio={a.sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/rebanho/animais/${a.animalId}#reproducao`}>Abrir ficha</LinkReproducao>{a.visitas?.map(v => <LinkReproducao key={v.id} botao sitio={a.sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/visitas/${v.id}`}>{v.nome}</LinkReproducao>)}</div> },
-        ]}/>
+        <div className="repro-consulta-titulo"><div><h2>Filas de manejo <span>{linhas.length} animais</span></h2>{atual?.descricao && <p>{atual.descricao}</p>}{autoriaColunas && <p className="manejo-autoria-colunas">{autoriaColunas}</p>}</div></div>
+        <TabelaFinanceira icone={IconeVaca} filtrosColunas={filtrosDasColunas(campos,edicaoFiltros)} rotulo={atual?.titulo ?? "Animais e acompanhamentos"} itens={linhas.slice((pagina - 1) * consulta.tamanho, pagina * consulta.tamanho)} chaveDe={a => a.animalId} onAbrir={setDetalhe} colunas={colunasManejo}/>
         <div className="flex flex-wrap items-center justify-end border-t border-border px-4 pt-3"><label className="text-sm">Animais por página <SelectCampo className="ml-2" aria-label="Animais por página" value={String(consulta.tamanho)} onValueChange={v => mudar({ tamanho: Number(v) })}>{[4,10,25,50].map(n => <option key={n} value={n}>{n} por página</option>)}</SelectCampo></label></div>
         <Paginacao paginaAtual={pagina} totalPaginas={paginas} totalItens={linhas.length} itensPorPagina={consulta.tamanho} onPaginaChange={pagina => mudar({ pagina })} rotulo="animais" idSelect="pagina-manejo"/>
       </>}

@@ -1,0 +1,31 @@
+.editor-colunas { display: grid; gap: 20px; }
+.editor-colunas-previa { display: flex; gap: 6px; overflow-x: auto; margin: 0; padding: 10px; list-style: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2, #f6f5f1); }
+.editor-colunas-previa li { flex: none; padding: 6px 10px; border-radius: 6px; background: var(--card, #fff); font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.editor-colunas-listas { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.editor-colunas-listas h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.editor-colunas-listas h3 span { font-size: 14px; font-weight: 500; color: var(--ink-3); }
+.editor-colunas-grupo h4 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--ink-3); }
+.editor-colunas-lista { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.editor-colunas-item { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 4px 4px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card, #fff); font-size: 15px; }
+.editor-colunas-item[data-arrastando] { opacity: .5; }
+.editor-colunas-alca { display: grid; place-items: center; flex: none; width: 32px; height: 40px; margin-left: -6px; color: var(--ink-3); cursor: grab; touch-action: none; }
+.editor-colunas-item[data-arrastando] .editor-colunas-alca { cursor: grabbing; }
+.editor-colunas-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.editor-colunas-fixa { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--ink-3); white-space: nowrap; }
+.editor-colunas-acoes { display: inline-flex; flex: none; }
+.editor-colunas-acoes button, .editor-colunas-item > button { width: 40px; height: 40px; }
+.editor-colunas-busca { position: relative; display: block; }
+.editor-colunas-busca svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.editor-colunas-busca input { height: 40px; padding-left: 40px; font-size: 15px; }
+.editor-colunas-vazio { margin: 12px 0 0; font-size: 14px; color: var(--ink-3); }
+.editor-colunas-erro { margin: 0 auto 0 0; font-size: 14px; color: var(--destructive, #b42318); }
+@media (max-width: 640px) {
+  .editor-colunas-listas { grid-template-columns: 1fr; }
+}
+
+/* Celular: a ação principal ocupa a primeira linha do rodapé; Cancelar e Restaurar dividem a segunda. */
+@media (max-width: 640px) {
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano.editor-colunas-modal > .modal-terrano-rodape { flex-wrap: wrap; }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano.editor-colunas-modal > .modal-terrano-rodape > :is(button, p) { flex: 1 1 0; margin: 0; }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano.editor-colunas-modal > .modal-terrano-rodape > :is(button:last-child, p) { flex-basis: 100%; order: -1; }
+}

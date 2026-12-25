@@ -20,6 +20,7 @@ import { financeiroRouter } from "./routes/financeiro.js";
 import { healthRouter } from "./routes/health.js";
 import { authPublicoRouter, authPrivadoRouter } from "./routes/auth.js";
 import { usuariosRouter } from "./routes/usuarios.js";
+import { colunasRouter } from "./routes/colunas.js";
 import { canalRecuperacaoConfigurado } from "./services/auth/email.js";
 import { propriedadeRouter } from "./routes/propriedade.js";
 import { PropriedadeError } from "./services/propriedade.js";
@@ -98,6 +99,7 @@ app.use("/api/estoque/*", exigeQualquerArea(["pecuaria", "financeiro"]));
 // Protegidos (exigem sessão resolvida pelo authMiddleware):
 app.route("/api", authPrivadoRouter);
 app.route("/api", usuariosRouter);
+app.route("/api", colunasRouter);
 app.route("/api", propriedadeRouter);
 app.route("/api", pessoasRouter);
 app.route("/api", folhaRecorrenciaRouter);

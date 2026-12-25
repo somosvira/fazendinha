@@ -145,3 +145,7 @@ body:has(.animais-pagina-refinada) [aria-label="Abrir assistente do Terrano"] sv
   :root .pecuaria-content .animais-pagina-refinada .rebanho-filtros-principais > :first-child { flex-basis: 100%; }
   :root .pecuaria-content .animais-pagina-refinada .rebanho-filtros-principais input { font-size: 16px; }
 }
+
+/* Quem definiu as colunas da tabela para a fazenda. */
+.animais-autoria-colunas { margin-left: 12px; font-weight: 400; color: var(--ink-3); }
+.animais-autoria-colunas::before { content: "·"; margin-right: 12px; }

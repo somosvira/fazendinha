@@ -1,6 +1,6 @@
 import { isListaAnimaisRebanho } from "../../../router";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { OrdenarConsulta, type ControleOrdenacao } from "@/financeiro/OrdenarConsulta";
 import { Settings2 } from "lucide-react";
@@ -40,6 +40,8 @@ import { SelectCampo } from "../../../financeiro/SelectCampo";
 import "./lista-animais.css";
 import "./rotinas-aprovadas.css";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
+import type { CatalogoColunas } from "../../../components/colunas/aplicarColunas";
+import { useColunasConfiguradas } from "../../../components/colunas/useColunasConfiguradas";
 
 const ITENS_POR_PAGINA = 20;
 
@@ -95,6 +97,15 @@ function lerFiltrosDaUrl(params = new URLSearchParams(window.location.search)) {
     ordenacao: acharOrdenacao(params.get("ordenar"), params.get("direcao")),
   };
 }
+
+const GRUPOS_COLUNAS_ANIMAIS: Record<string, string> = {
+  brinco: "Identificação", categoria: "Identificação", idade: "Identificação", aptidao: "Identificação", situacao: "Identificação",
+  sitio: "Localização", lote: "Localização", papel: "Reprodução", reproducao: "Reprodução", del: "Leite", peso: "Desempenho", gmd: "Desempenho",
+};
+const catalogoColunasAnimais = (): CatalogoColunas => ({
+  tabela: "rebanho.animais", nome: "Rebanho › Animais", fixa: "brinco", automaticasInicio: ["selecionar"], automaticasFim: ["acoes"],
+  contextuais: ["sitio"], padrao: ["brinco", "categoria", "lote", "situacao"], grupos: GRUPOS_COLUNAS_ANIMAIS,
+});
 
 const FAMILIAS = { propriedadeIds: "propriedadeId", loteIds: "loteId", categoriaIds: "categoriaId", aptidoes: "aptidao", papeisReprodutivos: "papelReprodutivo", situacoes: "situacao", sexos: "sexo", origens: "origem", racaIds: "racaId" } as const;
 type Familia = keyof typeof FAMILIAS;
@@ -463,10 +474,34 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
   // Em Todos os sítios, o sítio de cada animal entra nas colunas principais.
   const comSitio = sitioGlobal == null && (catalogos?.propriedades.length ?? 0) >= 2 ? ["sitio"] : [];
   const principais = pesagem ? ["selecionar", "brinco", ...comSitio, "lote", "categoria", "situacao"] : ["selecionar", "brinco", "categoria", ...comSitio, "lote", "situacao", "acoes"];
-  const colunasVisiveis = mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave));
   const exibirSituacao = mostrarColunasAdicionais || situacao !== "ATIVO" || multiplos.situacoes.some(s => s !== "ATIVO") || itens.some(item => item.situacao !== "ATIVO");
-  const colunasContexto = colunasVisiveis.filter(c => (!sanidade || c.chave !== "acoes") && (c.chave !== "situacao" || exibirSituacao));
-  const COLUNAS = podeLancar ? colunasContexto : colunasContexto.filter((c) => c.chave !== "selecionar" && c.chave !== "acoes");
+  const semAcoes = (colunas: ColunaTabela<AnimalResumo>[]) => podeLancar ? colunas : colunas.filter((c) => c.chave !== "selecionar" && c.chave !== "acoes");
+  // Rebanho: a fazenda escolhe as colunas (botão Colunas). Pesagem e manejo mantém as colunas próprias.
+  // Sítio só faz sentido em Todos os sítios: aí ele entra sozinho logo após o brinco.
+  const catalogoColunas = useMemo(() => catalogoColunasAnimais(), []);
+  const configuradas = useColunasConfiguradas(catalogoColunas, semAcoes(COLUNAS_TODAS).filter(c => (!sanidade || c.chave !== "acoes") && (c.chave !== "sitio" || comSitio.length > 0)));
+  // Sem escolha salva, Situação segue aparecendo só quando há animais fora de Ativos, como antes.
+  const colunasRebanho = configuradas.autoria ? configuradas.colunas : configuradas.colunas.filter(c => c.chave !== "situacao" || exibirSituacao);
+  const colunasPesagem = (mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave))).filter(c => c.chave !== "situacao" || exibirSituacao);
+  const COLUNAS = pesagem ? semAcoes(colunasPesagem) : colunasRebanho;
+  // Lista do celular: depois do brinco, as colunas escolhidas em texto corrido.
+  const chavesCompactas = configuradas.colunas.map(c => c.chave).filter(chave => chave !== "brinco" && chave !== "selecionar" && chave !== "acoes");
+  const resumoCompacto = (item: AnimalResumo, chave: string): ReactNode => {
+    switch (chave) {
+      case "categoria": return item.categoria?.nome ?? "Sem categoria";
+      case "lote": return item.lote ? `Lote ${item.lote.nome}` : "Sem lote";
+      case "sitio": return item.propriedade?.nome ?? null;
+      case "idade": return formatarIdade(item.idadeMeses);
+      case "aptidao": return item.aptidao ? rotuloAptidao(item.aptidao) : null;
+      case "papel": return item.papelReprodutivo && item.papelReprodutivo !== "NENHUM" ? rotuloPapelReprodutivo(item.papelReprodutivo) : null;
+      case "peso": return item.ultimoPeso ? `${item.ultimoPeso.kg.toLocaleString("pt-BR")} kg` : null;
+      case "gmd": return item.gmdRecente != null ? formatarGmd(item.gmdRecente) : null;
+      case "reproducao": return item.sexo === "F" ? ({ GESTANTE: "Gestante", VAZIA: "Vazia", APTA: "Apta", AGUARDANDO_DIAGNOSTICO: "DG pend." } as Record<string, string>)[item.contextoCartao?.situacaoReprodutiva ?? ""] ?? null : null;
+      case "del": return item.sexo === "F" && item.contextoCartao?.produtivo?.situacaoProdutiva === "LACTANTE" && item.contextoCartao.produtivo.del != null ? `DEL ${item.contextoCartao.produtivo.del.toLocaleString("pt-BR")} dias` : null;
+      case "situacao": return pillSituacao(item.situacao);
+      default: return null;
+    }
+  };
 
 
   if (sanidade && podeLancar && coletivoSanitario) {
@@ -503,6 +538,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
         <label className="relative w-full min-w-0 flex-[1_1_240px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" /><input aria-label="Buscar por brinco ou nome" value={textoBusca} onChange={(e) => setTextoBusca(e.target.value)} placeholder="Buscar por brinco ou nome" className="h-[42px] w-full rounded-lg border border-border bg-card py-2.5 pl-9 pr-3 text-sm" /></label>
         <Button secondary className="consulta-mais-filtros" onClick={abrirFiltros}><Settings2 size={16} /> Filtros</Button>
         <OrdenarConsulta controle={controleOrdenacao} />
+        {!pesagem && configuradas.botao}
       </BarraConsulta>
       <div className="flex flex-wrap gap-2 px-4 py-4" aria-label="Filtros selecionados">{(Object.keys(FAMILIAS) as Familia[]).flatMap(f => multiplos[f].map(v => {
         const nomes: Record<Familia,string> = { propriedadeIds:"Sítio",loteIds:"Lote",categoriaIds:"Categoria",aptidoes:"Finalidade",papeisReprodutivos:"Papel",situacoes:"Situação",sexos:"Sexo",origens:"Origem",racaIds:"Raça" };
@@ -515,7 +551,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
         : "consulta-visual-barra"}>
         {temSelecao
           ? <strong role="status" className="mr-auto">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</strong>
-          : !pesagem && <span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}</span>}
+          : !pesagem && <span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}{configuradas.autoria && <span className="animais-autoria-colunas">{configuradas.autoria}</span>}</span>}
         {mostrarSelecaoPagina && <label className="animais-selecionar-todos">
           {selecionarTodos} {listaCompacta && temSelecao ? "Todos" : "Selecionar todos"}
         </label>}
@@ -543,9 +579,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
               <span className="min-w-0">
                 {identidadeAnimal(item)}
                 <span className="animais-contexto-linha">
-                  <span>{item.categoria?.nome ?? "Sem categoria"}</span>
-                  <span>{item.lote ? `Lote ${item.lote.nome}` : "Sem lote"}</span>
-                  {pillSituacao(item.situacao)}
+                  {chavesCompactas.map(chave => { const valor = resumoCompacto(item, chave); return valor == null ? null : chave === "situacao" ? <Fragment key={chave}>{valor}</Fragment> : <span key={chave}>{valor}</span>; })}
                 </span>
               </span>
               <ChevronRight size={16} aria-hidden />
@@ -586,7 +620,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
           </SelectCampo>
         </label>
         <div className="filtros-rodape-opcoes">
-          {!listaCompacta && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rascunho.mostrarColunasAdicionais} onChange={(e) => editarFiltro("mostrarColunasAdicionais", e.target.checked)} /> Mostrar todas as colunas</label>}
+          {pesagem && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rascunho.mostrarColunasAdicionais} onChange={(e) => editarFiltro("mostrarColunasAdicionais", e.target.checked)} /> Mostrar todas as colunas</label>}
           <Button secondary onClick={() => navegarPara("/configuracoes/pecuaria/rebanho/categorias")}>Gerenciar categorias</Button>
         </div>
       </div>
