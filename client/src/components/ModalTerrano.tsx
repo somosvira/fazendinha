@@ -46,9 +46,14 @@ export type ModalTerranoProps = ConteudoDialogo & {
 /** Botão com texto cortado mostra o rótulo inteiro ao passar o mouse. */
 function mostrarTextoCortado(evento: PointerEvent<HTMLDivElement>) {
   const botao = evento.target instanceof Element ? evento.target.closest<HTMLElement>('[data-slot="button"]') : null;
-  if (!botao) return;
-  if (botao.scrollWidth > botao.clientWidth) botao.title = botao.textContent ?? "";
-  else botao.removeAttribute("title");
+  if (!botao || (botao.hasAttribute("title") && botao.title !== botao.dataset.dicaAutomatica)) return;
+  if (botao.scrollWidth > botao.clientWidth) {
+    botao.title = botao.textContent ?? "";
+    botao.dataset.dicaAutomatica = botao.title;
+  } else {
+    botao.removeAttribute("title");
+    delete botao.dataset.dicaAutomatica;
+  }
 }
 
 /** Padrão único dos modais: ícone, título e contexto no topo; corpo rolável; ações sempre à vista no rodapé. */

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { FiltroColunaConsulta } from "./FiltroColunaConsulta";
 import type { CampoOrdenacao, EstadoOrdenacao } from "./OrdenarConsulta";
-import { brl, emDias, hoje, mesAtual, Paginacao, TabelaFinanceira } from "./financeiro-ui";
+import { Button, brl, emDias, hoje, mesAtual, Paginacao, TabelaFinanceira } from "./financeiro-ui";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -335,4 +335,33 @@ describe("linha compacta no celular", () => {
     expect(container.querySelector("table")).not.toBeNull();
     expect(container.querySelector(".fin-lista-movel")).toBeNull();
   });
+});
+
+it("mede a rolagem da tabela depois de voltar da lista móvel para o desktop", () => {
+  let trocar = () => {};
+  const media = { matches: true, addEventListener: (_: string, fn: () => void) => { trocar = fn; }, removeEventListener: vi.fn() };
+  vi.stubGlobal("matchMedia", () => media);
+  try {
+    const observar = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { observe = observar; disconnect() {} });
+    const { container } = render(<TabelaFinanceira rotulo="Estoque" itens={[{ id: 1 }]} chaveDe={i => i.id}
+      colunas={[{ chave: "produto", titulo: "Produto", celula: () => "Feno" }]} />);
+    expect(container.querySelector("table")).toBeNull();
+    act(() => { media.matches = false; trocar(); });
+    const tabela = container.querySelector("table");
+    expect(tabela).toBeTruthy();
+    expect(observar).toHaveBeenCalledWith(tabela);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("repassa o estado e os eventos do gatilho de menu ao botão da tabela", async () => {
+  const { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } = await import("@/components/ui/dropdown-menu");
+  render(<DropdownMenu>
+    <DropdownMenuTrigger asChild><Button secondary>Opções da linha</Button></DropdownMenuTrigger>
+    <DropdownMenuContent><DropdownMenuItem>Detalhar</DropdownMenuItem></DropdownMenuContent>
+  </DropdownMenu>);
+  const acao = screen.getByRole("button", { name: "Opções da linha" });
+  expect(acao.getAttribute("aria-haspopup")).toBe("menu");
+  fireEvent.keyDown(acao, { key: "ArrowDown" });
+  expect(await screen.findByRole("menuitem", { name: "Detalhar" })).toBeTruthy();
 });
