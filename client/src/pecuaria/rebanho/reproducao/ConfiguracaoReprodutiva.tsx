@@ -290,7 +290,7 @@ export function ConfiguracaoReprodutiva({
         </form>
         </ModalPolitica>
       )}
-      {carregando && <EsqueletoFormulario label="Carregando política" />}
+      {carregando && <EsqueletoFormulario label="Carregando política" campos={12} />}
       {!carregando && !erro && !politicas.length && <Empty>Nenhuma política registrada neste sítio.</Empty>}
       {!carregando && vigente && (!formularioAberto || !podeLancar) && <ResumoPolitica p={vigente} />}
       {!carregando && politicasOrdenadas.length > 0 && <VersoesPolitica titulo="Versões das regras de aptidão e indicadores" versoes={politicasOrdenadas} vigenteId={vigente?.id} />}

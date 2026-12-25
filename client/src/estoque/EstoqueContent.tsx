@@ -516,7 +516,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span><button type="button" className={LINK_MODAL} onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId, unidade: baixaSalva.unidade })}>Ver baixa registrada</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    <div className="dashboard-indicadores estoque-indicadores" data-detalhado={prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
+    <div className="dashboard-indicadores estoque-indicadores" data-detalhado={(saldos.loading && !saldos.data.length) || prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
       <IndicadorFinanceiro label={celular ? "Em estoque" : "Produtos em estoque"} icon={Package}
         valorFormatado={saldos.loading ? "…" : celular ? `${nEmEstoque} de ${saldos.data.length}` : String(nEmEstoque)}
         detalhe={celular ? undefined : saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
