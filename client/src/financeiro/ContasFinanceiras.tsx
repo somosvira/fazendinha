@@ -100,8 +100,10 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   const movimentosGerais = useMemo(() => (consultaExtratoGeral?.dados ?? []).filter(movimento => vinculoBancarioVigente(
     privacidade, movimento.transacao.propriedadeId ?? null, movimento.conta.propriedadeId ?? null, consultaExtratoGeral?.revisao ?? 0,
   )), [consultaExtratoGeral, privacidade]);
+  const consultarExtrato = mostraContas && (contaId == null ? aba !== "contas" : !!selecionada);
   const temExtrato = contaId == null ? movimentosGerais.length > 0 : extrato.length > 0;
-  const carregandoExtratoVazio = carregandoExtrato && !temExtrato;
+  const aguardandoExtrato = contaId == null ? !consultaExtratoGeral : consultaExtratoConta?.id !== contaId;
+  const carregandoExtratoVazio = consultarExtrato && !temExtrato && (carregandoExtrato || (aguardandoExtrato && !erroExtrato));
   const erroExtratoVazio = temExtrato ? null : erroExtrato;
   const [filtrosExtratoGeral, setFiltrosExtratoGeral] = useState<FiltrosExtratoGeral>(() => ({ ...FILTROS_EXTRATO_GERAL_INICIAIS, natureza: ["recebimentos", "pagamentos"].includes(new URLSearchParams(window.location.search).get("natureza") ?? "") ? new URLSearchParams(window.location.search).get("natureza")! : undefined, ...periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }) }));
   const [periodoConta, setPeriodoConta] = useState(() => periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }));
@@ -125,12 +127,15 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
     if (indice >= 0) setPaginaExtrato(Math.floor(indice / porPaginaExtrato) + 1);
   }, [extrato, carregandoExtrato, movimentoAlvo, periodoConta.inicio, periodoConta.fim]);
   const pedidoConfig = useRef(0);
-  const carregar = useCallback(() => {
+  const carregar = useCallback((aposTransferencia = false) => {
     const pedido = ++pedidoConfig.current;
     setErro(null);
     return obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then(dados => {
       if (pedido === pedidoConfig.current) setConsulta({ dados, revisao });
-    }).catch(e => { if (pedido === pedidoConfig.current) setErro(e.message); });
+    }).catch(e => {
+      if (pedido !== pedidoConfig.current) return;
+      setErro(aposTransferencia ? "Transferência registrada. Não foi possível atualizar os saldos." : e.message);
+    });
   }, [revisao]);
   useEffect(() => { void carregar(); return () => { pedidoConfig.current++; }; }, [carregar]);
   useEffect(() => { const atualizar = () => { setAba(abaDaUrl()); setContaId(parseContaFinanceiraId(window.location.pathname)); setMovimentoAlvo(window.location.hash.slice(1)); const periodo = periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }); if (parseContaFinanceiraId(window.location.pathname)) setPeriodoConta(periodo); else setFiltrosExtratoGeral(atual => ({ ...atual, ...periodo, natureza: ["recebimentos", "pagamentos"].includes(new URLSearchParams(window.location.search).get("natureza") ?? "") ? new URLSearchParams(window.location.search).get("natureza")! : undefined })); }; window.addEventListener("popstate", atualizar); return () => window.removeEventListener("popstate", atualizar); }, []);
@@ -154,18 +159,21 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   };
   const navegar = (id: string | null, movimentoId?: string) => navegarPara(urlConta(id, movimentoId));
 
-  const contaConsultavel = contaId != null && consulta?.dados.contas.some(conta => conta.id === contaId) && !!selecionada;
   useEffect(() => {
-    if (!consulta || (contaId != null && !contaConsultavel)) { setCarregandoExtrato(false); return; }
-    let vigente = true;
+    if (!consulta || !consultarExtrato) {
+      setCarregandoExtrato(false);
+      setErroExtrato(null);
+      return;
+    }
+    const controle = new AbortController();
     setErroExtrato(null);
     setCarregandoExtrato(true);
     const pedido = contaId == null
-      ? obterExtratoGeral().then(dados => { if (vigente) setConsultaExtratoGeral({ dados, revisao }); })
-      : obterExtratoConta(contaId).then(dados => { if (vigente) setConsultaExtratoConta({ id: contaId, dados, revisao }); });
-    pedido.catch(e => { if (vigente) setErroExtrato(e.message); }).finally(() => { if (vigente) setCarregandoExtrato(false); });
-    return () => { vigente = false; };
-  }, [consulta, contaId, contaConsultavel, revisao]);
+      ? obterExtratoGeral(controle.signal).then(dados => { if (!controle.signal.aborted) setConsultaExtratoGeral({ dados, revisao }); })
+      : obterExtratoConta(contaId).then(dados => { if (!controle.signal.aborted) setConsultaExtratoConta({ id: contaId, dados, revisao }); });
+    pedido.catch(e => { if (!controle.signal.aborted) setErroExtrato(e.message); }).finally(() => { if (!controle.signal.aborted) setCarregandoExtrato(false); });
+    return () => controle.abort();
+  }, [consulta, contaId, consultarExtrato, revisao]);
   useEffect(() => {
     if (carregandoExtrato || !extrato.length) return;
     const hash = movimentoAlvo;
@@ -219,8 +227,13 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
       const dados = { contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas", ...(origem.propriedadeId != null ? { propriedadeId: origem.propriedadeId } : {}) };
       await transferir({ ...dados, chave: transferencia.chavePara(dados) });
       transferencia.concluir();
+      // O recibo já é definitivo. Na falha de releitura, repita apenas a consulta
+      // e não ofereça outra transferência com os saldos anteriores.
+      setConsulta(null);
+      setConsultaExtratoGeral(null);
+      setConsultaExtratoConta(null);
       setTransferindo(false); setOrigemId(""); setDestinoId(""); setValor(""); setDataTransferencia(hoje());
-      await carregar();
+      await carregar(true);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     } finally {

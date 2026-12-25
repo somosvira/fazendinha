@@ -470,7 +470,7 @@ export const atualizarProduto = (id: string, input: Partial<ProdutoInput> & { at
 export const transferir = (input: unknown) => req("/financeiro/transferencias", { method: "POST", body: JSON.stringify(input) });
 
 export type MovimentoGeral = MovimentoConta & { contaId: string; conta: { id: string; nome: string; instituicao: string | null; propriedadeId?: number | null } };
-export const obterExtratoGeral = () => req<MovimentoGeral[]>("/financeiro/extrato-geral");
+export const obterExtratoGeral = (signal?: AbortSignal) => req<MovimentoGeral[]>("/financeiro/extrato-geral", { signal });
 
 export type AnaliseCategorias = {
   base: string; total: string;

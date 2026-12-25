@@ -102,8 +102,16 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   await verificar("Financeiro · transferência preserva as duas pontas quando se perde o recibo", async () => {
     const origem = await conta("Origem");
     const destino = await conta("Destino");
-    await abrir("/financeiro/contas");
-    await botao("Transferir").click();
+    const extratos = [];
+    const observar = r => {
+      if (new URL(r.url()).pathname === "/api/financeiro/extrato-geral") extratos.push(r.url());
+    };
+    page.on("request", observar);
+    try {
+      await abrir("/financeiro/contas");
+      await botao("Transferir").click();
+      assert.deepEqual(extratos, [], "A aba Contas não usa o extrato geral");
+    } finally { page.off("request", observar); }
     const modal = page.getByRole("dialog", { name: "Nova transferência" });
     await selecionar(modal, "Conta de origem", origem.nome);
     await selecionar(modal, "Conta de destino", destino.nome);
@@ -115,14 +123,30 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     });
     assert.equal(pedidos.length, 1);
     assert.ok(pedidos[0].chave);
-    const repetida = await gravar("/financeiro/transferencias", confirmar);
-    assert.equal(repetida.id, recibo.id);
-    await modal.waitFor({ state: "hidden" });
+    const configuracoes = url => url.pathname === "/api/financeiro/configuracoes";
+    const interromperSaldos = route => route.abort("failed");
+    try {
+      await page.route(configuracoes, interromperSaldos);
+      const repetida = await gravar("/financeiro/transferencias", confirmar);
+      assert.equal(repetida.id, recibo.id);
+      await modal.waitFor({ state: "hidden" });
+      await page.getByText("Transferência registrada. Não foi possível atualizar os saldos.", { exact: true }).waitFor();
+      assert.equal(await botao("Transferir").count(), 0);
+    } finally { await page.unroute(configuracoes, interromperSaldos); }
+    await botao("Tentar novamente").click();
+    await botao("Transferir").waitFor();
     const movimentos = await prisma.movimentoConta.findMany({
       where: { contaId: { in: [origem.id, destino.id] } }, include: { transacao: true },
     });
     assert.equal(movimentos.length, 2);
     const contas = await consultar("/financeiro/contas");
+    const [extrato] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === "/api/financeiro/extrato-geral"),
+      page.getByRole("tab", { name: "Extrato geral", exact: true }).click(),
+    ]);
+    assert.ok(extrato.ok());
+    const pontas = (await extrato.json()).filter(m => m.transacaoId === recibo.id);
+    assert.deepEqual(pontas.map(m => m.id).sort(), movimentos.map(m => m.id).sort());
     for (const [contaId, direcao, saldo] of [[origem.id, "SAIDA", 4000], [destino.id, "ENTRADA", 6000]]) {
       const m = movimentos.find(m => m.contaId === contaId);
       assert.equal(m.direcao, direcao);

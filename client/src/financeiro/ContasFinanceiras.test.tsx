@@ -180,6 +180,7 @@ it("mantém fluxo consolidado independente dos filtros dentro do extrato", async
   ]);
   render(<ContasFinanceiras onNav={vi.fn()} />);
   await screen.findByRole("region", { name: "Contas" });
+  expect(obterExtratoGeral).not.toHaveBeenCalled();
   expect(screen.queryByRole("region", { name: "Gráfico de entradas e saídas" })).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Análise" }));
   const grafico = await screen.findByRole("region", { name: "Gráfico de entradas e saídas" });
@@ -202,6 +203,7 @@ it("mantém fluxo consolidado independente dos filtros dentro do extrato", async
   expect(extrato.queryByText("Recebimento no caixa")).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Análise" }));
   const reaberto = await screen.findByRole("region", { name: "Gráfico de entradas e saídas" });
+  expect(obterExtratoGeral).toHaveBeenCalledTimes(1);
   expect(screen.getByText("Barras").getAttribute("data-state")).toBe("on");
   expect(within(reaberto).getByRole("list", { name: "Valores do gráfico" }).textContent).toContain("35,00");
   fireEvent.click(screen.getByText("Linhas"));
@@ -236,6 +238,27 @@ it("confirma a transferência pelo rodapé associado ao formulário", async () =
     chave: expect.any(String), contaOrigemId: uid(1), contaDestinoId: uid(2), valor: 25, data: "2026-09-10", descricao: "Transferência entre contas",
   }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova transferência" })).toBeNull());
+  expect(obterExtratoGeral).not.toHaveBeenCalled();
+});
+
+it("após gravar, uma falha ao reler saldos pede só a consulta e esconde valores antigos", async () => {
+  vi.mocked(transferir).mockResolvedValue({ id: uid(90) });
+  render(<ContasFinanceiras onNav={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Transferir" }));
+  const modal = within(screen.getByRole("dialog", { name: "Nova transferência" }));
+  await alterarControle(modal.getByLabelText("Conta de origem"), { target: { value: uid(1) } });
+  await alterarControle(modal.getByLabelText("Conta de destino"), { target: { value: uid(2) } });
+  fireEvent.change(modal.getByLabelText("Valor"), { target: { value: "25" } });
+  vi.mocked(obterConfiguracoesFinanceiras).mockRejectedValueOnce(new Error("Offline"));
+  fireEvent.click(modal.getByRole("button", { name: "Registrar transferência" }));
+  await screen.findByText("Transferência registrada. Não foi possível atualizar os saldos.");
+  expect(screen.queryByRole("region", { name: "Saldo geral atual" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Transferir" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await screen.findByRole("region", { name: "Saldo geral atual" });
+  expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(3);
+  expect(transferir).toHaveBeenCalledTimes(1);
+  expect(obterExtratoGeral).not.toHaveBeenCalled();
 });
 
 it("repete a chave se perder a resposta e cria outra para uma transferência deliberada igual", async () => {
