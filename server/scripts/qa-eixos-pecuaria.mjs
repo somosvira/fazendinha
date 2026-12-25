@@ -40,13 +40,46 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     chaveCadastro: randomUUID(), brinco: `QA-${marca}-${sufixo}`, sexo: "F", origem: "COMPRADO",
     dataNascimento: deslocar(hoje, -1100), dataEntrada: deslocar(hoje, -8), aptidao: "LEITE", ...dados,
   });
-  const gravar = async (acao, caminho, metodo = "POST") => {
-    const [resposta] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === metodo && new URL(r.url()).pathname === raiz + caminho, { timeout: 15_000 }),
-      acao.click(),
-    ]);
-    if (!resposta.ok()) throw new Error(`${metodo} ${caminho} HTTP ${resposta.status()} · ${await resposta.text()}`);
+  const gravarNaTela = async (acao, pedidos, metodo = "POST") => {
+    const esperas = pedidos.map(({ caminho, animalId }) => page.waitForResponse(r =>
+      r.request().method() === metodo && new URL(r.url()).pathname === raiz + caminho &&
+      (!animalId || r.request().postDataJSON().animalId === animalId), { timeout: 20_000 }));
+    const [, ...respostas] = await Promise.all([acao.click(), ...esperas]);
+    for (const [i, r] of respostas.entries()) {
+      if (!r.ok()) throw new Error(`${metodo} ${pedidos[i].caminho} HTTP ${r.status()} · ${await r.text()}`);
+    }
+    return respostas;
+  };
+  const gravar = async (acao, caminho, metodo) => {
+    const [resposta] = await gravarNaTela(acao, [{ caminho }], metodo);
     return resposta.json();
+  };
+
+  // Os oito envios das planilhas devem poder ser repetidos mesmo depois da
+  // baixa total do produto ou do avanço da versão da folha. A conferência no
+  // banco e a reabertura em cada percurso acontecem depois desse reenvio.
+  const confirmarPlanilha = async (acao, destino) => {
+    const pedidos = typeof destino === "string" ? [{ caminho: destino }] : destino;
+    const respostas = await gravarNaTela(acao, pedidos);
+    const recibos = [];
+    for (const [i, resposta] of respostas.entries()) {
+      const { caminho } = pedidos[i];
+      const original = await resposta.json();
+      const data = resposta.request().postDataJSON();
+      assert.ok(data.chave, "Sem chave de reenvio em " + caminho);
+      const repeticao = await page.request.post(base + raiz + caminho, { headers, data });
+      if (!repeticao.ok()) throw new Error(`Reenvio ${caminho} HTTP ${repeticao.status()} · ${await repeticao.text()}`);
+      const repetido = await repeticao.json();
+      if (original.resultados || original.aplicacoes) {
+        assert.deepEqual(repetido, original);
+      } else {
+        assert.ok(original.id, "Sem identificação no recibo de " + caminho);
+        assert.equal(repetido.id, original.id);
+        if (caminho === "/leite/folha") assert.equal(repetido.versao, original.versao);
+      }
+      recibos.push(original);
+    }
+    return recibos[0];
   };
 
   const abrirClassificacao = async (animalId, fonte) => {
@@ -310,7 +343,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       await page.locator(`summary[aria-label="${animal.brinco}"]`).getByText(valor + " kg", { exact: true }).waitFor();
     }
     await page.locator(`summary[aria-label="${pendente.brinco}"]`).getByText("Aguardando resultado", { exact: true }).waitFor();
-    const recibo = await gravar(botao(page, "Confirmar coletas"), "/sanidade/exames/coletivos");
+    const recibo = await confirmarPlanilha(botao(page, "Confirmar coletas"), "/sanidade/exames/coletivos");
     assert.equal(recibo.resultados.length, valores.length + 1);
     const exames = await prisma.exameAnimal.findMany({ where: { tipoExameId: tipo.id } });
     assert.equal(exames.length, valores.length + 1);
@@ -575,15 +608,6 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     { brinco: prefixoLactantes + "-B", cria: "QA-criaB-" + sufixo, peso: "34.25", litros: "0", hora: "22:00" },
   ];
   const linhaManejo = brinco => page.getByRole("rowgroup", { name: brinco, exact: true });
-  const confirmarPorAnimal = async (acao, pedidos) => {
-    const respostas = pedidos.map(({ caminho, animalId }) => page.waitForResponse(r =>
-      r.request().method() === "POST" && new URL(r.url()).pathname === raiz + caminho &&
-      (!animalId || r.request().postDataJSON().animalId === animalId), { timeout: 20_000 }));
-    const resultados = await Promise.all([acao.click(), ...respostas]);
-    for (const r of resultados.slice(1)) {
-      if (!r.ok()) throw new Error(`Gravação coletiva HTTP ${r.status()} · ${await r.text()}`);
-    }
-  };
   const marcarMatrizes = async () => {
     for (const { brinco } of grupo) await page.getByLabel("Marcar " + brinco, { exact: true }).click();
   };
@@ -633,7 +657,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       await linha.getByLabel("Lote da cria").selectOption("sem-lote");
     }
     await botao(page, "Revisar partos").click();
-    await confirmarPorAnimal(botao(page, "Salvar 2 partos"), matrizes.map(a => ({ caminho: "/reproducao/partos", animalId: a.id })));
+    await confirmarPlanilha(botao(page, "Salvar 2 partos"), matrizes.map(a => ({ caminho: "/reproducao/partos", animalId: a.id })));
     await page.getByRole("region", { name: "Partos registrados" }).waitFor();
     for (const m of await consultarMatrizes()) {
       await ficha(m.animalId, "producao");
@@ -656,7 +680,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     await botao(page, "Registrar medições").click();
     for (const m of matrizes) await linhaManejo(m.brinco).getByLabel("Litros (L)").fill(m.litros.replace(".", ","));
     await botao(page, "Revisar medições").click();
-    await gravar(botao(page, "Salvar 2 medições"), "/leite/folha");
+    await confirmarPlanilha(botao(page, "Salvar 2 medições"), "/leite/folha");
     await page.reload({ waitUntil: "domcontentloaded" });
     for (const m of matrizes) {
       const salvas = await prisma.medicaoLeite.findMany({
@@ -687,7 +711,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     }
     await linhaManejo(matrizes[0].brinco).getByLabel("Peso (kg)").fill("421,5");
     await botao(page, "Revisar secagens").click();
-    await confirmarPorAnimal(botao(page, "Salvar 2 secagens"), matrizes.map(m => ({ caminho: `/reproducao/lactacoes/${m.lactacaoId}/encerramento` })));
+    await confirmarPlanilha(botao(page, "Salvar 2 secagens"), matrizes.map(m => ({ caminho: `/reproducao/lactacoes/${m.lactacaoId}/encerramento` })));
     for (const [i, m] of matrizes.entries()) {
       const lactacao = await prisma.lactacaoAnimal.findUniqueOrThrow({
         where: { id: m.lactacaoId },
@@ -743,7 +767,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     await inicio.press("Tab");
     await linhaManejo(b.brinco).getByLabel("Motivo da data diferente").fill(motivo);
     await botao(page, "Revisar ciclo").click();
-    const recibo = await gravar(botao(page, "Confirmar ciclo"), "/sanidade/rodadas");
+    const recibo = await confirmarPlanilha(botao(page, "Confirmar ciclo"), "/sanidade/rodadas");
     assert.equal(recibo.protocoloId, protocolo.id);
     assert.equal(recibo.propriedadeId, propriedadeId);
     const programacoes = await prisma.programacaoProtocolo.findMany({ where: { propriedadeId, protocoloId: protocolo.id } });
@@ -805,7 +829,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     await comuns.locator("#san-dose").fill("2");
     await linhaManejo(a.brinco).getByLabel(/^Quantidade/).fill("1");
     await botao(page, "Revisar aplicações").click();
-    const recibo = await gravar(botao(page, "Salvar 2 aplicações"), "/sanidade/aplicacoes/coletivas");
+    const recibo = await confirmarPlanilha(botao(page, "Salvar 2 aplicações"), "/sanidade/aplicacoes/coletivas");
     assert.equal(recibo.aplicacoes.length, 2);
     const where = { produtoId: produto.id, propriedadeId };
     const aplicacoes = await prisma.aplicacaoProduto.findMany({ where, include: { movimentoEstoque: true } });
