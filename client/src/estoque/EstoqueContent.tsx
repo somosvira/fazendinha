@@ -1,3 +1,4 @@
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
 import { quantidadeLancada } from "./historicoProduto";
 import { fatorEmbalagem, quantidadePrincipal, nomeEmbalagem, usaEmbalagemPrincipal } from "./unidadesProduto";
@@ -22,7 +23,7 @@ import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColuna
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
@@ -33,10 +34,7 @@ import { UnidadeContagem } from "./EquivalenciaSaldo";
 import { iconeDoProduto } from "./iconeProduto";
 import { fmtMoneyExact } from "@/lib/moeda";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
-import { TransferirEstoque } from "./TransferirEstoque";
-import { BaixaEstoque, type BaixaSalva, type ProdutoInicialBaixa } from "./BaixaEstoque";
-import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
-import { FormProduto } from "../financeiro/FormProduto";
+import type { BaixaSalva, ProdutoInicialBaixa } from "./BaixaEstoque";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
 import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type PaginaMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
 import {
@@ -44,21 +42,33 @@ import {
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
-import { ConferenciaEstoque } from "./ConferenciaEstoque";
 import { Dica } from "@/components/Dica";
 import { useConsultaEstoque } from "./useConsultaEstoque";
 import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
-import { EsqueletoPagina, EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
+import { EsqueletoFormulario, EsqueletoPagina, EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 import { somenteConsulta } from "../lib/modoApp";
 
 const qtd = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const CAMPO = "h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 py-2 text-sm";
 
+const TransferirEstoque = lazy(() => import("./TransferirEstoque").then(m => ({ default: m.TransferirEstoque })));
+const BaixaEstoque = lazy(() => import("./BaixaEstoque").then(m => ({ default: m.BaixaEstoque })));
+const FormProduto = lazy(() => import("../financeiro/FormProduto").then(m => ({ default: m.FormProduto })));
+const MovimentoEstoqueModal = lazy(() => import("./MovimentoEstoqueModal").then(m => ({ default: m.MovimentoEstoqueModal })));
+const ConferenciaEstoque = lazy(() => import("./ConferenciaEstoque").then(m => ({ default: m.ConferenciaEstoque })));
 const AjusteOperacaoEstoque = lazy(() => import("./AjusteOperacaoEstoque").then(m => ({ default: m.AjusteOperacaoEstoque })));
+
+function AbrirFormulario({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
+  return <Suspense fallback={
+    <ModalTerrano icone={Package} titulo={titulo} onFechar={onFechar}>
+      <EsqueletoFormulario label="Carregando formulário" />
+    </ModalTerrano>
+  }>{children}</Suspense>;
+}
 
 const TIPO_MOV: Record<MovimentoDTO["tipo"], { rotulo: string; tom: "green" | "amber" | "blue" }> = {
   ENTRADA: { rotulo: "Entrada", tom: "green" }, SAIDA: { rotulo: "Saída", tom: "amber" }, AJUSTE: { rotulo: "Ajuste", tom: "blue" },
@@ -458,9 +468,9 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
       {precisaSitio
         ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
-        : <ConferenciaEstoque key={`${sitioEfetivo}:${produtoConferido}`} saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
+        : <Suspense fallback={<EsqueletoTabela label="Carregando conferência" />}><ConferenciaEstoque key={`${sitioEfetivo}:${produtoConferido}`} saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
             sitioNome={estoqueUnico ? "Estoque da fazenda" : sitioEfetivo ? nomeSitio(sitioEfetivo) : null} onConfirmado={() => saldos.recarregar()}
-            produtoIds={produtoConferido ? [produtoConferido] : undefined} />}
+            produtoIds={produtoConferido ? [produtoConferido] : undefined} /></Suspense>}
     </PaginaFinanceira>;
   }
   const valorEmEstoque = saldos.loading ? "…" : saldos.erro || (valoresPendentes > 0 && valoresConhecidos === 0) ? "Indisponível" : brl(valorTotal);
@@ -595,12 +605,20 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     </Tabs>
     <ReferenciaCatalogoPorEndereco />
 
-    {baixa && configuracao && <BaixaEstoque modo={configuracao.modo} produtoInicial={baixa.produto} sitioInicial={sitioEfetivo}
+    {baixa && configuracao && <AbrirFormulario titulo="Dar baixa" onFechar={() => setBaixa(null)}>
+      <BaixaEstoque modo={configuracao.modo} produtoInicial={baixa.produto} sitioInicial={sitioEfetivo}
       tipoInicial={baixa.perda ? "PERDA" : "CONSUMO_INTERNO"} onFechar={() => setBaixa(null)}
-      onSalvo={salva => { setBaixa(null); setBaixaSalva(salva); recarregarTudo(); }} />}
-    {transferindo && configuracao?.modo === "POR_SITIO" && <TransferirEstoque onFechar={() => setTransferindo(false)} onSalvo={() => { setTransferindo(false); recarregarTudo(); }} />}
-    {cadastrandoProduto && podeCadastrarProduto && <FormProduto produto={null} onFechar={() => setCadastrandoProduto(false)} onSalvo={(salvo) => { setCadastrandoProduto(false); setProdutoCriado(salvo); recarregarTudo(); }} />}
-    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade}
-      nomeSitio={id => propriedades.find(sitio => sitio.id === id)?.nome} onEstornado={() => { setBaixaSalva(null); recarregarTudo(); }} onFechar={() => setMovimentoAberto(null)} />}
+      onSalvo={salva => { setBaixa(null); setBaixaSalva(salva); recarregarTudo(); }} />
+    </AbrirFormulario>}
+    {transferindo && configuracao?.modo === "POR_SITIO" && <AbrirFormulario titulo="Transferir estoque entre sítios" onFechar={() => setTransferindo(false)}>
+      <TransferirEstoque onFechar={() => setTransferindo(false)} onSalvo={() => { setTransferindo(false); recarregarTudo(); }} />
+    </AbrirFormulario>}
+    {cadastrandoProduto && podeCadastrarProduto && <AbrirFormulario titulo="Novo produto" onFechar={() => setCadastrandoProduto(false)}>
+      <FormProduto produto={null} onFechar={() => setCadastrandoProduto(false)} onSalvo={(salvo) => { setCadastrandoProduto(false); setProdutoCriado(salvo); recarregarTudo(); }} />
+    </AbrirFormulario>}
+    {movimentoAberto && <AbrirFormulario titulo="Movimento de estoque" onFechar={() => setMovimentoAberto(null)}>
+      <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade}
+      nomeSitio={id => propriedades.find(sitio => sitio.id === id)?.nome} onEstornado={() => { setBaixaSalva(null); recarregarTudo(); }} onFechar={() => setMovimentoAberto(null)} />
+    </AbrirFormulario>}
   </PaginaFinanceira>;
 }
