@@ -34,7 +34,7 @@ const porNatureza = (parcelas: Parcela[]) => [...new Set(parcelas.map(p => p.nat
  * Lista sessões existentes, sem criar folhas ao consultar ou inferir zeros para dias ausentes.
  * `propriedadeId` null = Consolidado: todos os sítios ativos, com o sítio em cada linha.
  */
-export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaOrdenhasPeriodo) {
+export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaOrdenhasPeriodo, modo: "pagina" | "relatorio" = "pagina") {
   const filtro = consultaOrdenhasPeriodoSchema.parse(input);
   const escopo = await escopoSitiosTx(tx, propriedadeId);
   const where = { propriedadeId: escopo.propriedadeId, dataOperacional: { gte: new Date(filtro.inicio), lte: new Date(filtro.fim) } };
@@ -82,7 +82,7 @@ export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, p
     porNatureza: porNatureza(itens.flatMap(i => i.parcelas)),
   };
   const periodo = { inicio: filtro.inicio, fim: filtro.fim };
-  if (filtro.paginarPor === "dia") {
+  if (modo === "pagina" && filtro.paginarPor === "dia") {
     // Dias inteiros por página: o total de cada dia nunca fica partido entre páginas.
     const datas = [...new Set(itens.map(i => i.dataOperacional))];
     const pagina = new Set(datas.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina));
@@ -91,9 +91,9 @@ export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, p
       pagina: filtro.pagina, porPagina: filtro.porPagina, resumo };
   }
   return { propriedadeId, consolidado: escopo.consolidado, periodo, paginarPor: "ordenha" as const,
-    itens: itens.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina),
+    itens: modo === "relatorio" ? itens : itens.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina),
     total: itens.length, pagina: filtro.pagina, porPagina: filtro.porPagina, resumo };
 }
-export function consultarOrdenhasPeriodo(propriedadeId: number | null, input: ConsultaOrdenhasPeriodo) {
-  return prisma.$transaction(tx => consultarOrdenhasPeriodoTx(tx, propriedadeId, input), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+export function consultarOrdenhasPeriodo(propriedadeId: number | null, input: ConsultaOrdenhasPeriodo, modo: "pagina" | "relatorio" = "pagina") {
+  return prisma.$transaction(tx => consultarOrdenhasPeriodoTx(tx, propriedadeId, input, modo), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

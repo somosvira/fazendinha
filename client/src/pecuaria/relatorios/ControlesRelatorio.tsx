@@ -1,5 +1,18 @@
-import{useState,type ReactNode}from'react';
+import {useState, type ReactNode} from 'react';
 import { ModalTerrano } from "@/components/ModalTerrano";
-import{Button}from'@/components/ui/button';
-import{History,SlidersHorizontal}from'lucide-react';
-export function ControleRelatorio({tipo,children,ativo=true,gatilho}:{tipo:'filtros'|'emissoes';children:ReactNode;ativo?:boolean;gatilho?:(abrir:()=>void)=>ReactNode}){const[aberto,setAberto]=useState(false);if(!ativo)return <>{children}</>;const titulo=tipo==='filtros'?'Período e filtros':'Emissões e exportação';return <div className="rel-controle print:hidden">{gatilho?gatilho(()=>setAberto(true)):<Button variant="outline" size="sm" onClick={()=>setAberto(true)}>{tipo==='filtros'?<SlidersHorizontal size={15}/>:<History size={15}/>} {titulo}</Button>}<ModalTerrano aberto={aberto} titulo={titulo} icone={tipo==='filtros'?SlidersHorizontal:History} largura="ampla" className="rel-detalhe-dialog" onFechar={()=>setAberto(false)}><div onSubmit={()=>setAberto(false)}>{children}</div></ModalTerrano></div>}
+import {History, SlidersHorizontal} from 'lucide-react';
+
+export function ControleRelatorio({tipo,children,gatilho}:{
+  tipo:'filtros'|'emissoes';
+  children:ReactNode;
+  gatilho:(abrir:()=>void)=>ReactNode;
+}){
+  const [aberto,setAberto] = useState(false);
+  const titulo = tipo==='filtros' ? 'Período e filtros' : 'Emissões anteriores';
+  return <div className="rel-controle print:hidden">
+    {gatilho(()=>setAberto(true))}
+    <ModalTerrano aberto={aberto} titulo={titulo} icone={tipo==='filtros'?SlidersHorizontal:History} largura="ampla" className="rel-detalhe-dialog" onFechar={()=>setAberto(false)}>
+      <div onSubmit={()=>setAberto(false)}>{children}</div>
+    </ModalTerrano>
+  </div>;
+}

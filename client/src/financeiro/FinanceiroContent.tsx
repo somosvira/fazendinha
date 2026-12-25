@@ -49,7 +49,8 @@ function ConteudoFinanceiro({
   if (tab === "gastos") return <CompromissosFinanceiros onNav={onNav} podeLancar={podeLancar} />;
   if (tab === "caixinha") return <ContasFinanceiras onNav={onNav} mostraContas={mostraContas} mostraBalanco={mostraBalanco} erroCobertura={erroCobertura} recarregarCobertura={recarregarCobertura} />;
   if (tab === "cadastros" || tab === "plano") return <ConfiguracoesFinanceiras centralFinanceira={centralFinanceira} abaInicial={tab === "plano" ? "categorias" : "contas"} podeEditar={podeEditarCadastros} podeConfigurarModo={podeConfigurarModo} />;
-  return <RelatoriosFinanceiros podeExportar={podeExportar} />;
+  if (tab === "relatorio") return <RelatoriosFinanceiros podeExportar={podeExportar} />;
+  return null;
 }
 
 export function FinanceiroContent(props: Parameters<typeof ConteudoFinanceiro>[0]) {

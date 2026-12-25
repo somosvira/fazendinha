@@ -48,7 +48,7 @@ describe("indicadores preservados — compatibilidade independente V1/V2", () =>
   const URLoriginal = URL;
   vi.stubGlobal("URL", class extends URLoriginal { static createObjectURL = vi.fn((b: Blob | MediaSource) => { if (b instanceof Blob) blob = b; return "blob:exportacao-preservada"; }); static revokeObjectURL = vi.fn(); });
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  render(<IndicadoresReprodutivos propriedadeId={7} podeLancar/>); await screen.findByRole("option", { name: /23\/01\/2026/ }); await waitFor(()=>expect(mocks.consultar).toHaveBeenCalled()); mocks.consultar.mockClear();
+  render(<IndicadoresReprodutivos propriedadeId={7} podeLancar podeExportar/>); await screen.findByRole("option", { name: /23\/01\/2026/ }); await waitFor(()=>expect(mocks.consultar).toHaveBeenCalled()); mocks.consultar.mockClear();
   fireEvent.change(screen.getByLabelText("Emissões preservadas"), { target: { value: "v2" } }); await screen.findByRole("tab", {name:"Acompanhamento"}); fireEvent.click(screen.getByRole("tab", {name:"Acompanhamento"})); await screen.findAllByRole("heading", { name: "Espera, perdas e intervalos" });
   fireEvent.click(screen.getByRole("button", { name: "Exportar CSV" })); expect(blob).toBeDefined();
   const csv = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsText(blob!); });

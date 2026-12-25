@@ -888,6 +888,8 @@ model EstadoMinimoEstoque {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  modelosCentral ModeloRelatorioCentral[]
+  emissoesCentral EmissaoRelatorioCentral[]
   vinculosFuncionarios VinculoFuncionario[]
   configuracaoRecorrenciaFolha ConfiguracaoRecorrenciaFolha?
   registrosPessoas RegistroPessoas[]
@@ -1236,6 +1238,8 @@ enum TipoToken {
 }
 
 model Usuario {
+  modelosCentral ModeloRelatorioCentral[]
+  emissoesCentral EmissaoRelatorioCentral[]
   registrosPessoas RegistroPessoas[]
   afericoesReferenciaLeite AfericaoReferenciaLeite[] @relation("AfericaoReferenciaLeiteCriadaPor")
   configuracoesAvisoSecagem ConfiguracaoAvisoSecagem[]
@@ -5917,5 +5921,40 @@ model RegistroPessoas {
   @@unique([propriedadeId, autorId, chave])
   @@index([entidadeId, criadoEm])
   @@index([autorId])
+  @@schema("public")
+}
+
+
+model ModeloRelatorioCentral {
+  id             String      @id @default(uuid())
+  autorId        Int
+  autor          Usuario     @relation(fields: [autorId], references: [id])
+  propriedadeId  Int
+  propriedade    Propriedade @relation(fields: [propriedadeId], references: [id])
+  compartilhado  Boolean     @default(false)
+  versao         Int         @default(1)
+  definicao      Json
+  criadoEm       DateTime    @default(now())
+  atualizadoEm   DateTime    @updatedAt
+
+  @@index([propriedadeId, autorId])
+  @@index([propriedadeId, compartilhado])
+  @@schema("public")
+}
+
+model EmissaoRelatorioCentral {
+  id             String      @id @default(uuid())
+  autorId        Int
+  autor          Usuario     @relation(fields: [autorId], references: [id])
+  propriedadeId  Int
+  propriedade    Propriedade @relation(fields: [propriedadeId], references: [id])
+  solicitacao    String
+  definicao      Json
+  acesso         Json
+  resultado      Json
+  criadoEm       DateTime    @default(now())
+
+  @@unique([autorId, propriedadeId, solicitacao])
+  @@index([propriedadeId, autorId, criadoEm])
   @@schema("public")
 }

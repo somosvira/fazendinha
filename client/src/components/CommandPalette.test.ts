@@ -66,6 +66,18 @@ function baseProps(overrides: Partial<{
 }
 
 describe("CommandPalette", () => {
+  it("abre o editor comum mesmo sem valores financeiros nem permissão de lançamento", () => {
+    const props = baseProps({ podeVer: tab => tab === "relatorios" || tab === "relatorio" });
+    render(h(CommandPalette, { ...props, podeVerValores: false, podeLancar: false }));
+    fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: "relatório" } });
+    expect(screen.getByText("Relatórios")).toBeTruthy();
+    expect(screen.queryByText("Relatórios financeiros em PDF")).toBeNull();
+    expect(screen.queryByText("Relatórios da Pecuária")).toBeNull();
+    fireEvent.click(screen.getByText("Criar relatório do zero"));
+    expect(props.onNav).toHaveBeenCalledWith("relatorios", undefined, "/relatorios/novo");
+    expect(props.onFechar).toHaveBeenCalledOnce();
+  });
+
   it("renderiza comandos do índice estático ao digitar, filtrados por podeVer", () => {
     // "dashboard" só casa com um comando em todo o índice (fin-dashboard,
     // label exata "Dashboard" — os outros módulos usam o label "Painel").

@@ -29,25 +29,42 @@ const chaveFonte = (f: Pick<FonteCusto,"tipo"|"id">) => `${f.tipo}:${f.id}`;
 function traduzirCalculo<T>(executar: () => T): T { try { return executar(); } catch(e) { throw new RebanhoError("CONFLITO", e instanceof Error ? e.message : "Composição incompatível"); } }
 
 /** Só fatos do sítio consultado; localização atual nunca concede leitura de custo de outro sítio. */
-export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtro: { animalId?: string; animalIds?: string[]; participacaoId?: string; programacaoId?: string; ids?: Partial<Record<TipoFonteCusto,string[]>> } = {}): Promise<FonteCusto[]> {
+export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtro: {
+  animalId?: string; animalIds?: string[]; participacaoId?: string; programacaoId?: string;
+  ids?: Partial<Record<TipoFonteCusto,string[]>>;
+  periodoFatos?: { inicio: string; fim: string };
+  incluirDiariasDoGrupo?: boolean;
+} = {}): Promise<FonteCusto[]> {
+  // A data que sai em cada FonteCusto usa dia() em UTC. A participação tem hora,
+  // então o fim exclusivo precisa incluir o último dia inteiro.
+  const periodo = filtro.periodoFatos && {
+    gte: new Date(filtro.periodoFatos.inicio),
+    lt: new Date(Date.parse(filtro.periodoFatos.fim) + 86_400_000),
+  };
   const participacoes = filtro.participacaoId ? [filtro.participacaoId] : filtro.programacaoId ? (await tx.participacaoProtocolo.findMany({ where: { rodadaId: filtro.programacaoId, AND:[participacaoNoEscopoOperacao(propriedadeId)] }, select: { id: true } })).map(p=>p.id) : null;
   const base = { propriedadeId, ...(filtro.animalId ? { animalId: filtro.animalId } : filtro.animalIds ? { animalId: { in: filtro.animalIds } } : {}) };
+  const fato = periodo ? { ...base, data: periodo } : base;
   const vinculo = participacoes ? { OR: [{ tarefa: { execucaoId: { in: participacoes } } }, { vinculosProtocolo: { some: { estado: "ATUAL", tarefa: { execucaoId: { in: participacoes } } } } }] } : {};
   const porId = (tipo: TipoFonteCusto) => filtro.ids ? { id: { in: filtro.ids[tipo] ?? [] } } : {};
   const [tentativas, aplicacoes, exames, protocolos, manejos] = await Promise.all([
-    tx.tentativaReprodutiva.findMany({ where: { ...base, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, participacoes ? tentativaDoProtocolo(participacoes) : {}], ...porId("TENTATIVA") }, include: relacoesTentativa }),
-    tx.aplicacaoProduto.findMany({ where: { ...base, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, vinculo], ...porId("APLICACAO") }, include: relacoes }),
-    tx.exameAnimal.findMany({ where: { ...base, status: "VALIDO", realizacao: { not: "NAO_REALIZADO" }, ...(participacoes ? exameDoProtocolo(participacoes) : {}), ...porId("EXAME") }, include: { ...relacoes, interpretacao: { select: { TentativaReprodutiva: { select: relacoesTentativa }, GestacaoAnimal: { select: { TentativaReprodutiva: { select: relacoesTentativa } } } } }, demandaAcompanhamento: { select: { tarefa: { select: { execucaoId: true } } } } } }),
-    tx.participacaoProtocolo.findMany({ where: { ...base, ...(participacoes ? { id: { in: participacoes } } : {}), ...porId("PARTICIPACAO"), ...(filtro.ids?.PARTICIPACAO?.length ? {} : { OR: [{ operacaoServicoId: { not: null } }, { classificacaoCusto: { isNot: null } }] }) }, include: { classificacaoCusto: true, protocolo: { select: { nome: true } } } }),
-    tx.manejoAnimal.findMany({ where: { ...base, tarefaId: { not: null }, AND: [{ OR: [{ status: "VALIDO" }, { realizacaoMantida: true }] }, ...(participacoes ? [{ OR: [{ tarefa: { execucaoId: { in: participacoes } } }, { vinculosTarefa: { some: { estado: "ATUAL", tarefa: { execucaoId: { in: participacoes } } } } }] }] : [])], ...porId("MANEJO") }, include: { classificacaoCusto: true, vinculosTarefa: relacoes.vinculosProtocolo, tarefa: { select: { execucaoId: true, nomeSnapshot: true } } } }),
+    tx.tentativaReprodutiva.findMany({ where: { ...fato, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, participacoes ? tentativaDoProtocolo(participacoes) : {}], ...porId("TENTATIVA") }, include: relacoesTentativa }),
+    tx.aplicacaoProduto.findMany({ where: { ...fato, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, vinculo], ...porId("APLICACAO") }, include: relacoes }),
+    tx.exameAnimal.findMany({ where: { ...fato, status: "VALIDO", realizacao: { not: "NAO_REALIZADO" }, ...(participacoes ? exameDoProtocolo(participacoes) : {}), ...porId("EXAME") }, include: { ...relacoes, interpretacao: { select: { TentativaReprodutiva: { select: relacoesTentativa }, GestacaoAnimal: { select: { TentativaReprodutiva: { select: relacoesTentativa } } } } }, demandaAcompanhamento: { select: { tarefa: { select: { execucaoId: true } } } } } }),
+    tx.participacaoProtocolo.findMany({ where: { ...base, ...(periodo ? { inicio: periodo } : {}), ...(participacoes ? { id: { in: participacoes } } : {}), ...porId("PARTICIPACAO"), ...(filtro.ids?.PARTICIPACAO?.length ? {} : { OR: [{ operacaoServicoId: { not: null } }, { classificacaoCusto: { isNot: null } }] }) }, include: { classificacaoCusto: true, protocolo: { select: { nome: true } } } }),
+    tx.manejoAnimal.findMany({ where: { ...fato, tarefaId: { not: null }, AND: [{ OR: [{ status: "VALIDO" }, { realizacaoMantida: true }] }, ...(participacoes ? [{ OR: [{ tarefa: { execucaoId: { in: participacoes } } }, { vinculosTarefa: { some: { estado: "ATUAL", tarefa: { execucaoId: { in: participacoes } } } } }] }] : [])], ...porId("MANEJO") }, include: { classificacaoCusto: true, vinculosTarefa: relacoes.vinculosProtocolo, tarefa: { select: { execucaoId: true, nomeSnapshot: true } } } }),
   ]);
   const participacao = (f: { tarefa: { execucaoId: string } | null; vinculosProtocolo: Array<{ tarefa: { execucaoId: string } }>; participacoesExplicitas?: Array<{participacaoId:string}> }) => f.tarefa?.execucaoId ?? f.vinculosProtocolo[0]?.tarefa.execucaoId ?? f.participacoesExplicitas?.[0]?.participacaoId ?? null;
   const nutricao:FonteCusto[]=[];
+  const animais = filtro.animalIds && new Set(filtro.animalIds);
+  const grupoDiario = filtro.incluirDiariasDoGrupo && filtro.animalIds?.length ? filtro.animalIds : undefined;
+  // Na central as diárias eram lidas à parte, depois das demais fontes.
+  // Preservar a ordem também preserva os empates do último valor por data.
+  const diariasDoGrupo: FonteCusto[] = [];
   if (!participacoes && (filtro.animalId || filtro.animalIds?.length || filtro.ids?.NUTRICAO?.length)) {
-    const fechamentos=await tx.fechamentoConsumo.findMany({where:{propriedadeId,status:"CONFIRMADO",participacoes:{some:{...(filtro.animalId?{animalId:filtro.animalId}:filtro.animalIds?{animalId:{in:filtro.animalIds}}:{}),...(filtro.ids?.NUTRICAO?{id:{in:filtro.ids.NUTRICAO}}:{})}}},include:{participacoes:{include:{classificacaoCusto:true}},itens:{include:{produto:{select:{nome:true}},movimentoEstoque:{select:{valorTotal:true}}}}}});
+    const fechamentos=await tx.fechamentoConsumo.findMany({where:{propriedadeId,status:"CONFIRMADO",...(periodo ? {fim:periodo} : {}),participacoes:{some:{...(filtro.animalId?{animalId:filtro.animalId}:filtro.animalIds?{animalId:{in:filtro.animalIds}}:{}),...(filtro.ids?.NUTRICAO?{id:{in:filtro.ids.NUTRICAO}}:{})}}},include:{participacoes:{include:{classificacaoCusto:true}},itens:{include:{produto:{select:{nome:true}},movimentoEstoque:{select:{valorTotal:true}}}}}});
     const leites = await consultarFornecimentosNutricionaisTx(tx, fechamentos.flatMap(f => f.itens.map(i => i.id)), true);
     for(const f of fechamentos){const distribuicao=calcularAtribuicao(f.participacoes,f.animalDias,f.itens.map(i=>({produtoId:i.produtoId,unidade:i.unidade,quantidadeConfirmada:i.quantidadeConfirmada,custoConhecido:i.quantidadeConfirmada.isZero()?"0":leites.has(i.id)?leites.get(i.id)!.custoProducao:i.situacaoCusto==="CONHECIDO"?i.movimentoEstoque?.valorTotal??null:null})));
-      for(const p of f.participacoes.filter(p=>(!filtro.animalId||p.animalId===filtro.animalId)&&(!filtro.animalIds||filtro.animalIds.includes(p.animalId))&&(!filtro.ids?.NUTRICAO||filtro.ids.NUTRICAO.includes(p.id)))){
+      for(const p of f.participacoes.filter(p=>(!filtro.animalId||p.animalId===filtro.animalId)&&(!animais||animais.has(p.animalId))&&(!filtro.ids?.NUTRICAO||filtro.ids.NUTRICAO.includes(p.id)))){
         const atribuicao=distribuicao.participacoes.find(v=>v.animalId===p.animalId)!;
         for(const i of f.itens){const parcela=atribuicao.itens.find(v=>v.produtoId===i.produtoId)!;
           nutricao.push({id:p.id,fechamentoId:f.id,tipo:"NUTRICAO",animalId:p.animalId,propriedadeId,data:dia(f.fim),descricao:`Nutrição · ${i.produto.nome} · ${dia(f.inicio).split("-").reverse().join("/")} a ${dia(f.fim).split("-").reverse().join("/")}`,estadoFato:f.status,participacaoId:null,origemMaterial:"NUTRICAO",movimentoEstoqueId:i.movimentoEstoqueId,operacaoServicoId:null,valorMaterial:parcela.custoConhecido,valorServico:null,classificacao:classificacao(p.classificacaoCusto),versaoClassificacao:p.classificacaoCusto?.versao??0,componenteId:i.id,periodoConsumo:{inicio:dia(f.inicio),fim:dia(f.fim)}});
@@ -55,13 +72,14 @@ export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtr
       }
     }
   }
-  if(env.NUTRICAO_MENSAL_ENABLED&&!participacoes&&(filtro.animalId||filtro.ids?.NUTRICAO?.length)){
-    const dias=await tx.consumoDiario.findMany({where:{mes:{propriedadeId},situacao:"EFETIVADO",participantes:{some:{...(filtro.animalId?{animalId:filtro.animalId}:{}),...(filtro.ids?.NUTRICAO?{id:{in:filtro.ids.NUTRICAO}}:{})}}},include:{participantes:{include:{classificacaoCusto:true}},itens:{include:{movimentos:true}}}});
+  if(env.NUTRICAO_MENSAL_ENABLED&&!participacoes&&(filtro.animalId||grupoDiario||filtro.ids?.NUTRICAO?.length)){
+    const destino = grupoDiario ? diariasDoGrupo : nutricao;
+    const dias=await tx.consumoDiario.findMany({where:{mes:{propriedadeId},situacao:"EFETIVADO",...(periodo ? {data:periodo} : {}),participantes:{some:{...(filtro.animalId?{animalId:filtro.animalId}:grupoDiario?{animalId:{in:grupoDiario}}:{}),...(filtro.ids?.NUTRICAO?{id:{in:filtro.ids.NUTRICAO}}:{})}}},include:{participantes:{include:{classificacaoCusto:true}},itens:{include:{movimentos:true}}}});
     for(const d of dias){if(!d.participantes.length)continue;
       const atribuicoes=calcularAtribuicao(d.participantes.map(p=>({...p,dias:1})),d.participantes.length,d.itens.map(i=>({...i,quantidadeConfirmada:i.confirmada,custoConhecido:i.custoLiquido})));
-      for(const p of d.participantes.filter(p=>(!filtro.animalId||p.animalId===filtro.animalId)&&(!filtro.ids?.NUTRICAO||filtro.ids.NUTRICAO.includes(p.id)))){
+      for(const p of d.participantes.filter(p=>(!filtro.animalId||p.animalId===filtro.animalId)&&(!grupoDiario||animais?.has(p.animalId))&&(!filtro.ids?.NUTRICAO||filtro.ids.NUTRICAO.includes(p.id)))){
         const atribuicao=atribuicoes.participacoes.find(a=>a.animalId===p.animalId)!;
-        for(const i of d.itens)nutricao.push({id:p.id,tipo:"NUTRICAO",animalId:p.animalId,propriedadeId,data:dia(d.data),descricao:`Nutrição diária · ${i.nome}`,estadoFato:d.situacao,participacaoId:null,origemMaterial:"NUTRICAO",movimentoEstoqueId:i.movimentos.length===1?i.movimentos[0].movimentoId:null,operacaoServicoId:null,valorMaterial:atribuicao.itens.find(a=>a.produtoId===i.produtoId)!.custoConhecido,valorServico:null,classificacao:classificacao(p.classificacaoCusto),versaoClassificacao:p.classificacaoCusto?.versao??0,componenteId:i.id,periodoConsumo:{inicio:dia(d.data),fim:dia(d.data)}});
+        for(const i of d.itens)destino.push({id:p.id,tipo:"NUTRICAO",animalId:p.animalId,propriedadeId,data:dia(d.data),descricao:`Nutrição diária · ${i.nome}`,estadoFato:d.situacao,participacaoId:null,origemMaterial:"NUTRICAO",movimentoEstoqueId:i.movimentos.length===1?i.movimentos[0].movimentoId:null,operacaoServicoId:null,valorMaterial:atribuicao.itens.find(a=>a.produtoId===i.produtoId)!.custoConhecido,valorServico:null,classificacao:classificacao(p.classificacaoCusto),versaoClassificacao:p.classificacaoCusto?.versao??0,componenteId:i.id,periodoConsumo:{inicio:dia(d.data),fim:dia(d.data)}});
       }
     }
   }
@@ -72,6 +90,7 @@ export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtr
     ...exames.map(f => ({ id:f.id,tipo:"EXAME" as const,animalId:f.animalId,propriedadeId,data:dia(f.data),descricao:"Exame realizado",estadoFato:f.status,participacaoId:participacao(f) ?? f.demandaAcompanhamento?.tarefa?.execucaoId ?? (f.interpretacao?.TentativaReprodutiva ? participacao(f.interpretacao.TentativaReprodutiva) : f.interpretacao?.GestacaoAnimal?.TentativaReprodutiva ? participacao(f.interpretacao.GestacaoAnimal.TentativaReprodutiva) : null),origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:f.classificacaoCusto?.documentoMaterial??null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
     ...manejos.map(f => ({ id:f.id,tipo:"MANEJO" as const,animalId:f.animalId,propriedadeId,data:dia(f.data),descricao:f.tarefa?.nomeSnapshot ?? (f.tipo === "RETIRADA_DISPOSITIVO" ? "Retirada de dispositivo" : "Manejo protocolar"),estadoFato:f.status+(f.realizacaoMantida ? " · realização mantida" : ""),participacaoId:participacao({ ...f, vinculosProtocolo: f.vinculosTarefa }),origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
     ...protocolos.map(f => ({ id:f.id,tipo:"PARTICIPACAO" as const,animalId:f.animalId,propriedadeId,data:dia(f.inicio),descricao:`Participação · ${f.protocolo.nome}`,estadoFato:f.canceladaEm ? "INTERROMPIDA · custos preservados" : "ATIVA",participacaoId:f.id,origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:f.classificacaoCusto?.documentoMaterial??null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
+    ...diariasDoGrupo,
   ];
 }
 async function fonteTx(tx: Db, tipo: TipoFonteCusto, id: string, propriedadeId: number) {

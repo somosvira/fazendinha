@@ -211,7 +211,6 @@
 .relatorio-documento-papel .rg-doc h1 { font-family: var(--sans); font-size: 28px; font-weight: 600; }
 .relatorio-documento-papel .rg-doc h2 { font-family: var(--sans); font-size: 20px; font-weight: 600; }
 .relatorio-documento-papel .rg-doc h3 { font-family: var(--sans); font-size: 16px; }
-.relatorio-documento-papel .rg-subtitulo { font-family: var(--sans); font-style: normal; font-size: 16px; }
 .relatorio-documento-papel .rg-marca { color: var(--primary); font-size: 13px; }
 .relatorio-documento-papel .rg-meta, .relatorio-documento-papel .rg-nota, .relatorio-documento-papel .rg-rodape { font-size: 12px; line-height: 1.5; }
 .relatorio-documento-papel .rg-kpi { background: transparent; border: 0; border-radius: 0; padding: 8px 12px; }

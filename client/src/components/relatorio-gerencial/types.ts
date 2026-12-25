@@ -1,4 +1,4 @@
-/* Espelho do DTO de server/src/services/relatorio-gerencial.ts + estado do template. */
+/* Espelho do DTO de server/src/services/relatorio-gerencial.ts. */
 
 export type RegimeRelatorio = "realizado" | "previsto" | "ambos";
 export type Atividade = "leite" | "cafe" | "outros";
@@ -53,12 +53,3 @@ export interface RelatorioGerencialDTO {
 }
 
 export type SecaoId = "resumo" | "saldoContas" | "entradasSaidas" | "resultado" | "compromissos" | "categorias" | "operacoes" | "rastreabilidade";
-
-export interface SecaoTemplate { id: SecaoId; visivel: boolean }
-
-export interface TemplateRelatorio {
-  titulo: string;
-  subtitulo: string;
-  observacoes: string;
-  secoes: SecaoTemplate[];
-}
