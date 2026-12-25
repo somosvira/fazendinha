@@ -13,6 +13,7 @@ import { listarPartidasNutricionais } from "../nutricao/api";
 import { buscarFichaAnimal } from "../api";
 import { getPropriedadeAtiva, setPropriedadeAtiva } from "../../../propriedadeScope";
 
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: async () => ({ itens: [] }) }));
 vi.mock("../protocolos/api",async original=>({...await original<typeof import("../protocolos/api")>(),reqProtocolo:vi.fn()}));
 vi.mock("./api", async original => ({
   ...await original<typeof import("./api")>(),

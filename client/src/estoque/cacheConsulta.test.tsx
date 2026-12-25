@@ -65,7 +65,7 @@ describe("consultas de estoque", () => {
     const tela = renderHook(() => useSaldos());
     await waitFor(() => expect(tela.result.current.data[0]?.saldo).toBe(10));
     act(() => tela.result.current.recarregar());
-    await waitFor(() => expect(tela.result.current.erro).toBe("Falha de rede"));
+    await waitFor(() => expect(tela.result.current.erro).toBe("Falha de conexão. Confira sua internet e tente novamente."));
     expect(tela.result.current.data[0]?.saldo).toBe(10);
     act(() => tela.result.current.recarregar());
     await waitFor(() => expect(tela.result.current.erro).toBe("Acesso negado"));
