@@ -19,7 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A conferência manual isolada não publica nem migra bancos compartilhados.
+  # Ela pode testar uma correção enquanto a bateria completa termina.
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.somente_homologacao && 'homologacao' || 'ci' }}-${{ github.ref }}
   # Nunca interromper migrations/publicação em andamento por um novo push.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
