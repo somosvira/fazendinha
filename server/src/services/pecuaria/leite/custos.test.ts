@@ -245,6 +245,19 @@ it("em produção geral, usa só os litros do tanque conciliado e mantém o cont
   });
 });
 
+it("não exige células individuais quando a rotina do dia é geral e o tanque tem origem conciliada", async () => {
+  prepararTanque();
+  const folha = dia();
+  vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValueOnce([{
+    ...folha, participantes: [], configuracao: { ...folha.configuracao, fonteProducao: "GERAL" },
+  }] as never);
+  const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
+  expect(r.coberturaPeriodo.completa).toBe(true);
+  expect(r.consolidado).toMatchObject({
+    producao: { litros: 1000, esperadas: 1, pendentes: 0 }, custoPorLitro: "0.90", motivos: [],
+  });
+});
+
 it.each(["pendentes", "potenciais"] as const)("não apura custo/L geral se há animais %s apesar de tanque completo", async (pendencia) => {
   prepararTanque(pendencia);
   const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);

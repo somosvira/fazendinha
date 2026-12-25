@@ -16,6 +16,26 @@ export interface ResumoProducaoLeite {
   resolvidas: number;
   completa: boolean;
 }
+/** Uma entrada ou lactação informada depois da gravação pode deixar uma
+ * matriz elegível fora da folha. Os turnos faltantes contam como pendências,
+ * nunca como litros. A produção geral usa as origens dos tanques. */
+export function pendenciasPopulacaoIndividual(
+  folha: {
+    sessoes: { posicaoId: string }[];
+    animais: { animalId: string }[];
+    configuracao: { fonteProducao?: string };
+  },
+  elegiveis: string[],
+  posicaoId?: string,
+) {
+  const turnos = folha.sessoes.filter(s => !posicaoId || posicaoId === s.posicaoId).length;
+  if (folha.configuracao?.fonteProducao === "GERAL" || !turnos || !elegiveis.length)
+    return { ausentes: [], turnos: 0, total: 0 };
+  const presentes = new Set(folha.animais.map(a => a.animalId));
+  const ausentes = elegiveis.filter(id => !presentes.has(id));
+  return { ausentes, turnos, total: ausentes.length * turnos };
+}
+
 type Celula = { estado: string; litros: Prisma.Decimal | number | null };
 /** null representa volume ainda desconhecido; zero só nasce de MEDIDO explícito. */
 export function resumirProducao(medicoes: readonly Celula[], esperadas = medicoes.length): ResumoProducaoLeite {

@@ -75,3 +75,50 @@ it("inclui o consumo diário efetivado sem transferir à vaca a parcela do resta
     propriedadeId: 3, status: "CONFIRMADO", inicio: { lt: ate }, fim: { gte: d(data) },
   });
 });
+
+describe("cobertura diária da folha individual", () => {
+  const fim = "2026-10-02";
+  function doisDias(inicioLactacao: string, transferencia = false) {
+    const { db } = banco();
+    const segunda = animal("segunda");
+    if (transferencia) segunda.localizacoes[0].desde = d(fim);
+    const dias = { ...db,
+      animal: { findMany: async () => [vaca, segunda] },
+      finalidadeAnimal: { findMany: async () => [...vaca.destinos, ...segunda.destinos] },
+      lactacaoAnimal: { findMany: async () => [
+        { id: "l", animalId: "vaca", inicio: d("2026-01-01"), encerradaEm: null },
+        { id: "outra", animalId: "segunda", inicio: d(inicioLactacao), encerradaEm: null },
+      ] },
+      diaProducaoLeite: { findMany: async () => {
+        const [inicial] = await db.diaProducaoLeite.findMany();
+        const configuracao = { ...inicial.configuracao, fonteProducao: "INDIVIDUAL" };
+        const final = [participante("vaca", 10), participante("segunda", 10)].map(p => ({
+          ...p, lactacaoId: p.animalId === "vaca" ? "l" : "outra", pendencias: [],
+          finalidadeSnapshot: { ...p.finalidadeSnapshot, dataOperacional: fim },
+        }));
+        return [{ ...inicial, configuracao }, { ...inicial, id: "outro-dia", dataOperacional: d(fim), configuracao, participantes: final }];
+      } },
+    };
+    fontes.mockResolvedValueOnce([fonte("vaca", 20), { ...fonte("segunda", 10), data: fim, periodoConsumo: { inicio: fim, fim } }]);
+    return consultarCustosLeiteTx(dias as unknown as Prisma.TransactionClient, 3, { inicio: data, fim }, true);
+  }
+  it("não divide o custo por somente três medições quando faltou uma lactante no primeiro dia", async () => {
+    const r = await doisDias(data);
+    expect(r.consolidado.custoPorLitro).toBeNull();
+    expect(r.consolidado.motivos).toContain("PRODUCAO_PARCIAL");
+    expect(r.consolidado.custos.totalConhecido).toBe("30.00");
+    expect(r.consolidado.producao).toMatchObject({ litros: 30, medidas: 3, esperadas: 4, pendentes: 1, completa: false });
+    expect(r.coberturaPeriodo.diasParciais).toEqual([data]);
+    expect(r.ritmo[0]).toMatchObject({ estado: "PARCIAL", esperadas: 2, pendentes: 1, litros: 10 });
+    expect(r.animais.find(a => a.animalId === "segunda")?.producao).toMatchObject({ litros: 10, esperadas: 2, pendentes: 1 });
+  });
+  it.each([
+    ["início da lactação", fim, false],
+    ["entrada no sítio", data, true],
+  ] as const)("não cria pendências antes de %s", async (_caso, inicio, transferencia) => {
+    const r = await doisDias(inicio, transferencia);
+    expect(r.consolidado.custoPorLitro).toBe("1.00");
+    expect(r.consolidado.producao).toMatchObject({ litros: 30, esperadas: 3, pendentes: 0, completa: true });
+    expect(r.coberturaPeriodo.completa).toBe(true);
+  });
+});

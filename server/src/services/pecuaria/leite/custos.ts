@@ -12,7 +12,7 @@ import {
 } from "./custos.schemas.js";
 import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
 import { folhaLeiteDTO } from "./producao.js";
-import { resumirProducao } from "./producao.calc.js";
+import { pendenciasPopulacaoIndividual, resumirProducao } from "./producao.calc.js";
 
 /** Consulta gerencial: não grava estoque, preço ou nova despesa. */
 export async function consultarCustosLeiteTx(
@@ -104,16 +104,23 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
     })
     : [];
   const porAnimal = agruparPorAnimal(folhas.flatMap(f => f.animais));
-  const producao = animalIds.map((animalId) => ({
-    animalId,
-    producao: resumirProducao(
-      (porAnimal.get(animalId) ?? []).flatMap((a) =>
-        a.medicoes.filter(
-          (m) => !filtro.posicaoId || m.posicaoId === filtro.posicaoId,
-        ),
-      ),
-    ),
-  }));
+  const populacoes = new Map(populacaoPeriodo.map(d => [d.data, d]));
+  const faltantesPorAnimal = new Map<string, number>();
+  const faltantesPorDia = new Map<string, number>();
+  let totalFaltantes = 0;
+  for (const folha of folhas) {
+    const populacao = populacoes.get(folha.dataOperacional)!;
+    const { ausentes, turnos, total } = pendenciasPopulacaoIndividual(folha, populacao.elegiveis, filtro.posicaoId);
+    if (!total) continue;
+    totalFaltantes += total;
+    faltantesPorDia.set(folha.dataOperacional, total);
+    for (const id of ausentes) faltantesPorAnimal.set(id, (faltantesPorAnimal.get(id) ?? 0) + turnos);
+  }
+  const producao = animalIds.map(animalId => {
+    const medicoes = (porAnimal.get(animalId) ?? []).flatMap(a =>
+      a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId));
+    return { animalId, producao: resumirProducao(medicoes, medicoes.length + (faltantesPorAnimal.get(animalId) ?? 0)) };
+  });
   const finalidades = animalIds.length ? await tx.finalidadeAnimal.findMany({
     where: { animalId: { in: animalIds } }, select: { id: true, animalId: true, aptidao: true, desde: true, ate: true },
   }) : [];
@@ -138,7 +145,6 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
     },
     verValores,
   });
-  const populacoes = new Map(populacaoPeriodo.map(d => [d.data, d]));
   const porData = new Map(folhas.map((f) => [f.dataOperacional, f]));
   const ritmo: {
     data: string;
@@ -170,15 +176,10 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       continue;
     }
     const geral = !filtro.animalId && diasGerais.has(data);
-    const resumo = geral ? resumirProducao(linhasGerais.filter(l => l.data === data)) : resumirProducao(
-      folha.animais
-        .filter((a) => !filtro.animalId || a.animalId === filtro.animalId)
-        .flatMap((a) =>
-          a.medicoes.filter(
-            (m) => !filtro.posicaoId || m.posicaoId === filtro.posicaoId,
-          ),
-        ),
-    );
+    const medicoes = geral ? linhasGerais.filter(l => l.data === data) : folha.animais
+      .filter(a => !filtro.animalId || a.animalId === filtro.animalId)
+      .flatMap(a => a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId));
+    const resumo = resumirProducao(medicoes, medicoes.length + (faltantesPorDia.get(data) ?? 0));
     ritmo.push({
       data,
       litros: resumo.litros,
@@ -223,7 +224,7 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
   let consolidado = comCobertura(resultado.consolidado);
   if (!filtro.animalId && diasGerais.size) {
     const individuais = folhas.filter(f => !diasGerais.has(f.dataOperacional)).flatMap(f => f.animais.flatMap(a => a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId)));
-    const producao = resumirProducao([...individuais, ...linhasGerais]);
+    const producao = resumirProducao([...individuais, ...linhasGerais], individuais.length + linhasGerais.length + totalFaltantes);
     const populacaoConferida = [...diasGerais].every(data => {
       const populacao = populacoes.get(data);
       if (!populacao || populacao.pendentes.length || populacao.potenciais.length) return false;
