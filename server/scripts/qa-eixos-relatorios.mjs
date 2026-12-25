@@ -50,7 +50,7 @@ async function baixar(page, formato, extensao) {
   return bytes;
 }
 
-export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto }) {
+export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto, acompanhar }) {
   const chave = "terrano:sitio-ativo:" + usuario.id;
   const tamanho = page.viewportSize();
   const anterior = await page.evaluate(chave => [sessionStorage.getItem(chave), localStorage.getItem(chave)], chave);
@@ -62,7 +62,18 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   }, { chave, valores });
   try {
     await definirSitio([String(sitio.id), String(sitio.id)]);
-    await conferirFluxos({ page, prisma, verificar, base, sitio, usuario, contexto });
+    await conferirFluxos({ page, prisma, verificar, base, sitio, usuario });
+    const celular = await contexto.browser().newPage({
+      storageState: await contexto.storageState(),
+      viewport: { width: 360, height: 780 },
+      locale: "pt-BR", timezoneId: "America/Sao_Paulo", hasTouch: true, isMobile: true,
+    });
+    celular.setDefaultTimeout(12_000);
+    try {
+      await conferirFluxosMoveis({ page: celular, prisma, registrar: acompanhar(celular), base, sitio, usuario });
+    } finally {
+      await celular.close();
+    }
   } finally {
     if (tamanho) await page.setViewportSize(tamanho);
     await definirSitio(anterior);
@@ -141,43 +152,6 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
       assert.equal(await prisma.emissaoRelatorioCentral.count({ where: porTitulo }), 1);
     });
   }
-
-  await verificar("Relatórios · criar do zero, filtrar e reabrir o modelo no celular", async () => {
-    const centro = "Centro móvel " + marca;
-    const nome = "Recorte móvel " + marca;
-    await prisma.centroCusto.create({ data: { nome: centro } });
-    await noCelular(page, async () => {
-      await abrir("/relatorios");
-      await botao(main, "Criar do zero").click();
-      const campos = page.getByRole("dialog", { name: "Campos do relatório" });
-      await campos.getByRole("textbox", { name: "Buscar campo" }).fill("Centros de custo");
-      const fonte = campos.getByRole("heading", { name: "Centros de custo", exact: true }).locator("..");
-      await botao(fonte, "Centro de custo").click();
-      await botao(fonte, "Situação do centro").click();
-      await botao(campos, "Ver prévia · 2 colunas").click();
-      await botao(main, "Filtros").click();
-      const filtros = page.getByRole("dialog", { name: "Filtros do relatório" });
-      await botao(filtros, "Adicionar filtro").click();
-      await botao(filtros, "Aplicar filtros").click();
-      await filtros.getByRole("alert").filter({ hasText: /Preencha os valores/ }).waitFor();
-      await filtros.getByLabel("Valor do filtro").fill(centro);
-      await botao(filtros, "Aplicar filtros").click();
-      await main.getByRole("cell", { name: centro }).waitFor();
-      assert.equal(await main.locator(".cr-tabela tbody tr").count(), 1);
-      await conferirLargura(page);
-      await botao(main, "Salvar modelo").click();
-      const salvar = page.getByRole("dialog", { name: "Salvar modelo" });
-      await salvar.getByLabel("Nome do relatório").fill(nome);
-      const { id } = await gravar(page, "/api/relatorios/modelos", () => botao(salvar, "Salvar modelo").click());
-      await main.getByRole("heading", { name: nome }).waitFor();
-      await page.reload();
-      await main.getByRole("cell", { name: centro }).waitFor();
-      assert.equal(await main.locator(".cr-tabela tbody tr").count(), 1);
-      const salvo = await prisma.modeloRelatorioCentral.findUniqueOrThrow({ where: { id } });
-      assert.deepEqual(salvo.definicao.secoes[0].filtros, [{ indice: 0, op: "igual", valor: centro }]);
-      assert.equal(salvo.propriedadeId, sitio.id);
-    });
-  });
 
   await verificar("Leilões · compra manual, entrada da matriz e parcelas no Financeiro", async () => {
     const leiloeira = await prisma.parceiro.create({ data: { nome: "Leiloeira QA " + marca } });
@@ -282,22 +256,118 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
     assert.equal(cotas.find(c => c.parceiroId === socioB.id).percentual.toNumber(), 30);
   });
 
+  const marcacoes = "/api/configuracao-inicial/marcacoes";
+  const painel = main.locator(".ci-conteudo");
+  await verificar("Configuração inicial · suspender e restabelecer o leite somente no sítio ativo", async () => {
+    await abrir("/configuracoes/inicial?eixo=leite&sitio=" + sitio.id);
+    const produz = painel.getByRole("switch", { name: sitio.nome + " produz leite" });
+    const ordenhas = painel.getByText("Ordenhas e fonte da produção", { exact: true });
+    await ordenhas.waitFor();
+    const where = { item_escopo: { item: "leite", escopo: String(sitio.id) } };
+    await gravar(page, marcacoes, () => produz.click());
+    await ordenhas.waitFor({ state: "hidden" });
+    const salvo = await prisma.conferenciaConfiguracaoInicial.findUniqueOrThrow({ where });
+    assert.equal(salvo.tipo, "NAO_SE_APLICA");
+    assert.equal(salvo.usuarioId, usuario.id);
+    await page.reload();
+    await produz.waitFor();
+    assert.equal(await produz.isChecked(), false);
+    await gravar(page, marcacoes, () => produz.click());
+    await ordenhas.waitFor();
+    assert.equal(await prisma.conferenciaConfiguracaoInicial.findUnique({ where }), null);
+  });
+}
+
+async function conferirFluxosMoveis({ page, prisma, registrar, base, sitio, usuario }) {
+  const marca = randomUUID().slice(0, 7);
+  const main = page.locator("#main-content");
+  const abrir = rota => page.goto(base + rota, { waitUntil: "domcontentloaded" });
+  const verificar = (nome, tarefa) => registrar(nome, async () => {
+    await tarefa();
+    await page.locator(".boot-splash, .terrano-intro").first().waitFor({ state: "hidden" });
+    await conferirLargura(page);
+  }, true);
+
+  const centro = "Centro móvel " + marca;
+  const nome = "Recorte móvel " + marca;
+  await verificar("Relatórios · criar do zero, filtrar e reabrir o modelo no celular", async () => {
+    await prisma.centroCusto.create({ data: { nome: centro } });
+    await abrir("/relatorios");
+    await botao(main, "Criar do zero").click();
+    const campos = page.getByRole("dialog", { name: "Campos do relatório" });
+    await campos.getByRole("textbox", { name: "Buscar campo" }).fill("Centros de custo");
+    const fonte = campos.getByRole("heading", { name: "Centros de custo", exact: true }).locator("..");
+    await botao(fonte, "Centro de custo").click();
+    await botao(fonte, "Situação do centro").click();
+    await botao(campos, "Ver prévia · 2 colunas").click();
+    await botao(main, "Filtros").click();
+    const filtros = page.getByRole("dialog", { name: "Filtros do relatório" });
+    await botao(filtros, "Adicionar filtro").click();
+    await botao(filtros, "Aplicar filtros").click();
+    await filtros.getByRole("alert").filter({ hasText: /Preencha os valores/ }).waitFor();
+    await filtros.getByLabel("Valor do filtro").fill(centro);
+    await botao(filtros, "Aplicar filtros").click();
+    await main.getByRole("cell", { name: centro }).waitFor();
+    assert.equal(await main.locator(".cr-tabela tbody tr").count(), 1);
+    await conferirLargura(page);
+    await botao(main, "Salvar modelo").click();
+    const salvar = page.getByRole("dialog", { name: "Salvar modelo" });
+    await salvar.getByLabel("Nome do relatório").fill(nome);
+    const { id } = await gravar(page, "/api/relatorios/modelos", () => botao(salvar, "Salvar modelo").click());
+    await main.getByRole("heading", { name: nome }).waitFor();
+    await page.reload();
+    await main.getByRole("cell", { name: centro }).waitFor();
+    assert.equal(await main.locator(".cr-tabela tbody tr").count(), 1);
+    const salvo = await prisma.modeloRelatorioCentral.findUniqueOrThrow({ where: { id } });
+    assert.deepEqual(salvo.definicao.secoes[0].filtros, [{ indice: 0, op: "igual", valor: centro }]);
+    assert.equal(salvo.propriedadeId, sitio.id);
+  });
+
+  await verificar("Relatórios · atualizar, compartilhar e excluir o modelo de teste no celular", async () => {
+    const antigo = await prisma.modeloRelatorioCentral.findFirstOrThrow({ where: {
+      propriedadeId: sitio.id, autorId: usuario.id, definicao: { path: ["nome"], equals: nome },
+    } });
+    const caminho = "/api/relatorios/modelos/" + antigo.id;
+    const revisado = nome + " revisado";
+    await abrir("/relatorios/modelos/" + antigo.id);
+    await botao(main, "Personalizar").click();
+    await botao(main, "Salvar modelo").click();
+    const salvar = page.getByRole("dialog", { name: "Salvar modelo" });
+    await salvar.getByLabel("Nome do relatório").fill(revisado);
+    await salvar.getByRole("button", { name: /^Compartilhar com o sítio/ }).click();
+    await gravar(page, caminho, () => botao(salvar, "Salvar modelo").click(), "PUT");
+    await main.getByRole("heading", { name: revisado }).waitFor();
+    const where = { id: antigo.id };
+    const salvo = await prisma.modeloRelatorioCentral.findUniqueOrThrow({ where });
+    assert.equal(salvo.versao, antigo.versao + 1);
+    assert.equal(salvo.compartilhado, true);
+    assert.equal(salvo.definicao.nome, revisado);
+    await abrir("/relatorios");
+    await botao(main, "Compartilhados").click();
+    await main.locator(".cr-cartao").filter({ hasText: revisado }).click();
+    await main.getByRole("cell", { name: centro }).waitFor();
+    await botao(main, "Excluir modelo").click();
+    const excluir = page.getByRole("dialog", { name: "Excluir modelo?" });
+    await gravar(page, caminho, () => botao(excluir, "Excluir modelo").click(), "DELETE");
+    await botao(main, "Meus relatórios").waitFor();
+    assert.equal(await prisma.modeloRelatorioCentral.findUnique({ where }), null);
+    assert.equal(await main.locator(".cr-cartao").filter({ hasText: revisado }).count(), 0);
+  });
+
   await verificar("Leilões · descartar proposta ilegível e conferir persistência no celular", async () => {
     const motivo = "Documento repetido " + marca;
     const proposta = await prisma.propostaArremate.create({ data: {
       propriedadeId: sitio.id, criadoPorId: usuario.id, situacao: "ILEGIVEL", motivo: "Sem leitura",
       campos: { tipos: [], chaveDedupe: null, leilao: {}, animal: {}, valores: {}, plano: null, compradores: [], origens: {}, avisos: [] },
     } });
-    await noCelular(page, async () => {
-      await abrir("/leiloes/arremates/conferir/" + proposta.id);
-      await botao(main, "Descartar…").click();
-      await page.getByLabel("Motivo", { exact: true }).fill(motivo);
-      await gravar(page, "/api/leiloes/propostas/" + proposta.id + "/descartar", () => botao(page, "Descartar proposta").click());
-      await page.waitForURL(base + "/leiloes/arremates");
-      await abrir("/leiloes/arremates/conferir/" + proposta.id);
-      await main.getByText("Esta proposta foi descartada.").waitFor();
-      await main.getByText("Motivo: " + motivo).waitFor();
-    });
+    await abrir("/leiloes/arremates/conferir/" + proposta.id);
+    await botao(main, "Descartar…").click();
+    await page.getByLabel("Motivo", { exact: true }).fill(motivo);
+    await gravar(page, "/api/leiloes/propostas/" + proposta.id + "/descartar", () => botao(page, "Descartar proposta").click());
+    await page.waitForURL(base + "/leiloes/arremates");
+    await abrir("/leiloes/arremates/conferir/" + proposta.id);
+    await main.getByText("Esta proposta foi descartada.").waitFor();
+    await main.getByText("Motivo: " + motivo).waitFor();
     const atual = await prisma.propostaArremate.findUniqueOrThrow({ where: { id: proposta.id } });
     assert.equal(atual.situacao, "DESCARTADA");
     assert.equal(atual.arremateId, null);
@@ -320,88 +390,63 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
       await gravar(page, "/api/leiloes/configuracao", () => botao(dialogo, "Salvar").click(), "PUT");
       await dialogo.waitFor({ state: "hidden" });
     };
-    await noCelular(page, async () => {
-      const identificador = "CPF ou CNPJ " + (originais.length + 1);
-      const entrada = await abrirConfiguracao();
-      if (originais.length) await botao(entrada, "+ Adicionar CPF ou CNPJ").click();
-      const campo = entrada.getByLabel(identificador, { exact: true });
-      for (const invalido of ["123", "texto"]) {
-        await campo.fill(invalido);
-        assert.ok(await botao(entrada, "Salvar").isDisabled());
-      }
-      await campo.fill(documento);
-      await salvar(entrada);
-      const atualizado = await consultar();
-      assert.equal(atualizado.atualizadoPorId, usuario.id);
-      assert.deepEqual(atualizado.documentosComprador, [...originais, documento]);
-      const revisao = await abrirConfiguracao();
-      assert.equal(await revisao.getByLabel(identificador, { exact: true }).inputValue(), "00.000.000/0000-00");
-      await botao(revisao, "Remover " + identificador).click();
-      await salvar(revisao);
-      assert.deepEqual((await consultar()).documentosComprador, originais);
-    });
+    const identificador = "CPF ou CNPJ " + (originais.length + 1);
+    const entrada = await abrirConfiguracao();
+    if (originais.length) await botao(entrada, "+ Adicionar CPF ou CNPJ").click();
+    const campo = entrada.getByLabel(identificador, { exact: true });
+    for (const invalido of ["123", "texto"]) {
+      await campo.fill(invalido);
+      assert.ok(await botao(entrada, "Salvar").isDisabled());
+    }
+    await campo.fill(documento);
+    await salvar(entrada);
+    const atualizado = await consultar();
+    assert.equal(atualizado.atualizadoPorId, usuario.id);
+    assert.deepEqual(atualizado.documentosComprador, [...originais, documento]);
+    const revisao = await abrirConfiguracao();
+    assert.equal(await revisao.getByLabel(identificador, { exact: true }).inputValue(), "00.000.000/0000-00");
+    await botao(revisao, "Remover " + identificador).click();
+    await salvar(revisao);
+    assert.deepEqual((await consultar()).documentosComprador, originais);
   });
 
   const marcacoes = "/api/configuracao-inicial/marcacoes";
   const painel = main.locator(".ci-conteudo");
   await verificar("Configuração inicial · percorrer os oito eixos no celular", async () => {
-    await noCelular(page, async () => {
-      await abrir("/configuracoes/inicial?eixo=sitios");
-      const nav = main.getByRole("navigation", { name: "Eixos da configuração" });
-      await nav.waitFor();
-      const eixos = ["Sítios e acessos", "Financeiro", "Rebanho", "Produção de leite", "Reprodução", "Sanidade", "Nutrição", "Genética"];
-      assert.equal(await nav.getByRole("button").count(), eixos.length);
-      for (const nome of eixos) {
-        const passo = nav.getByRole("button", { name: new RegExp("^" + nome) });
-        await passo.click();
-        await painel.getByRole("heading", { name: nome, exact: true }).waitFor();
-        assert.equal(await passo.getAttribute("aria-current"), "step");
-        await conferirLargura(page);
-      }
-    });
+    await abrir("/configuracoes/inicial?eixo=sitios");
+    const nav = main.getByRole("navigation", { name: "Eixos da configuração" });
+    await nav.waitFor();
+    const eixos = ["Sítios e acessos", "Financeiro", "Rebanho", "Produção de leite", "Reprodução", "Sanidade", "Nutrição", "Genética"];
+    assert.equal(await nav.getByRole("button").count(), eixos.length);
+    for (const nome of eixos) {
+      const passo = nav.getByRole("button", { name: new RegExp("^" + nome) });
+      await passo.click();
+      await painel.getByRole("heading", { name: nome, exact: true }).waitFor();
+      assert.equal(await passo.getAttribute("aria-current"), "step");
+      await conferirLargura(page);
+    }
   });
 
   await verificar("Configuração inicial · conferir, abrir o cadastro, retornar e desfazer no celular", async () => {
-    await noCelular(page, async () => {
-      await abrir("/configuracoes/inicial?eixo=financeiro");
-      const eixo = painel.getByRole("heading", { name: "Financeiro", exact: true });
-      await eixo.waitFor();
-      const conferir = botao(painel, "Marcar como conferido");
-      const desfazer = botao(painel, "Desfazer conferência");
-      const where = { item_escopo: { item: "financeiro.categorias", escopo: "geral" } };
-      await gravar(page, marcacoes, () => conferir.click());
-      await desfazer.waitFor();
-      const salvo = await prisma.conferenciaConfiguracaoInicial.findUniqueOrThrow({ where });
-      assert.equal(salvo.usuarioId, usuario.id);
-      assert.equal(salvo.tipo, "CONFERIDO");
-      await page.reload();
-      await desfazer.waitFor();
-      await botao(painel, "Revisar").click();
-      await page.waitForURL(base + "/financeiro/configuracoes");
-      await botao(page, "Voltar à configuração inicial").click();
-      await eixo.waitFor();
-      await gravar(page, marcacoes, () => desfazer.click());
-      await conferir.waitFor();
-      assert.equal(await prisma.conferenciaConfiguracaoInicial.findUnique({ where }), null);
-    });
-  });
-
-  await verificar("Configuração inicial · suspender e restabelecer o leite somente no sítio ativo", async () => {
-    await abrir("/configuracoes/inicial?eixo=leite&sitio=" + sitio.id);
-    const produz = painel.getByRole("switch", { name: sitio.nome + " produz leite" });
-    const ordenhas = painel.getByText("Ordenhas e fonte da produção", { exact: true });
-    await ordenhas.waitFor();
-    const where = { item_escopo: { item: "leite", escopo: String(sitio.id) } };
-    await gravar(page, marcacoes, () => produz.click());
-    await ordenhas.waitFor({ state: "hidden" });
+    await abrir("/configuracoes/inicial?eixo=financeiro");
+    const eixo = painel.getByRole("heading", { name: "Financeiro", exact: true });
+    await eixo.waitFor();
+    const conferir = botao(painel, "Marcar como conferido");
+    const desfazer = botao(painel, "Desfazer conferência");
+    const where = { item_escopo: { item: "financeiro.categorias", escopo: "geral" } };
+    await gravar(page, marcacoes, () => conferir.click());
+    await desfazer.waitFor();
     const salvo = await prisma.conferenciaConfiguracaoInicial.findUniqueOrThrow({ where });
-    assert.equal(salvo.tipo, "NAO_SE_APLICA");
     assert.equal(salvo.usuarioId, usuario.id);
+    assert.equal(salvo.tipo, "CONFERIDO");
     await page.reload();
-    await produz.waitFor();
-    assert.equal(await produz.isChecked(), false);
-    await gravar(page, marcacoes, () => produz.click());
-    await ordenhas.waitFor();
+    await desfazer.waitFor();
+    await botao(painel, "Revisar").click();
+    await page.waitForURL(base + "/financeiro/configuracoes");
+    await botao(page, "Voltar à configuração inicial").click();
+    await eixo.waitFor();
+    await gravar(page, marcacoes, () => desfazer.click());
+    await conferir.waitFor();
     assert.equal(await prisma.conferenciaConfiguracaoInicial.findUnique({ where }), null);
   });
 }
