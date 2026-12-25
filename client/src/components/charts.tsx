@@ -24,7 +24,7 @@ export const fmtMoneyExact = (val: number): string => {
   })}`;
 };
 
-/** Reais BRUTOS, compacto: exato < R$ 10 mil, "mil" ≥ 10 mil, "mi" ≥ 1 mi. */
+/** Rótulos da escala em reais, com abreviações para milhares e milhões. */
 export function fmtBRL(n: number, opts: { compact?: boolean; decimals?: number } = {}): string {
   const { compact = true, decimals } = opts;
   if (n === 0) return "R$ 0";
@@ -36,9 +36,11 @@ export function fmtBRL(n: number, opts: { compact?: boolean; decimals?: number }
   if (compact && abs >= 10_000) {
     return `${sign}R$ ${(abs / 1_000).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })} mil`;
   }
+  // As divisões do eixo podem ser menores que um centavo, mesmo com valores monetários exatos.
+  const casas = decimals ?? (Number.isInteger(abs) ? 0 : 2);
   return `${sign}R$ ${abs.toLocaleString("pt-BR", {
-    minimumFractionDigits: decimals ?? 0,
-    maximumFractionDigits: decimals ?? 0,
+    minimumFractionDigits: casas,
+    maximumFractionDigits: decimals ?? (abs < 1 ? 4 : casas),
   })}`;
 }
 

@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { EntradaSaidaChart, pontosEntradaSaida, serieEhMensal, serieEntradaSaida } from "./charts";
+import { EntradaSaidaChart, fmtBRL, pontosEntradaSaida, serieEhMensal, serieEntradaSaida } from "./charts";
+
+describe("escala monetária", () => {
+  it("distingue os centavos do zero e as divisões de um gráfico de um centavo", () => {
+    expect([0, 0.1, 0.2, 0.3].map(valor => fmtBRL(valor))).toEqual(["R$ 0", "R$ 0,10", "R$ 0,20", "R$ 0,30"]);
+    expect(fmtBRL(-0.2)).toBe("−R$ 0,20");
+    const rotulos = [0, 0.0025, 0.005, 0.0075, 0.01].map(valor => fmtBRL(valor));
+    expect(new Set(rotulos).size).toBe(rotulos.length);
+    expect(fmtBRL(0.1 + 0.2)).toBe("R$ 0,30");
+    expect(fmtBRL(1.5)).toBe("R$ 1,50");
+    expect(fmtBRL(120)).toBe("R$ 120");
+    expect(fmtBRL(12_000)).toBe("R$ 12 mil");
+    expect(fmtBRL(1_500_000)).toBe("R$ 1,50 mi");
+  });
+});
 
 describe("EntradaSaidaChart", () => {
   it("mantém os valores exatos na alternativa acessível do gráfico", () => {
