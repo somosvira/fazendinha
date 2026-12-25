@@ -10,11 +10,20 @@ export type EixoStatus = { id: EixoId; porSitio: boolean; podeNaoSeAplicar: bool
 export type StatusConfiguracaoInicial = { podeConfigurar: boolean; dispensado: boolean; eixos: EixoStatus[]; concluidos: number; total: number; pendente: boolean };
 export type Marcacao = { tipo: "CONFERIDO" | "NAO_SE_APLICA"; item: string; propriedadeId: number | null; marcado: boolean };
 
+// O recorte depende do perfil, inclusive quando o mesmo usuário perde acesso
+// a um eixo. O último acesso é atualizado a cada requisição e não muda o recorte.
+function perfilAtual() {
+  const u = getUsuario();
+  return u && JSON.stringify([u.id, u.dono, u.areas, u.abas, u.flags]);
+}
+
 async function pedir<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const perfil = perfilAtual();
   const resposta = await fetch(url, { ...init, headers: comPropriedade({ ...(init.body ? { "Content-Type": "application/json" } : {}) }) });
-  if (resposta.status === 204) return undefined as T;
-  const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new Error(corpo.error ?? `Erro HTTP ${resposta.status}`);
+  const corpo = resposta.status === 204 ? undefined : await resposta.json().catch(() => null);
+  if (perfil !== perfilAtual()) throw new Error("O perfil mudou. Reabra a configuração inicial.");
+  if (!resposta.ok) throw new Error(corpo?.error ?? `Erro HTTP ${resposta.status}`);
+  if (corpo === null) throw new Error("A resposta do servidor está incompleta. Tente novamente.");
   return corpo as T;
 }
 
@@ -23,22 +32,34 @@ export const marcarConfiguracaoInicial = (m: Marcacao) => pedir<StatusConfigurac
 export const dispensarConfiguracaoInicial = () => pedir<void>("/api/configuracao-inicial/dispensar", { method: "POST" });
 
 /** Status compartilhado entre a página, o banner e as tags da Central: uma consulta por carregamento, renovada ao voltar ao assistente. */
-let usuarioCache: number | undefined;
+let perfilCache: string | null = null;
 let cache: Promise<StatusConfiguracaoInicial> | null = null;
+let carregando = false;
 const ouvintes = new Set<(s: StatusConfiguracaoInicial) => void>();
 export function statusConfiguracaoInicial(recarregar = false) {
-  const atual = getUsuario()?.id;
-  if (recarregar || !cache || atual !== usuarioCache) {
-    usuarioCache = atual;
-    const consulta = consultarConfiguracaoInicial().then((s) => {
-      if (cache === consulta && atual === getUsuario()?.id) ouvintes.forEach((f) => f(s));
+  const atual = perfilAtual();
+  if (!cache || atual !== perfilCache || (recarregar && !carregando)) {
+    perfilCache = atual;
+    carregando = true;
+    const consulta: Promise<StatusConfiguracaoInicial> = consultarConfiguracaoInicial().then((s) => {
+      // Uma marcação pode terminar antes da leitura que já estava em voo.
+      if (cache !== consulta && cache && atual === perfilCache) return cache;
+      if (cache === consulta && atual === perfilAtual()) ouvintes.forEach((f) => f(s));
       return s;
-    }).catch((e) => { if (cache === consulta) cache = null; throw e; });
+    }).catch((e) => {
+      if (cache === consulta) cache = null;
+      throw e;
+    }).finally(() => { if (cache === consulta) carregando = false; });
     cache = consulta;
   }
   return cache;
 }
-export function publicarStatus(s: StatusConfiguracaoInicial) { usuarioCache = getUsuario()?.id; cache = Promise.resolve(s); ouvintes.forEach((f) => f(s)); }
+export function publicarStatus(s: StatusConfiguracaoInicial) {
+  perfilCache = perfilAtual();
+  carregando = false;
+  cache = Promise.resolve(s);
+  ouvintes.forEach((f) => f(s));
+}
 export function ouvirStatus(f: (s: StatusConfiguracaoInicial) => void) { ouvintes.add(f); return () => { ouvintes.delete(f); }; }
 /** Só para testes. */
-export function esquecerStatusConfiguracaoInicial() { cache = null; ouvintes.clear(); }
+export function esquecerStatusConfiguracaoInicial() { cache = null; carregando = false; ouvintes.clear(); }

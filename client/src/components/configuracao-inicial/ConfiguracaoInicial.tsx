@@ -18,13 +18,14 @@ export function ConfiguracaoInicial({ onSelecionarSitio }: { onSelecionarSitio?:
   const [eixoId, setEixoId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("eixo"));
   const [sitioId, setSitioId] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get("sitio")) || null);
   const [salvando, setSalvando] = useState(false);
+  const [tentativa, repetir] = useState(0);
 
   useEffect(() => {
     esquecerRetorno();
     let vivo = true;
     statusConfiguracaoInicial(true).then((s) => { if (vivo) setStatus(s); }).catch((e: Error) => { if (vivo) setErro(e.message); });
     return () => { vivo = false; };
-  }, []);
+  }, [tentativa]);
 
   const eixos = status?.eixos ?? [];
   // Sem eixo escolhido, começa no primeiro pendente.
@@ -37,7 +38,11 @@ export function ConfiguracaoInicial({ onSelecionarSitio }: { onSelecionarSitio?:
   useEffect(() => { document.querySelector<HTMLElement>(".ci-passo.atual")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [eixo?.id]);
   const [essenciais, opcionais] = useMemo(() => [escopo?.itens.filter((i) => i.essencial) ?? [], escopo?.itens.filter((i) => !i.essencial) ?? []], [escopo]);
 
-  if (erro && !status) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p role="alert" className="ci-erro">Não foi possível carregar a configuração inicial. {erro}</p></div>;
+  if (erro && !status) return <div className="ci-pagina">
+    <h1 className="ci-titulo">Configuração inicial</h1>
+    <p role="alert" className="ci-erro">Não foi possível carregar a configuração inicial. {erro}</p>
+    <Button variant="outline" onClick={() => { setErro(null); repetir(n => n + 1); }}>Tentar novamente</Button>
+  </div>;
   if (!status) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p role="status" className="ci-sub">Carregando…</p></div>;
   if (!status.podeConfigurar || !eixo || !escopo) return <div className="ci-pagina"><h1 className="ci-titulo">Configuração inicial</h1><p className="ci-sub">Seu perfil não pode alterar as configurações da fazenda. Quem administra a fazenda conclui esta etapa.</p></div>;
 

@@ -36,6 +36,17 @@ beforeEach(() => { esquecerStatusConfiguracaoInicial(); sessionStorage.clear(); 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe("Configuração inicial (#412)", () => {
+  it("permite repetir a leitura que falhou sem perder o eixo solicitado", async () => {
+    window.history.replaceState(null, "", "/configuracoes/inicial?eixo=nutricao");
+    api.consultar.mockRejectedValueOnce(new Error("Sem conexão.")).mockResolvedValueOnce(status());
+    render(<ConfiguracaoInicial />);
+    expect(screen.getByRole("status").textContent).toContain("Carregando");
+    expect((await screen.findByRole("alert")).textContent).toContain("Sem conexão.");
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("heading", { name: /Nutrição/ })).toBeTruthy();
+    expect(api.consultar).toHaveBeenCalledTimes(2);
+  });
+
   it("começa no primeiro eixo pendente, explica cada item e separa os opcionais", async () => {
     api.consultar.mockResolvedValue(status());
     render(<ConfiguracaoInicial />);
