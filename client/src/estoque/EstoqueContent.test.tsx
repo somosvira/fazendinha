@@ -721,6 +721,33 @@ it.each(['financeiro', 'pecuaria'])('usuário de %s com lancar recebe cadastro d
   expect(screen.getByRole('button', { name: 'Cadastrar produto' })).toBeTruthy();
 });
 
+describe("transferência entre sítios", () => {
+  it.each([false, true])("só abre transferência se há destino ativo e usa os sítios já carregados (destino ativo: %s)", async destinoAtivo => {
+    sessao(["financeiro"], ["lancar"]);
+    setPropriedadeAtiva(1);
+    const consulta = mockFetch({ saldos: [saldo({})], propriedades: [
+      { id: 1, nome: "Sede", ativo: true }, { id: 2, nome: "Serra", ativo: destinoAtivo },
+    ] });
+    vi.stubGlobal("fetch", consulta);
+    render(<EstoqueContent />);
+    await screen.findByRole("table", { name: "Saldos de estoque" });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    await screen.findByRole("menuitem", { name: "Ajustar quantidade" });
+    if (!destinoAtivo) {
+      expect(screen.queryByRole("menuitem", { name: "Transferir estoque" })).toBeNull();
+      return;
+    }
+    const leituras = () => consulta.mock.calls.filter(([url]) => url.startsWith("/api/propriedades")).length;
+    const antes = leituras();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Transferir estoque" }));
+    expect((await screen.findByLabelText("Sítio de origem")).textContent).toContain("Sede");
+    fireEvent.click(screen.getByLabelText("Sítio de destino"));
+    expect(await screen.findByRole("option", { name: "Serra" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Sede" })).toBeNull();
+    expect(leituras()).toBe(antes);
+  });
+});
+
 describe("EstoqueContent — Estoque único", () => {
   it("mantém ajuste e perda no menu, com transferências antigas no histórico", async () => {
     sessao(["financeiro"], ["lancar"]);

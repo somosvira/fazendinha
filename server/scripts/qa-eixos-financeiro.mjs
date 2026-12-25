@@ -163,6 +163,43 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     }
   });
 
+  const acaoEstoque = async nome => {
+    await botao("Movimentar estoque").click();
+    await page.getByRole("menuitem", { name: nome, exact: true }).click();
+  };
+
+  await verificar("Estoque · abrir cadastro, perda e ajuste sob demanda e descartar o rascunho do produto", async () => {
+    await abrir("/estoque");
+    await page.getByRole("table", { name: "Saldos de estoque" }).waitFor();
+    await botao("Cadastrar produto").click();
+    const cadastro = page.getByRole("dialog", { name: "Novo produto", exact: true });
+    const nome = "Cadastro cancelado " + id;
+    await cadastro.getByLabel("Nome do produto", { exact: true }).fill(nome);
+    await page.keyboard.press("Escape");
+    await continuarEditando();
+    assert.equal(await cadastro.getByLabel("Nome do produto", { exact: true }).inputValue(), nome);
+    await page.keyboard.press("Escape");
+    await botao("Descartar alterações").click();
+    await cadastro.waitFor({ state: "hidden" });
+    assert.equal(await prisma.produto.count({ where: { nome } }), 0);
+
+    await botao("Movimentar estoque").click();
+    const perda = page.getByRole("menuitem", { name: "Registrar perda" });
+    await perda.waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: "Transferir estoque" }).count(), 0);
+    await perda.click();
+    const baixa = page.getByRole("dialog", { name: "Dar baixa", exact: true });
+    await botao("Confirmar baixa", baixa).waitFor();
+    await botao("Produto", baixa).waitFor();
+    await page.keyboard.press("Escape");
+    await baixa.waitFor({ state: "hidden" });
+
+    await acaoEstoque("Ajustar quantidade");
+    await page.getByRole("heading", { name: "Ajustar quantidade", level: 1, exact: true }).waitFor();
+    await botao("Voltar ao Estoque").click();
+    await page.getByRole("table", { name: "Saldos de estoque" }).waitFor();
+  });
+
   await verificar("Estoque · conferir saldo, documentar o lote novo e retomar duas linhas interrompidas", async () => {
     const a = await produto("Adubo", false);
     const b = await produto("Cal", true);
@@ -362,6 +399,50 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     }
   }
 
+  await verificarEmSitio("Estoque · transferir entre sítios com reenvio e conservar custo e quantidade", "CONTAS", [], async local => {
+    const p = await produto("Composto", false);
+    await abrir("/estoque?conferir=1&produto=" + p.id);
+    await quantidade(p).fill("4");
+    await documentar(p, "6.50");
+    await botao("Revisar e confirmar").click();
+    await gravar("/estoque/ajustes", () => botao("Confirmar 1 ajuste").click());
+    await page.getByText("1 ajuste registrado.", { exact: true }).waitFor();
+
+    await abrir("/estoque");
+    await page.getByRole("table", { name: "Saldos de estoque" }).waitFor();
+    await acaoEstoque("Transferir estoque");
+    const modal = page.getByRole("dialog", { name: "Transferir estoque entre sítios" });
+    await modal.getByLabel("Sítio de destino").click();
+    await page.getByRole("option", { name: sitio.nome, exact: true }).click();
+    await botao("Produto", modal).click();
+    const seletor = page.getByRole("dialog", { name: "Selecionar produto", exact: true });
+    await seletor.getByRole("searchbox", { name: "Buscar produto" }).fill(p.nome);
+    await seletor.getByRole("radio", { name: new RegExp(p.nome) }).check();
+    await botao("Confirmar seleção", seletor).click();
+    await modal.getByRole("spinbutton", { name: /^Quantidade/ }).fill("4");
+    await modal.getByLabel("Motivo", { exact: true }).fill("Reposição do sítio principal");
+    const confirmar = () => botao("Confirmar transferência", modal).click();
+    const { pedidos, recibo } = await interromper("/estoque/transferencias", async () => {
+      await confirmar();
+      await modal.getByText(/Falha de conexão/).waitFor();
+    });
+    assert.equal(pedidos.length, 1);
+    assert.ok(pedidos[0].chave);
+    const reenvio = await gravar("/estoque/transferencias", confirmar);
+    assert.equal(reenvio.operacaoId, recibo.operacaoId);
+    await modal.waitFor({ state: "hidden" });
+
+    const movimentos = await prisma.movimentoEstoque.findMany({ where: { produtoId: p.id }, orderBy: { seq: "asc" } });
+    assert.deepEqual(movimentos.map(m => [m.tipo, m.propriedadeId, Number(m.quantidade), Number(m.valorTotal)]), [
+      ["AJUSTE", local.id, 4, 26], ["SAIDA", local.id, 4, 26], ["ENTRADA", propriedadeId, 4, 26],
+    ]);
+    assert.ok(movimentos.slice(1).every(m => m.origem === "TRANSFERENCIA" && m.operacaoId === recibo.operacaoId));
+    const saldosOrigem = await consultar("/estoque/saldos", local.id);
+    const origem = saldosOrigem.find(linha => linha.produtoId === p.id);
+    assert.deepEqual([origem.saldo, origem.valor], [0, 0]);
+    await conferirSaldo(p, movimentos, await consultar("/estoque/saldos"));
+  });
+
   await verificarEmSitio("Compromissos · gerar parcelas, limitar o valor e quitar a primeira em duas baixas", "CONTAS", [], async local => {
     const banco = await conta("Parcelas", local.id);
     const prestador = await prisma.parceiro.create({ data: {
@@ -433,6 +514,23 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     const contas = await consultar("/financeiro/contas", local.id);
     assert.deepEqual(contas.map(c => [c.id, Number(c.saldoAtual), c.ultimaOperacao.propriedadeId]), [[banco.id, 4879.75, local.id]]);
     assert.ok(!(await consultar("/financeiro/contas")).some(c => c.id === banco.id));
+
+    const homonima = await conta("Parcelas");
+    await trocarSitio(null);
+    await abrir("/financeiro/contas");
+    await botao("Transferir").click();
+    const transferencia = page.getByRole("dialog", { name: "Nova transferência" });
+    await selecionar(transferencia, "Conta de origem", banco.nome + " · " + local.nome);
+    await transferencia.getByText("Não há outra conta ativa neste sítio.", { exact: true }).waitFor();
+    const destino = transferencia.getByRole("combobox", { name: "Conta de destino", exact: true });
+    assert.ok(await destino.isDisabled());
+    await selecionar(transferencia, "Conta de origem", homonima.nome + " · " + sitio.nome);
+    await destino.click();
+    await page.getByRole("option").filter({ hasText: sitio.nome }).first().waitFor();
+    assert.equal(await page.getByRole("option").filter({ hasText: local.nome }).count(), 0);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await transferencia.waitFor({ state: "hidden" });
   });
 
   try {

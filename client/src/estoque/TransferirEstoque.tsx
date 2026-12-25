@@ -8,14 +8,18 @@ import { useEffect, useRef, useState } from "react";
 import { Button, ErrorBox, hoje } from "../financeiro/financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro } from "../financeiro/PainelCadastro";
 import { DatePicker } from "../components/DatePicker";
-import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
+import type { PropriedadeDTO } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { SelecaoPartidas, conferirDistribuicaoPartidas, type DistribuicaoPartida } from "./SelecaoPartidas";
 import { exigeContagemInteira, nomeEmbalagem, nomeUnidadeBase, quantidadeBaseDeEmbalagens, quantidadeBaseProduto, temEmbalagemComConteudo, usaEmbalagemPrincipal } from "./unidadesProduto";
-export function TransferirEstoque({ onFechar, onSalvo }: { onFechar: () => void; onSalvo: () => void }) {
+
+export function TransferirEstoque({ sitios, onFechar, onSalvo }: {
+  sitios: Pick<PropriedadeDTO, "id" | "nome">[];
+  onFechar: () => void;
+  onSalvo: () => void;
+}) {
   const [escolha, setEscolha] = useState<ProdutoEscolhido | null>(null);
-  const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
-  const [origemId, setOrigemId] = useState(getPropriedadeAtiva()?.toString() ?? "");
+  const [origemId, setOrigemId] = useState(() => sitios.find(s => s.id === getPropriedadeAtiva())?.id.toString() ?? "");
   const [destinoId, setDestinoId] = useState("");
   const produtoId = escolha?.tipo === "produto" ? escolha.produtoId : "";
   const [quantidade, setQuantidade] = useState("");
@@ -36,7 +40,6 @@ export function TransferirEstoque({ onFechar, onSalvo }: { onFechar: () => void;
   const inteira = emEmbalagens || !!produto && exigeContagemInteira(produto);
   const unidadeBase = produto ? nomeUnidadeBase(produto) : "unidade do produto";
   const quantidadeEstoque = emEmbalagens ? quantidadeBaseDeEmbalagens(produto, quantidade) : quantidade;
-  useEffect(() => { let vivo = true; listarPropriedades().then(s => { if (vivo) setSitios(s); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, []);
   useEffect(() => { if (erroMotivo && !ocupado) motivoRef.current?.focus(); }, [erroMotivo, ocupado]);
   async function confirmar() {
     if (enviando.current) return;
@@ -47,6 +50,10 @@ export function TransferirEstoque({ onFechar, onSalvo }: { onFechar: () => void;
       return;
     }
     if (!formularioRef.current?.reportValidity()) return;
+    if (origemId === destinoId || ![origemId, destinoId].every(id => sitios.some(s => s.id === Number(id)))) {
+      setErro("Selecione dois sítios ativos diferentes.");
+      return;
+    }
     if (inteira && !Number.isInteger(Number(quantidade))) { setErro("Informe uma quantidade inteira de embalagens."); return; }
     if (quantidadeEstoque == null || !(Number(quantidadeEstoque) > 0) || Number(quantidadeEstoque) > 999999999.999) {
       setErro("Confira a quantidade a transferir na medida selecionada.");

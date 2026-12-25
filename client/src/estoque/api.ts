@@ -18,7 +18,10 @@ async function req<T>(path: string, init?: RequestInit, escopo?: number | null):
   const envelope = comPropriedade(headers);
   if (escopo === null) delete envelope["X-Propriedade-Id"];
   else if (escopo != null) envelope["X-Propriedade-Id"] = String(escopo);
-  const res = await fetch(`/api${path}`, { ...init, headers: envelope }).finally(() => {
+  const res = await fetch(`/api${path}`, { ...init, headers: envelope }).catch((erro: unknown) => {
+    if (erro instanceof TypeError) throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
+    throw erro;
+  }).finally(() => {
     // A escrita pode ter sido confirmada mesmo se a resposta se perdeu.
     if (init?.method && init.method !== "GET" && !path.endsWith("/previa")) limparConsultasEstoque();
   });
