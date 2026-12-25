@@ -697,4 +697,67 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       await botao(page.locator("#lactacao-atual-animal"), "Ver datas da secagem").getByText("1", { exact: true }).waitFor();
     }
   });
+
+  const abrirSelecaoSanitaria = async (rotulo, acao) => {
+    const prefixo = "QA-" + rotulo + "-" + sufixo;
+    const animais = [];
+    for (const letra of ["A", "B"]) animais.push(await criarAnimal(rotulo, { brinco: prefixo + "-" + letra }));
+    await ir("/sanidade?aba=animais&busca=" + encodeURIComponent(prefixo));
+    for (const a of animais) await page.getByRole("checkbox", { name: "Selecionar " + a.brinco, exact: true }).check();
+    await botao(page, acao).click();
+    return animais;
+  };
+
+  await verificar("Planilha de protocolo · conservar o início individual e gerar os exames de D0 e D7", async () => {
+    const nome = "Ciclo QA " + sufixo;
+    const tipo = await preparar("/sanidade/tipos-exame", { nome: "Exame do ciclo QA " + sufixo, tipoResultado: "NUMERO", unidade: "kg" });
+    const cadastro = await page.request.post(base + raiz + "/sanidade/protocolos", {
+      headers, data: {
+        publicado: true, nome: "Protocolo QA " + sufixo, finalidade: "SANITARIO",
+        etapas: [0, 7].map(diaRelativo => ({ nome: "Conferência D" + diaRelativo, diaRelativo, tipo: "EXAME", tipoExameId: tipo.id })),
+      },
+    });
+    if (!cadastro.ok()) throw new Error(`Cadastro do protocolo HTTP ${cadastro.status()} · ${await cadastro.text()}`);
+    const protocolo = await cadastro.json();
+    assert.ok(protocolo.publicadoEm);
+    const [a, b] = await abrirSelecaoSanitaria("prot", "Iniciar protocolo");
+    await page.locator("#rodada-nome").fill(nome);
+    await page.getByRole("combobox", { name: "Protocolo publicado" }).click();
+    await page.getByPlaceholder("Buscar protocolo publicado").fill(protocolo.nome);
+    await page.getByRole("option", { name: protocolo.nome + " · v" + protocolo.versao }).click();
+    const ontem = deslocar(hoje, -1);
+    const motivo = "Início individual antecipado na conferência QA";
+    const inicio = linhaManejo(b.brinco).getByLabel("Início", { exact: true });
+    await inicio.fill(ontem.split("-").reverse().join("/"));
+    await inicio.press("Tab");
+    await linhaManejo(b.brinco).getByLabel("Motivo da data diferente").fill(motivo);
+    await botao(page, "Revisar ciclo").click();
+    const recibo = await gravar(botao(page, "Confirmar ciclo"), "/sanidade/rodadas");
+    assert.equal(recibo.protocoloId, protocolo.id);
+    assert.equal(recibo.propriedadeId, propriedadeId);
+    const programacoes = await prisma.programacaoProtocolo.findMany({ where: { propriedadeId, protocoloId: protocolo.id } });
+    assert.equal(programacoes.length, 1);
+    assert.equal(programacoes[0].id, recibo.id);
+    assert.equal(programacoes[0].inicioReferencia.toISOString().slice(0, 10), hoje);
+    const participantes = await prisma.participacaoProtocolo.findMany({
+      where: { rodadaId: recibo.id, propriedadeId, protocoloId: protocolo.id },
+      include: { tarefas: { orderBy: { previstaPara: "asc" } } },
+    });
+    assert.equal(participantes.length, 2);
+    for (const [animal, data] of [[a, hoje], [b, ontem]]) {
+      const p = participantes.find(x => x.animalId === animal.id);
+      assert.ok(p);
+      assert.equal(p.inicio.toISOString().slice(0, 10), data);
+      assert.deepEqual(p.tarefas.map(t => t.previstaPara.toISOString().slice(0, 10)), [data, deslocar(data, 7)]);
+      assert.ok(p.tarefas.every(t => t.parametros.tipo === "EXAME" && t.parametros.tipoExameId === tipo.id));
+      const auditoria = await prisma.auditoriaPecuaria.findFirstOrThrow({
+        where: { entidadeId: p.id, acao: "INCLUSAO_RODADA", propriedadeId, animalId: animal.id },
+      });
+      assert.equal(auditoria.depois.justificativaInicio, animal.id === b.id ? motivo : null);
+    }
+    await ir("/sanidade?aba=agenda&visaoAgenda=rodadas&rodadaId=" + recibo.id);
+    const detalhe = page.locator(".sanidade-ciclo-detalhe");
+    await detalhe.getByText("Gestão das participações", { exact: true }).click();
+    for (const animal of [a, b]) await detalhe.locator(`a[href$="/animais/${animal.id}"]`).filter({ hasText: animal.brinco }).first().waitFor();
+  });
 }
