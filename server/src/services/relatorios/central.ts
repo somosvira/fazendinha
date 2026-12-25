@@ -169,10 +169,14 @@ export async function modelosSalvos(e: Escopo, cursor?: string, incluir?: string
 }
 export async function biblioteca(e: Escopo, incluir?: string) {
   const propriedadeId = e.propriedadeId;
+  const [modelos, emissoes] = await Promise.all([
+    modelosSalvos(e, undefined, incluir),
+    historico(e, undefined, incluir),
+  ]);
   return {
     usuarioId: e.usuario.id,
-    ...(await modelosSalvos(e, undefined, incluir)),
-    ...(await historico(e, undefined, incluir)),
+    ...modelos,
+    ...emissoes,
     sitios: e.selecionados.map(({ nome, id }) => ({ nome, id })),
     propriedadeId,
     podeExportar: e.podeExportar,

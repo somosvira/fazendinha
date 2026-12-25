@@ -419,6 +419,7 @@ async function executar(
   // Limites por requisição no Worker. Recusar o recorte inteiro evita resultados parciais.
   let celulasLidas = 0;
   const dados = new Map<string, Resultado>();
+  const leitores = new Map<Provedor, Provedor["consultar"]>();
   for (const [id, set] of campos) {
     const { provedor, fonte } = catalogo.get(id)!;
     // Os provedores também devolvem as chaves internas. Limitar a leitura antes de alocar as linhas.
@@ -428,7 +429,12 @@ async function executar(
     const limite = Math.min(ctx.limite, Math.floor((2_000_000 - celulasLidas) / largura));
     if (limite < 1)
       throw new ErroRelatorio("Muitos dados para uma consulta. Reduza o período ou o número de colunas.", 413);
-    const r = await provedor.consultar(id, { ...ctx, limite }, [...set]);
+    let ler = leitores.get(provedor);
+    if (!ler) {
+      ler = provedor.abrirLeitura?.(new Set(campos.keys())) ?? provedor.consultar;
+      leitores.set(provedor, ler);
+    }
+    const r = await ler(id, { ...ctx, limite }, [...set]);
     if (r.linhas.length > limite || (r.total ?? 0) > r.linhas.length)
       throw new ErroRelatorio(
         "O recorte de " + fonte.nome + " é grande demais. Reduza o período para consultar todos os registros.",

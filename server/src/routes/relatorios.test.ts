@@ -7,6 +7,7 @@ import { relatoriosRouter } from "./relatorios.js";
 
 // Exercita o roteador, a resolução de sítio, o catálogo e os provedores reais.
 const banco = vi.hoisted(() => ({
+  indicadores: vi.fn(),
   propriedade: { findMany: vi.fn() },
   animal: { findMany: vi.fn() },
   categoriaAnimal: { findMany: vi.fn() },
@@ -23,6 +24,9 @@ const banco = vi.hoisted(() => ({
   emissaoRelatorioCentral: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
 }));
 vi.mock("../db.js", () => ({ prisma: banco }));
+vi.mock("../services/pecuaria/reproducao/indicadores.js", () => ({
+  consultarIndicadoresReprodutivos: banco.indicadores,
+}));
 const modelos = banco.modeloRelatorioCentral;
 const emissoes = banco.emissaoRelatorioCentral;
 const autor: UsuarioContexto = {
@@ -91,6 +95,46 @@ beforeEach(() => {
 });
 
 describe("Central de relatórios — autorização e escopo", () => {
+  it("carrega modelos e histórico em paralelo depois de resolver o sítio", async () => {
+    let concluir!: (itens: never[]) => void;
+    modelos.findMany.mockReturnValueOnce(new Promise((resolve) => { concluir = resolve; }));
+    const leitura = api()("catalogo");
+    try {
+      await vi.waitFor(() => expect(emissoes.findMany).toHaveBeenCalledTimes(1));
+      expect(modelos.findMany).toHaveBeenCalledTimes(1);
+    } finally {
+      concluir([]);
+    }
+    expect((await leitura).status).toBe(200);
+  });
+
+  it("calcula os cinco recortes de reprodução uma vez por sítio e refaz o cálculo ao consultar de novo", async () => {
+    const chamar = api({ ...autor, areas: ["pecuaria"] }, null);
+    banco.indicadores.mockImplementation(async ({ propriedadeId }) => ({
+      periodos: [],
+      acompanhamento: {
+        versao: 2,
+        identificacoes: [{ id: "a", nome: "Matriz", brinco: String(propriedadeId) }],
+        iep: { pares: [{ animalId: "a", abortosIntermediarios: [] }], semAnterior: [], pendencias: [] },
+        espera: { coorte: [], resumoCoorte: {} },
+        perdas: { coorte: [], contagens: {} },
+        tentativasPorConcepcao: { estado: "CALCULADO", linhas: [] },
+      },
+    }));
+    const d = relatorio("iep", "animal");
+    for (const fonte of ["perdas", "espera", "concepcoes", "indicadores"])
+      d.secoes.push(...relatorio(fonte, fonte === "indicadores" ? "inicio" : "animal").secoes);
+    for (let vez = 1; vez <= 2; vez++) {
+      const resposta = await chamar("consulta", { definicao: d });
+      expect(resposta.status).toBe(200);
+      const { tabelas } = await resposta.json();
+      expect(tabelas).toHaveLength(10);
+      expect(tabelas[0].linhas).toEqual([["7 · Matriz"]]);
+      expect(tabelas[5].linhas).toEqual([["8 · Matriz"]]);
+      expect(banco.indicadores).toHaveBeenCalledTimes(2 * vez);
+    }
+  });
+
   it("compara os resultados numéricos de exames sem arredondar ou converter opções textuais", async () => {
     const chamar = api({ ...autor, areas: ["pecuaria"] });
     banco.exameAnimal.findMany.mockResolvedValue(

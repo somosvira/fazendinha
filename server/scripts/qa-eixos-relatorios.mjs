@@ -84,6 +84,9 @@ function resumir(consultas) {
 
 async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token }) {
   const consultas = [];
+  const projecoes = ["iep", "espera", "perdas", "concepcoes", "indicadores"];
+  const isoladas = new Map();
+  let reproducao;
   const periodo = { inicio: "2026-01-01", fim: "2026-12-31", dias: undefined };
   let casosPrincipais = [];
   let lerPrincipal;
@@ -127,6 +130,7 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
         assert.equal(t.linhas.length, Math.min(3, t.total));
         assert.ok(t.linhas.every(l => l.length === registro.colunas));
         registro.total = t.total;
+        if (local.id === sitio.id && projecoes.includes(id)) isoladas.set(id, t);
       } catch (e) {
         registro.erro = e.message.split("\n")[0].replaceAll(/\b[a-f0-9]{64}\b/gi, "[oculto]");
       }
@@ -142,6 +146,18 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
     assert.deepEqual(consultas.filter(c => c.modo === modo && c.erro), []);
   }
   await verificar("Relatórios · API de fontes, modelos e variações em Contas", () => consultar(sitio));
+  await verificar("Relatórios · API · cinco seções de reprodução juntas e separadas", async () => {
+    assert.equal(isoladas.size, projecoes.length);
+    const secoes = projecoes.map(id => casosPrincipais.find(c => c.id === id).definicao.secoes[0]);
+    const definicao = { ...vazio(), ...periodo, nome: "Reprodução QA", secoes };
+    const inicio = performance.now();
+    const { tabelas } = await lerPrincipal("consulta", { definicao, porPagina: 3 });
+    const agrupadasMs = Math.round(performance.now() - inicio);
+    assert.deepEqual(tabelas, projecoes.map(id => isoladas.get(id)));
+    const separadasMs = consultas.filter(c => projecoes.includes(c.id)).reduce((s, c) => s + c.ms, 0);
+    reproducao = { fontes: projecoes, separadasMs, agrupadasMs };
+    console.log("RELATORIOS_REPRODUCAO", JSON.stringify(reproducao));
+  });
   await verificar("Relatórios · API de fontes, modelos e variações em Gastos", async () => {
     const gastos = await prisma.propriedade.create({ data: {
       nome: "Gastos QA " + randomUUID().slice(0, 7), modoFinanceiro: "GASTOS",
@@ -160,7 +176,7 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
   }));
   console.log("RELATORIOS_CATALOGO", JSON.stringify(resumo));
   await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "relatorios-catalogo.json"),
-    JSON.stringify({ periodo, resumo, eixos, consultas }, null, 2));
+    JSON.stringify({ periodo, resumo, eixos, consultas, reproducao }, null, 2));
   if (lerPrincipal) await conferirValores(prisma, verificar, sitio.id, periodo, casosPrincipais, lerPrincipal);
 
   // Abrir cada modelo do sistema e suas variações no navegador. Nos eixos

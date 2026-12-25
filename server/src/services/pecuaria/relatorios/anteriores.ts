@@ -9,9 +9,22 @@ type FonteAcompanhamento='iep'|'perdas'|'espera'|'concepcoes';
 type AcompanhamentoIndicadores=NonNullable<SnapshotIndicadoresReprodutivos['acompanhamento']>;
 type MedidaRelatorio={nome:string;valor:number|null;unidade?:string};
 type LeituraAcompanhamento={linhas:LinhaRelatorio[];resumo:MedidaRelatorio[];avisos:string[]};
-const fontes=new Set(['partos','tentativas','indicadores','ordenhas','iep','perdas','espera','concepcoes']);
+const indicadores=['indicadores','iep','perdas','espera','concepcoes'];
+const fontes=new Set(['partos','tentativas','ordenhas',...indicadores]);
+
+// As cinco projeções usam a mesma população. Guarda só a leitura do recorte
+// corrente e apenas se mais de uma fonte do relatório depende dela.
+export function abrirLeituraAnteriores(selecionadas: ReadonlySet<string>) {
+  if (indicadores.filter((id) => selecionadas.has(id)).length < 2) return consultarRelatoriosAnteriores;
+  let leitura: { chave: string; dados: Promise<SnapshotIndicadoresReprodutivos> } | undefined;
+  return (q: ConsultaRelatorio) => consultarRelatoriosAnteriores(q, (filtros) => {
+    const chave = JSON.stringify(filtros);
+    if (leitura?.chave !== chave) leitura = { chave, dados: consultarIndicadoresReprodutivos(filtros) };
+    return leitura.dados;
+  });
+}
 /** Adapter de leitura: mantém a granularidade e as provas dos motores originais. */
-export async function consultarRelatoriosAnteriores(q:ConsultaRelatorio):Promise<ResultadoRelatorio|null>{
+export async function consultarRelatoriosAnteriores(q:ConsultaRelatorio, lerIndicadores=consultarIndicadoresReprodutivos):Promise<ResultadoRelatorio|null>{
  if(!fontes.has(q.fonte))return null;
  if(q.fonte==='partos'){
   const s=await emitirRelatorioPartos({propriedadeId:q.propriedadeId,inicio:q.inicio,fim:q.fim});
@@ -27,7 +40,7 @@ export async function consultarRelatoriosAnteriores(q:ConsultaRelatorio):Promise
   const r=await consultarOrdenhasPeriodo(q.propriedadeId,{inicio:q.inicio,fim:q.fim,pagina:q.pagina,porPagina:q.porPagina},q.paraConstrutor?"relatorio":"pagina");
   return {linhas:r.itens.map(p=>{const litros=(natureza:string)=>p.porNatureza.find(n=>n.natureza===natureza)?.litros??null;return {id:p.id,data:p.dataOperacional,turno:p.nome,situacao:p.situacao,fonte:p.fonteProducao,comercial:litros('COMERCIAL'),naocomercial:litros('NAO_COMERCIAL'),colostro:litros('COLOSTRO'),aclassificar:litros('A_CLASSIFICAR'),total:p.litros};}),total:r.total,pagina:r.pagina,porPagina:r.porPagina,paginado:true,consultadoEm:new Date().toISOString()};
  }
- const s=await consultarIndicadoresReprodutivos({propriedadeId:q.propriedadeId,inicio:q.inicio,fim:q.fim,corte:q.corte??q.fim,deslocamentoTeDias:q.deslocamentoTeDias??7,...(q.loteId?{loteId:q.loteId}:{}),...(q.tiposTentativa?{tiposTentativa:q.tiposTentativa}:{}),...(q.papeis?{papeis:q.papeis}:{}),...(q.concepcaoEstimada!==undefined?{concepcaoEstimada:q.concepcaoEstimada}:{}),...(q.janelaPerdaDias!==undefined?{janelaPerdaDias:q.janelaPerdaDias}:{}),...(q.iepModo?{iepModo:q.iepModo}:{})});
+ const s=await lerIndicadores({propriedadeId:q.propriedadeId,inicio:q.inicio,fim:q.fim,corte:q.corte??q.fim,deslocamentoTeDias:q.deslocamentoTeDias??7,...(q.loteId?{loteId:q.loteId}:{}),...(q.tiposTentativa?{tiposTentativa:q.tiposTentativa}:{}),...(q.papeis?{papeis:q.papeis}:{}),...(q.concepcaoEstimada!==undefined?{concepcaoEstimada:q.concepcaoEstimada}:{}),...(q.janelaPerdaDias!==undefined?{janelaPerdaDias:q.janelaPerdaDias}:{}),...(q.iepModo?{iepModo:q.iepModo}:{})});
  if(q.fonte==='indicadores')return paginarRelatorio(s.periodos.map(p=>({id:p.id,inicio:p.inicio,fim:p.fim,servico:p.taxas.servico,concepcao:p.taxas.concepcao,prenhez:p.taxas.prenhez,elegiveis:p.contagens.elegiveis,servidas:p.contagens.matrizesServidas,tentativas:p.contagens.tentativas,positivas:p.contagens.positivas,negativas:p.contagens.negativas,abertas:p.contagens.abertas,denominador:p.contagens.denominadorConcepcao,pendencias:p.pendencias.join('; ')||null})),q);
  const leitura=prepararAcompanhamento(q.fonte as FonteAcompanhamento,s.acompanhamento);
  return {...paginarRelatorio(leitura.linhas.filter(l=>!q.animalId||l.animalId===q.animalId),q,leitura.avisos),resumo:leitura.resumo,resumoEscopo:'POPULACAO'};
