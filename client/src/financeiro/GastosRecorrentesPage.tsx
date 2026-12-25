@@ -46,7 +46,6 @@ function OperacoesDaFolha({ folhaId, compromissoId, sitio, revisao, retorno, pod
   folhaId: string; compromissoId: string; sitio: number; revisao: number; retorno: string; podeAbrir: boolean;
 }) {
   const [pagina, setPagina] = useState(1);
-  const celular = useTelaPequena(639);
   const consultar = useCallback((signal: AbortSignal) => {
     void revisao;
     return consultarOperacoesFolha(sitio, folhaId, pagina, compromissoId, signal);
@@ -58,7 +57,7 @@ function OperacoesDaFolha({ folhaId, compromissoId, sitio, revisao, retorno, pod
     <EstadoLeitura {...leitura} />
     {dados && <>
       <TabelaFinanceira compacta rotulo="Operações da folha" itens={dados.itens} chaveDe={op => op.id} vazio="Nenhum pagamento registrado nesta competência."
-        destinoDe={celular && podeAbrir ? op => enderecoOperacaoFolha(op.id, retorno, sitio) : undefined}
+        destinoDe={podeAbrir ? op => enderecoOperacaoFolha(op.id, retorno, sitio) : undefined}
         movel={{
           titulo: op => codigoOperacao(op.numero),
           valor: op => brl(op.valor),
@@ -240,12 +239,16 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
     return pagar || ver || corrigir || retirar ? { pagar, ver, corrigir, retirar } : null;
   }
 
+  function destinoPagamento(item: ItemFolha) {
+    return podeAbrirOperacao && propriedadeId != null && item.operacoes.length === 1
+      ? enderecoOperacaoFolha(item.operacoes[0].id, retorno, propriedadeId) : null;
+  }
+
   function acoesItem(item: ItemFolha, celular = false) {
     const acoes = acoesDisponiveis(item);
     if (!acoes) return null;
     const { pagar, ver, corrigir, retirar } = acoes;
-    const destino = ver && !pagar && item.operacoes.length === 1
-      ? enderecoOperacaoFolha(item.operacoes[0].id, retorno, propriedadeId!) : null;
+    const destino = !pagar ? destinoPagamento(item) : null;
     return <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {celular ? (
@@ -390,6 +393,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeV
                 <EstadoLeitura {...detalhe} />
                 {detalhe.dados && <>
                   <TabelaFinanceira compacta rotulo="Funcionários da folha" itens={dadosTabela.itens} chaveDe={item => item.id} vazio="Nenhum funcionário encontrado."
+                    destinoDe={item => item.situacao === "LIQUIDADO" ? destinoPagamento(item) : null}
                     movel={{
                       titulo: i => i.nome,
                       valor: i => <><span className="sr-only">Devido no mês </span>{brl(i.devido)}</>,

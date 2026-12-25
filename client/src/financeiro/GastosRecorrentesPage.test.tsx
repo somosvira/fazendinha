@@ -106,6 +106,40 @@ describe("Folha de pagamento", () => {
     expect(equipe.queryByRole("button")).toBeNull();
   });
 
+  it.each([false, true])("a linha de pagamentos abre por teclado só com acesso à operação (%s)", async podeAbrir => {
+    const pagamento = { id: "salario", numero: 103, data: "2026-11-29", valor: "800.00", status: "CONFIRMADA" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.startsWith("/api/financeiro/folha?")) return json({ folha: folhaBase, candidatos: [] });
+      if (url.includes("/operacoes?")) return json({ itens: [pagamento], pagina: 1, porPagina: 15, total: 1 });
+      return json({ ...parcelaBase, itens: folhaBase.itens });
+    }));
+    render(<GastosRecorrentesPage propriedadeId={7} podeAbrirOperacao={podeAbrir} onNav={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Pagamentos" }));
+    const linha = (await screen.findByText("OP-0103")).closest("tr")!;
+    expect(linha.tabIndex).toBe(podeAbrir ? 0 : -1);
+    fireEvent.keyDown(linha, { key: "Enter" });
+    expect(window.location.pathname).toBe(podeAbrir ? "/financeiro/operacoes/salario" : "/financeiro/gastos-recorrentes");
+    if (podeAbrir) {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("propriedadeId")).toBe("7");
+      expect(params.get("returnTo")).toContain("compromissoId=compromisso-carlos");
+    }
+  });
+
+  it.each([360, 1024])("abre o pagamento quitado em um gesto somente quando a operação é única a %i px", async largura => {
+    vi.stubGlobal("innerWidth", largura);
+    const pagamento = { id: "salario", numero: 103, data: "2026-11-29", valor: "2400.00", status: "CONFIRMADA" };
+    const pago = { ...folhaBase.itens[0], situacao: "LIQUIDADO", pago: "2400.00", emAberto: "0.00", operacoes: [pagamento] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => json(url.startsWith("/api/financeiro/folha?") ? { folha: folhaBase, candidatos: [] } : {
+      ...parcelaBase, itens: [pago, { ...pago, id: "outra", nome: "Ana Lima", operacoes: [pagamento, { ...pagamento, id: "outro" }] }],
+    })));
+    render(<GastosRecorrentesPage propriedadeId={7} podeAbrirOperacao onNav={vi.fn()} />);
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    expect(window.location.pathname).toBe("/financeiro/gastos-recorrentes");
+    fireEvent.click(screen.getByText("Carlos Lima"));
+    expect(window.location.pathname).toBe("/financeiro/operacoes/salario");
+  });
+
   it.each([false, true])("controla o acesso pelo resumo móvel de pagamentos da folha (abrir operação %s)", async podeAbrir => {
     vi.stubGlobal("innerWidth", 360);
     const pagamento = { id: "pagamento", numero: 103, data: "2026-11-29", valor: "800.00", contaNome: "Conta A", status: "CONFIRMADA" };

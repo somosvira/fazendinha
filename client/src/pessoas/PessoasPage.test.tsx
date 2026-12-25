@@ -169,6 +169,27 @@ describe("Pessoas", () => {
     expect(consulta).toHaveBeenCalledOnce();
   });
 
+  it.each([false, true])("controla o atalho do histórico ao pagamento no celular (acesso %s)", async podeAbrirOperacao => {
+    const endereco = window.location.href;
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => json(url.includes("/historico?") ? {
+      pagina: 1, porPagina: 15, total: 1, itens: [{
+        folhaItemId: "item", competencia: "2026-11", devido: "1140.35", pago: "1140.35", emAberto: "0.00", situacao: "LIQUIDADO",
+        operacoes: [{ id: "salario", numero: 103, data: "2026-12-03", valor: "1140.35", status: "CONFIRMADA" }],
+      }],
+    } : pessoa)));
+    try {
+      render(<PessoasPage {...argumentos} pessoaId={pessoa.id} podeAbrirOperacao={podeAbrirOperacao} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Ver pagamentos" }));
+      fireEvent.click((await screen.findAllByText("R$ 1.140,35"))[0]);
+      if (!podeAbrirOperacao) expect(window.location.href).toBe(endereco);
+      else {
+        expect(window.location.pathname).toBe("/financeiro/operacoes/salario");
+        expect(new URLSearchParams(window.location.search).get("returnTo")).toBe("/gestao/pessoas/pessoa-1?propriedadeId=7&pagamentos=vinculo-1");
+      }
+    } finally { window.history.replaceState(null, "", endereco); }
+  });
+
   it("identifica os itens retirados no histórico salarial da pessoa", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("/historico?") ? {
       pagina: 1, porPagina: 20, total: 1, itens: [{

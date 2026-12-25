@@ -428,7 +428,11 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       const registro = await prisma.vinculoFuncionario.findUniqueOrThrow({ where: { id: vinculo.id } });
       assert.equal(registro.funcao, atividade);
       await botao("Ver pagamentos").click();
-      await page.getByText("R$ 1.140,35", { exact: true }).first().waitFor();
+      await page.getByText("R$ 1.140,35", { exact: true }).first().click();
+      await page.getByRole("heading", { name: "Pagamento de folha salarial", exact: true }).waitFor();
+      const retorno = new URL(page.url()).searchParams.get("returnTo");
+      assert.ok(retorno?.startsWith("/gestao/pessoas/" + pessoa.id + "?"));
+      assert.equal(new URL(retorno, base).searchParams.get("pagamentos"), vinculo.id);
     });
 
     await verificar("Estoque móvel · ajustar a ficha, dar baixa por avaria e estornar a saída", async () => {

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { BarraConsulta } from "../financeiro/BarraConsulta";
 import { brl, Button, CabecalhoTabela, dataBR, hoje, PageHeader, PaginaFinanceira, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { consultarHistoricoFolha } from "../financeiro/folha/api";
-import { abrirLink, competenciaPorExtenso, EstadoLeitura, LinkOperacaoFolha, PaginacaoFolha, useConsultaFolha } from "../financeiro/folha/ui";
+import { abrirLink, competenciaPorExtenso, enderecoOperacaoFolha, EstadoLeitura, LinkOperacaoFolha, PaginacaoFolha, useConsultaFolha } from "../financeiro/folha/ui";
 import type { Tab } from "../components/Shell";
 import { listarPessoas, obterPessoa, type Funcionario, type ParticipacaoFolha, type SituacaoPessoas, type Vinculo } from "./api";
 import { EditarPessoaDialog, type EdicaoPessoa } from "./EditarPessoaDialog";
@@ -58,6 +58,8 @@ function HistoricoVinculo({ vinculo, retorno, podeAbrirOperacao }: { vinculo: Vi
     <EstadoLeitura {...leitura} />
     {dados && <>
       <TabelaFinanceira rotulo="Histórico de pagamentos" itens={dados.itens} chaveDe={item => item.folhaItemId} vazio="Nenhuma folha para este vínculo."
+        destinoDe={item => podeAbrirOperacao && item.operacoes.length === 1
+          ? enderecoOperacaoFolha(item.operacoes[0].id, retorno, vinculo.propriedadeId) : null}
         colunas={[
           { chave: "competencia", titulo: "Competência", principal: true, larguraMinima: 155, larguraFlexivel: true, celula: item => <>
             {competenciaPorExtenso(item.competencia)}
