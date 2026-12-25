@@ -254,6 +254,28 @@ export async function obterCustoMedio(db: DbCusto, produtoId: string, propriedad
   return (await obterCustosMedios(db, [produtoId], propriedadeId)).get(produtoId) ?? null;
 }
 
+/** Até três grupos por produto e sítio. A existência de um grupo, inclusive
+ * de ajuste com soma zero, distingue o saldo zerado do cadastro sem abertura. */
+export async function totaisFisicosPorProduto(
+  db: Pick<Prisma.TransactionClient, "movimentoEstoque">, produtoIds: string[],
+  estoque: Prisma.MovimentoEstoqueWhereInput, data: Date,
+) {
+  const totais = new Map<string, Parameters<typeof resumirDisponibilidadeProduto>[1]>();
+  if (!produtoIds.length) return totais;
+  const grupos = await db.movimentoEstoque.groupBy({
+    by: ["produtoId", "propriedadeId", "tipo"],
+    where: { ...estoque, produtoId: { in: produtoIds }, status: statusSaldoEstoque, data: { lte: data } },
+    _sum: { quantidade: true }, _max: { data: true },
+  });
+  for (const { produtoId, propriedadeId, tipo, _sum, _max } of grupos) {
+    if (_sum.quantidade == null || _max.data == null) throw new Error("Movimento de estoque sem data ou quantidade");
+    const lista = totais.get(produtoId) ?? [];
+    lista.push({ propriedadeId, tipo, quantidade: _sum.quantidade, data: _max.data });
+    totais.set(produtoId, lista);
+  }
+  return totais;
+}
+
 const USO_CAMPO = { genetico: "usoGenetico" } as const;
 
 export async function listarSaldos(f?:Parameters<typeof listarSaldosTx>[1]){
@@ -275,14 +297,16 @@ export async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCus
   // A lista geral permite iniciar um saldo mesmo sem limite de reposição cadastrado.
   if (!f?.produtoIds && !f?.uso) presenca.push({ servico: false });
   const comPresenca = presenca.length === 1 ? presenca[0] : { OR: presenca };
+  const centroCustoId = f?.centroCustoId;
   const produtos = await db.produto.findMany({
-    // com produtoIds, o chamador já sabe quais produtos quer: ignora ativo/uso
-    where: f?.produtoIds
-      ? { id: { in: f.produtoIds }, ...comPresenca }
-      : { ativo: true, ...comPresenca, ...(f?.uso ? { [USO_CAMPO[f.uso]]: true } : {}) },
+    where: {
+      ...comPresenca,
+      // Com produtoIds o chamador já sabe quais produtos quer, sem filtrar ativo/uso.
+      ...(f?.produtoIds ? { id: { in: f.produtoIds } } : { ativo: true, ...(f?.uso ? { [USO_CAMPO[f.uso]]: true } : {}) }),
+      ...(centroCustoId ? { centrosCusto: centroCustoId === SEM_VINCULO ? { none: {} } : { some: { centroCustoId } } } : {}),
+    },
     orderBy: { nome: "asc" },
     include: {
-      movimentos: { where: { status: statusSaldoEstoque, ...estoque, data: { lte: data } }, select: { tipo: true, quantidade: true, data: true, propriedadeId: true } },
       centrosCusto: { include: { centroCusto: true } },
       categoria: true,
       materialGenetico: { select: { id: true } },
@@ -290,18 +314,22 @@ export async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCus
       produtoCatalogo: { select: selecionarEmbalagemCatalogo },
     },
   });
+  const ids = produtos.map(p => p.id);
+  const totaisFisicos = await totaisFisicosPorProduto(db, ids, estoque, data);
   const separarPorSitio = propriedadeId == null && modo === "POR_SITIO";
-  const principal = modo === "POR_SITIO" && produtos.some(p => p.movimentos.some(m => m.propriedadeId == null))
+  const principal = modo === "POR_SITIO" && produtos.some(p => totaisFisicos.get(p.id)?.some(m => m.propriedadeId == null))
     ? await propriedadePrincipalId(db) : null;
   const escopo = { modo, propriedadeId, principal, data };
   const [bases, lotes, previstos] = await Promise.all([
-    obterBasesCusto(db, produtos.map(p => p.id), propriedadeId, data),
+    obterBasesCusto(db, ids, propriedadeId, data),
     consultarSaldosLotes(db, produtos.filter(p => p.rastrearPartidas).map(p => p.id), escopo),
-    ambienteNutricao.NUTRICAO_MENSAL_ENABLED ? db.itemConsumoDiario.groupBy({by:["produtoId"],where:{produtoId:{in:produtos.map(p=>p.id)},dia:{situacao:{not:"EFETIVADO"},mes:{revisadoEm:null,configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}},_sum:{prevista:true}}) : [],
+    ambienteNutricao.NUTRICAO_MENSAL_ENABLED ? db.itemConsumoDiario.groupBy({by:["produtoId"],where:{produtoId:{in:ids},dia:{situacao:{not:"EFETIVADO"},mes:{revisadoEm:null,configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}},_sum:{prevista:true}}) : [],
   ]);
-  const linhas = produtos.map((p) => {
+  const previsaoPorProduto = new Map(previstos.map(i => [i.produtoId, i._sum.prevista]));
+  return produtos.map((p) => {
     const base = bases.get(p.id) ?? null;
-    const { saldoFisico, porSitioReposicao, ...disponibilidade } = resumirDisponibilidadeProduto(p, p.movimentos, lotes.get(p.id) ?? [], escopo, base?.quantidade);
+    const movimentos = totaisFisicos.get(p.id) ?? [];
+    const { saldoFisico, porSitioReposicao, ...disponibilidade } = resumirDisponibilidadeProduto(p, movimentos, lotes.get(p.id) ?? [], escopo, base?.quantidade);
     const saldo = saldoFisico.toNumber();
     const porSitio = porSitioReposicao?.filter(s => s.saldo !== 0).map(({ propriedadeId, saldo }) => ({ propriedadeId, saldo }));
     const conhecido = base != null && base.quantidade.eq(saldoFisico);
@@ -311,8 +339,8 @@ export async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCus
     // saldo pelo custoMedio arredondado erraria até ~11% em produtos por g/mL.
     const valor = conhecido ? base.valor.toNumber() : saldo === 0 ? 0 : null;
     const minimo = p.minimoEstoque != null ? Number(p.minimoEstoque) : null;
-    const consumoVirtual = previstos.find(i => i.produtoId === p.id)?._sum.prevista ?? new Prisma.Decimal(0);
-    const temMovimentacao = p.movimentos.length > 0;
+    const consumoVirtual = previsaoPorProduto.get(p.id) ?? new Prisma.Decimal(0);
+    const temMovimentacao = movimentos.length > 0;
     return {
       produtoId: p.id,
       usoGenetico: p.usoGenetico, usoSanitario: p.usoSanitario, usoNutricional: p.usoNutricional,
@@ -341,9 +369,6 @@ export async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCus
       ...(separarPorSitio ? { porSitio, porSitioReposicao } : {}),
     };
   });
-  if (f?.centroCustoId === SEM_VINCULO) return linhas.filter((l) => l.centrosCusto.length === 0);
-  if (f?.centroCustoId) return linhas.filter((l) => l.centrosCusto.some((cc) => cc.id === f.centroCustoId));
-  return linhas;
 }
 
 /** Para onde levar o usuário quando o movimento NÃO nasceu de uma operação financeira (saídas automáticas). */

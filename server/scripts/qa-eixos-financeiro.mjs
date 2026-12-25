@@ -40,6 +40,25 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.equal(await origemValor(produto).inputValue(), "Nota fiscal " + id);
   }
 
+  async function consultar(rota) {
+    const resposta = await page.request.get(base + "/api" + rota, {
+      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(propriedadeId) },
+    });
+    assert.ok(resposta.ok(), "GET " + rota + " retornou " + resposta.status());
+    return resposta.json();
+  }
+
+  async function conferirSaldo(produto, movimentos, saldos) {
+    const soma = campo => movimentos.reduce((total, m) => total + (m.tipo === "SAIDA" ? -1 : 1) * Number(m[campo]), 0);
+    const esperado = [soma("quantidade"), soma("valorTotal")];
+    const linha = saldos.find(s => s.produtoId === produto.id);
+    const ficha = await consultar("/estoque/produtos/" + produto.id);
+    assert.deepEqual([linha.saldo, linha.valor], esperado);
+    assert.deepEqual([Number(ficha.saldo), Number(ficha.valor)], esperado);
+    assert.equal(ficha.estadoValor, "CONHECIDO");
+    assert.equal(linha.temMovimentacao, true);
+  }
+
   async function gravar(rota, confirmar, metodo = "POST") {
     const [resposta] = await Promise.all([
       page.waitForResponse(r => r.request().method() === metodo && new URL(r.url()).pathname === "/api" + rota),
@@ -157,6 +176,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       await concluir();
     } finally { page.off("request", capturar); }
     assert.deepEqual(reenvios, pedidos);
+    const saldos = await consultar("/estoque/saldos");
     for (const [p, previsto] of [[a, [[2, 12], [1, 6]]], [b, [[20, 120], [3, 24]]]]) {
       const movimentos = await prisma.movimentoEstoque.findMany({
         where: { produtoId: p.id }, orderBy: { seq: "asc" },
@@ -164,6 +184,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       });
       assert.deepEqual(movimentos.map(m => [Number(m.quantidade), Number(m.valorTotal)]), previsto);
       assert.ok(movimentos.every(m => m.propriedadeId === propriedadeId && m.criadoPorId === usuario.id && m.tipo === "AJUSTE"));
+      await conferirSaldo(p, movimentos, saldos);
       if (p === a) assert.equal(movimentos[1].id, recibo.id);
       else {
         const lotes = movimentos.map(m => m.alocacaoPartidaEstoques[0].partida);
@@ -257,11 +278,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.equal(resumo.id, folha.id);
     assert.ok(!Object.hasOwn(resumo, "itens"));
     consulta.searchParams.delete("itens");
-    const completa = await page.request.get(consulta.href, {
-      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(propriedadeId) },
-    });
-    assert.ok(completa.ok());
-    const { folha: comEquipe } = await completa.json();
+    const { folha: comEquipe } = await consultar("/financeiro/folha" + consulta.search);
     assert.deepEqual(resumo.resumo, comEquipe.resumo);
     assert.deepEqual(resumo.parcelas, comEquipe.parcelas);
     const item = await prisma.itemFolhaSalarial.findFirstOrThrow({ where: { folhaId: folha.id, vinculoId: vinculo.id }, include: { compromisso: true } });
@@ -405,6 +422,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       assert.equal(movimentos[1].baixaManual.motivoPerda, "AVARIA");
       assert.equal(movimentos[2].id, inverso.id);
       assert.equal(movimentos[2].reversaoDeId, baixa.id);
+      await conferirSaldo(p, movimentos, await consultar("/estoque/saldos"));
     });
 
     const banco = "Cooperativa " + id;

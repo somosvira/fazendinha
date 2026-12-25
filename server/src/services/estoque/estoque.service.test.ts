@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
+import { SEM_VINCULO } from "../../lib/ids.js";
 import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({
@@ -532,57 +533,94 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
 });
 
 describe("listarSaldos", () => {
+  const mov = (tipo: string, quantidade: string, propriedadeId: number | null = 1) => ({
+    tipo, propriedadeId, _sum: { quantidade: new Prisma.Decimal(quantidade) }, _max: { data: new Date("2026-01-10") },
+  });
+  const produtoMl = (movimentos: ReturnType<typeof mov>[] = [], materialGenetico: { id: string } | null = null) => ({
+    id: uid(3), nome: "Ivermectina", unidade: "ML", minimoEstoque: null, categoria: null, centrosCusto: [], materialGenetico, movimentos,
+  });
+  function prepararProdutos(produtos: ReturnType<typeof produtoMl>[]) {
+    mocks.produtoFindMany.mockResolvedValue(produtos.map(({ movimentos: _, ...produto }) => produto));
+    mocks.movGroupBy.mockResolvedValue(produtos.flatMap(p => p.movimentos.map(m => ({ ...m, produtoId: p.id }))));
+  }
+
   it("lista produtos ativos mesmo antes da primeira entrada, sem incluir serviços sem estoque", async () => {
-    mocks.produtoFindMany.mockResolvedValue([]);
+    prepararProdutos([produtoMl()]);
     await listarSaldos({ propriedadeId: 2 });
     expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, OR: [
       { movimentos: { some: { propriedadeId: 2 } } }, { servico: false },
     ] });
-    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
+    expect(mocks.movGroupBy.mock.calls[0][0].where).toEqual({ produtoId: { in: [uid(3)] }, data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
   });
 
   it("saldo físico de um sítio selecionado usa o estoque da fazenda; histórico usa o sítio do fato", async () => {
     mocks.modoEstoque.mockResolvedValue("UNICO");
-    mocks.produtoFindMany.mockResolvedValue([]);
+    prepararProdutos([produtoMl()]);
     mocks.movFindMany.mockResolvedValue([]);
     await listarSaldos({ propriedadeId: 2 });
-    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true });
+    expect(mocks.movGroupBy.mock.calls[0][0].where).toEqual({ produtoId: { in: [uid(3)] }, data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true });
     await listarMovimentos({ propriedadeId: 2 });
     expect(mocks.movFindMany.mock.calls[0][0].where.AND).toContainEqual({ propriedadeId: 2 });
   });
 
   it("sítio principal inclui movimentos sem propriedade (existência e saldo)", async () => {
-    mocks.produtoFindMany.mockResolvedValue([]);
+    prepararProdutos([produtoMl()]);
     await listarSaldos({ propriedadeId: 1 });
     const principal = { OR: [{ propriedadeId: 1 }, { propriedadeId: null }] };
     expect(mocks.produtoFindMany.mock.calls[0][0].where.OR).toContainEqual({ movimentos: { some: principal } });
-    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...principal });
+    expect(mocks.movGroupBy.mock.calls[0][0].where).toEqual({ produtoId: { in: [uid(3)] }, data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...principal });
   });
 
   it("consolidado lista produto com movimento em qualquer sítio e mantém o filtro de uso", async () => {
-    mocks.produtoFindMany.mockResolvedValue([]);
+    prepararProdutos([]);
     await listarSaldos({ propriedadeId: null, uso: "genetico" });
     expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, movimentos: { some: {} }, usoGenetico: true });
+    expect(mocks.movGroupBy).not.toHaveBeenCalled();
   });
 
-  const mov = (tipo: string, quantidade: string, valorTotal: string) => ({ tipo, quantidade: new Prisma.Decimal(quantidade), valorTotal: new Prisma.Decimal(valorTotal), data: new Date("2026-01-10") });
-  const produtoMl = (movimentos: unknown[], materialGenetico: { id: string } | null = null) => ({ id: uid(3), nome: "Ivermectina", unidade: "ML", minimoEstoque: null, categoria: null, centrosCusto: [], materialGenetico, movimentos });
+  it.each([
+    [SEM_VINCULO, { none: {} }],
+    [uid(11), { some: { centroCustoId: uid(11) } }],
+  ] as const)("limita os saldos ao centro %s antes de carregar movimentos, lotes e custos", async (centroCustoId, filtro) => {
+    prepararProdutos([]);
+    expect(await listarSaldos({ centroCustoId, propriedadeId: 1 })).toEqual([]);
+    expect(mocks.produtoFindMany.mock.calls[0][0].where.centrosCusto).toEqual(filtro);
+    expect(mocks.movGroupBy).not.toHaveBeenCalled();
+    expect(mocks.queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("agrega uma única vez por produto, sítio e tipo, preservando ajustes com sinal e soma zero", async () => {
+    prepararProdutos([
+      produtoMl([mov("ENTRADA", "65.1"), mov("SAIDA", "15.05"), mov("AJUSTE", "-10.05")]),
+      { ...produtoMl([mov("AJUSTE", "0")]), id: uid(4) },
+    ]);
+    const [primeiro, zerado] = await listarSaldos({ propriedadeId: 1 });
+    expect(primeiro).toMatchObject({ saldo: 40, temMovimentacao: true });
+    expect(zerado).toMatchObject({ saldo: 0, temMovimentacao: true });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include).not.toHaveProperty("movimentos");
+    expect(mocks.movFindMany).not.toHaveBeenCalled();
+    expect(mocks.movGroupBy).toHaveBeenCalledOnce();
+    expect(mocks.movGroupBy).toHaveBeenCalledWith(expect.objectContaining({
+      by: ["produtoId", "propriedadeId", "tipo"], _sum: { quantidade: true },
+      where: expect.objectContaining({ produtoId: { in: [uid(3), uid(4)] } }),
+    }));
+  });
 
   it("distingue produto em caixa sem abertura de saldo que chegou a zero, inclusive no consolidado por sítio", async () => {
     const cx = { unidade: "CX", controlePorCaixa: true, minimoEstoque: new Prisma.Decimal(2), avisoReposicao: new Prisma.Decimal(3) };
     const semAbertura = { ...produtoMl([]), ...cx };
-    const zerado = { ...produtoMl([{ ...mov("ENTRADA", "2", "40"), propriedadeId: null }, { ...mov("SAIDA", "2", "40"), propriedadeId: 1 }]), ...cx, id: uid(5) };
-    mocks.produtoFindMany.mockResolvedValue([semAbertura, zerado]);
+    const zerado = { ...produtoMl([mov("ENTRADA", "2", null), mov("SAIDA", "2", 1)]), ...cx, id: uid(5) };
+    prepararProdutos([semAbertura, zerado]);
     const [abertura, contado] = await listarSaldos({ propriedadeId: null });
     expect(abertura).toMatchObject({ saldo: 0, fatorCaixa: "1", controlePorCaixa: true, avisoReposicao: 3, temMovimentacao: false, abaixoMinimo: false, porSitioReposicao: [] });
     expect(contado).toMatchObject({ saldo: 0, fatorCaixa: "1", temMovimentacao: true, abaixoMinimo: true, porSitioReposicao: [{ propriedadeId: 1, saldo: 0 }] });
   });
 
   it("traz a embalagem de contagem resolvida como a compra usa, sem tocar no saldo", async () => {
-    const soro = { ...produtoMl([mov("ENTRADA", "4", "36"), mov("SAIDA", "0.25", "2.25")]), id: uid(3), nome: "Soro", unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null };
-    const racao = { ...produtoMl([mov("ENTRADA", "100", "400")]), id: uid(4), nome: "Ração", unidade: "KG", produtoCatalogo: { apresentacao: null, conteudoEmbalagem: new Prisma.Decimal(25), rotuloEmbalagem: "Saco", unidadeSugerida: "KG", servico: false } };
-    const seringa = { ...produtoMl([mov("ENTRADA", "47", "47")]), id: uid(5), nome: "Seringa", unidade: "UN", produtoCatalogo: null };
-    mocks.produtoFindMany.mockResolvedValue([soro, racao, seringa]);
+    const soro = { ...produtoMl([mov("ENTRADA", "4"), mov("SAIDA", "0.25")]), id: uid(3), nome: "Soro", unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null };
+    const racao = { ...produtoMl([mov("ENTRADA", "100")]), id: uid(4), nome: "Ração", unidade: "KG", produtoCatalogo: { apresentacao: null, conteudoEmbalagem: new Prisma.Decimal(25), rotuloEmbalagem: "Saco", unidadeSugerida: "KG", servico: false } };
+    const seringa = { ...produtoMl([mov("ENTRADA", "47")]), id: uid(5), nome: "Seringa", unidade: "UN", produtoCatalogo: null };
+    prepararProdutos([soro, racao, seringa]);
     const linhas = await listarSaldos({ propriedadeId: 2 });
     expect(mocks.produtoFindMany.mock.calls[0][0].include.produtoCatalogo).toBeTruthy();
     expect(linhas[0]).toMatchObject({ saldo: 3.75, conteudoEmbalagem: "1", rotuloEmbalagem: "Frasco", embalagem: { conteudo: "1000", unidadeConteudo: "ML", rotulo: "Frasco", origem: "fazenda" } });
@@ -592,20 +630,20 @@ describe("listarSaldos", () => {
 
   it("no consolidado por sítio a embalagem acompanha o saldo somado e o de cada sítio", async () => {
     const soro = { ...produtoMl([]), unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null,
-      movimentos: [{ ...mov("ENTRADA", "4", "36"), propriedadeId: 1 }, { ...mov("ENTRADA", "2", "18"), propriedadeId: 2 }, { ...mov("SAIDA", "0.5", "4.5"), propriedadeId: 2 }] };
-    mocks.produtoFindMany.mockResolvedValue([soro]);
+      movimentos: [mov("ENTRADA", "4", 1), mov("ENTRADA", "2", 2), mov("SAIDA", "0.5", 2)] };
+    prepararProdutos([soro]);
     const [linha] = await listarSaldos({ propriedadeId: null });
     expect(linha).toMatchObject({ saldo: 5.5, conteudoEmbalagem: "1", porSitio: [{ propriedadeId: 1, saldo: 4 }, { propriedadeId: 2, saldo: 1.5 }] });
   });
 
   it("expõe o vínculo do produto com a identidade genética somente quando permitido", async () => {
-    mocks.produtoFindMany.mockResolvedValue([produtoMl([], { id: uid(8) })]);
+    prepararProdutos([produtoMl([], { id: uid(8) })]);
     expect((await listarSaldos({ propriedadeId: 1 }))[0].materialGeneticoId).toBe(uid(8));
     expect((await listarSaldos({ propriedadeId: 1, materialGeneticoVisivel: false }))[0].materialGeneticoId).toBeNull();
   });
 
   it("valor do saldo usa a base exata (Σvalor ÷ Σquantidade), não o custo médio arredondado × saldo", async () => {
-    mocks.produtoFindMany.mockResolvedValue([produtoMl([mov("ENTRADA", "25000", "11.25")])]);
+    prepararProdutos([produtoMl([mov("ENTRADA", "25000")])]);
     mocks.queryRaw.mockResolvedValue([{ produtoId: uid(3), quantidade: new Prisma.Decimal(25000), valor: new Prisma.Decimal("11.25") }]);
     const [linha] = await listarSaldos({ propriedadeId: 1 });
     expect(linha.saldo).toBe(25000);
@@ -614,8 +652,7 @@ describe("listarSaldos", () => {
   });
 
   it("sem base de custo, valor desconhecido e custoMedio null", async () => {
-    mocks.produtoFindMany.mockResolvedValue([produtoMl([mov("AJUSTE", "10", "0")])]);
-    mocks.movGroupBy.mockResolvedValue([]);
+    prepararProdutos([produtoMl([mov("AJUSTE", "10")])]);
     const [linha] = await listarSaldos({ propriedadeId: 1 });
     expect(linha).toMatchObject({ saldo: 10, custoMedio: null, valor: null });
   });

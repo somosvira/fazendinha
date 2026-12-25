@@ -3,7 +3,7 @@ import { prisma } from "../../db.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { modoEstoque } from "./configuracao.js";
 import { filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
-import { EstoqueError, obterBaseCusto, statusSaldoEstoque } from "./estoque.js";
+import { EstoqueError, obterBaseCusto, statusSaldoEstoque, totaisFisicosPorProduto } from "./estoque.js";
 import { custoMedioDaBase } from "./estoque.calc.js";
 import { consultarSaldosLotes, resumirDisponibilidadeProduto } from "./disponibilidade.js";
 import { hojeFazendaDate } from "../pecuaria/rebanho/regras.js";
@@ -23,11 +23,8 @@ export async function detalheProduto(produtoId: string, propriedadeId: number | 
   const filtroEstoque = await filtroMovimentoEstoque(prisma, propriedadeId, modo);
   const inicioConsumo = new Date(data);
   inicioConsumo.setUTCDate(inicioConsumo.getUTCDate() - 29);
-  const [movimentos, base, lotes, saldosLotes, sitios, genetica, consumo] = await Promise.all([
-    prisma.movimentoEstoque.findMany({
-      where: { produtoId, status: statusSaldoEstoque, ...filtroEstoque, data: { lte: data } },
-      select: { tipo: true, quantidade: true, propriedadeId: true, data: true },
-    }),
+  const [totaisFisicos, base, lotes, saldosLotes, sitios, genetica, consumo] = await Promise.all([
+    totaisFisicosPorProduto(prisma, [produtoId], filtroEstoque, data),
     obterBaseCusto(prisma, produtoId, propriedadeId, data),
     listarPartidas(produtoId, propriedadeId, data),
     consultarSaldosLotes(prisma, produto.rastrearPartidas ? [produtoId] : [], escopo),
@@ -46,6 +43,7 @@ export async function detalheProduto(produtoId: string, propriedadeId: number | 
       _sum: { quantidade: true },
     }),
   ]);
+  const movimentos = totaisFisicos.get(produtoId) ?? [];
   const { saldoFisico: saldo, porSitioReposicao, ...disponibilidade } =
     resumirDisponibilidadeProduto(produto, movimentos, saldosLotes.get(produtoId) ?? [], escopo, base?.quantidade);
   const sitiosAtivos = new Set(sitios?.map(s => s.id));
