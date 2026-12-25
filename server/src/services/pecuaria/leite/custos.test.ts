@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { carregarFontesCustoTx } from "../custos/custos.js";
-import { consultarCustosLeiteTx } from "./custos.js";
+import { consultarCustosLeiteTx, consultarCustosLeiteConsolidadoTx } from "./custos.js";
 import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
 import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
 import { consultaCustosLeiteSchema } from "./custos.schemas.js";
@@ -97,7 +97,7 @@ describe("consulta do custo por litro", () => {
   it("usa população das folhas autorizadas e os componentes originais em uma carga", async () => {
     const r = await consultarCustosLeiteTx(prisma, 3, periodo, true);
     expect(carregarFontesCustoTx).toHaveBeenCalledWith(prisma, 3, {
-      animalIds: [animalId],
+      animalIds: [animalId], periodoFatos: periodo, incluirDiariasDoGrupo: true, fechamentosSobrepostos: true,
     });
     expect(r.consolidado.custoPorLitro).toBe("1.50");
     expect(r.coberturaPeriodo.completa).toBe(true);
@@ -106,6 +106,35 @@ describe("consulta do custo por litro", () => {
         where: expect.objectContaining({ propriedadeId: 3 }),
       }),
     );
+  });
+  it("conta e carrega só a vaca pedida, mesmo se todo o sítio ultrapassar o limite de 50 mil medições", async () => {
+    vi.mocked(prisma.medicaoLeite.count).mockImplementationOnce((async (q: Prisma.MedicaoLeiteCountArgs) =>
+      q.where?.participante ? 1 : 50001) as never);
+    const r = await consultarCustosLeiteTx(prisma, 3, { ...periodo, animalId }, true);
+    expect(r.consolidado.custoPorLitro).toBe("1.50");
+    expect(prisma.medicaoLeite.count).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ participante: expect.objectContaining({ animalId }), sessao: { dia: expect.objectContaining({ propriedadeId: 3 }) } }),
+    }));
+    expect(prisma.diaProducaoLeite.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({ participantes: expect.objectContaining({ where: expect.objectContaining({ animalId }) }) }),
+    }));
+  });
+  it("consulta a vaca no consolidado sem exigir participação em todos os sítios", async () => {
+    const tx = { ...prisma, propriedade: { findMany: async () => [{ id: 3, nome: "Leite" }, { id: 4, nome: "Recria" }] } };
+    vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValueOnce([dia()]).mockResolvedValueOnce([]);
+    const r = await consultarCustosLeiteConsolidadoTx(tx as unknown as Prisma.TransactionClient, { ...periodo, animalId }, true);
+    expect(r.consolidado.custoPorLitro).toBe("1.50");
+    expect(r.porSitio.map(s => s.propriedadeId)).toEqual([3]);
+    expect(carregarFontesCustoTx).toHaveBeenCalledTimes(1);
+    vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValue([]);
+    await expect(consultarCustosLeiteConsolidadoTx(tx as unknown as Prisma.TransactionClient, { ...periodo, animalId }, true))
+      .rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
+  });
+  it("mantém a produção de cada vaca no recorte da natureza escolhida, sem ratear valor", async () => {
+    const r = await consultarCustosLeiteTx(prisma, 3, { ...periodo, natureza: "COLOSTRO" }, true);
+    expect(r.consolidado.producao.litros).toBeNull();
+    expect(r.animais[0]).toMatchObject({ producao: { litros: null, medidas: 0 }, custoPorLitro: null });
+    expect(r.animais[0].motivos).toContain("NATUREZA_SEM_VINCULO");
   });
   it("não divide o custo do período apenas pelos dias que têm folha", async () => {
     const r = await consultarCustosLeiteTx(

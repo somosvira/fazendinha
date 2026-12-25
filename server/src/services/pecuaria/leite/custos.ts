@@ -1,3 +1,4 @@
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
 import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -20,6 +21,14 @@ export async function consultarCustosLeiteTx(
   input: ConsultaCustosLeite,
   verValores: boolean,
 ) {
+  const resultado = await apurarCustosSitioTx(tx, propriedadeId, input, verValores);
+  if (!resultado) throw semParticipacao();
+  return resultado;
+}
+
+const semParticipacao = () => new RebanhoError("NAO_ENCONTRADO", "Animal sem participação nas folhas deste sítio e período");
+
+async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: number, input: ConsultaCustosLeite, verValores: boolean) {
   const filtro = consultaCustosLeiteSchema.parse(input);
   const recorte = {
     propriedadeId,
@@ -28,9 +37,10 @@ export async function consultarCustosLeiteTx(
       lte: new Date(filtro.fim),
     },
   };
+  const participante = { excluidoEm: null, ...(filtro.animalId ? { animalId: filtro.animalId } : {}) };
   // Evita materializar um ano inteiro de células em memória no Worker.
   const quantidadeCelulas = await tx.medicaoLeite.count({
-    where: { sessao: { dia: recorte } },
+    where: { sessao: { dia: recorte }, participante },
   });
   if (quantidadeCelulas > 50_000)
     throw new RebanhoError(
@@ -43,14 +53,21 @@ export async function consultarCustosLeiteTx(
       configuracao: { include: { ordenhas: { orderBy: { ordem: "asc" } } } },
       sessoes: { orderBy: { ordem: "asc" } },
       participantes: {
-        include: { medicoes: { include: { origensEstoque: { where: { ativo: true }, include: { entrada: { include: { classificacoes: { orderBy: { versao: "desc" }, take: 1 } } } } } } } },
+        where: participante,
+        include: { medicoes: { include: { origensEstoque: {
+          where: { ativo: true },
+          select: { entrada: { select: {
+            status: true,
+            classificacoes: { orderBy: { versao: "desc" }, take: 1, select: { natureza: true } },
+          } } },
+        } } } },
         orderBy: [{ brinco: "asc" }, { animalId: "asc" }],
       },
     },
     orderBy: { dataOperacional: "asc" },
   });
-  // Esta consulta usa apenas medições e população. Os vínculos físicos não participam
-  // do cálculo nem são expostos no relatório; evita carregar snapshots de estoque.
+  // Só o quadro por natureza usa a classificação da entrada. A folha de custos
+  // não precisa de snapshots, movimentos financeiros ou dados do produto.
   const folhas = dias.map((dia) =>
     folhaLeiteDTO({
       ...dia,
@@ -73,11 +90,7 @@ export async function consultarCustosLeiteTx(
   const todosAnimais = [
     ...new Set([...folhas.flatMap((f) => f.animais.map((a) => a.animalId)), ...populacaoPeriodo.flatMap(d => d.elegiveis)]),
   ];
-  if (filtro.animalId && !todosAnimais.includes(filtro.animalId))
-    throw new RebanhoError(
-      "NAO_ENCONTRADO",
-      "Animal sem participação nas folhas deste sítio e período",
-    );
+  if (filtro.animalId && !todosAnimais.includes(filtro.animalId)) return null;
   const animalIds = filtro.animalId ? [filtro.animalId] : todosAnimais;
   if (animalIds.length > 2000)
     throw new RebanhoError(
@@ -86,15 +99,11 @@ export async function consultarCustosLeiteTx(
     );
   const periodo = { inicio: filtro.inicio, fim: filtro.fim };
   const fontes = animalIds.length
-    ? await carregarFontesCustoTx(tx, propriedadeId, { animalIds })
+    ? await carregarFontesCustoTx(tx, propriedadeId, {
+      animalIds, periodoFatos: periodo, incluirDiariasDoGrupo: true, fechamentosSobrepostos: true,
+    })
     : [];
-  const porAnimal = new Map<string, (typeof folhas)[number]["animais"]>();
-  for (const folha of folhas)
-    for (const animal of folha.animais) {
-      const registros = porAnimal.get(animal.animalId) ?? [];
-      registros.push(animal);
-      porAnimal.set(animal.animalId, registros);
-    }
+  const porAnimal = agruparPorAnimal(folhas.flatMap(f => f.animais));
   const producao = animalIds.map((animalId) => ({
     animalId,
     producao: resumirProducao(
@@ -105,8 +114,12 @@ export async function consultarCustosLeiteTx(
       ),
     ),
   }));
-  const finalidades = await tx.finalidadeAnimal.findMany({ where: { animalId: { in: animalIds } } });
-  const baixas = await tx.baixaAnimal.findMany({ where: { animalId: { in: animalIds }, estornadaEm: null } });
+  const finalidades = animalIds.length ? await tx.finalidadeAnimal.findMany({
+    where: { animalId: { in: animalIds } }, select: { id: true, animalId: true, aptidao: true, desde: true, ate: true },
+  }) : [];
+  const baixas = animalIds.length ? await tx.baixaAnimal.findMany({
+    where: { animalId: { in: animalIds }, estornadaEm: null }, select: { id: true, animalId: true, data: true, destinoFechadoId: true },
+  }) : [];
   const animaisFinalidadePendente = [...new Set(folhas.flatMap(f => f.animais.filter(a => a.finalidade.estado !== "COMPROVADA").map(a => a.animalId)))];
   const componentes = fontes.flatMap(componentesDaFonte);
   const resultado = calcularCustosLeite({
@@ -125,7 +138,7 @@ export async function consultarCustosLeiteTx(
     },
     verValores,
   });
-  const informados = new Set(folhas.map((f) => f.dataOperacional));
+  const populacoes = new Map(populacaoPeriodo.map(d => [d.data, d]));
   const porData = new Map(folhas.map((f) => [f.dataOperacional, f]));
   const ritmo: {
     data: string;
@@ -142,8 +155,8 @@ export async function consultarCustosLeiteTx(
     instante += 86400000
   ) {
     const data = new Date(instante).toISOString().slice(0, 10);
-    const populacao = populacaoPeriodo.find(d => d.data === data)!;
-    if (!informados.has(data) && populacao.estado !== "SEM_ANIMAIS_ELEGIVEIS") diasSemFolha.push(data);
+    const populacao = populacoes.get(data)!;
+    if (!porData.has(data) && populacao.estado !== "SEM_ANIMAIS_ELEGIVEIS") diasSemFolha.push(data);
     const folha = porData.get(data);
     if (!folha) {
       ritmo.push({
@@ -200,14 +213,19 @@ export async function consultarCustosLeiteTx(
           ...resumo,
           custoPorLitro: null,
           situacao: verValores ? ("NAO_APURADO" as const) : ("OCULTO" as const),
-          motivos: [...resumo.motivos, ...(diasSemFolha.length ? ["DIAS_SEM_FOLHA" as const] : []), ...(coberturaPeriodo.diasFinalidadePendente.length ? ["FINALIDADE_PRODUCAO_PENDENTE" as const] : [])],
+          motivos: [...new Set([
+            ...resumo.motivos,
+            ...(diasSemFolha.length ? ["DIAS_SEM_FOLHA" as const] : []),
+            ...(coberturaPeriodo.diasFinalidadePendente.length ? ["FINALIDADE_PRODUCAO_PENDENTE" as const] : []),
+            ...(!diasSemFolha.length && !coberturaPeriodo.diasFinalidadePendente.length ? ["PRODUCAO_PARCIAL" as const] : []),
+          ])],
         };
   let consolidado = comCobertura(resultado.consolidado);
   if (!filtro.animalId && diasGerais.size) {
     const individuais = folhas.filter(f => !diasGerais.has(f.dataOperacional)).flatMap(f => f.animais.flatMap(a => a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId)));
     const producao = resumirProducao([...individuais, ...linhasGerais]);
     const populacaoConferida = [...diasGerais].every(data => {
-      const populacao = populacaoPeriodo.find(p => p.data === data);
+      const populacao = populacoes.get(data);
       if (!populacao || populacao.pendentes.length || populacao.potenciais.length) return false;
       const esperados = populacao.elegiveis;
       const sessoes = dias.find(d => d.dataOperacional.toISOString().slice(0,10) === data)!.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId);
@@ -223,14 +241,15 @@ export async function consultarCustosLeiteTx(
     consolidado = { ...resultado.consolidado, producao, motivos, custoPorLitro: verValores && !motivos.length && resultado.consolidado.custos.totalConhecido != null && producao.litros != null && producao.litros > 0 ? new Prisma.Decimal(resultado.consolidado.custos.totalConhecido).div(producao.litros).toFixed(2) : null, situacao: !verValores ? "OCULTO" : motivos.length ? "NAO_APURADO" : "APURADO" };
   }
   const naturezas = ["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO", "A_CLASSIFICAR"] as const;
-  const medidasIndividuais = dias.filter(d => filtro.animalId || d.configuracao.fonteProducao !== "GERAL").flatMap(d =>
+  const medidasIndividuais = dias.filter(d => filtro.animalId || filtro.natureza || d.configuracao.fonteProducao !== "GERAL").flatMap(d =>
     d.participantes.filter(a => !a.excluidoEm && (!filtro.animalId || a.animalId === filtro.animalId)).flatMap(a =>
       a.medicoes.filter(m => !filtro.posicaoId || d.sessoes.some(s => s.id === m.sessaoId && s.posicaoId === filtro.posicaoId)).map(m => {
         const declaradas = new Set((m.origensEstoque ?? []).filter(o => o.entrada.status === "CONFIRMADA").map(o => o.entrada.classificacoes[0]?.natureza ?? "NAO_INFORMADA"));
         const natureza = declaradas.size === 1 ? [...declaradas][0] : "NAO_INFORMADA";
-        return { data: d.dataOperacional.toISOString().slice(0, 10), estado: m.estado, litros: m.litros?.toNumber() ?? null, natureza: natureza === "NAO_INFORMADA" ? "A_CLASSIFICAR" : natureza };
+        return { animalId: a.animalId, data: d.dataOperacional.toISOString().slice(0, 10), estado: m.estado, litros: m.litros?.toNumber() ?? null, natureza: natureza === "NAO_INFORMADA" ? "A_CLASSIFICAR" : natureza };
       })));
-  const producaoClassificada = [...medidasIndividuais, ...linhasGerais];
+  const medidasDaNatureza = agruparPorAnimal(medidasIndividuais.filter(m => m.natureza === filtro.natureza));
+  const producaoClassificada = [...medidasIndividuais.filter(m => filtro.animalId || !diasGerais.has(m.data)), ...linhasGerais];
   const porNatureza = naturezas.filter(n => !filtro.natureza || filtro.natureza === n).map(natureza => ({
     natureza, producao: resumirProducao(producaoClassificada.filter(l => l.natureza === natureza)),
     custoTotal: null, custoPorLitro: null, situacao: verValores ? "NAO_APURADO" as const : "OCULTO" as const,
@@ -244,12 +263,13 @@ export async function consultarCustosLeiteTx(
     situacao: verValores ? "NAO_APURADO" : "OCULTO", motivos: [...consolidado.motivos, "NATUREZA_SEM_VINCULO"],
   };
   const consolidados = resultado.consolidado.custos.componentes;
+  const porChave = new Map(consolidados.map(c => [c.chave, c]));
   const porClassificacao = filtro.natureza ? [] : [...new Set(consolidados.map(c => c.finalidade))].map(finalidade => {
     const chaves = new Set(consolidados.filter(c => c.finalidade === finalidade).map(c => c.chave));
     // Valores são reconstruídos das fontes originais somente para componentes já
     // validados pelo motor temporal, conservando custos sem valor como pendentes.
     const linhas = componentes.filter(c => chaves.has(c.chave)).map(c => {
-      const validado = consolidados.find(v => v.chave === c.chave)!;
+      const validado = porChave.get(c.chave)!;
       return { ...c, estado: validado.estado, valor: validado.valor === null ? null : new Prisma.Decimal(validado.valor) };
     });
     return { finalidade, custos: consolidarCustos(linhas, verValores) };
@@ -269,10 +289,15 @@ export async function consultarCustosLeiteTx(
     }) : ritmo,
     animais: resultado.animais.map((a) => {
       const identificacao = porAnimal.get(a.animalId)?.[0];
+      const resumo = individual(comCobertura(a));
       return {
         ...a,
-        ...individual(comCobertura(a)),
-        ...(filtro.natureza ? { custoPorLitro: null, situacao: verValores ? "NAO_APURADO" as const : "OCULTO" as const, custos: { ...a.custos, totalConhecido: null, componentes: [] }, motivos: [...a.motivos, "NATUREZA_SEM_VINCULO" as const] } : {}),
+        ...resumo,
+        ...(filtro.natureza ? {
+          producao: resumirProducao(medidasDaNatureza.get(a.animalId) ?? []),
+          custoPorLitro: null, situacao: verValores ? "NAO_APURADO" as const : "OCULTO" as const,
+          custos: { ...a.custos, totalConhecido: null, componentes: [] }, motivos: [...resumo.motivos, "NATUREZA_SEM_VINCULO" as const],
+        } : {}),
         brinco: identificacao?.brinco ?? null,
         nome: identificacao?.nome ?? null,
       };
@@ -318,7 +343,11 @@ function somarCustos(partes: CustosResumo[], verValores: boolean): CustosResumo 
 export async function consultarCustosLeiteConsolidadoTx(tx: Prisma.TransactionClient, input: ConsultaCustosLeite, verValores: boolean) {
   const sitios = await tx.propriedade.findMany({ where: { ativo: true }, select: { id: true, nome: true }, orderBy: [{ principal: "desc" }, { nome: "asc" }] });
   const resultados: Array<{ sitio: { id: number; nome: string }; r: ResultadoCustosSitio }> = [];
-  for (const sitio of sitios) resultados.push({ sitio, r: await consultarCustosLeiteTx(tx, sitio.id, input, verValores) });
+  for (const sitio of sitios) {
+    const r = await apurarCustosSitioTx(tx, sitio.id, input, verValores);
+    if (r) resultados.push({ sitio, r });
+  }
+  if (input.animalId && !resultados.length) throw semParticipacao();
   return combinarCustosSitios(resultados, verValores);
 }
 /** Combinação pura dos resultados por sítio (exportada para teste). */
@@ -326,11 +355,12 @@ export function combinarCustosSitios(todos: Array<{ sitio: { id: number; nome: s
   // Sítio sem leite e sem custo no período (ex.: só cria ou recria) não participa da soma: o
   // "sem volume" dele não pode travar o custo por litro da fazenda. Continua listado em porSitio.
   const comAtividade = todos.filter(({ r: { consolidado: c } }) => c.producao.esperadas > 0 || (c.producao.litros ?? 0) > 0
+    || c.animaisSemComponentes.length > 0 || c.motivos.includes("FINALIDADE_PRODUCAO_PENDENTE")
     || c.custos.totalConhecido !== null || c.custos.componentes.length > 0 || c.custos.componentesPendentes > 0);
   const resultados = comAtividade.length ? comAtividade : todos;
   const resumos = resultados.map(x => x.r.consolidado);
   const producao = resumos.reduce((s, r) => ({
-    litros: r.producao.litros === null ? s.litros : (s.litros ?? 0) + r.producao.litros,
+    litros: r.producao.litros === null ? s.litros : D(s.litros ?? 0).plus(r.producao.litros).toNumber(),
     esperadas: s.esperadas + r.producao.esperadas, medidas: s.medidas + r.producao.medidas, naoOrdenhadas: s.naoOrdenhadas + r.producao.naoOrdenhadas,
     resolvidas: s.resolvidas + r.producao.resolvidas, pendentes: s.pendentes + r.producao.pendentes,
     completa: s.completa && (r.producao.completa || r.producao.esperadas === 0),

@@ -1,3 +1,4 @@
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
 import type { Prisma } from "@prisma/client";
 import {
   calcularContextoAnimalNaData,
@@ -9,16 +10,6 @@ type LeitorContextoAnimal = Pick<Prisma.TransactionClient,
   "animal" | "partoAnimal" | "tentativaReprodutiva" | "lactacaoAnimal" | "gestacaoAnimal"
   | "localizacaoAnimal" | "avaliacaoReprodutiva" | "situacaoInicialReprodutiva"
 >;
-
-function agruparPorAnimal<T extends { animalId: string }>(fatos: readonly T[]): Map<string, T[]> {
-  const grupos = new Map<string, T[]>();
-  for (const fato of fatos) {
-    const grupo = grupos.get(fato.animalId);
-    if (grupo) grupo.push(fato);
-    else grupos.set(fato.animalId, [fato]);
-  }
-  return grupos;
-}
 
 /**
  * Leitura clínica em lote. O chamador deve autorizar os animais na localização da data

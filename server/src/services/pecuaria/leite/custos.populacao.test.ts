@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FonteCusto } from "../custos/custos.calc.js";
 import { consultarCustosLeiteTx } from "./custos.js";
 const fontes = vi.hoisted(() => vi.fn());
+vi.mock("../../../env.js", async (original) => ({
+  env: { ...(await original<typeof import("../../../env.js")>()).env, NUTRICAO_MENSAL_ENABLED: true },
+}));
+vi.mock("./nutricao.js", () => ({ consultarFornecimentosNutricionaisTx: async () => new Map() }));
 vi.mock("../../../db.js", () => ({ prisma: {} }));
 vi.mock("../custos/custos.js", () => ({ carregarFontesCustoTx: fontes }));
 const data = "2026-10-01", periodo = { inicio: data, fim: data }, d = (s: string) => new Date(s);
@@ -34,11 +38,40 @@ describe("população efetiva de custo usa a mesma folha e a lactação históri
     expect(r.animais.map(a => a.animalId)).toEqual(["vaca"]);
     expect(r.coberturaPeriodo.completa).toBe(true);
     expect(r.consolidado).toMatchObject({ custos: { totalConhecido: "20.00" }, custoPorLitro: "2.00", motivos: [] });
-    expect(fontes).toHaveBeenCalledWith(tx, 3, { animalIds: ["vaca"] });
+    expect(fontes).toHaveBeenCalledWith(tx, 3, { animalIds: ["vaca"], periodoFatos: periodo, fechamentosSobrepostos: true, incluirDiariasDoGrupo: true });
   });
   it("preserva a inclusão explícita sem lactação como produtor conciliado", async () => {
     const r = await consultarCustosLeiteTx(banco(true).tx, 3, periodo, true);
     expect(r.animais.map(a => a.animalId)).toEqual(["vaca", "bezerra"]);
     expect(r.consolidado).toMatchObject({ custos: { totalConhecido: "220.00" }, producao: { litros: 12 }, custoPorLitro: "18.33" });
+  });
+});
+
+
+it("inclui o consumo diário efetivado sem transferir à vaca a parcela do restante do lote", async () => {
+  const servico = await vi.importActual<typeof import("../custos/custos.js")>("../custos/custos.js");
+  fontes.mockImplementationOnce(servico.carregarFontesCustoTx);
+  const vazio = () => ({ findMany: vi.fn().mockResolvedValue([]) });
+  const db = {
+    ...banco().db, tentativaReprodutiva: vazio(), aplicacaoProduto: vazio(), exameAnimal: vazio(),
+    participacaoProtocolo: vazio(), manejoAnimal: vazio(), fechamentoConsumo: vazio(),
+    consumoDiario: { findMany: vi.fn().mockResolvedValue([{
+      data: d(data), situacao: "EFETIVADO",
+      participantes: [vaca, bezerra].map(a => ({ animalId: a.id, id: "p-" + a.id, classificacaoCusto: null })),
+      itens: [{ id: "i", produtoId: "racao", nome: "Ração", unidade: "kg", confirmada: "8", custoLiquido: "40.00", movimentos: [] }],
+    }]) },
+  };
+  const r = await consultarCustosLeiteTx(db as unknown as Prisma.TransactionClient, 3, periodo, true);
+  expect(r.consolidado).toMatchObject({ custos: { totalConhecido: "20.00" }, custoPorLitro: "2.00", motivos: [] });
+  expect(r.animais).toMatchObject([{ animalId: "vaca", custoPorLitro: "2.00" }]);
+  const ate = d("2026-10-02");
+  expect(db.consumoDiario.findMany.mock.calls[0][0].where).toMatchObject({
+    mes: { propriedadeId: 3 }, situacao: "EFETIVADO", data: { gte: d(data), lt: ate },
+    participantes: { some: { animalId: { in: ["vaca"] } } },
+  });
+  expect(db.tentativaReprodutiva.findMany.mock.calls[0][0].where).toMatchObject({ propriedadeId: 3, data: { gte: d(data), lt: ate } });
+  // Um fechamento que cruza outubro não pode sumir apenas por terminar em novembro.
+  expect(db.fechamentoConsumo.findMany.mock.calls[0][0].where).toMatchObject({
+    propriedadeId: 3, status: "CONFIRMADO", inicio: { lt: ate }, fim: { gte: d(data) },
   });
 });

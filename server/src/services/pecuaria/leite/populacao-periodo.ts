@@ -1,3 +1,4 @@
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
 import type { Prisma } from "@prisma/client";
 import { contextoAnimalLeite, lactacaoVigenteLeite } from "./populacao.calc.js";
 import { resolverFinalidadeLeite } from "./finalidade.calc.js";
@@ -7,9 +8,17 @@ export type EstadoPopulacaoLeite = "ELEGIVEIS" | "SEM_ANIMAIS_ELEGIVEIS" | "FINA
 export async function consultarPopulacaoPeriodoLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number, inicio: string, fim: string, animalId?: string) {
   const animais = await tx.animal.findMany({ where: { sexo: "F", ...(animalId ? { id: animalId } : {}),
     localizacoes: { some: { propriedadeId, desde: { lte: new Date(fim) }, OR: [{ ate: null }, { ate: { gte: new Date(inicio) } }] } } },
-    include: { destinos: true, localizacoes: true, baixas: { where: { estornadaEm: null } } } });
-  const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animais.map(a => a.id) } } });
-  const porAnimal = new Map(animais.map(a => [a.id, lactacoes.filter(l => l.animalId === a.id)]));
+    select: {
+      id: true, sexo: true, brinco: true, nome: true, dataNascimento: true, dataEntrada: true,
+      destinos: { select: { id: true, aptidao: true, desde: true, ate: true } },
+      localizacoes: { select: { id: true, propriedadeId: true, desde: true, ate: true } },
+      baixas: { where: { estornadaEm: null }, select: { id: true, data: true, destinoFechadoId: true, localizacaoFechadaId: true } },
+    } });
+  const lactacoes = animais.length ? await tx.lactacaoAnimal.findMany({
+    where: { animalId: { in: animais.map(a => a.id) }, inicio: { lte: new Date(fim) } },
+    select: { id: true, animalId: true, inicio: true, encerradaEm: true },
+  }) : [];
+  const porAnimal = agruparPorAnimal(lactacoes);
   const dias = [];
   for (let t = Date.parse(inicio); t <= Date.parse(fim); t += 86400000) {
     const data = new Date(t), elegiveis: string[] = [], potenciais: string[] = [], pendentes: string[] = [];
@@ -21,7 +30,7 @@ export async function consultarPopulacaoPeriodoLeiteTx(tx: Prisma.TransactionCli
         if (["FINALIDADE_AUSENTE", "FINALIDADE_CONFLITANTE"].includes(finalidade.codigo)) pendentes.push(animal.id);
         continue;
       }
-      const proprias = porAnimal.get(animal.id)!;
+      const proprias = porAnimal.get(animal.id) ?? [];
       if (!proprias.some(l => lactacaoVigenteLeite(l, data))) {
         // Uma lactação desconhecida pode ser conciliada por inclusão explícita.
         // Sem essa conferência não é possível provar um dia vazio.
