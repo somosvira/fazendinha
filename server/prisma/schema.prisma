@@ -4233,7 +4233,6 @@ model ProgramacaoRetiradaLeite {
 
   @@unique([propriedadeId, vigenteDesde])
   @@unique([propriedadeId, versao])
-  @@index([propriedadeId, vigenteDesde])
   @@schema("pecuaria")
 }
 
