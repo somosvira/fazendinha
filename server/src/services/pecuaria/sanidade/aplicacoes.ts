@@ -113,7 +113,7 @@ async function validarServico(tx: Prisma.TransactionClient, id: string, propried
 
 export { obterSaldo } from "../consumo.js";
 
-async function prepararOrigem(tx: Prisma.TransactionClient, input: AplicacaoInput, data: Date, usuarioId: number | null, previa = false, planejamentoFuturo = false) {
+async function prepararOrigem(tx: Prisma.TransactionClient, input: AplicacaoInput, data: Date, usuarioId: number | null, previa = false) {
   if (input.produtoId) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`produto-usos:${input.produtoId}`}))`;
   const produto = input.produtoId ? await tx.produto.findUnique({ where: { id: input.produtoId } }) : null;
   if (input.produtoId && !produto) erro("Produto não encontrado", "produtoId");

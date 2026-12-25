@@ -23,15 +23,6 @@ vi.mock("./producao-geral-consulta.js", () => ({ linhasProducaoGeralTx: vi.fn(as
 vi.mock("../custos/custos.js", () => ({ carregarFontesCustoTx: vi.fn() }));
 const animalId = "00000000-0000-4000-8000-000000000001";
 const periodo = { inicio: "2026-10-01", fim: "2026-10-01" };
-const resumo = {
-  litros: 600,
-  esperadas: 1,
-  medidas: 1,
-  naoOrdenhadas: 0,
-  pendentes: 0,
-  resolvidas: 1,
-  completa: true,
-};
 function dia(data = periodo.inicio) {
   return {
     id: "dia",

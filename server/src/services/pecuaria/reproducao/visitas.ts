@@ -20,7 +20,6 @@ import { hashFormatoExame } from "../exames/formato-snapshot.js";
 import { TIPO_EXAME_REPRODUTIVO } from "../exames/evidencia-reprodutiva.js";
 import { travarTiposExame } from "../sanidade/exames.js";
 import { regularizarTarefaComumTx, substitutosTarefaComum } from "../protocolos/regularizacao.js";
-import { resolverIdReprodutivoTx } from "../protocolos/reproducao.js";
 import { resolverPapelReprodutivo } from "../rebanho/papel-reprodutivo.calc.js";
 import { eventoRegularizacao, validarSubstitutoTx, substituirEvidenciaAplicacaoTx, listarSubstitutosTx, type RegularizacaoInput } from "./regularizacao.js";
 import { z } from "zod";

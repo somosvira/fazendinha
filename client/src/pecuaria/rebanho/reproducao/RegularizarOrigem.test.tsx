@@ -10,7 +10,7 @@ it("seleciona procedimento legível e envia só vínculo, preservando motivo/cha
   const path="/reproducao/tarefas-iatf/t/regularizacao";
   const mudou=vi.fn().mockResolvedValue(undefined);
   let tentativas=0;
-  vi.mocked(reqV4).mockImplementation(async (url,body)=>{
+  vi.mocked(reqV4).mockImplementation(async (_url,body)=>{
     if(!body) return {itens:[{id:"f",descricao:"13/10/2026 · IA · Matriz 100"}],total:1,pagina:1,porPagina:10};
     if(++tentativas===1) throw new Error("Resposta perdida");
     return {};

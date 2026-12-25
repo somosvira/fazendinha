@@ -63,8 +63,6 @@ export function BuilderEtapasProtocolo<T extends AcaoBuilderEtapas>({ tituloQuad
   const [passoModal, setPassoModal] = useState<0 | 1>(0);
   const [exclusao, setExclusao] = useState<number | "etapa" | null>(null);
   const [manutencao, setManutencao] = useState(false);
-  const [destinoManutencao, setDestinoManutencao] = useState<HTMLElement | null>(null);
-  useEffect(() => { if (quadro) setDestinoManutencao(document.getElementById("manutencao-protocolo")); }, [quadro]);
   const [acaoSelecionada, setAcaoSelecionada] = useState<number | null>(null);
   const antesDaEdicao = useRef<T[]>([]);
   const abrirEdicao = (passo: 0 | 1 = 1) => { antesDaEdicao.current = [...refs.current.itens]; setPassoModal(passo); setEdicaoAberta(true); };

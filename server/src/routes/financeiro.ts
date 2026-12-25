@@ -25,7 +25,6 @@ import { getStorage } from "../lib/storage.js";
 import * as cadastros from "../services/financeiro/cadastros-gerenciais.js";
 import * as produtos from "../services/estoque/produtos.js";
 import { exigeAba, exigePermissao, getUsuario } from "../middleware/permissao.js";
-import { prisma } from "../db.js";
 import { listarOrigemFinanceira } from "../services/pecuaria/sanidade/origem-financeira.js";
 import { pecuariaSomenteLeitura, temArea, temPermissao } from "../services/auth/papeis.js";
 import { apresentarValores, podeVerSalarios, podeVerValores, valoresConta, valoresOperacao, valoresTransacao } from "../services/financeiro/visibilidade.js";

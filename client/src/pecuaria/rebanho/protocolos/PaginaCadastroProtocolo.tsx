@@ -33,7 +33,6 @@ import { caminhoCadastroProtocolo } from "./rotas-cadastro";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { EsqueletoFormulario, EsqueletoLista } from "../../../components/Esqueleto";
 import { SelectCampo } from "@/financeiro/SelectCampo";
-const novaReprodutiva = (): EtapaIatf => ({ chaveEdicao: crypto.randomUUID(), nome: "Aplicação de produto", tipo: "APLICACAO", intervalo: 0, unidade: "DIAS", momento: { nome: "D0", ordem: 1, modoAtendimento: "MANUAL" } });
 const tipoTentativaDaFinalidade = (finalidade: string | null | undefined) => finalidade === "IATF" ? "IA" : finalidade === "TETF" ? "TE" : null;
 function prazoDaTentativa(configuracao: ConfiguracaoAcompanhamentoV2 | null | undefined, publico: "IA" | "TE" | "COBERTURA" | null | undefined) {
   const regra = configuracao?.regras.find(r => r.finalidade === "DIAGNOSTICO" && r.ocorrencia === 1 && r.publico === publico);

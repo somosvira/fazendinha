@@ -6,7 +6,6 @@ import { preverImpactos, revisarImpactoParticipacao } from "../../services/pecua
 import { previaImpactoSchema, confirmacaoImpactoSchema, revisarImpactoSchema } from "../../services/pecuaria/reproducao/impactos.schemas.js";
 import { AlertaError } from "../../services/alertas/erros.js";
 import { paginaSubstitutosTarefa } from "../../services/pecuaria/protocolos/substitutos.js";
-import { referenciasCustoSchema } from "../../services/pecuaria/custos/referencias-planejadas.js";
 import { ValorizacaoError } from "../../services/estoque/valorizacao.calc.js";
 import { regularizacaoSchema } from "../../services/pecuaria/reproducao/schemas.js";
 import { regularizarTarefaSanitaria, substitutosTarefaComum } from "../../services/pecuaria/protocolos/regularizacao.js";
@@ -15,7 +14,7 @@ import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { EstoqueError } from "../../services/estoque/estoque.js";
-import { Prisma, UnidadeMedida } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "../../services/propriedade.js";
 import { getUsuario } from "../../middleware/permissao.js";

@@ -50,7 +50,7 @@ export function AgendaRodadas({ filtrosColunas, filtrosUI, filtros, podeLancar, 
   </section>;
 }
 
-function DetalheRodada({ id, filtros, podeLancar, onFechar, onExecutar, onMudou, onAcao, recarregarToken }: { id: string; filtros: Record<string, string | number | undefined>; podeLancar: boolean; onFechar: () => void; onExecutar: (tarefas: TarefaRodada[]) => void; onMudou: () => void; onAcao: (acao: "adiar" | "dispensar" | "cancelar" | "consultar", tarefa: TarefaRodada) => void; recarregarToken: number }) {
+function DetalheRodada({ id, filtros, podeLancar, onFechar, onExecutar, onMudou, recarregarToken }: { id: string; filtros: Record<string, string | number | undefined>; podeLancar: boolean; onFechar: () => void; onExecutar: (tarefas: TarefaRodada[]) => void; onMudou: () => void; onAcao: (acao: "adiar" | "dispensar" | "cancelar" | "consultar", tarefa: TarefaRodada) => void; recarregarToken: number }) {
   const [rodada, setRodada] = useState<RodadaSanitaria | null>(null);
   const [participantes, setParticipantes] = useState<PaginaSanitaria<ParticipanteRodada> | null>(null);
   const [paginaParticipantes, setPaginaParticipantes] = useState(() => paginaUrl("paginaParticipantes"));

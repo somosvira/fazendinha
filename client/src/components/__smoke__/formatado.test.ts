@@ -1,6 +1,6 @@
 // Prova que o chat renderiza deep-links [rótulo](/caminho?filtros) como botão
 // clicável (chamando onNavegar), e não como texto cru. Cobre o item 1 (client).
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Formatado } from "../ChatWidget";

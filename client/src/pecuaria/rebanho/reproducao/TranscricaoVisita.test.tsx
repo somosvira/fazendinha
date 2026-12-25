@@ -13,8 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Transcricao } from "./TranscricaoVisita";
 import {
   confirmarVisita,
-  listarParticipantesVisita, obterParticipanteVisita,
-  obterSugestoesVisita,
+  listarParticipantesVisita, obterSugestoesVisita,
   salvarRascunhoVisita,
   type AtividadeVisita,
   type Visita,

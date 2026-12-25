@@ -1,4 +1,4 @@
-import { abrirFiltrosConsulta, alterarControle, aplicarFiltrosConsulta } from "../lib/controles.fixture";
+import { abrirFiltrosConsulta, alterarControle } from "../lib/controles.fixture";
 import { alternarPapelParceiro, papelSelecionado } from "./papeis-parceiro.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

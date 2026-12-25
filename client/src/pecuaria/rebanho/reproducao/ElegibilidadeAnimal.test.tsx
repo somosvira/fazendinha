@@ -16,7 +16,6 @@ import {
   corrigirToqueAptidao,
   consultarElegibilidade,
   decidirElegibilidade,
-  anularDecisao,
   type ElegibilidadeNaData,
   listarPoliticas,
   vincularPolitica,

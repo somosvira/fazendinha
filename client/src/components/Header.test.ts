@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { createElement as h, useState } from "react";
-import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
+import { createElement as h } from "react";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { Header } from "./Header";
 import type { User } from "../data/acessos";
 

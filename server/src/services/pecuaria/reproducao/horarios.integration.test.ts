@@ -10,7 +10,7 @@ import { atividadeSchema, confirmacaoVisitaSchema, programacaoSchema } from "./s
 import { carenciaAnimal, criarAplicacao, reconciliarOrigem } from "../sanidade/aplicacoes.js";
 const comBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
 const token = randomUUID().slice(0,8), animais:string[]=[], protocolos:string[]=[], visitas:string[]=[], produtos:string[]=[];
-let sitio:number, materialId:string, tipoId:string, genitorId:string, programaId:string, participanteId:string;
+let sitio:number, materialId:string, tipoId:string, genitorId:string, participanteId:string;
 const data="2026-09-15", chave=()=>randomUUID();
 // Toda preparação e remoção está limitada aos IDs exclusivos desta suíte.
 comBanco("IATF data/hora independentes no banco de desenvolvimento", () => {
@@ -38,7 +38,7 @@ comBanco("IATF data/hora independentes no banco de desenvolvimento", () => {
     return {animalId,programa,participante};
   }
   it("planeja, inicia, aplica e insemina sem horário, mantendo estoque e carência conservadora",async()=>{
-    const c=await criar();programaId=c.programa.id;participanteId=c.participante.id;
+    const c=await criar();participanteId=c.participante.id;
     expect(c.programa.precisaoTemporal).toBe("DIA");
     expect(await iatf.iniciarParticipante(participanteId,sitio,data,null)).toMatchObject({precisaoInicioEfetivo:"DIA",inicioEfetivo:new Date(data)});
     const tarefas=await prisma.tarefaIatf.findMany({where:{participanteId},orderBy:{etapa:"asc"}});

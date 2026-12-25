@@ -191,7 +191,6 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   const coberturaParcial = Object.values(privacidade?.modos ?? config.modosPorPropriedade ?? {}).includes("GASTOS");
   const contasDoSaldo = config.contas.filter(c => c.ativo && c.incluirNoSaldoGeral);
   const saldoGeral = somarSaldos(contasDoSaldo);
-  const instituicoes = Array.from(new Set(config.contas.map(c => c.instituicao).filter((i): i is string => !!i))).sort();
   const contasBase = config.contas.filter(c => {
     const termo = buscaConta.trim().toLocaleLowerCase("pt-BR");
     const correspondeBusca = !termo || [c.nome, c.instituicao, c.identificacao].some(valor => valor?.toLocaleLowerCase("pt-BR").includes(termo));

@@ -26,7 +26,6 @@ import { LinkOperacaoFinanceira } from "./LinkOperacaoFinanceira";
 import { infoReversao } from "./lib/reversao";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
 
-const CAMPO = "mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal";
 
 export type FiltrosExtratoGeral = {
   inicio: string;

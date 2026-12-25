@@ -18,8 +18,6 @@ export type User = {
   dono?: boolean;
 };
 
-export const UPDATED_AT = "04/mai/2026, recebido do BPO";
-
 // Abas do sistema (ordem de exibição na navegação)
 export const ABAS: Aba[] = [
   { id: "dashboard", label: "Visão geral", desc: "Saldos, realizado e compromissos" },
@@ -76,7 +74,7 @@ export const PAPEIS: Record<string, Papel> = {
   gestor: {
     nome: "Gerente da fazenda",
     desc: "Consulta a operação, o desempenho e os valores da folha. Não registra pagamentos.",
-    abas: ["dashboard", "gastos", "ia", "relatorio"],
+    abas: ["dashboard", "gastos", "relatorio"],
     areas: AREAS.map((a) => a.id),
     flags: ["verValores"],
   },
@@ -88,73 +86,3 @@ export const PAPEIS: Record<string, Papel> = {
     flags: ["verValores"],
   },
 };
-
-export const usuarios: User[] = [
-  {
-    id: "marco",
-    nome: "Marco Antônio",
-    email: "marco@rionovo.agr.br",
-    inicial: "M",
-    papel: "proprietario",
-    status: "ativo",
-    ultimoAcesso: "agora",
-    abas: ["dashboard", "gastos", "lancar", "caixinha", "plano", "ia", "relatorio"],
-    flags: ["verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos"],
-    dono: true,
-  },
-  {
-    id: "sandra",
-    nome: "Sandra Oliveira",
-    email: "sandra.adm@rionovo.agr.br",
-    inicial: "S",
-    papel: "secretaria",
-    status: "ativo",
-    ultimoAcesso: "há 12 min",
-    abas: ["gastos", "lancar", "caixinha", "plano", "ia"],
-    flags: ["verValores", "verSalarios", "lancar"],
-  },
-  {
-    id: "aline",
-    nome: "Aline Souza",
-    email: "aline@contabilidadesouza.com.br",
-    inicial: "A",
-    papel: "contador",
-    status: "ativo",
-    ultimoAcesso: "há 2 dias",
-    abas: ["dashboard", "gastos", "plano", "relatorio"],
-    flags: ["verValores", "verSalarios", "exportar"],
-  },
-  {
-    id: "roberto",
-    nome: "Roberto Dias",
-    email: "roberto.capataz@rionovo.agr.br",
-    inicial: "R",
-    papel: "gestor",
-    status: "ativo",
-    ultimoAcesso: "há 5 h",
-    abas: ["dashboard", "gastos", "ia", "relatorio"],
-    flags: ["verValores"],
-  },
-  {
-    id: "joaopedro",
-    nome: "João Pedro (filho)",
-    email: "jp@rionovo.agr.br",
-    inicial: "J",
-    papel: "consulta",
-    status: "ativo",
-    ultimoAcesso: "há 1 semana",
-    abas: ["dashboard", "relatorio"],
-    flags: ["verValores"],
-  },
-  {
-    id: "convite1",
-    nome: "Dr. Henrique Vasconcelos",
-    email: "henrique@vetvale.com.br",
-    inicial: "H",
-    papel: "gestor",
-    status: "pendente",
-    ultimoAcesso: "convite enviado há 1 dia",
-    abas: ["dashboard", "ia"],
-    flags: ["verValores"],
-  },
-];

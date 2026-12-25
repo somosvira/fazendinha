@@ -1,4 +1,3 @@
-import { AjudaCampo } from "@/components/Dica";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import {

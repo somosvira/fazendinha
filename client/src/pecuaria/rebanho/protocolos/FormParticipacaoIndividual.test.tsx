@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { FormParticipacaoIndividual } from "./FormParticipacaoIndividual";
 import { reqProtocolo } from "./api";
-import { esperarOpcoes, mudarCampo, opcoesDoCampo } from "@/lib/controles.fixture";
+import { esperarOpcoes, mudarCampo } from "@/lib/controles.fixture";
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), reqProtocolo: vi.fn() }));
 vi.mock("./useAcoesInicioProtocolo",()=>({useAcoesInicioProtocolo:()=>({etapas:[],erro:null,recarregar:vi.fn()})}));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });

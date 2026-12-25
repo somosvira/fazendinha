@@ -176,7 +176,6 @@ export function DetalheFato({
     POSITIVO: "Resultado positivo", NEGATIVO: "Resultado negativo", INCONCLUSIVO: "Resultado inconclusivo",
   };
   const resultadoAptidao = fato.resultadoAptidao ? aptidaoNoExame[fato.resultadoAptidao] : undefined;
-  const causaClinica = fato.causaClinica && situacaoClinica[fato.causaClinica.estado];
   const resumoPorGrupo: Record<string, string | undefined> = {
     Tentativa: ({ IA: "Inseminação realizada", TE: "Transferência de embrião realizada", COBERTURA: "Cobertura registrada" } as Record<string, string>)[fato.tipo ?? ""],
     Avaliação: fato.exame?.realizacao === "NAO_REALIZADO" ? "Exame não realizado"

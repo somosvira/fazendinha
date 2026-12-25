@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { limparConsultasEstoque } from "./cacheConsulta";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
-import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, registrarBaixaEstoque, consultarValorizacao } from "./api";
+import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, consultarValorizacao } from "./api";
 import { getUsuario } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";

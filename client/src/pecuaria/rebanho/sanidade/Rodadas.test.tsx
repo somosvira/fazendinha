@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnimalResumo } from "../types";
 import type { PropsSeletor } from "../components/SeletorAnimais";
 const seletor = vi.hoisted(() => ({ props: null as PropsSeletor | null }));

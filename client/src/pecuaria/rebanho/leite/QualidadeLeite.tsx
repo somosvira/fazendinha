@@ -617,7 +617,6 @@ function DetalheAmostra({
   inicial,
   sitio,
   podeLancar,
-  onFechar,
   onSalvo,
 }: {
   inicial: AmostraQualidade;

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/DatePicker';
-import { AjudaCampo } from '@/components/Dica';
 import { getPropriedadeAtiva } from '../../../propriedadeScope';
 import { consultarLeite } from './operacoes-api';
 import { hojeOperacional, dataValida } from './modelo';

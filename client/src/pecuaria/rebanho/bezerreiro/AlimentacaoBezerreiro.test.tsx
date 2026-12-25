@@ -6,7 +6,7 @@ import { AlimentacaoBezerreiro } from './AlimentacaoBezerreiro';
 import { consultarBezerreiro } from './api';
 import { RebanhoApiError } from '../api';
 import { idOfertaDaPrevisao, ofertaJaRealizada } from './modelo';
-import type { Configuracao, Oferta, Previsao } from './types';
+import type { Configuracao, Previsao } from './types';
 vi.mock('../components/responsaveis-api', () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 
 /** Responsável de fora da fazenda (#404): escolhe a opção no campo e digita o nome. */

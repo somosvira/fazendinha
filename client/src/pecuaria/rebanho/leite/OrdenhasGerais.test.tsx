@@ -1,5 +1,4 @@
 import { hojeOperacional } from "./modelo";
-import { selecionarCampoLeite } from "./select-campo-teste";
 // @vitest-environment jsdom
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

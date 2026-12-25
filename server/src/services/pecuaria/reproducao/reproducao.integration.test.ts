@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as regras from "../rebanho/regras.js";
 import { prisma } from "../../../db.js";
 import { estornarOperacao } from "../../financeiro/operacoes.js";
-import { cadastrar, editar, movimentar, darBaixa, mudarDestino, desfazerDestino, buscarFicha, listar } from "../rebanho/animais.js";
+import { cadastrar, editar, movimentar, mudarDestino, desfazerDestino, buscarFicha, listar } from "../rebanho/animais.js";
 import {
   cadastrarAnimalSchema,
   editarAnimalSchema,

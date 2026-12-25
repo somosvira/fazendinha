@@ -89,7 +89,7 @@ const consulta = (d = dados) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   m.req.mockImplementation(
-    async (path: string, _site: number, body?: object) =>
+    async (_path: string, _site: number, body?: object) =>
       body
         ? { id: "v" }
         : {

@@ -1,5 +1,4 @@
 import { AjudaCampo } from "../../../components/Dica";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui/table";
 import { useEffect, useState } from "react";
 import { LinkInterno } from "../../../components/LinkInterno";
 import { linkOperacaoFinanceira } from "../../../financeiro/navegacao";

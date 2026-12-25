@@ -277,7 +277,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
           <thead><tr><th>Grupo</th><th>Vencimento</th><th className="text-right">Na nota</th><th className="text-right">Nossa parte</th></tr></thead>
           <tbody>
             {calculo.comissao > 0 && <tr><td>Comissão do leiloeiro</td><td>{dataBR(pagamento.comissaoVencimento)}</td><td className="text-right">{brl(calculo.comissao / 100)}</td><td className="text-right font-semibold">{brl(calculo.nossas[0] / 100)}</td></tr>}
-            {(() => { let inicio = 0; return grupos.map((g, i) => {
+            {(() => { let inicio = 0; return grupos.map(g => {
               const q = Number.parseInt(g.quantidade, 10) || 0;
               const fatia = nossaLance.slice(inicio, inicio + q); inicio += q;
               const [min, max] = fatia.length ? [Math.min(...fatia), Math.max(...fatia)] : [0, 0];

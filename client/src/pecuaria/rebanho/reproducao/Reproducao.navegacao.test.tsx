@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { alterarControle } from "@/lib/controles.fixture";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Reproducao, ReproducaoAnimal } from "./Reproducao";

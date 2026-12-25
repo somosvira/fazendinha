@@ -266,14 +266,14 @@ export function ResultadosProtocolo({
       </label>
       <div className="protocolo-tabela-padrao">
         <TabelaFinanceira compacta rotulo="Resultados por participante" itens={dados.itens.map((l) => ({ l, atual: l.tentativas.at(-1) }))} chaveDe={({ l }) => l.participacaoId} colunas={[
-          { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 180, celula: ({ l, atual }) => <><LinkInterno
+          { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 180, celula: ({ l }) => <><LinkInterno
                       area="pecuaria"
                       href={`/pecuaria/rebanho/animais/${l.animal.id}?participacaoId=${l.participacaoId}${propriedadeId ? `&sitio=${propriedadeId}` : ""}#reproducao`}
                     >
                       {l.animal.brinco}
                       {l.animal.nome ? ` · ${l.animal.nome}` : ""}
                     </LinkInterno></> },
-          { chave: "preparo", titulo: "Preparo", larguraMinima: 160, celula: ({ l, atual }) => <><Pill
+          { chave: "preparo", titulo: "Preparo", larguraMinima: 160, celula: ({ l }) => <><Pill
                       tone={
                         l.preparo.situacao === "CONCLUIDO" ? "green" : "neutral"
                       }
@@ -323,7 +323,7 @@ export function ResultadosProtocolo({
                     {l.perdaPosterior && (
                       <span className="block">Perda posterior registrada</span>
                     )}</> },
-          { chave: "situacao", titulo: "Situação atual e encaminhamento", larguraMinima: 220, celula: ({ l, atual }) => <>{l.situacaoAtual
+          { chave: "situacao", titulo: "Situação atual e encaminhamento", larguraMinima: 220, celula: ({ l }) => <>{l.situacaoAtual
                       ? (resultado[l.situacaoAtual] ?? l.situacaoAtual)
                       : "Situação atual fora deste sítio"}
                     {l.encaminhamento && (

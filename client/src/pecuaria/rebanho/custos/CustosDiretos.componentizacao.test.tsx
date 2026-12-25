@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { alterarControle, esperarOpcoes, mudarCampo, opcoesDoCampo } from "../../../lib/controles.fixture";
+import { alterarControle, esperarOpcoes, opcoesDoCampo } from "../../../lib/controles.fixture";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustosDiretos } from "./CustosDiretos";

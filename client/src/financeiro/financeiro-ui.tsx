@@ -363,7 +363,7 @@ function MensagemVazia({ vazio }: { vazio: React.ReactNode }) {
  *  ação ficam na linha do título e as demais viram pares rótulo e valor. As
  *  células podem ter botões e links, então a linha abre como a da tabela
  *  (clique e teclado no contêiner), sem um <button> em volta. */
-function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotuloLinha, rotulo, rodape, icone, iconeDe, grupos, detalhe, editavel, vazio }: {
+function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotuloLinha, rotulo, rodape, iconeDe, grupos, detalhe, editavel, vazio }: {
   colunas: ColunaTabela<T>[]; principal: ColunaTabela<T>; itens: T[]; chaveDe: (item: T) => React.Key; onAbrir?: (item: T) => void;
   podeAbrir?: (item: T) => boolean; classeLinha?: (item: T) => string; ancoraDe?: (item: T) => string; rotuloLinha?: (item: T) => string; rotulo: string;
   rodape?: Partial<Record<string, React.ReactNode>>; icone?: IconeItem; iconeDe?: (item: T) => IconeItem | undefined;

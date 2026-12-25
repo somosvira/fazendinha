@@ -51,7 +51,6 @@ import { transacaoPecuaria } from "../transacao.js";
 import { conferirLactacaoComProducaoTx } from "../leite/guardas.js";
 import { consumirEstoqueTx } from "../consumo.js";
 import { dinheiro, exigirPeriodoAberto } from "../../financeiro/regras.js";
-import { estornarMovimentoTx } from "../../estoque/estoque.js";
 import { calcularComposicaoFilho } from "../rebanho/composicao.calc.js";
 import { diaIatf } from "./horarios.calc.js";
 import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
@@ -486,7 +485,7 @@ export function preverPartoPorTentativa(animalId: string, propriedadeId: number,
 export async function prepararAvaliacaoTx(
   tx: Prisma.TransactionClient,
   input: AvaliacaoInput,
-  usuarioId: number | null,
+  _usuarioId: number | null,
 ) {
   input = { ...input, ...resolverDecisaoIatf(input) };
   await travarAnimais(tx, [input.animalId]);

@@ -6,8 +6,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/DatePicker';
 import { SelectCampo } from '@/financeiro/SelectCampo';
-import { useVisualizacaoConsulta } from '@/components/VisualizacaoConsulta';
-import { ListaColostro, VisualizacaoColostro } from './ListaColostro';
+import { ListaColostro } from './ListaColostro';
 import { CamposResultadoExame, type ObservacaoExame } from '../sanidade/CamposExame';
 import { formatarDataBR } from '../lib/rotulos';
 import { hojeOperacional } from '../leite/modelo';
@@ -19,7 +18,7 @@ import { DetalheColostro, HistoricoColostro, parametrosDetalheColostro, type Rec
 import { SelecaoColostro, SeletorCriaColostro, usePartosColostro, useOrigemConferida, ConferirOrigemColostro, aguardaConferencia } from './SelecaoColostro';
 type ProducaoRetirada = {tipo:'GERAL'|'INDIVIDUAL';medicaoGeralId:string|null;entradaId:string|null;versaoEsperada:number;quantidadeLitros:string;nomeOrdenha:string;primeiraRetirada:boolean|null;tanqueNome:string|null;recipiente:string|null;estoqueConfirmado:boolean};
 type AcaoOrigem = {tipo:'brix'|'destino'|'enriquecer';origem:OrigemColostro;unidade?:UnidadeColostro};
-export function ColostragemBezerreiro({sitio,podeLancar,revisao,aoSalvar,config,params,mudar}: {sitio:number;podeLancar:boolean;revisao:number;aoSalvar:()=>void;config:Configuracao;params:URLSearchParams;mudar:(v:Record<string,string>)=>void}) {
+export function ColostragemBezerreiro({sitio,podeLancar,revisao,aoSalvar,params,mudar}: {sitio:number;podeLancar:boolean;revisao:number;aoSalvar:()=>void;config:Configuracao;params:URLSearchParams;mudar:(v:Record<string,string>)=>void}) {
   const [retirada,setRetirada]=useState(()=>podeLancar&&params.get('novaRetirada')==='1'),[confirmar,setConfirmar]=useState<RetiradaColostro|null>(null),[acao,setAcao]=useState<AcaoOrigem|null>(null),[estorno,setEstorno]=useState<{id:string;versao:number;recurso:string}|null>(null);
   useEffect(()=>{if(podeLancar&&params.get('novaRetirada')==='1')setRetirada(true);},[podeLancar,params.get('novaRetirada'),params.get('partoId')]);
   const secao=params.get('colostro')??'origens';
@@ -29,9 +28,8 @@ export function ColostragemBezerreiro({sitio,podeLancar,revisao,aoSalvar,config,
   const consulta=useConsultaBezerreiro<Pagina<OrigemColostro>>(`/colostro/origens${consultaBezerreiro({pagina,inicio:params.get('de'),fim:params.get('ate'),tipo:secao==='preparos'?'ENRIQUECIDO':undefined})}`,sitio,revisao);
   const retiradas=useConsultaBezerreiro<Pagina<RetiradaColostro>>(`/colostro/retiradas${consultaBezerreiro({pagina:paginaLancamentos,inicio:params.get('de'),fim:params.get('ate')})}`,sitio,revisao);
   const contexto=useConsultaBezerreiro<ContextoBezerreiro>('/contexto',sitio,revisao);
-  const visual = useVisualizacaoConsulta('visualColostragemBezerreiro', 'bezerreiro', 'visual');
   const detalhe = (['origens','destinacoes','enriquecimentos'] as const).map(tipo=>({tipo,id:params.get(tipo==='origens'?'origemId':tipo==='destinacoes'?'destinacaoId':'enriquecimentoId')})).find(d=>d.id);
-  return <VisualizacaoColostro.Provider value={visual.modo}>
+  return <>
     
     {detalhe?.id ? <DetalheColostro key={`${sitio}:${detalhe.tipo}:${detalhe.id}`} sitio={sitio} tipo={detalhe.tipo as RecursoColostro} id={detalhe.id} revisao={revisao} podeLancar={podeLancar} mudar={mudar} aoSalvar={aoSalvar}/> : <><h2 className="sr-only">Colostragem</h2>{podeLancar&&<div className="bez-sectionhead"><Button className="ml-auto" onClick={()=>setRetirada(true)}>Registrar retirada de colostro</Button></div>}
     <EstadoConsulta {...consulta} carregando={!consulta.dados}>{consulta.dados&&<>{consulta.dados.total>0&&<ListaColostro rotulo={secao==='preparos'?'Origens enriquecidas':'Origens de colostro'} itens={consulta.dados.itens} chaveDe={o=>o.id} colunas={[
@@ -57,7 +55,7 @@ export function ColostragemBezerreiro({sitio,podeLancar,revisao,aoSalvar,config,
     {acao&&contexto.dados&&(acao.tipo==='brix'?<FormBrix key={`${sitio}:${acao.origem.id}`} sitio={sitio} origem={acao.origem} contexto={contexto.dados} aoFechar={()=>setAcao(null)} aoSalvar={()=>{setAcao(null);aoSalvar();}}/>:acao.tipo==='destino'?<FormDestinacao key={`${sitio}:${acao.origem.id}`} sitio={sitio} origem={acao.origem} unidade={acao.unidade} contexto={contexto.dados} aoFechar={()=>setAcao(null)} aoSalvar={()=>{setAcao(null);aoSalvar();}}/>:<FormEnriquecimento key={`${sitio}:${acao.origem.id}`} sitio={sitio} origem={acao.origem} unidade={acao.unidade} contexto={contexto.dados} aoFechar={()=>setAcao(null)} aoSalvar={()=>{setAcao(null);aoSalvar();}}/>)}
     {estorno&&<EstornoColostro sitio={sitio} registro={estorno} aoFechar={()=>setEstorno(null)} aoSalvar={()=>{setEstorno(null);aoSalvar();}}/>}
     </>}
-  </VisualizacaoColostro.Provider>;
+  </>;
 }
 function FormRetirada({sitio,partoInicial,aoFechar,aoSalvar}: {sitio:number;partoInicial?:string;aoFechar:()=>void;aoSalvar:()=>void}) {
   const [data,setData]=useState(hojeOperacional),[partoId,setParto]=useState(partoInicial??''),[producaoId,setProducao]=useState('nova'),[volume,setVolume]=useState(''),[primeira,setPrimeira]=useState(true),[hora,setHora]=useState(''),[responsavel,setResponsavel]=useState<Responsavel>(RESPONSAVEL_VAZIO),[posicaoId,setPosicao]=useState(''),[tanqueId,setTanque]=useState(''),[recipiente,setRecipiente]=useState('');

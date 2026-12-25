@@ -4,8 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
-  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfiguracaoAcompanhamento } from "./ConfiguracaoAcompanhamento";

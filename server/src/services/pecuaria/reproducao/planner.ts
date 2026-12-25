@@ -27,7 +27,6 @@ type Grupo = { grupo: GrupoPlannerInput; nome: string; secao: "REPRODUCAO" | "SA
   turma: { id: string; nome: string } | null; etapa: { id: string; nome: string; ordem: number } | null;
   previstaPara: string | null; precisaoTemporal: "DIA" | "HORA" | null; criterios: CriteriosSelecao | null;
   contexto: Record<string, unknown>; membros: Membro[] };
-const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 
 async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: number, data: string, apenasContextos = false, apenasAnimais?: string[]) {
   const referencia = dia(data);

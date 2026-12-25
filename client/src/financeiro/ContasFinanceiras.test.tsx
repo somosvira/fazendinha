@@ -1,5 +1,5 @@
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
-import { abrirFiltrosConsulta, alterarControle, alterarFiltroAdicional, aplicarFiltrosConsulta } from "../lib/controles.fixture";
+import { alterarControle, alterarFiltroAdicional } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";

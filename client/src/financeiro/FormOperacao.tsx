@@ -110,7 +110,6 @@ const normalizarPreco = (valor: string | number) => {
 // valor unitário da última compra (venda e produção têm outra base de valor).
 const SUGERE_ULTIMO_PRECO = new Set(["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO"]);
 const fmtQuantidade = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-const dataCurta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 // brl() (financeiro-ui.tsx) sempre arredonda para 2 casas — insuficiente para
 // insumos valorizados por unidade fracionária (ex.: R$ 0,0045/mL). Mostra 2
 // casas quando o valor "fecha" nelas e até 4 quando não fecha.
@@ -1017,7 +1016,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   // Item não estocável precisa de um centro de custo efetivo: o próprio (modo Por
   // item) ou o da operação (fallback em ambos os modos, já que no modo Único o
   // centro do item é sempre "").
-  const itemCentroInvalido = (index: number, item: ItemForm) => {
+  const itemCentroInvalido = (item: ItemForm) => {
     if (!comItens) return false;
     const estocavel = movimentaEstoque && (!!item.produtoId || !!item.produtoCatalogoId);
     if (estocavel) return false;
@@ -1027,7 +1026,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const entradaAnimalValida = (animal: AnimalCompraForm) =>
     !animal.entradaSegueOperacao || (data >= animal.payload!.dataNascimento && data <= hoje());
   const animaisValidos = !ehCompraAnimais || ((modoCorrecao || !!sitioCompra) && animais.length > 0 && animais.every((animal, i) => !pendenciaPrecoAnimal(unidadePrecoAnimal, animal, valoresAnimais[i] ?? null) && entradaAnimalValida(animal) && !!(centroEfetivoAnimal(animal) || centroCustoId)));
-  const centrosValidos = !comItens || itens.every((item, i) => !itemCentroInvalido(i, item));
+  const centrosValidos = !comItens || itens.every(item => !itemCentroInvalido(item));
   const dataObjeto = /^\d{4}-\d{2}-\d{2}$/.test(data) ? new Date(`${data}T00:00:00Z`) : null;
   const dataFisicaValida = !movimentaEstoque || (!!dataObjeto && !Number.isNaN(dataObjeto.getTime()) && dataObjeto.toISOString().slice(0, 10) === data && data <= hoje());
   const descricaoValida = descricao.trim().length >= (ehAjuste ? 5 : 2);
@@ -1133,7 +1132,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
           return { campo: `item-${item.id}`, elementId: `item-${item.id}` };
         if (erroQuantidadeEmbalagem(item) || (movimentaEstoque && erroQuantidadeContagem(item, config.produtos.find(p => p.id === item.produtoId)))) return mapearCampo(`itens.${indice + (ehCompraAnimais ? animais.length : 0)}.quantidade`);
       }
-      const indiceCentroInvalido = itens.findIndex((item, i) => itemCentroInvalido(i, item));
+      const indiceCentroInvalido = itens.findIndex(itemCentroInvalido);
       if (indiceCentroInvalido !== -1) return mapearCampoCentro(`itens.${indiceCentroInvalido + (ehCompraAnimais ? animais.length : 0)}.centroCustoId`);
     } else if (permiteFinanceiro && !(total > 0)) {
       return { campo: "valorOperacao", elementId: "campo-valorOperacao" };

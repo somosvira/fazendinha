@@ -137,15 +137,3 @@ export async function askBot(pergunta: string, sessao: string): Promise<BotReply
 }
 
 // ── Simulação financeira (read-only sobre o dashboard real) ──────────────────
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: "POST",
-    headers: comPropriedade({ "content-type": "application/json" }),
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const b = await res.text().catch(() => "");
-    throw new Error(`HTTP ${res.status} em ${path}: ${b || res.statusText}`);
-  }
-  return res.json();
-}

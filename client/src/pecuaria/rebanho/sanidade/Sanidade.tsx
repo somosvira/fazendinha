@@ -567,8 +567,6 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
       : "Animal não identificado";
   };
   const aplicacaoSelecionada = aplicacoes.find((a) => a.id === aplicacaoId);
-  const linkFato = (id: string, fatoId?: string) =>
-    `/pecuaria/sanidade?aba=${aba}&animalId=${encodeURIComponent(id)}${fatoId ? `&aplicacaoId=${encodeURIComponent(fatoId)}` : ""}`;
   const abrirDetalhe = (tipo: string, id: string, propriedadeId?: number | null) => {
     const params = new URLSearchParams(window.location.search);
     params.set("detalheTipo", tipo); params.set("detalheId", id);
@@ -829,7 +827,6 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   </BarraConsulta>;
   const ocorrenciasVisiveis = ocorrencias.filter(o => noPeriodo(o.inicio, o.status, o.fim));
   const examesVisiveis = exames.filter(e => noPeriodo(e.data, e.status, null, e.resultadoTexto ?? e.resultadoNumero ?? e.resultadoOpcao));
-  const tarefasVisiveis = tarefas.filter(t => noPeriodo(t.previstaPara, t.situacao));
   const hojeSanitario = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
   const qtdEncerradas = resumoOcorrencias?.encerradas ?? ocorrenciasVisiveis.filter(o => o.status !== "ANULADO" && !!o.fim).length;
   const qtdAguardando = examesVisiveis.filter(e => e.status !== "ANULADO" && resultadoExameSanitario(e) === "Aguardando resultado").length;

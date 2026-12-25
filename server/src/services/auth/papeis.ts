@@ -38,7 +38,7 @@ export const PAPEIS: Record<string, { abas: string[]; areas: Area[]; flags: Flag
     flags: ["verValores", "verSalarios", "exportar"],
   },
   gestor: {
-    abas: ["dashboard", "gastos", "ia", "relatorio"],
+    abas: ["dashboard", "gastos", "relatorio"],
     areas: [...AREAS_IDS],
     flags: ["verValores"],
   },

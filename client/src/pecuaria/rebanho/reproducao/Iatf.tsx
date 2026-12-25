@@ -195,7 +195,6 @@ export function Iatf({
   programacaoId, onAbrirProgramacao, onFecharDetalhe, paginaProgramacao = false, onCancelarProgramacao,
   solicitarProgramacao, onProgramacaoAberta, acaoProgramarNoCabecalho = false,
   animais = [],
-  painel,
   modo = "operacao",
   podeLancar,
   onMudou,

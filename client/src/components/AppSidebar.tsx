@@ -272,7 +272,7 @@ function MoreToggle({ context, isOpen, onToggle }: { context: string; isOpen: bo
 
 export function AppSidebar({
   current, onNav, financeiro, isAdmin, areas, podeVer = () => true,
-  mobileOpen, onMobileToggle, propAtiva, onTrocarProp,
+  mobileOpen, onMobileToggle,
   colapsada, onToggleColapsar, trabalhoAtivo, trabalhoAtivoRelatorio, modoApp = false,
 }: {
   current: Tab; onNav: (t: Tab) => void; financeiro: { id: Tab; label: string }[];

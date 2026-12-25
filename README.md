@@ -12,7 +12,7 @@ O deploy usa exclusivamente **Cloudflare Workers**, servindo interface e API no 
 - **Produção de leite V5:** produção geral por parcela/recipiente e controle individual, origens e destinos do leite, qualidade versionada, coletas antes do preço, comercialização e custos com cobertura. Aplicação das migrations e homologação do ambiente permanecem necessárias; consulte o [capítulo de Produção](docs/guia/06-pecuaria-producao.md).
 - **Administração:** sítios, usuários, sessões e permissões por área/ação.
 
-Agricultura, Cultivo e Equipe/Ponto foram retirados. Produção e qualidade do leite V5 estão integradas à base operacional, com vínculos à Reprodução. Laboratório/FIV continuam fora do escopo. A página [IA Terrano](docs/assistente-consulta.md) reúne conversa, leitura financeira, ajuda, pesagem com confirmação e Radar diário; perguntas livres e síntese IA exigem configuração OpenAI. [Metas](docs/metas.md) tem página própria na sidebar, independente da IA, com medições, gráficos e etapas. O bot antigo, `/ia` e WhatsApp continuam suspensos pelas flags do cliente e servidor.
+Agricultura, Cultivo e Equipe/Ponto foram retirados. Produção e qualidade do leite V5 estão integradas à base operacional, com vínculos à Reprodução. Laboratório/FIV continuam fora do escopo. O acesso a [IA Terrano](docs/assistente-consulta.md), Radar e [Metas](docs/metas.md) está suspenso para todos os perfis. O bot legado, `/ia` e WhatsApp também continuam suspensos pelas flags do cliente e servidor.
 
 ## Entender o produto
 
@@ -20,7 +20,7 @@ O [manual por eixos](docs/guia/README.md) explica Financeiro (Operações e Esto
 
 ## Desenvolvimento local
 
-Requer Node **22+** e pnpm **10.7.1**. Workspaces: `rionovo-client` e `rionovo-server`.
+Requer Node **24+** e pnpm **10.7.1**. Workspaces: `rionovo-client` e `rionovo-server`.
 
 ```bash
 pnpm install

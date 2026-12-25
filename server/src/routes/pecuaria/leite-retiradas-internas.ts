@@ -12,7 +12,6 @@ import { ValorizacaoError } from "../../services/estoque/valorizacao.calc.js";
 import { retiradaInternaLeiteSchema, estornoRetiradaInternaLeiteSchema, consultaRetiradasInternasLeiteSchema } from "../../services/pecuaria/leite/retiradas-internas.schemas.js";
 import * as retiradas from "../../services/pecuaria/leite/retiradas-internas.js";
 const validar = <T extends z.ZodTypeAny>(schema: T) => zValidator("json", schema, (r, c) => !r.success ? c.json({ error: r.error.issues[0].message, code: "VALIDACAO" }, 422) : undefined);
-async function sitio(c: Context) { const id = await resolverEscopoLeitura(c); if (id === null) throw new RebanhoError("VALIDACAO", "Selecione um sítio para consultar retiradas internas"); return id; }
 function falha(c: Context, erro: unknown) {
   if (erro instanceof RebanhoError) return c.json({ error: erro.message, code: erro.code }, erro.code === "NAO_ENCONTRADO" ? 404 : erro.code === "VALIDACAO" ? 422 : 409);
   if (erro instanceof ValorizacaoError || erro instanceof FinanceiroError) return c.json({ error: erro.message, code: erro.code }, erro.code === "VALIDACAO" ? 422 : 409);
