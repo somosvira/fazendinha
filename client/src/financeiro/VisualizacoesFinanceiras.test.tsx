@@ -142,10 +142,10 @@ describe("visualizações financeiras integradas", () => {
     window.history.replaceState(null, "", "/financeiro");
     fireEvent.click(screen.getByRole("button", { name: /^Período:/ }));
     fireEvent.click(screen.getByRole("button", { name: "Ano anterior" }));
-    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenLastCalledWith("2025-01-01", expect.stringContaining("2025-12-31")));
+    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenLastCalledWith("2025-01-01", expect.stringContaining("2025-12-31"), { base: false }));
     fireEvent.click(screen.getByRole("button", { name: /^Período:/ }));
     fireEvent.click(screen.getByRole("button", { name: "Ano atual" }));
-    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenLastCalledWith("2026-01-01", expect.stringContaining("2026-12-31")));
+    await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenLastCalledWith("2026-01-01", expect.stringContaining("2026-12-31"), { base: false }));
   });
 
   it("mantém a visão geral somente para consulta sem a permissão de lançar", async () => {
