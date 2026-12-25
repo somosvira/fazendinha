@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { temArea, temPermissao } from "./auth/papeis.js";
 import type { UsuarioContexto } from "./auth/sessao.js";
+import { hojeFazendaDate } from "./pecuaria/rebanho/regras.js";
 
 export type EixoId = "sitios" | "financeiro" | "rebanho" | "genetica" | "leite" | "reproducao" | "sanidade" | "nutricao";
 export type SituacaoItem = "configurado" | "conferido" | "conferir" | "pendente" | "nao_se_aplica" | "opcional";
@@ -46,12 +47,18 @@ export type EixoStatus = { id: EixoId; porSitio: boolean; podeNaoSeAplicar: bool
 export type StatusConfiguracaoInicial = { podeConfigurar: boolean; dispensado: boolean; eixos: EixoStatus[]; concluidos: number; total: number; pendente: boolean };
 
 const CONCLUIDO = new Set<SituacaoItem>(["configurado", "conferido", "nao_se_aplica", "opcional"]);
-const hojeUtc = () => new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
 
 async function fatosPorSitio(sitios: number[]) {
-  const hoje = hojeUtc();
+  if (!sitios.length) return null;
   const [ordenhas, tanques, bezerreiro, fases, coleta, elegibilidade, acompanhamento, nutricao] = await Promise.all([
-    prisma.configuracaoOrdenha.findMany({ where: { propriedadeId: { in: sitios } }, select: { propriedadeId: true, inicial: true, vigenteDesde: true, fonteProducao: true }, orderBy: { vigenteDesde: "desc" } }),
+    // Mesma vigência da folha de produção. Uma troca agendada para amanhã
+    // não dispensa o tanque de hoje nem substitui o padrão a conferir.
+    prisma.configuracaoOrdenha.findMany({
+      where: { propriedadeId: { in: sitios }, vigenteDesde: { lte: hojeFazendaDate() } },
+      select: { propriedadeId: true, inicial: true, fonteProducao: true },
+      orderBy: [{ propriedadeId: "asc" }, { vigenteDesde: "desc" }],
+      distinct: ["propriedadeId"],
+    }),
     prisma.tanqueLeite.groupBy({ by: ["propriedadeId"], where: { propriedadeId: { in: sitios }, ativo: true }, _count: true }),
     prisma.configuracaoBezerreiro.groupBy({ by: ["propriedadeId"], where: { propriedadeId: { in: sitios } }, _count: true }),
     prisma.faseBezerreiroVersao.groupBy({ by: ["propriedadeId"], where: { propriedadeId: { in: sitios } }, _count: true }),
@@ -62,8 +69,7 @@ async function fatosPorSitio(sitios: number[]) {
   ]);
   const tem = (lista: { propriedadeId: number }[]) => new Set(lista.map((l) => l.propriedadeId));
   return {
-    ordenhas: (id: number) => ordenhas.filter((o) => o.propriedadeId === id),
-    vigente: (id: number) => ordenhas.find((o) => o.propriedadeId === id && o.vigenteDesde <= hoje) ?? null,
+    vigente: new Map(ordenhas.map(o => [o.propriedadeId, o])),
     tanques: tem(tanques), bezerreiro: new Set([...tem(bezerreiro), ...tem(fases)]), coleta: tem(coleta),
     elegibilidade: tem(elegibilidade), acompanhamento: tem(acompanhamento), nutricao: tem(nutricao),
   };
@@ -72,28 +78,42 @@ async function fatosPorSitio(sitios: number[]) {
 export async function consultarStatus(u: UsuarioContexto): Promise<StatusConfiguracaoInicial> {
   const pode = podeConfigurar(u);
   const visiveis = EIXOS.filter((e) => eixoVisivel(u, e.id));
+  const acessos = visiveis.some(e => e.id === "sitios");
+  const porSitio = visiveis.some(e => e.porSitio);
+  const genetica = visiveis.some(e => e.id === "genetica");
+  const marcacoes = visiveis.flatMap(e => [
+    ...e.itens.filter(i => i.conferivel).map(i => i.id),
+    ...(e.podeNaoSeAplicar ? [e.id] : []),
+  ]);
   const [sitios, conferencias, usuarios, racas, genitores, materiais, dispensa] = await Promise.all([
-    prisma.propriedade.findMany({ where: { ativo: true }, orderBy: [{ ordem: "asc" }, { id: "asc" }], select: { id: true, nome: true } }),
-    prisma.conferenciaConfiguracaoInicial.findMany(),
-    prisma.usuario.count({ where: { status: "ATIVO" } }),
-    prisma.raca.count(),
-    prisma.genitorExterno.count(),
-    prisma.materialGenetico.count(),
+    acessos || porSitio ? prisma.propriedade.findMany({ where: { ativo: true }, orderBy: [{ ordem: "asc" }, { id: "asc" }], select: { id: true, nome: true } }) : [],
+    marcacoes.length ? prisma.conferenciaConfiguracaoInicial.findMany({
+      where: { item: { in: marcacoes } },
+      select: { item: true, escopo: true, tipo: true, usuarioId: true, criadoEm: true },
+    }) : [],
+    acessos ? prisma.usuario.count({ where: { status: "ATIVO" } }) : 0,
+    genetica ? prisma.raca.count() : 0,
+    genetica ? prisma.genitorExterno.count() : 0,
+    genetica ? prisma.materialGenetico.count() : 0,
     u.id > 0 ? prisma.usuario.findUnique({ where: { id: u.id }, select: { configuracaoInicialDispensadaEm: true } }) : null,
   ]);
-  const autores = new Map((await prisma.usuario.findMany({ where: { id: { in: [...new Set(conferencias.map((c) => c.usuarioId).filter((id): id is number => id != null))] } }, select: { id: true, nome: true } })).map((p) => [p.id, p.nome]));
-  const fatos = await fatosPorSitio(sitios.map((s) => s.id));
-  const conferencia = (item: string, escopo: string) => conferencias.find((c) => c.item === item && c.escopo === escopo && c.tipo === "CONFERIDO");
-  const naoSeAplica = (eixo: string, escopo: string) => conferencias.some((c) => c.item === eixo && c.escopo === escopo && c.tipo === "NAO_SE_APLICA");
+  const idsAutores = [...new Set(conferencias.flatMap(c => c.tipo === "CONFERIDO" && c.usuarioId != null ? [c.usuarioId] : []))];
+  const [pessoas, fatos] = await Promise.all([
+    idsAutores.length ? prisma.usuario.findMany({ where: { id: { in: idsAutores } }, select: { id: true, nome: true } }) : [],
+    fatosPorSitio(porSitio ? sitios.map(s => s.id) : []),
+  ]);
+  const autores = new Map(pessoas.map(p => [p.id, p.nome]));
+  const porItem = new Map(conferencias.map(c => [c.item + ":" + c.escopo, c]));
+  const naoSeAplica = (eixo: string, escopo: string) => porItem.get(eixo + ":" + escopo)?.tipo === "NAO_SE_APLICA";
 
   function situacao(item: DefinicaoItem, sitio: number | null): Omit<ItemStatus, "id" | "essencial"> {
     if (!item.essencial) {
-      const feito = item.id === "sitios.acessos" ? usuarios > 1 : item.id === "leite.coleta" ? fatos.coleta.has(sitio!) : item.id === "genetica.genitores" ? genitores > 0 : item.id === "genetica.material" ? materiais > 0 : false;
+      const feito = item.id === "sitios.acessos" ? usuarios > 1 : item.id === "leite.coleta" ? fatos?.coleta.has(sitio!) : item.id === "genetica.genitores" ? genitores > 0 : item.id === "genetica.material" ? materiais > 0 : false;
       return { situacao: feito ? "configurado" : "opcional" };
     }
     const escopo = sitio == null ? "geral" : String(sitio);
-    const conferido = conferencia(item.id, escopo);
-    const comConferencia = (base: SituacaoItem, detalhe?: string): Omit<ItemStatus, "id" | "essencial"> => conferido && base === "conferir"
+    const conferido = porItem.get(item.id + ":" + escopo);
+    const comConferencia = (base: SituacaoItem, detalhe?: string): Omit<ItemStatus, "id" | "essencial"> => conferido?.tipo === "CONFERIDO" && base === "conferir"
       ? { situacao: "conferido", conferidoEm: conferido.criadoEm.toISOString(), conferidoPor: conferido.usuarioId == null ? null : autores.get(conferido.usuarioId) ?? null, detalhe }
       : { situacao: base, detalhe };
     switch (item.id) {
@@ -101,20 +121,19 @@ export async function consultarStatus(u: UsuarioContexto): Promise<StatusConfigu
       case "financeiro.categorias": case "rebanho.cadastros": case "sanidade.doencas": return comConferencia("conferir");
       case "genetica.racas": return { situacao: racas > 0 ? "configurado" : "pendente", detalhe: `${racas} ${racas === 1 ? "raça" : "raças"}` };
       case "leite.ordenhas": {
-        const proprias = fatos.ordenhas(sitio!).filter((o) => !o.inicial);
-        return proprias.length ? { situacao: "configurado" } : comConferencia("conferir", "Padrão: 2 ordenhas, produção pelos tanques");
+        return fatos?.vigente.get(sitio!)?.inicial === false ? { situacao: "configurado" } : comConferencia("conferir", "Padrão: 2 ordenhas, produção pelos tanques");
       }
       case "leite.tanques": {
-        const fonte = fatos.vigente(sitio!)?.fonteProducao ?? "GERAL";
+        const fonte = fatos?.vigente.get(sitio!)?.fonteProducao ?? "GERAL";
         if (fonte !== "GERAL") return { situacao: "nao_se_aplica", detalhe: "A produção vem do controle individual" };
-        return { situacao: fatos.tanques.has(sitio!) ? "configurado" : "pendente" };
+        return { situacao: fatos?.tanques.has(sitio!) ? "configurado" : "pendente" };
       }
-      case "leite.bezerreiro": return { situacao: fatos.bezerreiro.has(sitio!) ? "configurado" : "pendente" };
+      case "leite.bezerreiro": return { situacao: fatos?.bezerreiro.has(sitio!) ? "configurado" : "pendente" };
       case "reproducao.politica": {
-        const faltam = [!fatos.elegibilidade.has(sitio!) && "elegibilidade", !fatos.acompanhamento.has(sitio!) && "acompanhamento"].filter(Boolean);
+        const faltam = [!fatos?.elegibilidade.has(sitio!) && "elegibilidade", !fatos?.acompanhamento.has(sitio!) && "acompanhamento"].filter(Boolean);
         return faltam.length ? { situacao: "pendente", detalhe: `Falta ${faltam.join(" e ")}` } : { situacao: "configurado" };
       }
-      case "nutricao.fechamento": return { situacao: fatos.nutricao.has(sitio!) ? "configurado" : "pendente" };
+      case "nutricao.fechamento": return { situacao: fatos?.nutricao.has(sitio!) ? "configurado" : "pendente" };
       default: return { situacao: "pendente" };
     }
   }

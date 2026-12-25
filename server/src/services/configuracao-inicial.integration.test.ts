@@ -9,16 +9,16 @@ const run = crypto.randomUUID().slice(0, 8);
 const propriedades: number[] = [];
 const usuarios: number[] = [];
 
-afterAll(async () => {
-  await prisma.conferenciaConfiguracaoInicial.deleteMany({ where: { escopo: { in: propriedades.map(String) } } });
-  await prisma.configuracaoOrdenha.deleteMany({ where: { propriedadeId: { in: propriedades } } });
-  await prisma.propriedade.deleteMany({ where: { id: { in: propriedades } } });
-  await prisma.usuario.deleteMany({ where: { id: { in: usuarios } } });
-});
-
 const perfil = (id: number, extra: Partial<UsuarioContexto> = {}): UsuarioContexto => ({ id, nome: "Teste", email: "", papel: "operador", abas: ["cadastros"], areas: ["pecuaria"], flags: ["lancar"], status: "ATIVO", dono: false, ...extra });
 
 describeComBanco("configuração inicial com PostgreSQL (#412)", () => {
+  afterAll(async () => {
+    await prisma.conferenciaConfiguracaoInicial.deleteMany({ where: { escopo: { in: propriedades.map(String) } } });
+    await prisma.configuracaoOrdenha.deleteMany({ where: { propriedadeId: { in: propriedades } } });
+    await prisma.propriedade.deleteMany({ where: { id: { in: propriedades } } });
+    await prisma.usuario.deleteMany({ where: { id: { in: usuarios } } });
+  });
+
   it("calcula o eixo do leite por sítio, aceita 'não produz leite' e conferência das ordenhas padrão", async () => {
     const sitio = await prisma.propriedade.create({ data: { nome: `Config inicial ${run}` } });
     propriedades.push(sitio.id);
