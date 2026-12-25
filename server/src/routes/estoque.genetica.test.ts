@@ -8,7 +8,7 @@ import { estoqueRouter } from "./estoque.js";
 const db = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   materialGenetico: { findUnique: vi.fn() },
-  movimentoEstoque: { findMany: vi.fn(), aggregate: vi.fn() },
+  movimentoEstoque: { groupBy: vi.fn(), aggregate: vi.fn() },
   produto: { findUnique: vi.fn() },
   propriedade: { findMany: vi.fn() },
 }));
@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   db.$queryRaw.mockResolvedValue([]);
   db.produto.findUnique.mockResolvedValue(produto);
-  db.movimentoEstoque.findMany.mockResolvedValue([]);
+  db.movimentoEstoque.groupBy.mockResolvedValue([]);
   db.movimentoEstoque.aggregate.mockResolvedValue({ _sum: { quantidade: null } });
   db.materialGenetico.findUnique.mockResolvedValue(material);
   db.propriedade.findMany.mockResolvedValue([{ id: 3 }, { id: 4 }]);
@@ -59,11 +59,20 @@ afterEach(() => vi.useRealTimers());
 it("retorna consumo agregado no estoque compartilhado nas 30 datas locais, incluindo hoje", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-13T01:00:00Z"));
+  db.movimentoEstoque.groupBy.mockResolvedValue([
+    { produtoId, propriedadeId: 3, tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(120) }, _max: { data: new Date("2026-10-01") } },
+    { produtoId, propriedadeId: 4, tipo: "SAIDA", _sum: { quantidade: new Prisma.Decimal(102) }, _max: { data: new Date("2026-12-12") } },
+  ]);
   db.movimentoEstoque.aggregate.mockResolvedValue({ _sum: { quantidade: new Prisma.Decimal("101.125") } });
 
   const resposta = await detalhe("financeiro", 3);
   expect(resposta.status).toBe(200);
-  expect(await resposta.json()).toMatchObject({ consumoOperacional30Dias: 101.125 });
+  expect(await resposta.json()).toMatchObject({ saldo: "18", temMovimentacao: true, consumoOperacional30Dias: 101.125 });
+  expect(db.movimentoEstoque.groupBy).toHaveBeenCalledWith({
+    by: ["produtoId", "propriedadeId", "tipo"],
+    where: { produtoId: { in: [produtoId] }, estoqueUnico: true, status: { in: ["CONFIRMADO", "REVERTIDO"] }, data: { lte: new Date("2026-12-12") } },
+    _sum: { quantidade: true }, _max: { data: true },
+  });
   expect(db.movimentoEstoque.aggregate).toHaveBeenCalledWith({
     where: {
       produtoId,
