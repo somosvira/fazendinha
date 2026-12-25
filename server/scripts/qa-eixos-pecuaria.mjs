@@ -553,4 +553,148 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(umaOrdenha.consolidado.custoPorLitro, null);
     assert.ok(umaOrdenha.consolidado.motivos.includes("ORDENHA_SEM_RATEIO"));
   });
+
+  // As três planilhas usam as mesmas matrizes. As referências são obtidas no
+  // banco a cada etapa e cada tela é reaberta depois da confirmação.
+  const prefixoLactantes = "QA-plan-" + sufixo;
+  const dataPartos = deslocar(hoje, -6);
+  const dataManejo = deslocar(hoje, -1);
+  const grupo = [
+    { brinco: prefixoLactantes + "-A", cria: "QA-criaA-" + sufixo, peso: "32.75", litros: "13.2", hora: "21:00" },
+    { brinco: prefixoLactantes + "-B", cria: "QA-criaB-" + sufixo, peso: "34.25", litros: "0", hora: "22:00" },
+  ];
+  const linhaManejo = brinco => page.getByRole("rowgroup", { name: brinco, exact: true });
+  const confirmarPorAnimal = async (acao, pedidos) => {
+    const respostas = pedidos.map(({ caminho, animalId }) => page.waitForResponse(r =>
+      r.request().method() === "POST" && new URL(r.url()).pathname === raiz + caminho &&
+      (!animalId || r.request().postDataJSON().animalId === animalId), { timeout: 20_000 }));
+    const resultados = await Promise.all([acao.click(), ...respostas]);
+    for (const r of resultados.slice(1)) {
+      if (!r.ok()) throw new Error(`Gravação coletiva HTTP ${r.status()} · ${await r.text()}`);
+    }
+  };
+  const marcarMatrizes = async () => {
+    for (const { brinco } of grupo) await page.getByLabel("Marcar " + brinco, { exact: true }).click();
+  };
+  const consultarMatrizes = async () => {
+    const matrizes = await prisma.animal.findMany({
+      where: { brinco: { in: grupo.map(m => m.brinco) }, localizacoes: { some: { propriedadeId } } },
+      orderBy: { brinco: "asc" },
+    });
+    assert.equal(matrizes.length, grupo.length);
+    return Promise.all(matrizes.map(async (matriz, i) => {
+      assert.equal(matriz.brinco, grupo[i].brinco);
+      const partos = await prisma.partoAnimal.findMany({
+        where: { animalId: matriz.id, propriedadeId, status: "VALIDO" },
+        include: { LactacaoAnimal: true, CriaParto: { include: { Animal: true, vinculosPesagem: { where: { revogadoEm: null }, include: { pesagem: true } } } } },
+      });
+      assert.equal(partos.length, 1);
+      const [parto] = partos;
+      assert.equal(parto.data.toISOString().slice(0, 10), dataPartos);
+      assert.equal(parto.CriaParto.length, 1);
+      const [cria] = parto.CriaParto;
+      assert.equal(cria.Animal.brinco, grupo[i].cria);
+      assert.equal(cria.Animal.maeId, matriz.id);
+      assert.equal(cria.vinculosPesagem.length, 1);
+      const [{ pesagem }] = cria.vinculosPesagem;
+      assert.equal(pesagem.animalId, cria.animalId);
+      assert.equal(pesagem.pesoKg.toFixed(2), grupo[i].peso);
+      assert.equal(parto.LactacaoAnimal.origem, "PARTO_AUTOMATICO");
+      assert.equal(parto.LactacaoAnimal.inicio.toISOString().slice(0, 10), dataPartos);
+      return { ...grupo[i], animalId: matriz.id, lactacaoId: parto.LactacaoAnimal.id };
+    }));
+  };
+  await verificar("Planilha de partos · confirmar as crias, as pesagens e a abertura das duas lactações", async () => {
+    const matrizes = [];
+    for (const m of grupo) matrizes.push(await criarAnimal("parto", { brinco: m.brinco }));
+    await ir("/reproducao?rotina=ciclos&q=" + encodeURIComponent(prefixoLactantes));
+    await marcarMatrizes();
+    await botao(page, "Parto").click();
+    const dataComum = page.getByLabel("Data comum", { exact: true });
+    await dataComum.fill(dataPartos.split("-").reverse().join("/"));
+    await dataComum.press("Tab");
+    for (const m of grupo) {
+      const linha = linhaManejo(m.brinco);
+      await linha.getByLabel("Tentativa compatível").selectOption("sem-tentativa");
+      await linha.getByLabel("Desfecho do parto").selectOption("F_VIVA");
+      await linha.getByLabel("Brinco", { exact: true }).fill(m.cria);
+      await linha.getByLabel("Peso ao nascer (kg)").fill(m.peso.replace(".", ","));
+      await linha.getByLabel("Lote da cria").selectOption("sem-lote");
+    }
+    await botao(page, "Revisar partos").click();
+    await confirmarPorAnimal(botao(page, "Salvar 2 partos"), matrizes.map(a => ({ caminho: "/reproducao/partos", animalId: a.id })));
+    await page.getByRole("region", { name: "Partos registrados" }).waitFor();
+    for (const m of await consultarMatrizes()) {
+      await ficha(m.animalId, "producao");
+      await botao(page.locator("#lactacao-atual-animal"), "Ver datas da lactação").getByText("6", { exact: true }).waitFor();
+    }
+  });
+
+  const abrirFolhaGrupo = () => ir("/leite?leiteSecao=ordenhas&leiteModo=individual&dataOperacional=" + dataManejo + "&leiteBusca=" + encodeURIComponent(prefixoLactantes));
+  await verificar("Planilha de medições · salvar volume e zero na mesma ordenha e preservar os turnos pendentes", async () => {
+    const matrizes = await consultarMatrizes();
+    const folha = await consultar("/leite/folha", { dataOperacional: dataManejo });
+    assert.ok(folha.sessoes.length > 1);
+    const adicionar = matrizes.filter(m => !folha.animais.some(a => a.animalId === m.animalId)).map(m => m.animalId);
+    if (adicionar.length) await preparar("/leite/folha", {
+      chave: randomUUID(), dataOperacional: dataManejo, versaoEsperada: folha.versao,
+      medicoes: [], animaisAdicionar: adicionar, motivoCorrecao: "Partos informados depois da criação da folha",
+    });
+    await abrirFolhaGrupo();
+    await marcarMatrizes();
+    await botao(page, "Registrar medições").click();
+    for (const m of matrizes) await linhaManejo(m.brinco).getByLabel("Litros (L)").fill(m.litros.replace(".", ","));
+    await botao(page, "Revisar medições").click();
+    await gravar(botao(page, "Salvar 2 medições"), "/leite/folha");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    for (const m of matrizes) {
+      const salvas = await prisma.medicaoLeite.findMany({
+        where: { participante: { animalId: m.animalId }, sessao: { dia: { propriedadeId, dataOperacional: new Date(dataManejo) } } },
+        include: { sessao: true },
+      });
+      assert.equal(salvas.length, folha.sessoes.length);
+      const [medida] = salvas.filter(i => i.estado === "MEDIDO");
+      assert.equal(medida.sessao.posicaoId, folha.sessoes[0].posicaoId);
+      assert.equal(medida.lactacaoId, m.lactacaoId);
+      assert.equal(medida.litros.toString(), m.litros);
+      assert.equal(salvas.filter(i => i.estado === "PENDENTE" && i.litros === null).length, salvas.length - 1);
+      const visivel = await page.getByLabel("Litros de brinco " + m.brinco, { exact: true }).inputValue();
+      assert.ok(visivel.length);
+      assert.equal(Number(visivel.replace(",", ".")), Number(m.litros));
+    }
+  });
+
+  await verificar("Planilha de secagens · conservar horários distintos e pesar somente a primeira vaca", async () => {
+    const matrizes = await consultarMatrizes();
+    await abrirFolhaGrupo();
+    await marcarMatrizes();
+    await botao(page, "Registrar secagem").click();
+    for (const m of matrizes) {
+      const linha = linhaManejo(m.brinco);
+      await linha.getByLabel("Motivo da secagem").fill("Secagem registrada no manejo coletivo " + m.brinco);
+      await linha.getByLabel("Horário").fill(m.hora);
+    }
+    await linhaManejo(matrizes[0].brinco).getByLabel("Peso (kg)").fill("421,5");
+    await botao(page, "Revisar secagens").click();
+    await confirmarPorAnimal(botao(page, "Salvar 2 secagens"), matrizes.map(m => ({ caminho: `/reproducao/lactacoes/${m.lactacaoId}/encerramento` })));
+    for (const [i, m] of matrizes.entries()) {
+      const lactacao = await prisma.lactacaoAnimal.findUniqueOrThrow({
+        where: { id: m.lactacaoId },
+        include: { vinculosPesagemSecagem: { where: { revogadoEm: null }, include: { pesagem: true } } },
+      });
+      assert.equal(lactacao.animalId, m.animalId);
+      assert.equal(lactacao.encerramentoPropriedadeId, propriedadeId);
+      assert.equal(lactacao.encerradaEm.toISOString().slice(0, 10), dataManejo);
+      assert.equal(lactacao.encerramentoHorario, m.hora);
+      assert.equal(lactacao.vinculosPesagemSecagem.length, i === 0 ? 1 : 0);
+      if (!i) {
+        const [{ pesagem }] = lactacao.vinculosPesagemSecagem;
+        assert.equal(pesagem.pesoKg.toString(), "421.5");
+        assert.equal(pesagem.animalId, m.animalId);
+        assert.equal(pesagem.data.toISOString().slice(0, 10), dataManejo);
+      }
+      await ficha(m.animalId, "producao");
+      await botao(page.locator("#lactacao-atual-animal"), "Ver datas da secagem").getByText("1", { exact: true }).waitFor();
+    }
+  });
 }
