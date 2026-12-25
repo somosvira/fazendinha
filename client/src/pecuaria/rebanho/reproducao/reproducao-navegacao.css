@@ -107,3 +107,13 @@
     mask-image: none;
   }
 }
+
+@media (max-width: 639px) {
+  .reproducao-v4 [aria-label="Partos previstos"] > .repro-consulta-titulo {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+  .reproducao-v4 .reproducao-comandos {
+    flex-wrap: wrap;
+  }
+}

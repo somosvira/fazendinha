@@ -137,7 +137,7 @@ export async function executar({ contexto, acompanhar, base }) {
           }, true);
         }
       } else {
-        for (const rota of caminhos) await verificar(width + " " + rota, () => abrir(page, base, rota, amostras), width !== 320);
+        for (const rota of caminhos) await verificar(width + " " + rota, () => abrir(page, base, rota, amostras), true);
       }
     } finally {
       await page.close();

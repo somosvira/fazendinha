@@ -24,3 +24,15 @@ it('preserva a navegação das superfícies fora do escopo operacional',()=>{
  render(<Exemplo operacional={false}/>);act(()=>quadro?.(0));
  expect(rolar).not.toHaveBeenCalled();
 });
+
+it("mantém o fim do nome da aba ativa fora do degradê do celular", () => {
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => { quadro = cb; return 1; });
+  const { container } = render(<Exemplo />);
+  const lista = container.querySelector("nav")!;
+  lista.style.maskImage = "linear-gradient(to right, black, transparent)";
+  lista.style.paddingRight = "32px";
+  const aba = lista.querySelector("button")!;
+  aba.getBoundingClientRect = () => ({ left: 110, right: 210, width: 100 }) as DOMRect;
+  act(() => quadro?.(0));
+  expect(rolar).toHaveBeenCalledWith(expect.objectContaining({ left: 22 }));
+});
