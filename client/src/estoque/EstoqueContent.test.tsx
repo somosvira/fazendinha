@@ -580,7 +580,9 @@ describe("EstoqueContent — atalho Ajustar quantidade", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     window.history.replaceState(null, "", "/estoque");
     render(<EstoqueContent />);
+    expect(screen.getByRole("status", { name: "Carregando resumo do estoque" })).toBeTruthy();
     const lista = within(await screen.findByRole("list", { name: "Saldos de estoque" }));
+    expect(screen.queryByRole("status", { name: "Carregando resumo do estoque" })).toBeNull();
     expect(lista.queryByRole("button", { name: /^Ações de / })).toBeNull();
     expect(lista.getByText("15 kg")).toBeTruthy();
     expect(lista.queryByText(/Sem centro|Custo médio|Unidade|Categoria|R\$/)).toBeNull();

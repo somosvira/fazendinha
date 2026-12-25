@@ -48,7 +48,8 @@ import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
-import { EsqueletoFormulario, EsqueletoPagina, EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
+import { Skeleton } from "../components/ui/skeleton";
+import { Esqueleto, EsqueletoMetricasCorpo, EsqueletoFormulario, EsqueletoPagina, EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 import { somenteConsulta } from "../lib/modoApp";
 
@@ -516,18 +517,25 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span><button type="button" className={LINK_MODAL} onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId, unidade: baixaSalva.unidade })}>Ver baixa registrada</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    <div className="dashboard-indicadores estoque-indicadores" data-detalhado={(saldos.loading && !saldos.data.length) || prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
-      <IndicadorFinanceiro label={celular ? "Em estoque" : "Produtos em estoque"} icon={Package}
-        valorFormatado={saldos.loading ? "…" : celular ? `${nEmEstoque} de ${saldos.data.length}` : String(nEmEstoque)}
-        detalhe={celular ? undefined : saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
-      <IndicadorFinanceiro label={valorParcial ? "Valor conhecido (parcial)" : celular ? "Valor" : "Valor em estoque"} icon={Wallet} tom="neutro"
-        valorFormatado={valorEmEstoque}
-        detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : celular ? undefined : "Saldo valorizado dos produtos"} />
-      <IndicadorFinanceiro label={celular && !prioridadeReposicao ? "Abaixo mín." : "Abaixo do mínimo"} icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
-        valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
-        onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
-        detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${quantidadePrincipal(prioridadeReposicao, Math.max(0, prioridadeReposicao.minimoEstoque - (prioridadeReposicao.saldoDisponivel ?? prioridadeReposicao.saldo)))}` : ` · saldo ${quantidadePrincipal(prioridadeReposicao, prioridadeReposicao.saldo)}`}` : celular ? undefined : "Nenhum produto no limite"} />
-    </div>
+    {celular && saldos.loading && !saldos.data.length ? (
+      <Esqueleto label="Carregando resumo do estoque" className="mt-2.5 mb-1">
+        <EsqueletoMetricasCorpo quantidade={2} />
+        <Skeleton className="h-8 w-full" />
+      </Esqueleto>
+    ) : (
+      <div className="dashboard-indicadores estoque-indicadores" data-detalhado={prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
+        <IndicadorFinanceiro label={celular ? "Em estoque" : "Produtos em estoque"} icon={Package}
+          valorFormatado={saldos.loading ? "…" : celular ? `${nEmEstoque} de ${saldos.data.length}` : String(nEmEstoque)}
+          detalhe={celular ? undefined : saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
+        <IndicadorFinanceiro label={valorParcial ? "Valor conhecido (parcial)" : celular ? "Valor" : "Valor em estoque"} icon={Wallet} tom="neutro"
+          valorFormatado={valorEmEstoque}
+          detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : celular ? undefined : "Saldo valorizado dos produtos"} />
+        <IndicadorFinanceiro label={celular && !prioridadeReposicao ? "Abaixo mín." : "Abaixo do mínimo"} icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
+          valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
+          onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
+          detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${quantidadePrincipal(prioridadeReposicao, Math.max(0, prioridadeReposicao.minimoEstoque - (prioridadeReposicao.saldoDisponivel ?? prioridadeReposicao.saldo)))}` : ` · saldo ${quantidadePrincipal(prioridadeReposicao, prioridadeReposicao.saldo)}`}` : celular ? undefined : "Nenhum produto no limite"} />
+      </div>
+    )}
     <Tabs className="estoque-consulta-abas" value={aba} onValueChange={mudarAba}>
       <TabsList aria-label="Consultas de estoque">
         <TabsTrigger value="produtos" aria-label={produtosNaAba}><Package aria-hidden="true" />{celular ? "Produtos" : produtosNaAba}</TabsTrigger>
