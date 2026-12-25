@@ -37,7 +37,11 @@ export async function resolverSessao(rawToken: string): Promise<UsuarioContexto 
   }
   if (s.usuario.status !== "ATIVO") return null;
   const agora = new Date();
-  await prisma.sessao.update({ where: { id: s.id }, data: { ultimoUso: agora, expiraEm: expiraSessao(agora) } });
+  const renovacao = await prisma.sessao.updateMany({
+    where: { id: s.id, expiraEm: { gt: agora }, usuario: { status: "ATIVO" } },
+    data: { ultimoUso: agora, expiraEm: expiraSessao(agora) },
+  });
+  if (renovacao.count !== 1) return null;
   await prisma.usuario.update({ where: { id: s.usuarioId }, data: { ultimoAcesso: agora } });
   const u = s.usuario;
   return { id: u.id, nome: u.nome, email: u.email, papel: u.papel, abas: u.abas, areas: normalizarAreas(u.areas), flags: u.flags, status: u.status, dono: u.dono };
@@ -45,8 +49,4 @@ export async function resolverSessao(rawToken: string): Promise<UsuarioContexto 
 
 export async function revogarSessao(rawToken: string): Promise<void> {
   await prisma.sessao.deleteMany({ where: { tokenHash: hashToken(rawToken) } });
-}
-
-export async function revogarSessoesDoUsuario(usuarioId: number): Promise<void> {
-  await prisma.sessao.deleteMany({ where: { usuarioId } });
 }

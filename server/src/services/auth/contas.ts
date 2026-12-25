@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
 import { hashSenha, verificarSenha } from "./hash.js";
@@ -16,26 +17,30 @@ function montarLink(tipo: "convite" | "senha", raw: string): string {
 async function novoToken(usuarioId: number, tipo: "CONVITE" | "RESET"): Promise<{ raw: string; hash: string }> {
   const { raw, hash } = gerarToken();
   const expiraEm = tipo === "CONVITE" ? expiraConvite() : expiraReset();
-  // um token vivo por tipo: invalida os anteriores não usados
-  await prisma.tokenAcesso.deleteMany({ where: { usuarioId, tipo, usadoEm: null } });
-  await prisma.tokenAcesso.create({ data: { usuarioId, tipo, tokenHash: hash, expiraEm } });
+  // Emissão, consumo e revogação começam pelo usuário. Assim, dois
+  // reenvios simultâneos não deixam dois links válidos nem travam entre si.
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM public."Usuario" WHERE id = ${usuarioId} FOR UPDATE`;
+    const usuario = await tx.usuario.findUnique({ where: { id: usuarioId }, select: { status: true, senhaHash: true } });
+    if (!usuario) throw new LinkAcessoError("usuário não encontrado");
+    if (tipo === "CONVITE" && usuario.status !== "PENDENTE") {
+      throw new LinkAcessoError("convite disponível somente para usuário pendente");
+    }
+    if (tipo === "RESET" && (usuario.status !== "ATIVO" || !usuario.senhaHash)) {
+      throw new LinkAcessoError("redefinição disponível somente para usuário ativo com senha cadastrada");
+    }
+    await tx.tokenAcesso.deleteMany({ where: { usuarioId, tipo, usadoEm: null } });
+    await tx.tokenAcesso.create({ data: { usuarioId, tipo, tokenHash: hash, expiraEm } });
+  });
   return { raw, hash };
 }
 
 export async function gerarLinkConvite(usuarioId: number): Promise<string> {
-  const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { status: true } });
-  if (!usuario) throw new LinkAcessoError("usuário não encontrado");
-  if (usuario.status !== "PENDENTE") throw new LinkAcessoError("convite disponível somente para usuário pendente");
   const { raw } = await novoToken(usuarioId, "CONVITE");
   return montarLink("convite", raw);
 }
 
 export async function gerarLinkReset(usuarioId: number): Promise<string> {
-  const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { status: true, senhaHash: true } });
-  if (!usuario) throw new LinkAcessoError("usuário não encontrado");
-  if (usuario.status !== "ATIVO" || !usuario.senhaHash) {
-    throw new LinkAcessoError("redefinição disponível somente para usuário ativo com senha cadastrada");
-  }
   const { raw } = await novoToken(usuarioId, "RESET");
   return montarLink("senha", raw);
 }
@@ -50,7 +55,12 @@ export async function solicitarRecuperacaoSenha(
   });
   if (!usuario || usuario.status !== "ATIVO" || !usuario.senhaHash) return false;
 
-  const { raw, hash } = await novoToken(usuario.id, "RESET");
+  const token = await novoToken(usuario.id, "RESET").catch(erro => {
+    if (erro instanceof LinkAcessoError) return null;
+    throw erro;
+  });
+  if (!token) return false;
+  const { raw, hash } = token;
   try {
     await entregar({ destinatario: usuario.email, link: montarLink("senha", raw), idempotencyKey: hash });
   } catch (error) {
@@ -86,16 +96,26 @@ export async function validarReset(rawToken: string): Promise<boolean> {
   return !!(await acharTokenValido(rawToken, "RESET"));
 }
 
+async function consumirToken(tx: Prisma.TransactionClient, rawToken: string, tipo: "CONVITE" | "RESET") {
+  const tokenHash = hashToken(rawToken);
+  await tx.$queryRaw`SELECT u.id FROM public."Usuario" u JOIN public."TokenAcesso" t ON t."usuarioId" = u.id
+    WHERE t."tokenHash" = ${tokenHash} FOR UPDATE OF u`;
+  const agora = new Date();
+  const t = await tx.tokenAcesso.findUnique({ where: { tokenHash }, include: { usuario: true } });
+  if (!t || t.tipo !== tipo || t.usadoEm || tokenExpirado(t.expiraEm, agora)) return null;
+  if (tipo === "CONVITE" && t.usuario.status !== "PENDENTE") return null;
+  if (tipo === "RESET" && (t.usuario.status !== "ATIVO" || !t.usuario.senhaHash)) return null;
+  const consumo = await tx.tokenAcesso.updateMany({
+    where: { id: t.id, usadoEm: null, expiraEm: { gt: agora } },
+    data: { usadoEm: agora },
+  });
+  return consumo.count === 1 ? t : null;
+}
+
 export async function aceitarConvite(rawToken: string, senha: string): Promise<UsuarioDTO | null> {
   return prisma.$transaction(async (tx) => {
-    const agora = new Date();
-    const t = await tx.tokenAcesso.findUnique({ where: { tokenHash: hashToken(rawToken) }, include: { usuario: true } });
-    if (!t || t.tipo !== "CONVITE" || t.usadoEm || tokenExpirado(t.expiraEm, agora) || t.usuario.status !== "PENDENTE") return null;
-    const consumo = await tx.tokenAcesso.updateMany({
-      where: { id: t.id, usadoEm: null, expiraEm: { gt: agora } },
-      data: { usadoEm: agora },
-    });
-    if (consumo.count !== 1) return null;
+    const t = await consumirToken(tx, rawToken, "CONVITE");
+    if (!t) return null;
     const usuario = await tx.usuario.update({
       where: { id: t.usuarioId },
       data: { senhaHash: hashSenha(senha), status: "ATIVO" },
@@ -106,14 +126,8 @@ export async function aceitarConvite(rawToken: string, senha: string): Promise<U
 
 export async function redefinirSenha(rawToken: string, senha: string): Promise<UsuarioDTO | null> {
   return prisma.$transaction(async (tx) => {
-    const agora = new Date();
-    const t = await tx.tokenAcesso.findUnique({ where: { tokenHash: hashToken(rawToken) }, include: { usuario: true } });
-    if (!t || t.tipo !== "RESET" || t.usadoEm || tokenExpirado(t.expiraEm, agora) || t.usuario.status !== "ATIVO" || !t.usuario.senhaHash) return null;
-    const consumo = await tx.tokenAcesso.updateMany({
-      where: { id: t.id, usadoEm: null, expiraEm: { gt: agora } },
-      data: { usadoEm: agora },
-    });
-    if (consumo.count !== 1) return null;
+    const t = await consumirToken(tx, rawToken, "RESET");
+    if (!t) return null;
     const usuario = await tx.usuario.update({
       where: { id: t.usuarioId },
       // Reset voluntário altera apenas o hash; não promove status, papel ou acessos.

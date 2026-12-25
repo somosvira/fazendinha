@@ -1,7 +1,8 @@
+import { atualizarUsuario, revogarUsuario } from "./usuarios.js";
 import crypto from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db.js";
-import { aceitarConvite, autenticar, gerarLinkConvite, redefinirSenha, solicitarRecuperacaoSenha, validarConvite, validarReset } from "./contas.js";
+import { aceitarConvite, autenticar, gerarLinkConvite, gerarLinkReset, redefinirSenha, solicitarRecuperacaoSenha, validarConvite, validarReset } from "./contas.js";
 import { hashSenha } from "./hash.js";
 import { criarSessao, resolverSessao } from "./sessao.js";
 import { gerarToken } from "./token.js";
@@ -112,5 +113,26 @@ describeComBanco("convite de acesso com Postgres", () => {
     await expect(autenticar(usuario.email, senhas[vencedor])).resolves.toMatchObject({ id: usuario.id });
     await expect(autenticar(usuario.email, senhas[1 - vencedor])).resolves.toBeNull();
     expect(await prisma.tokenAcesso.count({ where: { usuarioId: usuario.id, usadoEm: { not: null } } })).toBe(1);
+  });
+});
+
+describeComBanco("ciclo de acesso com Postgres", () => {
+  it("mantém um único convite utilizável ao gerar links em paralelo", async () => {
+    const usuario = await criarUsuarioAtivo();
+    await atualizarUsuario(usuario.id, { status: "PENDENTE" });
+    const links = await Promise.all(Array.from({ length: 4 }, () => gerarLinkConvite(usuario.id)));
+    const convites = await Promise.all(links.map(link => validarConvite(link.split("/").at(-1)!)));
+    expect(convites.filter(Boolean)).toHaveLength(1);
+  });
+
+  it.each(["editar", "revogar"])("não restaura sessões nem links antigos ao reativar após %s", async acao => {
+    const usuario = await criarUsuarioAtivo();
+    const sessao = await criarSessao(usuario.id);
+    const link = (await gerarLinkReset(usuario.id)).split("/").at(-1)!;
+    if (acao === "editar") await atualizarUsuario(usuario.id, { status: "INATIVO" });
+    else await revogarUsuario(usuario.id);
+    await atualizarUsuario(usuario.id, { status: "ATIVO" });
+    await expect(resolverSessao(sessao)).resolves.toBeNull();
+    await expect(validarReset(link)).resolves.toBe(false);
   });
 });

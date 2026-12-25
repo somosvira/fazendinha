@@ -13,7 +13,6 @@ vi.mock("../../env.js", () => ({
   env: { AUTH_BOOTSTRAP_EMAIL: "owner.fixture@example.test", AUTH_BOOTSTRAP_NOME: "Owner Fixture" },
 }));
 vi.mock("./contas.js", () => ({ gerarLinkConvite: mocks.gerarLinkConvite }));
-vi.mock("./sessao.js", () => ({ revogarSessoesDoUsuario: vi.fn() }));
 
 import { garantirDonoBootstrap } from "./usuarios.js";
 
