@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 // O executor compartilha a sessão do dono e a seed V5. Só as pré-condições
 // são criadas pelo Prisma. O navegador grava e o banco confirma os efeitos.
-export async function executar({ page, prisma, verificar, base, sitio, usuario }) {
+export async function executar({ page, prisma, verificar, base, sitio, usuario, token }) {
   const destino = new URL(process.env.DATABASE_URL);
   assert.equal(process.env.GITHUB_ACTIONS, "true");
   assert.ok(["postgresql:", "postgres:"].includes(destino.protocol));
@@ -173,6 +173,60 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     }
   });
 
+  await verificar("Estoque · consultar histórico sob demanda, repetir uma leitura interrompida e abrir o ajuste pelo teclado", async () => {
+    const movimentos = url => url.pathname === "/api/estoque/movimentos";
+    const entradas = url => movimentos(url) && url.searchParams.get("tipo") === "ENTRADA";
+    const consultas = [];
+    const contar = pedido => {
+      const url = new URL(pedido.url());
+      if (movimentos(url)) consultas.push(url.search);
+    };
+    page.on("request", contar);
+    try {
+      await abrir("/estoque");
+      await page.getByRole("table", { name: "Saldos de estoque" }).waitFor();
+      assert.deepEqual(consultas, [], "Produtos não precisa do histórico nem das últimas entradas");
+    } finally { page.off("request", contar); }
+
+    const interromperEntrada = route => route.abort("failed");
+    const card = page.getByRole("region", { name: "Últimas entradas" });
+    try {
+      await page.route(entradas, interromperEntrada);
+      await page.getByRole("tab", { name: "Movimentações" }).click();
+      await card.getByText(/Não foi possível consultar as últimas entradas/).waitFor();
+      assert.equal(await card.getByText("Nenhuma entrada registrada ainda.").count(), 0);
+    } finally { await page.unroute(entradas, interromperEntrada); }
+    const [releitura] = await Promise.all([
+      page.waitForResponse(r => entradas(new URL(r.url()))),
+      botao("Tentar novamente", card).click(),
+    ]);
+    assert.ok(releitura.ok());
+    await card.getByRole("button", { name: "Tentar novamente" }).waitFor({ state: "hidden" });
+
+    const nome = "Cal " + id;
+    const [resposta] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return movimentos(url) && url.searchParams.get("q") === nome;
+      }),
+      page.getByRole("searchbox", { name: "Buscar movimento" }).fill(nome),
+    ]);
+    assert.ok(resposta.ok());
+    const { itens, total } = await resposta.json();
+    const registrados = await prisma.movimentoEstoque.findMany({
+      where: { propriedadeId, produto: { nome } }, orderBy: [{ data: "desc" }, { seq: "desc" }],
+    });
+    assert.equal(total, 2);
+    assert.deepEqual(itens.map(m => [m.id, m.valorTotal]), registrados.map(m => [m.id, Number(m.valorTotal)]));
+    const tabela = page.getByRole("table", { name: "Histórico de movimentos" });
+    await tabela.getByRole("row", { name: new RegExp("Ver movimento de " + nome) }).first().press("Enter");
+    const detalhe = page.getByRole("dialog", { name: new RegExp("#" + itens[0].seq + " · " + nome) });
+    await detalhe.getByText("R$ 24,00", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await detalhe.waitFor({ state: "hidden" });
+    assert.equal(await page.getByRole("searchbox", { name: "Buscar movimento" }).inputValue(), nome);
+  });
+
   await verificar("Pessoas e folha · cadastrar, preparar o valor líquido, pagar e conferir o débito", async () => {
     const banco = await conta("Folha");
     const nome = "Colaborador " + id;
@@ -190,11 +244,33 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario }
     await page.getByRole("menuitem", { name: "Registrar pagamento" }).click();
     const modal = page.getByRole("dialog", { name: "Registrar pagamento" });
     await selecionar(modal, "Conta de saída", banco.nome);
-    const pagamento = await gravar("/financeiro/folha/" + folha.id + "/pagamentos", () => botao("Confirmar pagamento", modal).click());
+    const [pagamento, releitura] = await Promise.all([
+      gravar("/financeiro/folha/" + folha.id + "/pagamentos", () => botao("Confirmar pagamento", modal).click()),
+      page.waitForResponse(r => new URL(r.url()).pathname === "/api/financeiro/folha" && r.request().method() === "GET"),
+    ]);
     await modal.waitFor({ state: "hidden" });
+    assert.ok(releitura.ok());
+    const consulta = new URL(releitura.url());
+    assert.equal(consulta.origin, base);
+    assert.equal(consulta.searchParams.get("itens"), "nenhum");
+    const { folha: resumo } = await releitura.json();
+    assert.equal(resumo.id, folha.id);
+    assert.ok(!Object.hasOwn(resumo, "itens"));
+    consulta.searchParams.delete("itens");
+    const completa = await page.request.get(consulta.href, {
+      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(propriedadeId) },
+    });
+    assert.ok(completa.ok());
+    const { folha: comEquipe } = await completa.json();
+    assert.deepEqual(resumo.resumo, comEquipe.resumo);
+    assert.deepEqual(resumo.parcelas, comEquipe.parcelas);
     const item = await prisma.itemFolhaSalarial.findFirstOrThrow({ where: { folhaId: folha.id, vinculoId: vinculo.id }, include: { compromisso: true } });
     assert.equal(item.valorDevido.toFixed(2), "1140.35");
     assert.equal(item.compromisso.status, "LIQUIDADO");
+    const pago = comEquipe.itens.find(i => i.id === item.id);
+    assert.equal(pago.situacao, item.compromisso.status);
+    assert.equal(pago.pago, item.valorDevido.toFixed(2));
+    assert.equal(pago.emAberto, "0.00");
     const debitos = await prisma.movimentoConta.findMany({ where: { contaId: banco.id }, include: { transacao: true } });
     assert.deepEqual(debitos.map(d => [d.direcao, d.valor.toFixed(2), d.transacao.operacaoId]), [["SAIDA", "1140.35", pagamento.operacaoId]]);
     await page.getByText("Abrir operação", { exact: true }).click();
