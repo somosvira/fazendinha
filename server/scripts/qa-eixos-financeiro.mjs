@@ -320,10 +320,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.equal(await page.getByRole("searchbox", { name: "Buscar movimento" }).inputValue(), nome);
   });
 
-  await verificar("Pessoas e folha · cadastrar, preparar o valor líquido, pagar e conferir o débito", async () => {
-    const banco = await conta("Folha");
-    const nome = "Colaborador " + id;
-    await abrir("/gestao/pessoas?propriedadeId=" + propriedadeId);
+  async function prepararPagamento(sitioId, nome) {
+    await abrir("/gestao/pessoas?propriedadeId=" + sitioId);
     await botao("Novo colaborador").click();
     await page.getByRole("textbox", { name: "Nome", exact: true }).fill(nome);
     await page.getByLabel(/Valor combinado/).fill("1200,00");
@@ -332,14 +330,21 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.equal(await page.getByRole("textbox", { name: "Nome", exact: true }).inputValue(), nome);
     assert.equal(await page.getByLabel(/Valor combinado/).inputValue(), "1200,00");
     await gravar("/pessoas", () => botao("Salvar").click());
-    const vinculo = await prisma.vinculoFuncionario.findFirstOrThrow({ where: { propriedadeId, funcionario: { nome } } });
-    await abrir("/financeiro/gastos-recorrentes?propriedadeId=" + propriedadeId);
+    const vinculo = await prisma.vinculoFuncionario.findFirstOrThrow({ where: { propriedadeId: sitioId, funcionario: { nome } } });
+    await abrir("/financeiro/gastos-recorrentes?propriedadeId=" + sitioId);
     await botao("Preparar folha").click();
     await page.getByLabel("Valor líquido de " + nome).fill("1140,35");
     const folha = await gravar("/financeiro/folha/preparacao", () => botao("Confirmar preparação").click());
     await botao("Ações para " + nome).click();
     await page.getByRole("menuitem", { name: "Registrar pagamento" }).click();
     const modal = page.getByRole("dialog", { name: "Registrar pagamento" });
+    return { vinculo, folha, modal };
+  }
+
+  await verificar("Pessoas e folha · cadastrar, preparar o valor líquido, pagar e conferir o débito", async () => {
+    const banco = await conta("Folha");
+    const nome = "Colaborador " + id;
+    const { vinculo, folha, modal } = await prepararPagamento(propriedadeId, nome);
     await selecionar(modal, "Conta de saída", banco.nome);
     const [pagamento, releitura] = await Promise.all([
       gravar("/financeiro/folha/" + folha.id + "/pagamentos", () => botao("Confirmar pagamento", modal).click()),
@@ -534,6 +539,70 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await transferencia.waitFor({ state: "hidden" });
   });
 
+  async function avulsa(gastos, banco, tipo, descricao, valor) {
+    await abrir("/financeiro/operacoes?visao=avulsos");
+    await botao("Nova transação avulsa").click();
+    const modal = page.getByRole("dialog", { name: "Nova transação avulsa" });
+    await modal.getByText(gastos.nome, { exact: true }).waitFor();
+    if (tipo === "RECEBIMENTO") await selecionar(modal, "Tipo", "Recebimento");
+    await modal.getByLabel("Valor", { exact: true }).fill(valor);
+    await selecionar(modal, "Banco (opcional)", banco);
+    await modal.getByLabel("Descrição", { exact: true }).fill(descricao);
+    const t = await gravar("/financeiro/transacoes", () => botao("Registrar transação", modal).click());
+    assert.equal(t.tipo, tipo);
+    assert.equal(t.propriedadeId, gastos.id);
+    await page.getByRole("dialog").getByRole("heading", { name: descricao, exact: true }).waitFor();
+    return t;
+  }
+
+  const bancoFolha = "Banco da folha " + id;
+  await verificarEmSitio("Folha · conciliar parte de uma saída existente e desfazer sem duplicar o gasto", "GASTOS", [bancoFolha], async local => {
+    const nome = "Conciliação " + id;
+    const saida = await avulsa(local, bancoFolha, "PAGAMENTO", "Débito com salários " + id, "1500.00");
+    const { folha, vinculo, modal } = await prepararPagamento(local.id, nome);
+    await botao("Já lancei no Financeiro · Vincular saída", modal).click();
+    await selecionar(modal, "Débito existente de " + nome, saida.descricao);
+    const pagamento = await gravar("/financeiro/folha/" + folha.id + "/pagamentos", () => botao("Confirmar conciliação", modal).click());
+    await modal.waitFor({ state: "hidden" });
+    const data = saida.data.slice(0, 10);
+    const periodo = "inicio=" + data + "&fim=" + data;
+    async function conferir(conciliado) {
+      const [debitos, balanco, analise] = await Promise.all([
+        consultar("/financeiro/folha/debitos?" + periodo, local.id),
+        consultar("/financeiro/lancamentos-realizados?visao=balanco&pagina=1&" + periodo, local.id),
+        consultar("/financeiro/analise-categorias?base=pagamentos&" + periodo, local.id),
+      ]);
+      assert.deepEqual(debitos.itens.map(d => [d.id, d.disponivel]), [[saida.id, conciliado ? "359.65" : "1500.00"]]);
+      assert.equal(Number(balanco.totais.saidas), 1500);
+      assert.deepEqual(balanco.itens.map(t => t.id), [saida.id]);
+      assert.deepEqual(balanco.itens[0].operacoesFolha.map(op => [op.id, Number(op.valor)]), conciliado ? [[pagamento.operacaoId, 1140.35]] : []);
+      assert.equal(analise.total, "1500.00");
+      assert.deepEqual(analise.linhas.map(l => [l.operacaoId, l.categoria, l.valor]), conciliado ? [
+        [pagamento.operacaoId, "Salários", "1140.35"], [null, "Sem categoria", "359.65"],
+      ] : [[null, "Sem categoria", "1500.00"]]);
+
+      const transacoes = await prisma.transacaoFinanceira.findMany({
+        where: { propriedadeId: local.id }, include: { movimentos: true, debitosFolha: true, liquidacoes: true },
+      });
+      assert.deepEqual(transacoes.map(t => [t.id, t.status, t.valorTotal.toFixed(2), t.movimentos.length]), [[saida.id, "CONFIRMADA", "1500.00", 0]]);
+      const [t] = transacoes;
+      assert.deepEqual(t.debitosFolha.map(d => [d.pagamentoId, d.valor.toFixed(2), d.conciliado, !d.revogadoEm]), [[pagamento.operacaoId, "1140.35", true, conciliado]]);
+      const item = await prisma.itemFolhaSalarial.findFirstOrThrow({ where: { folhaId: folha.id, vinculoId: vinculo.id }, include: { compromisso: true } });
+      assert.deepEqual(t.liquidacoes.map(l => [l.itemFolhaId, l.valor.toFixed(2), !l.revogadoEm]), [[item.id, "1140.35", conciliado]]);
+      assert.equal(item.compromisso.status, conciliado ? "LIQUIDADO" : "PENDENTE");
+    }
+    await conferir(true);
+    await page.getByText("Abrir operação", { exact: true }).click();
+    await page.waitForURL(url => url.pathname.endsWith("/" + pagamento.operacaoId));
+    await page.getByRole("table", { name: "Baixas por funcionário" }).getByText("Conciliada", { exact: true }).waitFor();
+    await botao("Estornar pagamento de folha").click();
+    const estorno = page.getByRole("dialog", { name: "Estornar pagamento de folha" });
+    await estorno.getByRole("textbox", { name: /Motivo do estorno/ }).fill("Débito incorreto na conciliação");
+    const cancelada = await gravar("/financeiro/operacoes/" + pagamento.operacaoId + "/estorno", () => botao("Confirmar estorno", estorno).click());
+    assert.equal(cancelada.status, "CANCELADA");
+    await conferir(false);
+  });
+
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await verificar("Pessoas no celular · buscar, revisar a função e conferir a ficha do colaborador pago", async () => {
@@ -617,23 +686,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
 
     const banco = "Cooperativa " + id;
     await verificarEmSitio("Gastos e Balanço no celular · receber, pagar, estornar e abrir o histórico sem movimentar contas", "GASTOS", [banco], async gastos => {
-      async function avulsa(tipo, descricao, valor) {
-        await abrir("/financeiro/operacoes?visao=avulsos");
-        await botao("Nova transação avulsa").click();
-        const modal = page.getByRole("dialog", { name: "Nova transação avulsa" });
-        await modal.getByText(gastos.nome, { exact: true }).waitFor();
-        if (tipo === "RECEBIMENTO") await selecionar(modal, "Tipo", "Recebimento");
-        await modal.getByLabel("Valor", { exact: true }).fill(valor);
-        await selecionar(modal, "Banco (opcional)", banco);
-        await modal.getByLabel("Descrição", { exact: true }).fill(descricao);
-        const t = await gravar("/financeiro/transacoes", () => botao("Registrar transação", modal).click());
-        assert.equal(t.tipo, tipo);
-        assert.equal(t.propriedadeId, gastos.id);
-        await page.getByRole("dialog").getByRole("heading", { name: descricao, exact: true }).waitFor();
-        return t;
-      }
-      const entrada = await avulsa("RECEBIMENTO", "Venda " + id, "420.25");
-      const saida = await avulsa("PAGAMENTO", "Frete " + id, "115.35");
+      const entrada = await avulsa(gastos, banco, "RECEBIMENTO", "Venda " + id, "420.25");
+      const saida = await avulsa(gastos, banco, "PAGAMENTO", "Frete " + id, "115.35");
       await botao("Estornar transação").click();
       await page.getByLabel("Motivo do estorno", { exact: true }).fill("Frete incluído na venda");
       const estorno = await gravar("/financeiro/transacoes/" + saida.id + "/estorno", () => botao("Confirmar estorno").click());
