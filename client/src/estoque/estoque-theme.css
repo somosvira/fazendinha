@@ -300,8 +300,10 @@
   :root .app-main .estoque-consulta-abas[data-slot="tabs"] { gap: 10px; }
   :root .app-main .estoque-consulta-abas > [role="tablist"].abas-pasta {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    justify-content: space-between;
+    gap: 12px;
     padding-right: 0;
     mask-image: none;
   }
