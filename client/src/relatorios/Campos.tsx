@@ -20,6 +20,7 @@ import {
   sufixoUnidade,
   titulo,
   porFonte,
+  requerSecao,
   ref,
   type Fonte,
   type Catalogo,
@@ -219,7 +220,7 @@ export function Campos({
                         <h3>{f.nome}</h3>
                         {campos.map((k) => {
                           const ativo = s?.colunas.some((x) => x.campo === k.id && x.fonte === f.id) ?? false;
-                          const independente = base && base.id !== f.id && !(base.porAnimal && f.porAnimal);
+                          const independente = base && requerSecao(base, f);
                           return (
                             <div key={k.id} className="cr-campo">
                               <button aria-pressed={ativo} title={k.ajuda} onClick={() => selecionar(f, k)}>

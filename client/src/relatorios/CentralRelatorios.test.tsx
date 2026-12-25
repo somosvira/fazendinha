@@ -387,6 +387,30 @@ describe("Central de relatórios", () => {
     );
   });
 
+  it.each([
+    { secoes: 1, colunas: 200, fonte: 1, aviso: /200 colunas/ },
+    { secoes: 40, colunas: 1, fonte: 2, aviso: /40 seções/ },
+    { secoes: 1, colunas: 200, fonte: 2, aviso: null },
+    { secoes: 40, colunas: 1, fonte: 1, aviso: null },
+  ])("confere se a fonte $fonte cabe no relatório com $secoes seções de $colunas colunas", ({ secoes, colunas, fonte, aviso }) => {
+    const f = catalogo.fontes[fonte];
+    const d: Definicao = {
+      versao: 1, nome: "Rebanho", descricao: "", inicio: "2026-01-01", fim: "2026-10-31",
+      secoes: Array.from({ length: secoes }, () => ({
+        fonte: "animais", filtros: [],
+        colunas: Array.from({ length: colunas }, () => ({ fonte: "animais", campo: "nome" })),
+      })),
+    };
+    render(<Janelas c={catalogo} d={d} janela={{ tipo: "info", fonte: f, campo: f.campos[0] }}
+      indice={0} ocupado={false} erro="" abrangencia="" ampliada={null} alterar={vi.fn()} fechar={vi.fn()}
+      selecionar={vi.fn()} adicionar={vi.fn()} salvar={vi.fn()} excluir={vi.fn()} emitir={vi.fn()} sair={vi.fn()} />);
+    const adicionar = screen.queryByRole("button", { name: "Adicionar coluna" });
+    if (aviso) {
+      expect(adicionar).toBeNull();
+      expect(screen.getByRole("alert").textContent).toMatch(aviso);
+    } else expect(adicionar).toBeTruthy();
+  });
+
   it("reabre filtros de data, booleano e zero nos controles sem alterar a definição salva", () => {
     const c = { ...catalogo, fontes: [{ ...leite, campos: [
       ...leite.campos,

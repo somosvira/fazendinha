@@ -22,6 +22,7 @@ import {
   agregacoes,
   campo,
   contextoPeriodo,
+  limiteInclusao,
   periodo,
   porFonte,
   reorganizar,
@@ -443,7 +444,8 @@ export function Janelas({
     case "info": {
       const f = w.fonte,
         k = w.campo,
-        existe = d.secoes[indice]?.colunas.some((x) => x.fonte === f.id && x.campo === k.id);
+        existe = d.secoes[indice]?.colunas.some((x) => x.fonte === f.id && x.campo === k.id),
+        limite = !existe && limiteInclusao(c, d, indice, f);
       return modal(
         k.nome,
         Info,
@@ -457,8 +459,9 @@ export function Janelas({
             {k.unidade ? " · " + k.unidade : ""}
           </p>
           {f.aviso && <small>{f.aviso}</small>}
+          {limite && <p role="alert">{limite}</p>}
         </>,
-        existe ? undefined : "Adicionar coluna",
+        existe || limite ? undefined : "Adicionar coluna",
         () => {
           fechar();
           selecionar(f, k);

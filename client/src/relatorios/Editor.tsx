@@ -36,6 +36,8 @@ import {
   porFonte,
   contextoPeriodo,
   horarioFazenda,
+  limiteInclusao,
+  requerSecao,
   usaPeriodo,
   reorganizar,
   secao,
@@ -261,7 +263,8 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       mover(indice, j);
       return;
     }
-    if (f.id !== principal.id && !(f.porAnimal && principal.porAnimal)) {
+    if (limiteInclusao(c, d, indice, f)) return abrir({ tipo: "info", fonte: f, campo: k });
+    if (requerSecao(principal, f)) {
       abrir({ tipo: "vinculo", fonte: f, campo: k });
       return;
     }

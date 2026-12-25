@@ -309,6 +309,21 @@ export function secao(f: Fonte, chaves: string[] = f.padrao): Secao {
     filtros: [],
   };
 }
+export const requerSecao = (base: Fonte, fonte: Fonte) =>
+  fonte.id !== base.id && !(fonte.porAnimal && base.porAnimal);
+
+// Limites da definição no servidor. Uma fonte sem vínculo abre seção nova,
+// portanto ainda pode entrar quando a seção atual já tem 200 colunas.
+export function limiteInclusao(c: Catalogo, d: Definicao, indice: number, fonte: Fonte) {
+  const s = d.secoes[indice];
+  if (!s) return;
+  const base = porFonte(c, s.fonte);
+  if (requerSecao(base, fonte)) {
+    if (d.secoes.length >= 40) return "O relatório já tem 40 seções. Remova uma seção para incluir outra.";
+  } else if (s.colunas.length >= 200) {
+    return "Esta seção já tem 200 colunas. Remova uma coluna para incluir outra.";
+  }
+}
 export function reorganizar(s: Secao, de: number, para?: number) {
   const indices = s.colunas.map((_, i) => i);
   indices.splice(de, 1);
