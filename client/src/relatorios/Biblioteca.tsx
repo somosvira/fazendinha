@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Bell,
   Stethoscope,
@@ -127,6 +127,11 @@ export function Biblioteca({
     [eixoEscolhido, E] = useState(""),
     [listaSimples, L] = useState(false),
     [recolhidos, R] = useState<string[]>([]);
+  const selecionada = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // Ao retornar do editor a faixa é recriada com a rolagem no início.
+    selecionada.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, [aba, oculta]);
   if (oculta) return null;
   function variacoesDe(i: Item): Item[] {
     const modelo = i.modelo;
@@ -197,7 +202,7 @@ export function Biblioteca({
         {abas.map((a, i) => {
           const Icone = imagens[i];
           return (
-            <button key={a} aria-pressed={aba === i} onClick={() => selecionar(i)}>
+            <button key={a} ref={aba === i ? selecionada : undefined} aria-pressed={aba === i} onClick={() => selecionar(i)}>
               <Icone />
               {a}
               {i === 0 && <span>{c.modelos.length}</span>}

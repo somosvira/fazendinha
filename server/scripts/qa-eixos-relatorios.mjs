@@ -29,10 +29,10 @@ async function conferirLargura(page) {
   assert.ok(largura <= janela + 1, "Página com rolagem horizontal: " + largura + " px para " + janela + " px");
 }
 
-async function noCelular(page, tarefa) {
+async function noCelular(page, tarefa, width = 360) {
   const original = page.viewportSize();
   try {
-    await page.setViewportSize({ width: 360, height: 780 });
+    await page.setViewportSize({ width, height: 780 });
     await tarefa();
     await conferirLargura(page);
   } finally {
@@ -515,6 +515,52 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
       await main.getByRole("cell", { name: nomeCentro }).waitFor();
       await main.getByRole("figure", { name: tituloGrafico }).locator(".cr-visual svg").first().waitFor();
     });
+  });
+
+  await verificar("Relatórios · retornar a Emissões em 320 px e imprimir tabela e gráfico do histórico", async () => {
+    await noCelular(page, async () => {
+      await abrir("/relatorios?propriedadeId=" + sitio.id);
+      const aba = botao(main, "Emissões");
+      const cartao = main.locator(".cr-cartao").filter({ hasText: titulo });
+      await aba.click();
+      await cartao.click();
+      await main.getByRole("cell", { name: nomeCentro }).waitFor();
+      await botao(main, "Relatórios").click();
+      await cartao.waitFor();
+      assert.equal(await aba.getAttribute("aria-pressed"), "true");
+      assert.ok(await aba.evaluate(b => {
+        const r = b.getBoundingClientRect(), faixa = b.parentElement.getBoundingClientRect();
+        return r.left >= faixa.left - 1 && r.right <= faixa.right + 1;
+      }), "O retorno deixou a aba Emissões fora da área visível.");
+      await cartao.click();
+      await main.getByRole("cell", { name: nomeCentro }).waitFor();
+      // Captura o documento no instante em que seria entregue à janela de
+      // impressão. Não abre o diálogo nativo nem envia dados a uma impressora.
+      const impressao = await page.evaluateHandle(() => {
+        const estado = { original: window.print, documento: null };
+        window.print = () => {
+          const papel = document.querySelector("article.cr-papel");
+          estado.documento = {
+            linhas: papel?.querySelector("table")?.textContent,
+            grafico: papel?.querySelector("figure")?.getAttribute("aria-label"),
+            desenho: !!papel?.querySelector(".cr-visual svg.recharts-surface"),
+          };
+        };
+        return estado;
+      });
+      try {
+        await botao(main, "Imprimir").click();
+        await page.waitForFunction(estado => estado.documento !== null, impressao);
+        const documento = await impressao.evaluate(estado => estado.documento);
+        assert.ok(documento.linhas.includes(nomeCentro) && !documento.linhas.includes(renomeado));
+        assert.equal(documento.grafico, tituloGrafico);
+        assert.equal(documento.desenho, true);
+      } finally {
+        await impressao.evaluate(estado => { window.print = estado.original; });
+        await impressao.dispose();
+      }
+      assert.equal(await prisma.emissaoRelatorioCentral.count({ where: porTitulo }), 1);
+    }, 320);
   });
 
   for (const [formato, extensao] of [["CSV", "csv"], ["Excel", "xlsx"], ["PDF", "pdf"]]) {

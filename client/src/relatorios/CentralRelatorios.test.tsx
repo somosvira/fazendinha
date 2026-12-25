@@ -515,6 +515,26 @@ describe("Central de relatórios", () => {
       localStorage.removeItem("terrano:central:favoritos:5:7");
     }
   });
+  it("reabre a emissão, imprime as linhas guardadas e retorna ao histórico selecionado", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    const imprimir = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.querySelector(".cr-papel table")?.textContent).toContain("Amora");
+    });
+    const { emitidas } = abrir(modelo, undefined, { podeExportar: true });
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar em Emissões" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar ao resultado" }));
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Emissões" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Animais ativos/ }));
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir" }));
+    await waitFor(() => expect(imprimir).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    expect(await screen.findByRole("button", { name: "Emissões", pressed: true })).toBeTruthy();
+    expect(emitidas).toHaveLength(1);
+  });
   it("carrega páginas do histórico e oculta o catálogo se perder acesso ao voltar", async () => {
     const { requisicao } = abrir("/relatorios", undefined, { proxima: "anterior", podeExportar: true });
     fireEvent.click(await screen.findByRole("button", { name: "Emissões" }));
