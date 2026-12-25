@@ -39,6 +39,36 @@ describe("balanço do razão e exportação preservada", () => {
     expect(csv).toContain('"Ritmo diário"'); expect(csv).toContain('"Gordura";"0";"%"'); expect(csv).not.toContain("9876.54"); expect(csv).not.toContain("snapshot.dados");
     expect(csvSnapshotLeite(emissao)).toContain("9876.54");
   });
+  it("preserva litros, dias sem folha e finalidade pendente no CSV sem permissão financeira", () => {
+    const emissao = { snapshot: {
+      filtros: { inicio: "2026-10-01", fim: "2026-10-03" },
+      cobertura: { producao: { completa: false, diasSemFolha: ["2026-10-02"] } },
+      dados: { producao: {
+        ritmo: [
+          { data: "2026-10-01", litros: 18.5, estado: "FINALIDADE_PENDENTE", esperadas: 1, resolvidas: 1, pendentes: 0 },
+          { data: "2026-10-02", litros: null, estado: "SEM_FOLHA", esperadas: null, resolvidas: null, pendentes: null },
+          { data: "2026-10-03", litros: 0, estado: "COMPLETA", esperadas: 1, resolvidas: 1, pendentes: 0 },
+        ],
+        animais: [{ brinco: "123", nome: '=HYPERLINK("x")', producao: { litros: 0 } }],
+      } },
+      valoresIncluidos: true,
+      valores: { custos: { consolidado: {
+        custos: { totalConhecido: "900.00", componentesPendentes: ["PERIODO_FINALIDADE_SEM_RATEIO"] },
+        custoPorLitro: "1.50", situacao: "PARCIAL",
+      } } },
+    } };
+    const csv = csvSnapshotLeite(mascararEmissaoLeite(emissao, false));
+    expect(csv).toContain('"Período";"2026-10-01";"2026-10-03"');
+    expect(csv).toContain('"Dias sem folha";"2026-10-02"');
+    expect(csv).toContain('"2026-10-01";"18.5";"FINALIDADE_PENDENTE";"1";"1";"0"');
+    expect(csv).toContain('"2026-10-02";"";"SEM_FOLHA";"";"";""');
+    expect(csv).toContain('"2026-10-03";"0";"COMPLETA"');
+    expect(csv).toContain('"123";"\'=HYPERLINK(""x"")";"0"');
+    expect(csv).not.toContain('"900.00"');
+    expect(csv).not.toContain('"1.50"');
+    expect(csv).not.toContain("PERIODO_FINALIDADE_SEM_RATEIO");
+    expect(csvSnapshotLeite(mascararEmissaoLeite(emissao, true))).toContain('"900.00";"1.50";"PARCIAL";"PERIODO_FINALIDADE_SEM_RATEIO"');
+  });
   it("escapa células de texto e não permite fórmula de planilha no CSV", () => {
     const csv = csvSnapshotLeite({ propriedade: { nome: '=IMPORTXML("ataque")' } });
     expect(csv).toContain("'=IMPORTXML"); expect(csv).toContain('""ataque""');
