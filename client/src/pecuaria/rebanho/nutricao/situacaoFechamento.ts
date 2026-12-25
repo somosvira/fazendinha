@@ -1,4 +1,4 @@
-import { hoje } from "../../../financeiro/financeiro-ui";
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import type { Lote } from "../types";
 import { compartilhada, consultarVisaoNutricional, listarDietas, ultimosFechamentos, type ResumoNutricional } from "./api";
 import { configuracoesMensais, processadosMensais, statusMensal, type ConfiguracaoMensal } from "./mensal-api";

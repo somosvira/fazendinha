@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { AjudaCampo } from "@/components/Dica";
 import { Skeleton } from "@/components/ui/skeleton";
-import { hoje } from "@/financeiro/financeiro-ui";
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import { consultarCustoMedio, type ResumoNutricional } from "./api";
 import { useConsulta } from "./consulta";
 import { custoTexto } from "./componentes";

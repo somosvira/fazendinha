@@ -1,3 +1,4 @@
+import { diaOperacional } from "../lib/diaOperacional";
 import { nomeExame } from "./nomeExame";
 import { useState } from "react";
 import type { VisaoAgenda } from "../../../components/ControleVisaoAgenda";
@@ -31,9 +32,7 @@ export function AgendaSanitaria({
   recarregarEm,
 }: PropsConsultaSanitaria) {
   const agora = useAgoraSanitario();
-  const hoje = agora.toLocaleDateString("sv-SE", {
-    timeZone: "America/Sao_Paulo",
-  });
+  const hoje = diaOperacional(agora);
   const [mes, setMes] = useState(() => hoje.slice(0, 7));
   const [modo, setModo] = useState<VisaoAgenda>("calendario");
   const dias = diasDoCalendario(mes);

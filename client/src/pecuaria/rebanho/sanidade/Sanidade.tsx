@@ -1,3 +1,4 @@
+import { hojeOperacional } from "../lib/diaOperacional";
 import { PaginacaoSequencial } from "@/components/PaginacaoSequencial";
 import { nomeExame } from "./nomeExame";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
@@ -836,7 +837,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   </BarraConsulta>;
   const ocorrenciasVisiveis = ocorrencias.filter(o => noPeriodo(o.inicio, o.status, o.fim));
   const examesVisiveis = exames.filter(e => noPeriodo(e.data, e.status, null, e.resultadoTexto ?? e.resultadoNumero ?? e.resultadoOpcao));
-  const hojeSanitario = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const hojeSanitario = hojeOperacional();
   const qtdEncerradas = resumoOcorrencias?.encerradas ?? ocorrenciasVisiveis.filter(o => o.status !== "ANULADO" && !!o.fim).length;
   const qtdAguardando = examesVisiveis.filter(e => e.status !== "ANULADO" && resultadoExameSanitario(e) === "Aguardando resultado").length;
   const abasOcorrencias = <SubTabs variant="financeiro" aparencia="segmentado" ariaLabel="Situação das ocorrências" active={situacao} onSelect={v => { setSituacao(v); setPagina(1); }} tabs={[{ id: "ABERTA", label: "Abertas" }, { id: "ENCERRADA", label: `Já encerradas (${qtdEncerradas})` }]} />;

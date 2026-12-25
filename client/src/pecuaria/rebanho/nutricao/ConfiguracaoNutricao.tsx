@@ -1,7 +1,8 @@
 import { ClipboardCheck } from "lucide-react";
 import { ModalTerrano } from "@/components/ModalTerrano";
 import { useRef, useState } from "react";
-import { Button, Empty, ErrorBox, TabelaFinanceira, hoje } from "@/financeiro/financeiro-ui";
+import { Button, Empty, ErrorBox, TabelaFinanceira } from "@/financeiro/financeiro-ui";
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import type { PropriedadeDTO } from "@/api/propriedades";
 import type { Lote } from "../types";

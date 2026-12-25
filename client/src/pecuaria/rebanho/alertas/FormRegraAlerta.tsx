@@ -1,3 +1,4 @@
+import { hojeOperacional as diaAtual } from "../lib/diaOperacional";
 import { BellPlus } from "lucide-react";
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { AlertasApiError } from "./api";
@@ -8,7 +9,6 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { DatePicker } from "@/components/DatePicker";
 import { MultiSelect } from "@/components/MultiSelect";
 import { criarRegraAlerta,revisarRegraAlerta,regraParaFormulario,type RegraAlerta,type RegraAlertaInput,type CatalogosRegras,type DecisaoAbertas } from "./api-regras";
-const diaAtual=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 export function FormRegraAlerta({regra,catalogos,propriedadeId,onSalvo,onFechar,onReconsultar}:{regra?:RegraAlerta;catalogos:CatalogosRegras;propriedadeId?:number;onSalvo:(r:RegraAlerta)=>void;onFechar:()=>void;onReconsultar?:()=>void}){
  const [form,setForm]=useState<RegraAlertaInput>(()=>regra?regraParaFormulario(regra):{nome:"",produtoId:null,protocoloId:null,tipoAplicacaoId:null,cuidado:null,gatilho:"IDADE",idadeMeses:null,dataFixa:null,propriedadeIds:propriedadeId?[propriedadeId]:[],sexo:null,idadeMinimaMeses:null,idadeMaximaMeses:null,antecedenciaDias:0,prazoDias:0,vigencia:diaAtual(),orientacao:null});
  const [destino,setDestino]=useState(regra?.protocoloId?"PROTOCOLO":"PRODUTO"),[decisao,setDecisao]=useState<DecisaoAbertas>({destinoAbertas:"MANTER",motivo:""}),[erro,setErro]=useState<string|null>(null),[obsoleta,setObsoleta]=useState(false),[ocupado,setOcupado]=useState(false);const trava=useRef(false);

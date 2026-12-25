@@ -1,3 +1,4 @@
+import { hojeOperacional } from "../lib/diaOperacional";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/financeiro/financeiro-ui";
@@ -28,7 +29,7 @@ function ComparacaoIngrediente({item:i}:{item:Fechamento["itens"][number]}){
  return <div className="fechamento-ingrediente"><strong>{i.produto.nome}</strong><div><span>Previsto <b>{quantidadeNutricional(i.quantidadePrevista)} {un(i.unidade)}</b></span><div className="fechamento-barra"><i className="fechamento-previsto" style={{width:`${Number(i.quantidadePrevista)/maior*100}%`}}/></div><span>Conferido <b>{quantidadeNutricional(i.quantidadeConfirmada)} {un(i.unidade)}</b></span><div className="fechamento-barra"><i style={{width:`${Number(i.quantidadeConfirmada)/maior*100}%`}}/></div></div><small data-divergente={divergente||undefined}>Diferença <strong>{diferenca>0?"+":""}{quantidadeNutricional(String(diferenca))} {un(i.unidade)}{divergente&&` · ${diferenca>0?"+":"−"}${Math.round(Math.abs(diferenca)/Number(i.quantidadePrevista)*100)}%`}</strong></small></div>;
 }
 export function CalendarioFechamentos({itens,total,de,carregando=false,onMes,onAbrir}:{itens:Fechamento[];total:number;de:string;carregando?:boolean;onMes:(periodo:{de:string;ate:string})=>void;onAbrir:(f:Fechamento)=>void}){
- const hoje=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
+ const hoje=hojeOperacional();
  const [mes,setMes]=useState(()=>de.slice(0,7)||itens[0]?.inicio.slice(0,7)||hoje.slice(0,7));
  const [selecionado,setSelecionado]=useState("");
  useEffect(()=>{if(de)setMes(de.slice(0,7));},[de]);

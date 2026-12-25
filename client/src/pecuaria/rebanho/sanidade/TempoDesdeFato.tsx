@@ -1,18 +1,9 @@
-import { useEffect, useState } from "react";
+import { diaOperacional } from "../lib/diaOperacional";
 import { dataRelativaFato } from "../lib/historicoAnimal";
+import { useAgoraSanitario } from "./consultaFichaSanitaria";
 
-function hojeSaoPaulo() {
-  const partes = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  const valor = (tipo: string) => Number(partes.find(p => p.type === tipo)?.value);
-  return new Date(valor("year"), valor("month") - 1, valor("day"));
-}
 export function TempoDesdeFato({ data }: { data: string }) {
-  const [hoje, setHoje] = useState(hojeSaoPaulo);
-  useEffect(() => {
-    const atualizar = () => setHoje(hojeSaoPaulo());
-    const timer = window.setInterval(atualizar, 30_000);
-    window.addEventListener("focus", atualizar);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", atualizar); };
-  }, []);
-  return <>{dataRelativaFato(data, hoje)}</>;
+  const agora = useAgoraSanitario(30_000);
+  const referenciaCivil = new Date(`${diaOperacional(agora)}T12:00:00`);
+  return <>{dataRelativaFato(data, referenciaCivil)}</>;
 }

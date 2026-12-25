@@ -2,7 +2,7 @@ import { periodoFechamento } from "./DetalhesFechamento";
 import { PeriodoFinanceiroControl } from "@/financeiro/PeriodoFinanceiroControl";
 import { DatePicker } from "@/components/DatePicker";
 import { CalendarioFechamentos, intervaloMesFechamento } from "./CalendarioFechamentos";
-import { getHojeISO as hojeISO } from "@/lib/hoje";
+import { hojeOperacional as hojeISO } from "../lib/diaOperacional";
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
 import { CampoFiltro } from "@/financeiro/PainelFiltros";

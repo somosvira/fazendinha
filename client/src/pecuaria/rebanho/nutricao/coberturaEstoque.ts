@@ -1,6 +1,6 @@
 import { listarSaldos, obterConfiguracaoEstoque, type SaldoDTO } from "../../../estoque/api";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { hoje } from "../../../financeiro/financeiro-ui";
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import { consultarEstoqueLeiteNutricional, consultarVisaoNutricional, listarDietas, listarPartidasPorProduto, type EstoqueLeiteNutricional, type Dieta, type PartidaNutricional, type ResumoNutricional } from "./api";
 import { diasEntre } from "./situacaoFechamento";
 
