@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { criarSessao, revogarSessao } from "../src/services/auth/sessao.ts";
+import { PAPEIS } from "../src/services/auth/papeis.ts";
 
 // Mesmo contrato do app instalado. Não há dispositivo externo ou envio push.
-export async function executar({ contexto, acompanhar, base, prisma, usuario, token }) {
+export async function executar({ contexto, acompanhar, base, prisma, usuario, token, sitio }) {
   const app = await contexto.browser().newPage({
     storageState: await contexto.storageState(), locale: "pt-BR", timezoneId: "America/Sao_Paulo",
     viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true,
@@ -82,5 +84,48 @@ export async function executar({ contexto, acompanhar, base, prisma, usuario, to
   } finally {
     await app.close();
     await prisma.notificacaoUsuario.deleteMany({ where: { usuarioId: usuario.id, titulo: { startsWith: titulo } } });
+  }
+
+  // Um aviso histórico pode apontar para uma aba que o perfil de hoje não inclui.
+  const gestor = await prisma.usuario.create({ data: {
+    nome: "Consulta de avisos", email: randomUUID() + "@example.invalid",
+    papel: "gestor", ...PAPEIS.gestor, status: "ATIVO",
+  }, select: { id: true } });
+  const acesso = await criarSessao(gestor.id);
+  const tela = await contexto.browser().newPage({
+    viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true,
+    locale: "pt-BR", timezoneId: "America/Sao_Paulo",
+  });
+  tela.setDefaultTimeout(12000);
+  try {
+    await acompanhar(tela)("Avisos · abrir o sítio da operação sem oferecer ao gestor uma aba de lançamento", async () => {
+      const autorizacao = { Authorization: "Bearer " + acesso };
+      const { usuario: perfil } = await (await tela.request.get(base + "/api/auth/me", { headers: autorizacao })).json();
+      assert.ok(perfil.abas.includes("dashboard") && !perfil.abas.includes("lancar"));
+      const outro = await prisma.propriedade.findFirstOrThrow({ where: { ativo: true, id: { not: sitio.id } } });
+      const chave = "terrano:sitio-ativo:" + gestor.id;
+      await tela.addInitScript(({ acesso, perfil, chave, id }) => {
+        localStorage.setItem("rionovo:auth-token", acesso);
+        localStorage.setItem("rionovo:usuario", JSON.stringify(perfil));
+        localStorage.setItem(chave, String(id));
+      }, { acesso, perfil, chave, id: outro.id });
+      const original = "/financeiro/operacoes/" + randomUUID() + "?propriedadeId=" + sitio.id;
+      const legado = await prisma.notificacaoUsuario.create({ data: {
+        usuarioId: gestor.id, titulo, tipo: "financeiro", corpo: "Operação conferida", url: original,
+      } });
+      const lista = await (await tela.request.get(url, { headers: autorizacao })).json();
+      const destino = lista.itens.find(item => item.id === legado.id).url;
+      assert.equal(destino, "/financeiro?propriedadeId=" + sitio.id);
+      await tela.goto(base + "/app", { waitUntil: "networkidle" });
+      await tela.locator(".app-movel-sininho").click();
+      await tela.getByRole("dialog", { name: "Notificações" }).getByText(titulo, { exact: true }).click();
+      await tela.waitForURL(u => u.pathname === "/financeiro");
+      await tela.waitForFunction(({ chave, id }) => localStorage.getItem(chave) === String(id), { chave, id: sitio.id });
+      assert.equal((await prisma.notificacaoUsuario.findUniqueOrThrow({ where: { id: legado.id } })).url, original);
+    }, true);
+  } finally {
+    await tela.close();
+    await revogarSessao(acesso);
+    await prisma.notificacaoUsuario.deleteMany({ where: { usuarioId: gestor.id } });
   }
 }
