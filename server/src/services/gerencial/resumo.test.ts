@@ -32,7 +32,7 @@ describe("consulta gerencial", () => {
     for (const bloco of [resultado.caixa, resultado.compromissos, resultado.estoque, resultado.nutricao, resultado.custos]) {
       expect(bloco).toEqual({ estado: "RESTRITO", motivo: expect.any(String) });
     }
-    for (const consulta of [mocks.caixa, mocks.estoque, mocks.nutricao, mocks.fontes]) expect(consulta).not.toHaveBeenCalled();
+    for (const consulta of [mocks.principal, mocks.caixa, mocks.estoque, mocks.nutricao, mocks.fontes]) expect(consulta).not.toHaveBeenCalled();
     expect(tx.compromissoFinanceiro.findMany).not.toHaveBeenCalled();
     expect(resultado.clinico).toMatchObject({ estado: "DISPONIVEL", dados: { acompanhamentosPendentes: 2 } });
   });
@@ -83,6 +83,9 @@ describe("consulta gerencial", () => {
       flags: ["verValores", "verSalarios"].filter(p => p !== permissao),
     };
     const resultado = await obterResumoGerencial(perfil, 1, inicio, fim, fim);
+    if (permissao === "verSalarios") {
+      expect(mocks.fontes).toHaveBeenCalledWith(tx, 1, { periodoFatos: { inicio: "2026-10-01", fim: "2026-10-17" } });
+    }
     expect(resultado.compromissos).toEqual({ estado: "RESTRITO", motivo: expect.any(String) });
     expect(resultado.caixa).toEqual({ estado: "RESTRITO", motivo: expect.any(String) });
     expect(mocks.caixa).not.toHaveBeenCalled();
