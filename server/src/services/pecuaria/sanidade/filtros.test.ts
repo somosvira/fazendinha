@@ -115,3 +115,17 @@ describe("filtros operacionais antes da paginação", () => {
     expect(mocks.tarefas).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ AND: expect.arrayContaining([{ previstaPara: { lt: expect.any(Date) } }]) }) }));
   });
 });
+
+it("cada página de exames e ocorrências traz a identidade do animal junto com o registro do sítio", async () => {
+  const filtro = consultaSanitariaSchema.parse({ pagina: 4 });
+  await listarExames(undefined, 3, filtro);
+  await listarOcorrencias(undefined, 3, filtro);
+  for (const consulta of [mocks.exames, mocks.ocorrencias]) {
+    expect(consulta.mock.calls[0][0]).toMatchObject({
+      where: { propriedadeId: 3 }, skip: 150, take: 50,
+      include: { animal: { select: { id: true, brinco: true, nome: true } } },
+    });
+  }
+  expect(mocks.animal).not.toHaveBeenCalled();
+  expect(mocks.animais).not.toHaveBeenCalled();
+});

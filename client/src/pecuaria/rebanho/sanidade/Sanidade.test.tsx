@@ -19,7 +19,7 @@ import { Sanidade } from "./Sanidade";
 import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
 import { ToastProvider } from "@/components/Toast";
 import { FormFatoSanitario } from "./FormFatoSanitario";
-import { listarAnimais, buscarFichaAnimal } from "../api";
+import { listarAnimais, listarLotes, buscarFichaAnimal } from "../api";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.mocked(listarAnimais).mockResolvedValue({ itens: [] } as unknown as Awaited<ReturnType<typeof listarAnimais>>); window.history.replaceState(null, "", "/"); });
 describe("busca e atualização da Sanidade", () => {
@@ -241,7 +241,7 @@ describe("busca e atualização da Sanidade", () => {
   });
   it("restaura busca da URL e envia a todas as abas, reiniciando a página ao editar", async () => {
     mocks.req.mockResolvedValue([]);
-    window.history.replaceState(null, "", "/pecuaria/rebanho/sanidade?visualTarefas=tabela&visualOcorrencias=tabela&aba=agenda&buscaAnimal=Mimosa&pagina=3");
+    window.history.replaceState(null, "", "/pecuaria/rebanho/sanidade?visualTarefas=tabela&visualOcorrencias=tabela&aba=agenda&visaoAgenda=tarefas&buscaAnimal=Mimosa&pagina=3");
     render(<Sanidade podeLancar={false} />);
     const busca = screen.getByPlaceholderText("Brinco ou nome");
     expect((busca as HTMLInputElement).value).toBe("Mimosa");
@@ -420,4 +420,60 @@ it("mantém o acesso ao ciclo coletivo quando a agenda filtra um animal", async 
   fireEvent.click(await screen.findByRole("button", { name: "Novo ciclo" }));
   expect(screen.getByLabelText("Nome do ciclo")).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("não busca cadastros até abrir os filtros e exibe o exame múltiplo informado fora dos primeiros 100 animais", async () => {
+  mocks.req.mockImplementation(async (caminho: string) => caminho.startsWith("/exames?") ? [{
+    id: "exame", animalId: "fora-da-lista", animal: { id: "fora-da-lista", brinco: "V-150", nome: "Pitanga" },
+    propriedadeId: 2, status: "VALIDO", data: "2026-10-14", tipoExame: { id: "tipo", nome: "Avaliação individual" },
+    formatoSnapshot: { tipoResultado: "MULTIPLO", campos: [{ codigo: "MEDIDA", nome: "Medição", tipo: "NUMERO" }] },
+    resultadoTexto: null, resultadoNumero: null, resultadoOpcao: null, resultados: [{ campo: "MEDIDA", valor: 0 }],
+  }] : []);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=exames&situacao=RESULTADO_INFORMADO&visualExames=tabela");
+  render(<Sanidade podeLancar={false}/>);
+  expect(await screen.findByText("V-150 · Pitanga")).toBeTruthy();
+  expect(listarAnimais).not.toHaveBeenCalled();
+  expect(listarLotes).not.toHaveBeenCalled();
+  expect(mocks.req.mock.calls.map(([url]) => url)).not.toContain("/tipos-exame");
+  expect(mocks.req.mock.calls.map(([url]) => url)).not.toContain("/protocolos");
+  expect(mocks.req.mock.calls.map(([url]) => url)).not.toContain("/doencas");
+  fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
+  await waitFor(() => expect(listarAnimais).toHaveBeenCalledTimes(1));
+  expect(listarLotes).toHaveBeenCalledTimes(1);
+});
+
+it("identifica a ocorrência pela própria linha, sem buscar a ficha ao encerrar", async () => {
+  mocks.req.mockImplementation(async (caminho: string) => caminho.startsWith("/ocorrencias?") ? {
+    total: 1, itens: [{ id: "oc", animalId: "outra", propriedadeId: 2, status: "VALIDO", inicio: "2026-10-14", fim: null,
+      animal: { id: "outra", brinco: "V-151", nome: "Canela" }, doenca: { id: "doenca", nome: "Ocorrência de teste" } }],
+  } : []);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=ocorrencias&visualOcorrencias=tabela");
+  render(<Sanidade podeLancar/>);
+  fireEvent.click(await screen.findByRole("button", { name: "Encerrar ocorrência" }));
+  const painel = await screen.findByRole("dialog", { name: "Confirmar ação sanitária" });
+  expect(within(painel).getByText("V-151 · Canela")).toBeTruthy();
+  expect(listarAnimais).not.toHaveBeenCalled();
+  expect(buscarFichaAnimal).not.toHaveBeenCalled();
+  expect(mocks.req.mock.calls.map(([url]) => url)).not.toContain("/doencas");
+});
+
+it("ao abrir ciclos consulta só o contador de tarefas, sem carregar uma segunda lista", async () => {
+  mocks.req.mockImplementation(async (caminho: string) => caminho.startsWith("/rodadas?") ? { itens: [], total: 0 } : []);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda&visaoAgenda=rodadas");
+  render(<Sanidade podeLancar={false}/>);
+  await waitFor(() => expect(mocks.req).toHaveBeenCalledWith(expect.stringContaining("/rodadas?")));
+  expect(mocks.req.mock.calls.filter(([url]) => url.startsWith("/tarefas?")).map(([url]) => url)).toEqual([
+    "/tarefas?situacao=PENDENTE&pagina=1&porPagina=1&paginado=true",
+  ]);
+  expect(listarAnimais).not.toHaveBeenCalled();
+});
+
+it("aguarda a busca estabilizar antes de consultar de novo os exames", async () => {
+  mocks.req.mockResolvedValue([]);
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=exames&visualExames=tabela");
+  render(<Sanidade podeLancar={false}/>);
+  const campo = await screen.findByPlaceholderText("Brinco ou nome");
+  for (const value of ["G", "GV", "GV3"]) fireEvent.change(campo, { target: { value } });
+  await waitFor(() => expect(mocks.req).toHaveBeenCalledWith(expect.stringMatching(/exames\?.*buscaAnimal=GV3/)));
+  expect(mocks.req.mock.calls.filter(([url]) => url.startsWith("/exames?") && url.includes("buscaAnimal="))).toHaveLength(1);
 });

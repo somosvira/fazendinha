@@ -4,6 +4,7 @@ import { OperacaoProtocolo } from "../protocolos/OperacaoProtocolo";
 import { SecaoRecolhivel } from "../components/SecaoRecolhivel";
 import { FiltroColunaConsulta, type FiltrosColunas } from "@/financeiro/FiltroColunaConsulta";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useBuscaEstavel } from "@/financeiro/useBuscaEstavel";
 import { CalendarDays } from "lucide-react";
 import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { RegularizacaoTarefa } from "./RegularizacaoTarefa";
@@ -27,14 +28,15 @@ export function AgendaRodadas({ filtrosColunas, filtrosUI, filtros, podeLancar, 
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [revisao, setRevisao] = useState(0);
-  const consulta = consultaRodadas({ ...filtros, porPagina: 10 });
+  const busca = useBuscaEstavel(String(filtros.buscaAnimal ?? ""));
+  const consulta = busca === null ? null : consultaRodadas({ ...filtros, buscaAnimal: busca, porPagina: 10 });
   const temFiltros = ["animalId", "buscaAnimal", "loteId", "de", "ate", "situacao"].some(chave => filtros[chave] !== undefined && filtros[chave] !== "");
-  useEffect(() => { if (rodadaId) return; let vivo = true; setCarregando(true); setErro(null); listarRodadas(Object.fromEntries(new URLSearchParams(consulta))).then((v) => { if (vivo) setPagina(v); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (vivo) setCarregando(false); }); return () => { vivo = false; }; }, [consulta, revisao, recarregarToken, rodadaId]);
+  useEffect(() => { if (rodadaId || consulta === null) return; let vivo = true; setCarregando(true); setErro(null); listarRodadas(Object.fromEntries(new URLSearchParams(consulta))).then((v) => { if (vivo) setPagina(v); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (vivo) setCarregando(false); }); return () => { vivo = false; }; }, [consulta, revisao, recarregarToken, rodadaId]);
   if (rodadaId) return <div className="protocolos-pagina protocolos-superficie"><DetalheRodada key={rodadaId} id={rodadaId} filtros={filtros} podeLancar={podeLancar} onFechar={() => onAbrir("")} onExecutar={onExecutar} onAcao={onAcao} recarregarToken={recarregarToken} onMudou={() => setRevisao((v) => v + 1)} /></div>;
   return <section className="protocolos-pagina protocolos-superficie min-w-0">
     {filtrosUI}
     {erro && <><ErrorBox erro={erro} /><Button secondary onClick={() => setRevisao((v) => v + 1)}>Tentar novamente</Button></>}
-    {carregando ? <SkeletonSanitario estrutura="ciclos" label="Carregando ciclos de protocolos…" /> : !erro && <>{<div className="sanidade-ciclos">
+    {carregando || consulta === null ? <SkeletonSanitario estrutura="ciclos" label="Carregando ciclos de protocolos…" /> : !erro && <>{<div className="sanidade-ciclos">
       <div className="sanidade-ciclo-linha sanidade-ciclo-cabecalho text-sm text-ink-3"><span>Ciclo</span><span>Protocolo</span><span>{filtrosColunas?.data ? <FiltroColunaConsulta titulo="Início" {...filtrosColunas.data}/> : "Início"}</span><span>Participantes</span></div>
       {(pagina?.itens ?? []).map((r) => <div key={r.id}>
         <div role="button" tabIndex={0} aria-label={`Abrir ciclo ${r.nome}`} onClick={() => onAbrir(r.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onAbrir(r.id); } }} className={`sanidade-ciclo-linha sanidade-ciclo-clicavel ${rodadaId === r.id ? "sanidade-ciclo-ativo" : ""}`}>
