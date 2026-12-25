@@ -331,7 +331,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.deepEqual(debitos.map(d => [d.direcao, d.valor.toFixed(2), d.transacao.operacaoId]), [["SAIDA", "1140.35", pagamento.operacaoId]]);
     await page.getByText("Abrir operação", { exact: true }).click();
     await page.waitForURL(url => url.pathname.endsWith("/" + pagamento.operacaoId));
-    await page.getByRole("heading", { name: "Pagamento de folha salarial", level: 2, exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Pagamento de folha salarial", level: 1, exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Baixas por funcionário", level: 2, exact: true }).waitFor();
     await page.getByText(nome, { exact: true }).first().waitFor();
   });
 
@@ -470,7 +471,8 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       assert.equal(registro.funcao, atividade);
       await botao("Ver pagamentos").click();
       await page.getByText("R$ 1.140,35", { exact: true }).first().click();
-      await page.getByRole("heading", { name: "Pagamento de folha salarial", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Pagamento de folha salarial", level: 1, exact: true }).waitFor();
+      await page.getByRole("list", { name: "Baixas por funcionário" }).getByText(nome, { exact: true }).waitFor();
       const retorno = new URL(page.url()).searchParams.get("returnTo");
       assert.ok(retorno?.startsWith("/gestao/pessoas/" + pessoa.id + "?"));
       assert.equal(new URL(retorno, base).searchParams.get("pagamentos"), vinculo.id);

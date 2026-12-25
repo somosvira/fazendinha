@@ -21,7 +21,7 @@ export function PagamentoFolhaDetalhe({ pagamento, propriedadeId, mostrarConta, 
   const rotuloDebito = (debito: DetalhePagamentoFolha["debitos"][number]) => debito.seq == null ? "Débito" : `Débito #${debito.seq}`;
 
   return <section className="fin-operacao-secao min-w-0 lg:col-span-2">
-    <CabecalhoTabela titulo="Pagamento de folha salarial" descricao={competenciaPorExtenso(pagamento.competencia)} acao={podeVerFolha &&
+    <CabecalhoTabela titulo="Baixas por funcionário" descricao={competenciaPorExtenso(pagamento.competencia)} acao={podeVerFolha &&
       <Button asChild variant="outline"><a href={destino} onClick={e => abrirLink(e, () => navegarPara(destino))}>Ver folha</a></Button>} />
     <TabelaFinanceira compacta rotulo="Baixas por funcionário" itens={pagamento.baixas} chaveDe={b => `${b.itemId}:${b.transacaoId}`}
       colunas={[
