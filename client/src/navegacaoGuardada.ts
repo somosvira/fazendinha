@@ -99,3 +99,52 @@ export function executarComGuardaNavegacao(acao: () => void, intencao: IntencaoN
     return true;
   });
 }
+
+/** Protege a edição na rota, no histórico do navegador e ao fechar a aba. */
+export function protegerEdicaoNaPagina(guarda: GuardaNavegacao) {
+  const liberar = registrarGuardaNavegacao(guarda);
+  let ativa = true;
+  const indiceAtual = () =>
+    (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ??
+    -1;
+  const local = location.href,
+    estado = history.state,
+    indice = indiceAtual();
+  const proteger = (e: BeforeUnloadEvent) => {
+    e.preventDefault();
+    e.returnValue = "";
+  };
+  const historico = (e: PopStateEvent) => {
+    if (location.href === local || navegacaoJaAutorizada()) return;
+    e.stopImmediatePropagation();
+    // O navegador já mudou a URL. Mantenha a edição montada até a confirmação.
+    const destino = location.href,
+      estadoDestino = history.state,
+      indiceDestino = indiceAtual();
+    history.replaceState(estado, "", local);
+    const navegacao = executarComGuardaNavegacao(() => {
+      history.replaceState(estadoDestino, "", destino);
+      window.dispatchEvent(new PopStateEvent("popstate", { state: estadoDestino }));
+    });
+    if (navegacao)
+      void navegacao.then((ok) => {
+        if (ok || !ativa || location.href !== local) return;
+        // Cancelar o Voltar mantém o destino disponível para uma próxima tentativa.
+        if (indice >= 0 && indiceDestino >= 0 && indice !== indiceDestino) {
+          history.replaceState(estadoDestino, "", destino);
+          history.go(indice - indiceDestino);
+        } else if (e.isTrusted) {
+          history.replaceState(estadoDestino, "", destino);
+          history.pushState(estado, "", local);
+        }
+      });
+  };
+  window.addEventListener("beforeunload", proteger);
+  const removerHistorico = registrarGuardaHistorico(historico);
+  return () => {
+    ativa = false;
+    removerHistorico();
+    window.removeEventListener("beforeunload", proteger);
+    liberar();
+  };
+}

@@ -1,3 +1,5 @@
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { protegerEdicaoNaPagina } from "@/navegacaoGuardada";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ClipboardCheck, Minus, Plus, Search } from "lucide-react";
@@ -93,6 +95,33 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   const emCurso = useRef(false);
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+  const saida = useRef<((descartar: boolean) => void) | null>(null);
+  const semRecibo = Object.values(entradas).some(e => e.reenvio);
+  // Uma contagem de zero e um número ainda incompleto também são edições.
+  const proteger = enviando || semRecibo || Object.values(entradas).some(e =>
+    e.valor.trim() !== "" && (modo === "CONTAGEM" || lerNumero(e.valor) !== 0));
+  useEffect(() => {
+    if (!proteger) return;
+    const liberar = protegerEdicaoNaPagina(() => {
+      if (emCurso.current || saida.current) return Promise.resolve(false);
+      return new Promise<boolean>(resolver => {
+        saida.current = resolver;
+        setConfirmarSaida(true);
+      });
+    });
+    return () => {
+      liberar();
+      saida.current?.(false);
+      saida.current = null;
+    };
+  }, [proteger]);
+  function responderSaida(descartar: boolean) {
+    saida.current?.(descartar);
+    saida.current = null;
+    setConfirmarSaida(false);
+  }
+
   const [escopo] = useState(() => ({ usuario: getUsuario()?.id, sitio: getPropriedadeAtiva() }));
   const mesmoEscopo = () => getUsuario()?.id === escopo.usuario && getPropriedadeAtiva() === escopo.sitio;
   const campos = useRef(new Map<string, HTMLInputElement>());
@@ -453,6 +482,12 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       {erroEnvio && <p role="alert" className="conferencia-erro">{erroEnvio}</p>}
       <p className="conferencia-meta">Cada produto é salvo separado: se um falhar, os outros continuam.</p>
     </ModalTerrano>
+    <ConfirmDialog open={confirmarSaida} title={semRecibo ? "Sair com envio sem confirmação?" : "Descartar alterações?"}
+      message={semRecibo
+        ? "O servidor pode ter registrado os ajustes. Se sair, confira o histórico antes de lançar novamente."
+        : "Ao sair, você perderá as quantidades e a justificativa que ainda não salvou."}
+      confirmLabel={semRecibo ? "Sair da conferência" : "Descartar alterações"} cancelLabel="Continuar editando"
+      tone="danger" focoInicial="cancelar" onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)} />
   </div>;
 }
 

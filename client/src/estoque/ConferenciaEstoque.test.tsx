@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { executarComGuardaNavegacao, instalarGuardaHistorico } from "@/navegacaoGuardada";
 import { alterarControle } from "@/lib/controles.fixture";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -118,6 +119,44 @@ describe("conferência rápida do estoque", () => {
     expect(await screen.findByRole("dialog", { name: "Revisar 2 ajustes" })).toBeTruthy();
   });
 
+  it.each([true, false])("protege o retorno e a troca de sítio com verValores=%s", async verValores => {
+    vi.mocked(podeVerValoresFinanceiros).mockReturnValue(verValores);
+    const navegar = vi.fn();
+    const origem = location.href;
+    history.replaceState(null, "", "/estoque?conferir=1&produto=p1");
+    const remover = instalarGuardaHistorico();
+    try {
+      render(<ConferenciaEstoque saldos={[saldo({})]} produtoIds={["p1"]} onConfirmado={vi.fn()} />);
+      executarComGuardaNavegacao(navegar);
+      expect(navegar).toHaveBeenCalledOnce();
+      const campo = screen.getByLabelText<HTMLInputElement>("Somar ou retirar de Azium");
+      fireEvent.change(campo, { target: { value: "3" } });
+      await aguardarPrevia();
+      fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+      fireEvent.change(await screen.findByLabelText("Justificativa"), { target: { value: "Conferi no depósito" } });
+      fireEvent.click(screen.getByRole("button", { name: "Voltar e corrigir" }));
+      await act(async () => {
+        history.pushState(null, "", "/estoque/produtos/p1");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+      await aguardarPrevia();
+      expect(location.search).toBe("?conferir=1&produto=p1");
+      expect(campo.value).toBe("3");
+      fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+      expect((await screen.findByLabelText<HTMLTextAreaElement>("Justificativa")).value).toBe("Conferi no depósito");
+      fireEvent.click(screen.getByRole("button", { name: "Voltar e corrigir" }));
+      await aguardarPrevia();
+      act(() => { void executarComGuardaNavegacao(navegar, "troca-sitio"); });
+      expect(navegar).toHaveBeenCalledOnce();
+      fireEvent.click(await screen.findByRole("button", { name: "Descartar alterações" }));
+      await waitFor(() => expect(navegar).toHaveBeenCalledTimes(2));
+    } finally {
+      remover();
+      history.replaceState(null, "", origem);
+    }
+  });
+
   it("repete só as linhas sem resposta, preservando a chave e o saldo de cada tentativa", async () => {
     const onConfirmado = vi.fn();
     const linhas = (saldoA: number) => [saldo({ saldo: saldoA }), saldo({ produtoId: "p2", nome: "Banamine" }), saldo({ produtoId: "p3", nome: "Cálcio" })];
@@ -137,6 +176,11 @@ describe("conferência rápida do estoque", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar 3 ajustes" }));
     await waitFor(() => expect(onConfirmado).toHaveBeenCalledOnce());
     expect(recibos.size).toBe(2);
+    const sair = vi.fn();
+    act(() => { void executarComGuardaNavegacao(sair); });
+    expect(await screen.findByRole("dialog", { name: "Sair com envio sem confirmação?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    expect(sair).not.toHaveBeenCalled();
     primeiraRodada = false;
     rerender(<ConferenciaEstoque saldos={linhas(3)} onConfirmado={onConfirmado} autoFoco={false} />);
     await aguardarPrevia();
@@ -148,6 +192,8 @@ describe("conferência rápida do estoque", () => {
     expect(envios[3]).toMatchObject({ chave: expect.any(String), saldoEsperado: 2, diferenca: 1 });
     expect([...recibos.values()].map(r => r.quantidadeContada)).toEqual([3, 3, 3]);
     expect(screen.getByText("3 ajustes registrados.")).toBeTruthy();
+    executarComGuardaNavegacao(sair);
+    expect(sair).toHaveBeenCalledOnce();
   });
 
   it("Enter repetido não cria outra intenção e a troca de sítio interrompe o restante do envio", async () => {

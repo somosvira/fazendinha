@@ -1,3 +1,4 @@
+import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
 import { quantidadeLancada } from "./historicoProduto";
 import { fatorEmbalagem, quantidadePrincipal, nomeEmbalagem, usaEmbalagemPrincipal } from "./unidadesProduto";
 import { ReferenciaCatalogoPorEndereco, SeletorCatalogoProduto } from "./CatalogosProdutos";
@@ -440,7 +441,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     const produtoConferido = urlEstoque.get("produto");
     const rotuloVoltar = produtoConferido ? "Voltar ao produto" : "Voltar ao Estoque";
     const voltar = <Botao variant="outline" className="conferencia-voltar" aria-label={rotuloVoltar}
-      onClick={() => navegarPara(produtoConferido ? `/estoque/produtos/${encodeURIComponent(produtoConferido)}` : hrefSemConferencia)}>
+      onClick={() => void executarComGuardaNavegacao(() => navegarPara(produtoConferido ? `/estoque/produtos/${encodeURIComponent(produtoConferido)}` : hrefSemConferencia))}>
       {celular ? <ArrowLeft aria-hidden size={18} /> : rotuloVoltar}
     </Botao>;
     const precisaSitio = !estoqueUnico && configuracao != null && !sitioEfetivo;
@@ -448,7 +449,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
       {precisaSitio
         ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
-        : <ConferenciaEstoque saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
+        : <ConferenciaEstoque key={`${sitioEfetivo}:${produtoConferido}`} saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
             sitioNome={estoqueUnico ? "Estoque da fazenda" : sitioEfetivo ? nomeSitio(sitioEfetivo) : null} onConfirmado={() => saldos.recarregar()}
             produtoIds={produtoConferido ? [produtoConferido] : undefined} />}
     </PaginaFinanceira>;

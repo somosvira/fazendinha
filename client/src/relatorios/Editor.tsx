@@ -1,8 +1,6 @@
 import {
   executarComGuardaNavegacao,
-  navegacaoJaAutorizada,
-  registrarGuardaHistorico,
-  registrarGuardaNavegacao,
+  protegerEdicaoNaPagina,
 } from "@/navegacaoGuardada";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -132,7 +130,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   }
   useEffect(() => {
     if (!protegerEdicao) return;
-    const liberar = registrarGuardaNavegacao(() => {
+    const liberar = protegerEdicaoNaPagina(() => {
       if (gravando.current) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
         pendente.current?.(false);
@@ -140,53 +138,14 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
         abrir({ tipo: "sair" });
       });
     });
-    const indiceAtual = () =>
-      (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ??
-      -1;
-    const local = location.href,
-      estado = history.state,
-      indice = indiceAtual();
-    const proteger = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    const historico = (e: PopStateEvent) => {
-      if (location.href === local || navegacaoJaAutorizada()) return;
-      e.stopImmediatePropagation();
-      // O navegador já mudou a URL. Mantenha a edição montada até a confirmação.
-      const destino = location.href,
-        estadoDestino = history.state,
-        indiceDestino = indiceAtual();
-      history.replaceState(estado, "", local);
-      const navegacao = executarComGuardaNavegacao(() => {
-        history.replaceState(estadoDestino, "", destino);
-        window.dispatchEvent(new PopStateEvent("popstate", { state: estadoDestino }));
-      });
-      if (navegacao)
-        void navegacao.then((ok) => {
-          if (ok || liberarGuarda.current !== remover || location.href !== local) return;
-          // Cancelar o Voltar mantém o destino disponível para uma próxima tentativa.
-          if (indice >= 0 && indiceDestino >= 0 && indice !== indiceDestino) {
-            history.replaceState(estadoDestino, "", destino);
-            history.go(indice - indiceDestino);
-          } else if (e.isTrusted) {
-            history.replaceState(estadoDestino, "", destino);
-            history.pushState(estado, "", local);
-          }
-        });
-    };
     function remover() {
       if (liberarGuarda.current !== remover) return;
       liberarGuarda.current = undefined;
       liberar();
-      window.removeEventListener("beforeunload", proteger);
-      removerHistorico();
       pendente.current?.(false);
       pendente.current = undefined;
     }
     liberarGuarda.current = remover;
-    window.addEventListener("beforeunload", proteger);
-    const removerHistorico = registrarGuardaHistorico(historico);
     return remover;
   }, [protegerEdicao]);
 
