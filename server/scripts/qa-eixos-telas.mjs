@@ -37,6 +37,17 @@ async function abrir(page, base, rota) {
   if (esperado.searchParams.has("aba") && esperado.pathname === "/financeiro/configuracoes") {
     assert.equal(destino.searchParams.get("aba"), esperado.searchParams.get("aba"));
   }
+  if (page.viewportSize().width === 390) {
+    if (esperado.searchParams.get("leiteSecao") === "coletas") {
+      const data = page.locator(".fin-lista-movel-campo").filter({ hasText: "Data física" }).first().locator("dd");
+      const linhas = await data.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight));
+      assert.ok(linhas < 1.5, "A data da coleta se dividiu em duas linhas");
+    }
+    if (rota === "/pecuaria/nutricao?aba=receitas") {
+      const nome = page.locator(".receita-compacta li span").first();
+      assert.ok(await nome.evaluate(el => el.clientWidth >= 120), "Nome do ingrediente espremido pelo cartão");
+    }
+  }
   const medidas = await page.evaluate(() => {
     const busca = document.querySelector(".app-header-busca span");
     return {

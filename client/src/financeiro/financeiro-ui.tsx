@@ -238,6 +238,8 @@ export type ColunaTabela<T> = {
   /** célula com botões próprios: no cartão é renderizada FORA do botão que abre
    *  a linha (evita <button> dentro de <button>) */
   acoes?: boolean;
+  /** No cartão, mantém o rótulo e dá à célula toda a largura na linha seguinte. */
+  linhaInteira?: boolean;
   /** Celular: entra em texto corrido na linha abaixo do título, separado por "·", sem rótulo. */
   resumo?: boolean;
   /** Celular: aparece ao lado do título (ex.: selo de situação). */
@@ -428,7 +430,7 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
     const aberto = comDetalhe && estadoDetalhe.aberto(item);
     const id = idDetalhe(rotulo, chaveDe(item));
     // Com muitos pares, a ação ao lado espremeria os campos: ela desce para uma linha própria.
-    const aoLado = comValor && botoes.length > 0 && pares.length <= 3;
+    const aoLado = comValor && botoes.length > 0 && pares.length <= 3 && !pares.some(({ c }) => c.linhaInteira);
     const blocoBotoes = botoes.length > 0 && <div className={`fin-lista-movel-acoes-linha ${comValor ? "fin-lista-movel-acoes-fim" : ""}`} data-linha-propria={(comValor && !aoLado) || undefined} {...isolar}>{botoes.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>;
     return <li key={chaveDe(item)} aria-label={rotuloLinha?.(item)} data-ancora={ancoraDe?.(item)} data-com-inicio={inicio.length > 0 || undefined} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
       {inicio.length > 0 && <div className="fin-lista-movel-inicio">{inicio.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>}
@@ -439,7 +441,7 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
         {linhaResumo.length > 0 && <p className="fin-lista-movel-resumo">{linhaResumo.map(({ c, conteudo }, i) => <Fragment key={c.chave}>{i > 0 && <span aria-hidden="true"> · </span>}<span>{conteudo}</span></Fragment>)}</p>}
         {pares.length > 0 && (editavel
           ? <div className="fin-lista-movel-formulario" {...isolar}>{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo-form">{c.titulo && <span className="fin-lista-movel-rotulo-form">{c.titulo}</span>}{conteudo}</div>)}</div>
-          : <dl className="fin-lista-movel-campos" data-ao-lado={aoLado || undefined}>{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo" data-sem-rotulo={!c.titulo || undefined}>{c.titulo && <dt>{c.titulo}</dt>}<dd>{conteudo}</dd></div>)}</dl>)}
+          : <dl className="fin-lista-movel-campos" data-ao-lado={aoLado || undefined}>{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo" data-linha-inteira={c.linhaInteira || undefined} data-sem-rotulo={!c.titulo || undefined}>{c.titulo && <dt>{c.titulo}</dt>}<dd>{conteudo}</dd></div>)}</dl>)}
         {comValor && blocoBotoes}
         {comDetalhe && !detalhe?.semAlternador && <button type="button" className="fin-lista-movel-alternar" aria-expanded={aberto} aria-controls={id} {...isolar} onClick={e => { e.stopPropagation(); estadoDetalhe.alternar(item); }}><ChevronRight size={16} aria-hidden className="fin-detalhe-seta" />{aberto ? "Ocultar detalhes" : detalhe?.rotulo?.(item) ?? "Ver detalhes"}</button>}
       </div>

@@ -229,6 +229,20 @@ describe("linha compacta no celular", () => {
     expect(pares).toEqual(["Crias", "Material"]);
   });
 
+  it("preserva o rótulo e separa ações dos campos que precisam da linha inteira no celular", () => {
+    simularLargura(true);
+    const { container } = render(<TabelaFinanceira rotulo="Dietas" itens={["Dieta A"]} chaveDe={i => i} colunas={[
+      { chave: "nome", titulo: "Nome", principal: true, celula: i => i },
+      { chave: "total", titulo: "Total", valor: true, celula: () => "3 kg" },
+      { chave: "itens", titulo: "Composição", linhaInteira: true, celula: () => "Milho e sal" },
+      { chave: "acao", titulo: "", acoes: true, celula: () => <button>Abrir dieta</button> },
+    ]} />);
+    const campo = container.querySelector("[data-linha-inteira]")!;
+    expect(campo.querySelector("dt")!.textContent).toBe("Composição");
+    expect(campo.querySelector("dd")!.textContent).toBe("Milho e sal");
+    expect(screen.getByText("Abrir dieta").closest("[data-linha-propria]")).not.toBeNull();
+  });
+
   it("sem valor, a ação sobe para a linha do título; resumo em texto corrido e selo ao lado do título", () => {
     simularLargura(true);
     const abrir = vi.fn(); const ver = vi.fn();
