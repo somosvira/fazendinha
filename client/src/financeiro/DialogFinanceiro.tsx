@@ -11,7 +11,7 @@ export function registrarOrigemDialogo(elemento: HTMLElement | null, acionador: 
 
 const TONS: Partial<Record<TomFinanceiro, TomModal>> = { alerta: "perigo", pendente: "ambar" };
 
-export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", overlayClassName, tom = "info", tomIcone, rodape, largura, elevado = false, retornoFoco, focoAoAbrir, icon = ClipboardList }: {
+export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", overlayClassName, tom = "info", tomIcone, rodape, largura, elevado = false, bloqueado = false, retornoFoco, focoAoAbrir, icon = ClipboardList }: {
   titulo: string;
   /** Contexto do registro, abaixo do título. */
   eyebrow?: string;
@@ -25,6 +25,7 @@ export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className
   rodape?: ReactNode;
   largura?: LarguraModal;
   elevado?: boolean;
+  bloqueado?: boolean;
   retornoFoco?: HTMLElement | null;
   focoAoAbrir?: (evento: Event) => void;
   icon?: LucideIcon;
@@ -36,7 +37,7 @@ export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className
     const origemBusca = atual.closest(".busca-global") ? document.querySelector<HTMLElement>(".app-header-busca") : null;
     return [atual, ...(pai ? origensDialogo.get(pai) ?? [] : []), ...(origemBusca ? [origemBusca] : [])];
   });
-  return <ModalTerrano titulo={titulo} contexto={eyebrow} icone={icon} tom={tomIcone ?? TONS[tom]} largura={largura} onFechar={onClose} rodape={rodape}
+  return <ModalTerrano bloqueado={bloqueado} titulo={titulo} contexto={eyebrow} icone={icon} tom={tomIcone ?? TONS[tom]} largura={largura} onFechar={onClose} rodape={rodape}
     onOpenAutoFocus={focoAoAbrir} refConteudo={elemento => { if (elemento) origensDialogo.set(elemento, acionadores); }} onCloseAutoFocus={event => {
       event.preventDefault();
       requestAnimationFrame(() => {

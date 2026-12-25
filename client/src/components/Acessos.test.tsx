@@ -43,3 +43,27 @@ it('não abre outra pessoa quando o usuário solicitado no link não existe',asy
  expect(screen.getByRole('alert').textContent).toContain('Pessoa não encontrada');
  window.history.replaceState(null,'','/acessos');
 });
+
+it("não oferece revogar um acesso que já está inativo", async () => {
+  api.listarUsuarios.mockResolvedValueOnce([{ ...pessoa, status: "INATIVO" }]);
+  render(<ToastProvider><Acessos /></ToastProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /Pessoa de teste/ }));
+  await screen.findByRole("dialog");
+  expect(screen.queryByRole("button", { name: "Revogar acesso" })).toBeNull();
+});
+
+it("impede a substituição simultânea de um convite e preserva o novo link no modal", async () => {
+  api.listarUsuarios.mockResolvedValueOnce([{ ...pessoa, status: "PENDENTE" }]);
+  let concluir!: (url: string) => void;
+  api.gerarConvite.mockImplementationOnce(() => new Promise(resolve => { concluir = resolve; }));
+  render(<ToastProvider><Acessos /></ToastProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /Pessoa de teste/ }));
+  const gerar = await screen.findByRole("button", { name: "Gerar link de acesso" });
+  fireEvent.click(gerar);
+  expect(gerar.closest("fieldset")?.disabled).toBe(true);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  concluir("https://exemplo.test/novo");
+  expect(await screen.findByDisplayValue("https://exemplo.test/novo")).toBeTruthy();
+  expect(api.gerarConvite).toHaveBeenCalledOnce();
+});

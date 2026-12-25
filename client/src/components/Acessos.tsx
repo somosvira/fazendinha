@@ -64,6 +64,10 @@ const ADMIN_TAG =
  * existe em memória: o backend guarda apenas o hash, então o mesmo link não
  * pode ser recuperado depois. */
 export function LinkAcesso({ link }: { link: string }) {
+  return <CampoLinkAcesso key={link} link={link} />;
+}
+
+function CampoLinkAcesso({ link }: { link: string }) {
   const [copiado, setCopiado] = useState(false);
   const [erro, setErro] = useState("");
   const [copiando, setCopiando] = useState(false);
@@ -90,9 +94,9 @@ export function LinkAcesso({ link }: { link: string }) {
         className="field-input min-w-0 flex-1 text-[13px]"
         onFocus={(e) => e.currentTarget.select()}
       />
-      <button className="btn-secondary whitespace-nowrap" disabled={copiando} onClick={copiar}>
+      <Button secondary disabled={copiando} onClick={copiar}>
         {copiando ? "Copiando…" : copiado ? "Copiado" : "Copiar"}
-      </button>
+      </Button>
     </div>
     <span className="sr-only" role="status">{copiado ? "Link copiado" : ""}</span>
     {erro && <p role="alert" className="mt-2 text-sm text-destructive">{erro}</p>}
@@ -163,9 +167,10 @@ function InviteModal({
   }
 
   return (
-    <DialogFinanceiro titulo="Convidar pessoa" icon={UserPlus} onClose={onClose} rodape={<>
+    <DialogFinanceiro titulo="Convidar pessoa" bloqueado={enviando} icon={UserPlus} onClose={onClose} rodape={<>
       <Button disabled={!podeEnviar || enviando} onClick={submeter}>{enviando ? "Criando…" : "Criar convite"}</Button>
     </>}>
+          <fieldset disabled={enviando} className="grid min-w-0 gap-4">
           <div className="field">
             <label className="field-label" htmlFor="inv-nome">Nome</label>
             <input
@@ -216,7 +221,8 @@ function InviteModal({
                 ))}
             </div>
           </div>
-          {erro && <span className="field-error">{erro}</span>}
+          </fieldset>
+          {erro && <span role="alert" className="field-error">{erro}</span>}
     </DialogFinanceiro>
   );
 }
@@ -424,12 +430,12 @@ function PermissionEditor({
             </div>
           </div>
 
-          <div className="acessos-revogacao">
+          {user.status !== "INATIVO" && <div className="acessos-revogacao">
             <TriangleAlert size={18} aria-hidden="true" /><p><strong>Revogar acesso</strong><small>A pessoa perderá o acesso à fazenda imediatamente.</small></p>
-            <button className="btn-secondary text-destructive" onClick={() => onRevoke(user)}>
+            <Button secondary className="text-destructive" onClick={() => onRevoke(user)}>
               Revogar acesso
-            </button>
-          </div>
+            </Button>
+          </div>}
         </>
       )}
     </div>
@@ -450,6 +456,8 @@ export function Acessos() {
   const [revisao, setRevisao] = useState(0);
   const [revoking, setRevoking] = useState<UsuarioSessao | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const [revogando, setRevogando] = useState(false);
   // Links emitidos nesta sessão, por usuário. O backend guarda só o hash do
   // token, então nada aqui pode ser reconstruído depois de recarregar a página.
   const [linksConvite, setLinksConvite] = useState<Record<number, string>>({});
@@ -496,13 +504,15 @@ export function Acessos() {
   };
 
   const resendInvite = async (u: UsuarioSessao) => {
+    if (gerando) return;
+    setGerando(true);
     try {
       const link = await gerarConvite(u.id);
       setLinksConvite((atual) => ({ ...atual, [u.id]: link }));
       toast.info("Novo link gerado", "O link anterior deixou de valer.");
     } catch (e) {
       toast.error("Falha ao gerar link", e instanceof Error ? e.message : "");
-    }
+    } finally { setGerando(false); }
   };
 
   const confirmRevoke = (u: UsuarioSessao) => {
@@ -514,15 +524,18 @@ export function Acessos() {
   };
 
   const doRevoke = async () => {
-    if (!revoking) return;
+    if (!revoking || revogando) return;
+    setRevogando(true);
     const alvo = revoking;
     try {
       await revogarUsuario(alvo.id);
       setUsers((us) => us.map((u) => (u.id === alvo.id ? { ...u, status: "INATIVO" } : u)));
-      setRevoking(null);
+      setLinksConvite(links => { const novos = { ...links }; delete novos[alvo.id]; return novos; });
       toast.success("Acesso revogado", `${alvo.nome.split(" ")[0]} não tem mais acesso à fazenda.`);
     } catch (e) {
       toast.error("Não foi possível revogar", e instanceof Error ? e.message : "");
+    } finally {
+      setRevogando(false);
       setRevoking(null);
     }
   };
@@ -540,7 +553,7 @@ export function Acessos() {
         <section className="acessos-equipe" aria-label="Equipe e convidados">
           <div className="acessos-topo">
             <h2><Users size={18} aria-hidden="true" />Equipe e convidados</h2>
-            <Button onClick={() => setShowInvite(true)}><UserPlus size={16} /> Convidar pessoa</Button>
+            <Button disabled={carregando || !!erroCarga} onClick={() => setShowInvite(true)}><UserPlus size={16} /> Convidar pessoa</Button>
           </div>
           <div className="dashboard-indicadores acessos-indicadores">
             <IndicadorFinanceiro label="Ativos" icon={UserCheck} tom="neutro" valorFormatado={carregando ? "…" : String(ativos)} />
@@ -592,7 +605,7 @@ export function Acessos() {
         </section>
 
         {editorAberto && sel ? (
-          <DialogFinanceiro titulo={`Permissões de ${sel.nome}`} icon={ShieldCheck} largura="ampla" onClose={() => { if (!salvando) setEditorAberto(false); }}><fieldset disabled={salvando} aria-busy={salvando} className="border-0 p-0 m-0">
+          <DialogFinanceiro titulo={`Permissões de ${sel.nome}`} icon={ShieldCheck} largura="ampla" bloqueado={salvando || gerando} onClose={() => setEditorAberto(false)}><fieldset disabled={salvando || gerando} aria-busy={salvando || gerando} className="border-0 p-0 m-0">
           <legend className="sr-only">Permissões de {sel.nome}</legend>
           <span role="status" className={salvando ? "block mb-2 text-sm text-muted-foreground" : "sr-only"}>{salvando ? "Salvando permissões…" : ""}</span>
           <PermissionEditor
@@ -616,11 +629,12 @@ export function Acessos() {
       <ConfirmDialog
         open={!!revoking}
         title="Revogar acesso?"
+        processando={revogando}
         message={
           revoking ? (
             <>
               <strong>{revoking.nome}</strong> perderá imediatamente o acesso à fazenda.
-              Você pode convidar a pessoa novamente a qualquer momento.
+              As sessões atuais serão encerradas.
             </>
           ) : null
         }
