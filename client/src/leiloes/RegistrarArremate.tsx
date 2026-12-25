@@ -13,6 +13,11 @@ import { SelectCampo } from "../financeiro/SelectCampo";
 import { LeiloesApiError, registrarArremate as registrarApi, type CampoProposta, type CotaEnvio, type OpcoesLeiloes, type OrigemCampo, type RegistrarArremateEnvio } from "./api";
 import { comissaoEmCentavos, dividirIgualmente, fecharSoma, percentualEmUnidades, ratearParcelasAcumulado, UM_INTEIRO, type CotaRateio } from "./lib/rateio";
 
+import { planoPadraoLeilao, quantidadeParcelas, somarMeses, type GrupoParcelas } from "./lib/parcelas";
+import { PreviaParcelas } from "./PreviaParcelas";
+
+export { planoPadraoLeilao, type GrupoParcelas } from "./lib/parcelas";
+
 export type EstadoInicialArremate = {
   leilao?: Partial<{ nome: string; data: string; lote: string; leiloeiraId: string; vendedorId: string; numeroNota: string }>;
   animal?: Partial<{ nome: string; brinco: string; sexo: "F" | "M"; dataNascimento: string; registro: string }>;
@@ -23,7 +28,6 @@ export type EstadoInicialArremate = {
   pagamento?: { comissaoVencimento?: string; grupos?: GrupoParcelas[] };
 };
 
-export type GrupoParcelas = { quantidade: number; vencimento: string; mensal: boolean };
 type LinhaGrupo = { chave: number; quantidade: string; vencimento: string; mensal: boolean };
 
 type LinhaSocio = { chave: number; parceiroId: string; texto: string; valor: string; indiceDocumento?: number };
@@ -32,28 +36,8 @@ const linha = (parceiroId = "", percentual = ""): LinhaSocio => ({ chave: proxim
 const exibir = (canonico: string) => Number(canonico).toLocaleString("pt-BR", { maximumFractionDigits: 4, useGrouping: false });
 const unidades = (texto: string): bigint | null => { try { return texto.trim() ? percentualEmUnidades(texto) : null; } catch { return null; } };
 const pctTexto = (u: bigint) => `${(Number(u) / 1e10).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
-function somarMeses(iso: string, meses: number) {
-  if (!iso) return "";
-  const [ano, mes, dia] = iso.split("-").map(Number);
-  const ultimoDia = new Date(Date.UTC(ano, mes + meses, 0)).getUTCDate();
-  return new Date(Date.UTC(ano, mes - 1 + meses, Math.min(dia, ultimoDia))).toISOString().slice(0, 10);
-}
-const somarDiasCorridos = (iso: string, dias: number) => iso ? new Date(Date.parse(`${iso}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10) : "";
-const quantidadeParcelas = (valor: string) => {
-  const n = Number(valor);
-  return Number.isInteger(n) && n >= 1 && n <= 120 ? n : 0;
-};
 const ateDuasCasas = (valor: string) => /^\d+(\.\d{0,2})?$/.test(valor);
 let proximoGrupo = 1;
-/** Padrão dos leilões de elite: 2 à vista + 2/30 + 2/60 + 2/90 + 2/120 + o restante mensal a partir de 150 dias. */
-export function planoPadraoLeilao(dataLeilao: string, parcelas: number): GrupoParcelas[] {
-  const fixos = [0, 30, 60, 90, 120].map((dias) => ({ quantidade: 2, vencimento: somarDiasCorridos(dataLeilao, dias), mensal: false }));
-  const usados: GrupoParcelas[] = [];
-  let restante = parcelas;
-  for (const g of fixos) { if (restante <= 0) break; const q = Math.min(g.quantidade, restante); usados.push({ ...g, quantidade: q }); restante -= q; }
-  if (restante > 0) usados.push({ quantidade: restante, vencimento: somarDiasCorridos(dataLeilao, 150), mensal: true });
-  return usados;
-}
 
 function Secao({ icone: Icone, titulo, acao, children }: { icone: typeof Gavel; titulo: string; acao?: React.ReactNode; children: React.ReactNode }) {
   return <section className="lei-secao">
@@ -116,7 +100,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
 
   const leiloeiras = opcoes.parceiros.filter((p) => p.papeis.includes("FORNECEDOR"));
   // Etiqueta de origem do campo (só na conferência de proposta).
-  const etq = (campo: CampoProposta) => { const o = origens?.[campo]; return o ? <span className={`lei-origem ${o}`}>{TEXTO_ORIGEM[o]}</span> : null; };
+  const etq = (campo: CampoProposta) => { const o = origens?.[campo]; return o ? <span className={`lei-origem-campo ${o}`}>{TEXTO_ORIGEM[o]}</span> : null; };
   const condominio = dono === "condominio";
   // "Com outro sócio ou terceiro" só existe no condomínio: em "Só nós" o animal vem sempre para o sítio.
   const destino: "SITIO" | "FORA" = condominio ? onde : "SITIO";
@@ -171,7 +155,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
         : { destino: "SITIO", registro: animal.registro.trim() || null, dados: { brinco: animal.brinco.trim(), nome: animal.nome.trim() || null, sexo: animal.sexo, dataNascimento: animal.dataNascimento, aptidao: "REPRODUCAO" } },
       lance: { valorParcela: calculo.lanceCentavos / 100, parcelas: calculo.parcelas, comissaoPct: Number(lance.comissaoPct || 0) },
       pagamento: modoParcelas === "grupos"
-        ? { frequencia: "MENSAL", comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null, grupos: grupos.map((g) => ({ quantidade: quantidadeParcelas(g.quantidade), vencimento: g.vencimento, mensal: g.mensal })) }
+        ? { frequencia: "MENSAL", comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null, grupos: planoGrupos }
         : { primeiroVencimento: pagamento.primeiroVencimento, frequencia: pagamento.frequencia, comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null },
       cotas,
       centroCustoId,
@@ -183,10 +167,11 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
 
   const statusSoma = calculo.fecha ? "Soma 100% ✓" : `Soma ${pctTexto(calculo.soma)} · ${calculo.soma < UM_INTEIRO ? "faltam" : "sobram"} ${pctTexto(calculo.soma < UM_INTEIRO ? UM_INTEIRO - calculo.soma : calculo.soma - UM_INTEIRO)}`;
   const nomeParceiro = (id: string) => opcoes.parceiros.find((p) => p.id === id)?.nome ?? "";
-  const vencimentosLance = (n: number) => pagamento.frequencia === "MENSAL" ? somarMeses(pagamento.primeiroVencimento, n - 1) : somarDiasCorridos(pagamento.primeiroVencimento, (n - 1) * 7);
-  const dataBR = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "—");
-  const nossaLance = calculo.nossas.slice(calculo.comissao > 0 ? 1 : 0);
-  const faixa = nossaLance.length ? [Math.min(...nossaLance), Math.max(...nossaLance)] : null;
+  const planoGrupos = grupos.map((g) => ({
+    quantidade: quantidadeParcelas(g.quantidade),
+    vencimento: g.vencimento,
+    mensal: g.mensal,
+  }));
 
   return <form className={`lei-arremate grid gap-4 ${compacto ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`} onSubmit={(e) => { e.preventDefault(); if (podeRegistrar) void enviar(); }} noValidate>
     <div className="lei-formulario rounded-2xl border border-border bg-card px-5 sm:px-6">
@@ -285,7 +270,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
           <label className="text-sm font-medium">Centro de custo *<SelectCampo aria-label="Centro de custo" className={SELECT} value={centroCustoId} onValueChange={setCentroCustoId}><option value="">Selecione</option>{opcoes.centrosCusto.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label>
         </div>
         {modoParcelas === "grupos" && <div className="mt-3">
-          <table className="lei-socios" aria-label="Grupos de parcelas">
+          <table className="lei-socios lei-grupos" aria-label="Grupos de parcelas">
             <thead><tr><th>Parcelas</th><th>Vencimento</th><th>Como vencem</th><th><span className="sr-only">Ações</span></th></tr></thead>
             <tbody>{grupos.map((g, i) => <tr key={g.chave}>
               <td><Input type="number" min="1" step="1" aria-label={`Quantidade do grupo ${i + 1}`} className={`${CAMPO} mt-0`} value={g.quantidade} onChange={(e) => setGrupos(grupos.map((x) => x.chave === g.chave ? { ...x, quantidade: e.target.value } : x))} /></td>
@@ -300,33 +285,9 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
             <span role="status" className={`ml-auto text-sm font-semibold ${gruposOk ? "text-primary" : "text-destructive"}`}>{`Grupos somam ${somaGrupos} de ${calculo.parcelas} parcelas${gruposOk ? " ✓" : ""}`}</span>
           </div>
         </div>}
-        {condominio && calculo.fecha && gruposOk && modoParcelas === "grupos" && grupos.length > 0 && <table className="lei-parcelas mt-3" aria-label="Parcelas por grupo">
-          <thead><tr><th>Grupo</th><th>Vencimento</th><th className="text-right">Na nota</th><th className="text-right">Nossa parte</th></tr></thead>
-          <tbody>
-            {calculo.comissao > 0 && <tr><td>Comissão do leiloeiro</td><td>{dataBR(pagamento.comissaoVencimento)}</td><td className="text-right">{brl(calculo.comissao / 100)}</td><td className="text-right font-semibold">{brl(calculo.nossas[0] / 100)}</td></tr>}
-            {(() => { let inicio = 0; return grupos.map(g => {
-              const q = quantidadeParcelas(g.quantidade);
-              const fatia = nossaLance.slice(inicio, inicio + q); inicio += q;
-              const [min, max] = fatia.length ? [Math.min(...fatia), Math.max(...fatia)] : [0, 0];
-              return <tr key={g.chave}><td>{q} × {g.mensal ? "mensais" : "na mesma data"}</td><td>{dataBR(g.vencimento)}{g.mensal && q > 1 ? ` a ${dataBR(somarMeses(g.vencimento, q - 1))}` : ""}</td>
-                <td className="text-right">{brl(calculo.lanceCentavos / 100)}{q > 1 ? " cada" : ""}</td>
-                <td className="text-right font-semibold">{min === max ? brl(min / 100) : `${brl(min / 100)} a ${brl(max / 100)}`}{q > 1 && min === max ? " cada" : ""}</td></tr>;
-            }); })()}
-            <tr className="lei-total"><td>Total</td><td /><td className="text-right">{brl(calculo.nota / 100)}</td><td className="text-right">{brl(nossaTotal / 100)}</td></tr>
-          </tbody>
-        </table>}
-        {condominio && calculo.fecha && calculo.parcelas > 0 && modoParcelas === "iguais" && <>
-          <p className="mt-3 text-sm text-ink-3">Cada parcela da nota é dividida pelos mesmos percentuais. Os valores a pagar são os da coluna <strong>Nossa parte</strong>.</p>
-          <table className="lei-parcelas mt-2" aria-label="Parcelas">
-            <thead><tr><th>Parcela</th><th>Vencimento</th><th className="text-right">Na nota</th><th className="text-right">Nossa parte</th></tr></thead>
-            <tbody>
-              {calculo.comissao > 0 && <tr><td>Comissão do leiloeiro</td><td>{dataBR(pagamento.comissaoVencimento)}</td><td className="text-right">{brl(calculo.comissao / 100)}</td><td className="text-right font-semibold">{brl(calculo.nossas[0] / 100)}</td></tr>}
-              <tr><td>{calculo.parcelas > 1 ? `Parcelas 1 a ${calculo.parcelas}` : "Parcela única"}</td><td>{dataBR(pagamento.primeiroVencimento)}{calculo.parcelas > 1 ? ` a ${dataBR(vencimentosLance(calculo.parcelas))}` : ""}</td><td className="text-right">{brl(calculo.lanceCentavos / 100)} cada</td>
-                <td className="text-right font-semibold">{faixa && faixa[0] !== faixa[1] ? `${brl(faixa[0] / 100)} a ${brl(faixa[1] / 100)}` : brl((faixa?.[0] ?? 0) / 100)}</td></tr>
-              <tr className="lei-total"><td>Total</td><td /><td className="text-right">{brl(calculo.nota / 100)}</td><td className="text-right">{brl(nossaTotal / 100)}</td></tr>
-            </tbody>
-          </table>
-        </>}
+        {condominio && calculo.fecha && gruposOk && calculo.parcelas > 0 &&
+          <PreviaParcelas calculo={calculo} pagamento={pagamento} nossaTotal={nossaTotal}
+            grupos={modoParcelas === "grupos" ? planoGrupos : undefined} />}
       </Secao>
     </div>
 

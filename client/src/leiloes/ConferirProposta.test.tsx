@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { alterarControle } from "../lib/controles.fixture";
 import type { OpcoesLeiloes, PropostaDetalhe } from "./api";
@@ -53,6 +53,27 @@ describe("ConferirProposta", () => {
     expect(screen.getByText("Os documentos divergem em lote: 12 × 21")).toBeTruthy();
     await waitFor(() => expect(api.link).toHaveBeenCalledWith("doc-1"));
     expect((await screen.findByTitle("nota.pdf")).getAttribute("src")).toBe("https://r2/nota.pdf");
+  });
+
+  it("mantém o arquivo selecionado se um documento anterior falhar depois", async () => {
+    const p = proposta();
+    p.documentos.push({ ...p.documentos[0], id: "doc-2", nome: "contrato.pdf", tipo: "CONTRATO" });
+    const { api } = montar(p);
+    let recusar!: (erro: Error) => void;
+    api.link.mockImplementationOnce(() => new Promise((_ok, erro) => { recusar = erro; }))
+      .mockResolvedValueOnce({ url: "https://r2/contrato.pdf", mimeType: "application/pdf", nome: "contrato.pdf" });
+    fireEvent.click(await screen.findByRole("button", { name: "Contrato" }));
+    expect(await screen.findByTitle("contrato.pdf")).toBeTruthy();
+    await act(async () => { recusar(new Error("A nota não está disponível")); });
+    expect(screen.getByTitle("contrato.pdf")).toBeTruthy();
+    expect(screen.queryByText(/Não foi possível abrir o documento/)).toBeNull();
+  });
+
+  it("encerra a espera se a proposta não tiver um documento para abrir", async () => {
+    const { api } = montar(proposta({ documentos: [] }));
+    expect(await screen.findByText("Nenhum documento disponível para esta proposta.")).toBeTruthy();
+    expect(api.link).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Abrindo o documento/)).toBeNull();
   });
 
   it("campo para conferir bloqueia o registro até ser marcado como revisado", async () => {

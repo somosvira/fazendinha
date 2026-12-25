@@ -31,17 +31,25 @@ export function AjustarPercentuaisDialog({ condominio, parceiros, ajustar = ajus
   const [salvando, setSalvando] = useState(false);
 
   const situacao = useMemo(() => {
-    const us = [percentualEmUnidades(nossa.percentual), ...linhas.map((l) => unidades(l.percentual))];
+    // A tela exibe quatro casas e o banco guarda dez. Não redistribua as frações
+    // de quem ficou fora do acerto, nem crie uma versão só por arredondamento.
+    let ultimoEditado = -1;
+    const percentuais = linhas.map((l, i) => {
+      if (l.antes != null && exibir(l.antes) === l.percentual) return l.antes;
+      ultimoEditado = i;
+      return l.percentual;
+    });
+    const us = [percentualEmUnidades(nossa.percentual), ...percentuais.map(unidades)];
     const soma = us.reduce<bigint>((s, u) => s + (u ?? 0n), 0n);
-    // A tela mostra 4 casas: diferença de arredondamento vai para o último sócio (a nossa parte nunca muda).
-    const fechado = linhas.length ? fecharSoma([nossa.percentual, ...linhas.map((l) => l.percentual)], linhas.length) : { fecha: false, valores: [nossa.percentual] };
+    const valores = [nossa.percentual, ...percentuais];
+    const fechado = ultimoEditado >= 0 ? fecharSoma(valores, ultimoEditado + 1) : { fecha: soma === UM_INTEIRO, valores };
     const finais = fechado.valores.slice(1);
-    const completas = linhas.every((l) => l.parceiroId && (unidades(l.percentual) ?? 0n) > 0n);
+    const completas = linhas.every((l, i) => l.parceiroId && (us[i + 1] ?? 0n) > 0n);
     const antes = condominio.socios.filter((s) => !s.propria).map((s) => `${s.parceiroId}:${percentualEmUnidades(s.percentual)}`).sort().join("|");
     const depois = linhas.map((l, i) => `${l.parceiroId}:${unidades(finais[i] ?? l.percentual)}`).sort().join("|");
     return { soma, fecha: fechado.fecha, finais, completas, mudou: antes !== depois };
   }, [linhas, nossa, condominio.socios]);
-  const podeSalvar = situacao.fecha && situacao.completas && situacao.mudou && motivo.trim().length >= 5 && !salvando;
+  const podeSalvar = !!vigenteDesde && situacao.fecha && situacao.completas && situacao.mudou && motivo.trim().length >= 5 && !salvando;
 
   async function salvar() {
     setErro(null); setSalvando(true);
@@ -78,7 +86,7 @@ export function AjustarPercentuaisDialog({ condominio, parceiros, ajustar = ajus
         <label className="text-sm font-medium sm:col-span-2">Motivo *<Input className={CAMPO} placeholder="Ex.: João vendeu 10% para Marcos" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
       </div>
       <ErrorBox erro={erro} />
-      <div className="flex justify-end gap-2 border-t border-border pt-3">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
         <Button type="button" secondary onClick={onFechar}>Cancelar</Button>
         <Button type="button" disabled={!podeSalvar} onClick={() => void salvar()}>{salvando ? "Salvando…" : "Salvar nova composição"}</Button>
       </div>

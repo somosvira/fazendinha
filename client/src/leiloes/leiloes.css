@@ -1,5 +1,9 @@
 /* Área Leilões — só o que os componentes compartilhados não cobrem. Tokens do tema (cooperativa-theme.css).
  * Padding vertical fica aqui (e não em pt-/pb-): .shell-wide anula o padding do Tailwind. */
+.lei-arremate, .lei-formulario, .lei-previa, .lei-painel, .lei-conferir > *, .lei-pendencias {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .lei-formulario > .lei-secao { padding-block: 20px; }
 .lei-formulario > .lei-secao + .lei-secao { border-top: 1px solid var(--border); }
 
@@ -21,6 +25,8 @@
 .lei-socios td:nth-child(2) { width: 150px; }
 .lei-socios td:nth-child(3) { width: 160px; font-variant-numeric: tabular-nums; }
 .lei-socios td:last-child { width: 40px; }
+.lei-rolagem-parcelas { overflow-x: auto; }
+.lei-rolagem-parcelas .lei-parcelas { min-width: 340px; overflow-wrap: normal; }
 .lei-parcelas td { font-variant-numeric: tabular-nums; }
 .lei-parcelas .lei-total td { font-weight: 700; color: var(--fin-heading); border-top: 1px solid var(--campo-linha-media); }
 .lei-remover { width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font-size: 20px; line-height: 1; cursor: pointer; }
@@ -79,7 +85,11 @@
 .lei-vigente { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--campo-pasto-claro); color: var(--primary); font-size: 11px; font-weight: 600; }
 
 @media (max-width: 720px) {
+  .lei-socios, .lei-socios tbody { display: block; }
   .lei-socios thead { display: none; }
+  .lei-socios.lei-grupos tr { grid-template-areas: "nome nome rem" "pct pct pct" "parte parte parte"; }
+  .lei-socios.lei-grupos td { min-width: 0; }
+  .lei-pendencias button { white-space: normal; height: auto; min-height: 36px; }
   .lei-socios tr { display: grid; grid-template-columns: 140px minmax(0, 1fr) 36px; grid-template-areas: "nome nome rem" "pct parte parte"; row-gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
   .lei-socios td { padding: 0; border-top: 0; width: auto !important; }
   .lei-socios td:nth-child(1) { grid-area: nome; }
@@ -93,10 +103,10 @@
 }
 
 /* ---------- Caixa de arremates (mockup: docs/design/leiloes-caixa/mockup-v1) ---------- */
-.lei-origem { margin-left: 6px; font-size: 11px; font-weight: 600; }
-.lei-origem.lido { color: var(--campo-pasto); }
-.lei-origem.conferir { color: var(--campo-atencao); }
-.lei-origem.faltando { color: var(--campo-atraso); }
+.lei-origem-campo { margin-left: 6px; font-size: 11px; font-weight: 600; }
+.lei-origem-campo.lido { color: var(--campo-pasto); }
+.lei-origem-campo.conferir { color: var(--campo-atencao); }
+.lei-origem-campo.faltando { color: var(--campo-atraso); }
 
 .lei-propostas { display: grid; gap: 10px; margin-bottom: 24px; }
 .lei-proposta { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; padding: 14px 16px; border: 1px solid var(--campo-atencao-linha); border-left: 4px solid var(--campo-atencao-forte); border-radius: var(--fin-radius-panel); background: var(--card); color: inherit; text-align: left; cursor: pointer; }

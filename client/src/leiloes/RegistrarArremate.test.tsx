@@ -38,6 +38,7 @@ describe("RegistrarArremate", () => {
     await alterarControle(screen.getByLabelText("Frequência"), { target: { value: "SEMANAL" } });
     expect(screen.getByText("31/01/2027 a 07/02/2027")).toBeTruthy();
     fireEvent.change(primeira, { target: { value: "" } });
+    expect(screen.queryByRole("table", { name: "Parcelas" })).toBeNull();
     expect(screen.getByRole("button", { name: "Registrar arremate" })).toHaveProperty("disabled", true);
   });
 
@@ -120,6 +121,9 @@ describe("RegistrarArremate", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Plano de leilão em grupos" }));
     fireEvent.click(screen.getByRole("button", { name: /Usar padrão 2\+2\+2\+2\+2/ }));
     expect(screen.getByText("Grupos somam 30 de 30 parcelas ✓")).toBeTruthy();
+    const resumo = within(screen.getByRole("table", { name: "Parcelas por grupo" }));
+    expect(resumo.getByText("27/04/2027 a 27/11/2028")).toBeTruthy();
+    expect(resumo.getByText("R$ 336.000,00")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
     await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
     const { grupos, primeiroVencimento } = registrar.mock.calls[0][0].pagamento;

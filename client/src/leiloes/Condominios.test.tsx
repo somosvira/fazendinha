@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../lib/controles.fixture";
 import type { Condominio } from "./api";
+import * as api from "./api";
+import { CondominiosModulo } from "./LeiloesModulo";
 import { AjustarPercentuaisDialog } from "./AjustarPercentuaisDialog";
 import { ListaCondominios } from "./Condominios";
 import { CondominioDetalhe } from "./CondominioDetalhe";
 
 afterEach(cleanup);
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
 
 const cond = (id: string, nome: string, onde: "SITIO" | "FORA", extra: Partial<Condominio> = {}): Condominio => ({
   id, propriedadeId: 1, animal: { animalId: onde === "SITIO" ? `a-${id}` : null, nome, brinco: null, sexo: "F", registro: null },
@@ -15,6 +21,40 @@ const cond = (id: string, nome: string, onde: "SITIO" | "FORA", extra: Partial<C
   nossaParte: "50", socios: [{ nome: "Nós", parceiroId: null, percentual: "50", propria: true }, { nome: "Haras Três Rios", parceiroId: "p1", percentual: "50", propria: false }],
   desde: "2026-05-12", vigenteDesde: "2026-05-12", encerradoEm: null, pagas: 9, totalParcelas: 30, origem: null, historico: [],
   ...extra,
+});
+
+describe("Navegação entre condomínios", () => {
+  const props = { podeLancar: true, verValores: true, podeVerFinanceiro: false, podeVerRebanho: false };
+  const rota = "/leiloes/condominios";
+
+  it("descarta a resposta antiga ao trocar o filtro", async () => {
+    window.history.replaceState(null, "", rota);
+    let concluir!: (itens: Condominio[]) => void;
+    vi.spyOn(api, "listarCondominios").mockImplementationOnce(() => new Promise((ok) => { concluir = ok; }))
+      .mockResolvedValueOnce([cond("2", "Estrela", "FORA", { encerradoEm: "2026-11-01" })]);
+    render(<CondominiosModulo {...props} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Situação" }), { target: { value: "encerrados" } });
+    expect(await screen.findByText("Estrela")).toBeTruthy();
+    await act(async () => { concluir([cond("1", "Aurora", "SITIO")]); });
+    expect(screen.queryByText("Aurora")).toBeNull();
+    expect(screen.getByText("Estrela")).toBeTruthy();
+  });
+
+  it("uma consulta atrasada nunca substitui o animal da nova URL", async () => {
+    const a = "10000000-0000-4000-8000-000000000001";
+    const b = "10000000-0000-4000-8000-000000000002";
+    window.history.replaceState(null, "", rota + "/" + a);
+    let concluir!: (animal: Condominio) => void;
+    vi.spyOn(api, "buscarCondominio").mockImplementationOnce(() => new Promise((ok) => { concluir = ok; }))
+      .mockResolvedValueOnce(cond(b, "Estrela", "FORA"));
+    render(<CondominiosModulo {...props} />);
+    window.history.replaceState(null, "", rota + "/" + b);
+    fireEvent(window, new PopStateEvent("popstate"));
+    expect(await screen.findByRole("heading", { name: "Estrela" })).toBeTruthy();
+    await act(async () => { concluir(cond(a, "Aurora", "SITIO")); });
+    expect(screen.getByRole("heading", { name: "Estrela" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Aurora" })).toBeNull();
+  });
 });
 
 describe("ListaCondominios", () => {
@@ -59,6 +99,28 @@ describe("AjustarPercentuaisDialog", () => {
     await waitFor(() => expect(ajustar).toHaveBeenCalledOnce());
     expect(ajustar.mock.calls[0][1].cotas).toEqual([{ propria: true, percentual: "25" }, { parceiroId: "p1", percentual: "40" }, { parceiroId: "p2", percentual: "35" }]);
     expect(ajustar.mock.calls[0][1].propriedadeId).toBe(1);
+  });
+
+  it("mantém dez casas dos sócios não editados e não cria versão só por arredondamento", async () => {
+    const fracionado = cond("1", "Aurora", "SITIO", { nossaParte: "20", socios: [
+      { nome: "Nós", parceiroId: null, percentual: "20", propria: true },
+      { nome: "Serra Azul", parceiroId: "p1", percentual: "33.3333333333", propria: false },
+      { nome: "Três Rios", parceiroId: "p2", percentual: "13.3333333334", propria: false },
+      { nome: "Marcos Prado", parceiroId: "p3", percentual: "33.3333333333", propria: false },
+    ] });
+    const ajustar = vi.fn().mockResolvedValue(fracionado);
+    render(<AjustarPercentuaisDialog condominio={fracionado} parceiros={parceiros} ajustar={ajustar} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    const salvar = screen.getByRole<HTMLButtonElement>("button", { name: "Salvar nova composição" });
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Acerto entre Serra Azul e Três Rios" } });
+    expect(salvar.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Participação de Serra Azul"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Participação de Três Rios"), { target: { value: "16,6667" } });
+    fireEvent.click(salvar);
+    await waitFor(() => expect(ajustar).toHaveBeenCalledOnce());
+    expect(ajustar.mock.calls[0][1].cotas.slice(-2)).toEqual([
+      { parceiroId: "p2", percentual: "16.6666666667" },
+      { parceiroId: "p3", percentual: "33.3333333333" },
+    ]);
   });
 
   it("valores digitados com 4 casas fecham 100%: o último sócio absorve o arredondamento", async () => {

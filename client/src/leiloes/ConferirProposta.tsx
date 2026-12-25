@@ -9,6 +9,7 @@ import {
   type CamposProposta, type CampoProposta, type OpcoesLeiloes, type PropostaDetalhe, type RegistrarArremateEnvio,
 } from "./api";
 import { estadoDaProposta, type CadastroPendente } from "./lib/proposta";
+import { DocumentoProposta, rotuloDocumento } from "./DocumentoProposta";
 import { RegistrarArremate } from "./RegistrarArremate";
 
 type Api = {
@@ -20,34 +21,7 @@ type Api = {
 };
 const apiPadrao: Api = { buscar: buscarProposta, link: linkDocumento, descartar: descartarProposta, criarParceiro: criarParceiroLeilao, registrar: registrarArremate };
 
-const TIPO_DOC: Record<string, string> = { NOTA_LEILAO: "Nota de leilão", CONTRATO: "Contrato", CARTA_ARREMATE: "Carta de arremate", BOLETO: "Boleto", CONFIRMACAO: "Confirmação", OUTRO: "Documento" };
 const mensagem = (e: unknown, padrao: string) => (e instanceof LeiloesApiError ? e.message : padrao);
-
-function Documento({ proposta, verValores, link }: { proposta: PropostaDetalhe; verValores: boolean; link: Api["link"] }) {
-  const [atual, setAtual] = useState(proposta.documentos[0]?.id ?? null);
-  const [arquivo, setArquivo] = useState<{ id: string; url: string; mimeType: string; nome: string } | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  useEffect(() => {
-    if (!verValores || !atual) return;
-    setErro(null);
-    link(atual).then((r) => setArquivo({ id: atual, ...r })).catch((e) => setErro(mensagem(e, "Não foi possível abrir o documento.")));
-  }, [atual, verValores, link]);
-  const doc = proposta.documentos.find((d) => d.id === atual);
-  return <aside className="lei-painel-doc" aria-label="Documentos recebidos">
-    {proposta.documentos.length > 1 && <div className="lei-abas-doc">{proposta.documentos.map((d) =>
-      <button key={d.id} type="button" aria-pressed={d.id === atual} onClick={() => setAtual(d.id)}>{TIPO_DOC[d.tipo ?? ""] ?? d.nome}</button>)}</div>}
-    {!verValores ? <p className="lei-doc-vazio">Seu acesso não mostra valores, por isso o documento fica oculto.</p>
-      : erro ? <ErrorBox erro={erro} />
-        : arquivo && arquivo.id === atual
-          ? <>
-            {arquivo.mimeType === "application/pdf"
-              ? <iframe className="lei-folha-doc" src={arquivo.url} title={arquivo.nome} />
-              : <img className="lei-folha-doc" src={arquivo.url} alt={`Documento ${arquivo.nome}`} />}
-            <a className="mt-2 inline-block text-sm text-primary underline" href={arquivo.url} target="_blank" rel="noreferrer">Abrir {doc?.nome ?? "documento"} em outra aba</a>
-          </>
-          : <p className="lei-doc-vazio">Abrindo o documento…</p>}
-  </aside>;
-}
 
 export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verValores, podeLancar, api = apiPadrao, onConcluir, onDescartado, onVoltar }: {
   id: string;
@@ -72,8 +46,12 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
+    let ativo = true;
     setErro(null); setProposta(null);
-    api.buscar(id).then((p) => { setProposta(p); setCampos(p.campos); }).catch((e) => setErro(mensagem(e, "Não foi possível abrir a proposta.")));
+    api.buscar(id).then((p) => {
+      if (ativo) { setProposta(p); setCampos(p.campos); }
+    }).catch((e) => { if (ativo) setErro(mensagem(e, "Não foi possível abrir a proposta.")); });
+    return () => { ativo = false; };
   }, [id, api]);
 
   const estado = useMemo(() => (campos ? estadoDaProposta(campos) : null), [campos]);
@@ -105,10 +83,10 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
 
   const recebido = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(proposta.criadoEm));
   return <div className="lei-conferir">
-    <Documento proposta={proposta} verValores={verValores} link={api.link} />
+    <DocumentoProposta documentos={proposta.documentos} verValores={verValores} link={api.link} />
     <div className="grid content-start gap-3">
-      <p className="text-sm text-ink-3">{sitioNome(proposta.propriedadeId)} · Recebido em {recebido} · {proposta.documentos.map((d) => TIPO_DOC[d.tipo ?? ""] ?? d.nome).join(" + ")}.{!resolvida && " Nada foi registrado ainda."}</p>
-      <ErrorBox erro={erro} />
+      <p className="text-sm text-ink-3">{sitioNome(proposta.propriedadeId)} · Recebido em {recebido}{proposta.documentos.length > 0 && " · " + proposta.documentos.map(rotuloDocumento).join(" + ")}.{!resolvida && " Nada foi registrado ainda."}</p>
+      {!descartando && <ErrorBox erro={erro} />}
       {proposta.situacao === "ILEGIVEL" && <p role="status" className="lei-aviso">Não foi possível ler este documento. {proposta.motivo} Preencha o arremate à mão, conferindo pelo documento original.</p>}
       {resolvida
         ? <div className="rounded-2xl border border-border bg-card p-5 text-sm">
@@ -124,7 +102,7 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
             {estado.pendencias.map((p) => <label key={p.campo} className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={revisados.has(p.campo)} aria-label={`Revisei: ${p.rotulo}`}
                 onChange={(e) => setRevisados((r) => { const n = new Set(r); if (e.target.checked) n.add(p.campo); else n.delete(p.campo); return n; })} />
-              <span><strong className="font-medium">{p.rotulo}</strong> <span className={`lei-origem ${p.origem}`}>{p.origem === "faltando" ? "faltando no documento" : "leitura duvidosa"}</span></span>
+              <span><strong className="font-medium">{p.rotulo}</strong> <span className={`lei-origem-campo ${p.origem}`}>{p.origem === "faltando" ? "faltando no documento" : "leitura duvidosa"}</span></span>
             </label>)}
           </fieldset>}
           {(estado.cadastros.length > 0 || avisoCadastro) && podeLancar && <div className="lei-pendencias">
@@ -143,7 +121,7 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
               propostaId={proposta.id} bloqueio={bloqueio}
               // Grava no sítio da proposta: na visão consolidada o escopo da sessão não é o dela.
               registrar={(envio) => api.registrar({ ...envio, propriedadeId: proposta.propriedadeId })} onConcluir={onConcluir} onCancelar={onVoltar}
-              acaoExtra={<Button type="button" secondary onClick={() => { setMotivo(""); setDescartando(true); }}>Descartar…</Button>} />
+              acaoExtra={<Button type="button" secondary onClick={() => { setErro(null); setMotivo(""); setDescartando(true); }}>Descartar…</Button>} />
             : <p className="text-sm text-ink-3">Seu acesso não permite registrar arremates.</p>}
         </>}
     </div>
@@ -152,7 +130,8 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
         <label className="text-sm font-medium" htmlFor="lei-motivo-descarte">Motivo</label>
         <textarea id="lei-motivo-descarte" className="min-h-24 rounded-lg border border-input bg-card p-2 text-sm" value={motivo} maxLength={500}
           placeholder="Ex.: lote arrematado por outro comprador" onChange={(e) => setMotivo(e.target.value)} />
-        <div className="flex justify-end gap-2">
+        <ErrorBox erro={erro} />
+        <div className="flex flex-wrap justify-end gap-2">
           <Button secondary onClick={() => setDescartando(false)}>Cancelar</Button>
           <Button danger disabled={motivo.trim().length < 3 || enviandoDescarte} onClick={() => void descartar()}>{enviandoDescarte ? "Descartando…" : "Descartar proposta"}</Button>
         </div>

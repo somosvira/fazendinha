@@ -1,6 +1,6 @@
 // Área Leilões: Arremates e vendas (lista + Registrar arremate) e Condomínios (lista + detalhe).
 // As subpáginas vivem no pathname (router: isNovoArremate, parsePropostaId, parseCondominioId).
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { brl, Button, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, type ColunaTabela, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -32,18 +32,32 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
   const propostaId = parsePropostaId(path);
   const [arremates, setArremates] = useState<ArremateResumo[] | null>(null);
   const [propostas, setPropostas] = useState<PropostaResumo[]>([]);
-  const [opcoes, setOpcoes] = useState<OpcoesLeiloes | null>(null);
+  const [cadastros, setCadastros] = useState<{ path: string; dados: OpcoesLeiloes } | null>(null);
+  const opcoes = cadastros?.path === path ? cadastros.dados : null;
   const [configurando, setConfigurando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const carregar = useCallback(() => {
+  useEffect(() => {
+    let ativo = true;
+    const falhou = (e: Error) => { if (ativo) setErro(e.message); };
     setErro(null);
-    listarArremates().then(setArremates).catch((e: Error) => setErro(e.message));
-    listarPropostas().then(setPropostas).catch((e: Error) => setErro(e.message));
-  }, []);
-  useEffect(() => { carregar(); }, [carregar]);
-  useEffect(() => { if ((isNovoArremate(path) || propostaId) && !opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }, [path, propostaId, opcoes]);
-  const voltar = () => { carregar(); navegarPara("/leiloes/arremates"); };
+    if (isNovoArremate(path) || propostaId) {
+      // O cadastro de um sócio durante a conferência deve aparecer no próximo formulário.
+      opcoesLeiloes().then((dados) => { if (ativo) setCadastros({ path, dados }); }).catch(falhou);
+    } else {
+      setCadastros(null);
+      setArremates(null);
+      setPropostas([]);
+      listarArremates().then((dados) => { if (ativo) setArremates(dados); }).catch(falhou);
+      listarPropostas().then((dados) => { if (ativo) setPropostas(dados); }).catch(falhou);
+    }
+    return () => { ativo = false; };
+  }, [path, propostaId]);
+  const voltar = () => navegarPara("/leiloes/arremates");
+  const concluir = (r: { condominioId: string | null }) => {
+    setAviso(null);
+    navegarPara(r.condominioId ? `/leiloes/condominios/${r.condominioId}` : "/leiloes/arremates");
+  };
 
   if (propostaId) {
     return <PaginaFinanceira>
@@ -52,7 +66,7 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       <ErrorBox erro={erro} />
       {opcoes ? <ConferirProposta key={propostaId} id={propostaId} opcoes={opcoes} sitioNome={sitioNome} verValores={verValores} podeLancar={podeLancar}
         onVoltar={voltar} onDescartado={() => { setAviso(null); voltar(); }}
-        onConcluir={(r) => { setAviso(null); carregar(); navegarPara(r.condominioId ? `/leiloes/condominios/${r.condominioId}` : "/leiloes/arremates"); }} />
+        onConcluir={concluir} />
         : !erro && <PaginaCarregando label="Carregando cadastros" />}
     </PaginaFinanceira>;
   }
@@ -65,7 +79,7 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       {opcoes ? <RegistrarArremate opcoes={opcoes} sitioNome={sitioManual == null ? "sítio selecionado" : sitioNome(sitioManual)}
         bloqueio={sitioManual == null && sitios.length > 1 ? "Escolha um sítio no seletor de sítio antes de registrar." : null}
         onCancelar={() => navegarPara("/leiloes/arremates")}
-        onConcluir={(r) => { carregar(); navegarPara(r.condominioId ? `/leiloes/condominios/${r.condominioId}` : "/leiloes/arremates"); }} />
+        onConcluir={concluir} />
         : !erro && <PaginaCarregando label="Carregando cadastros" />}
     </PaginaFinanceira>;
   }
@@ -98,47 +112,71 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
       <h2 className="mb-2.5 text-base font-semibold text-ink">Registrados</h2>
     </section>}
     {configurando && <NossosDocumentosDialog onFechar={() => setConfigurando(false)} />}
-    {!arremates && !erro ? <PaginaCarregando label="Carregando arremates" />
-      : arremates?.length
+    {!arremates ? !erro && <PaginaCarregando label="Carregando arremates" />
+      : arremates.length
         ? <TabelaFinanceira rotulo="Arremates" colunas={colunas} itens={arremates} chaveDe={(a) => a.id}
           podeAbrir={(a) => !!a.condominioId} onAbrir={(a) => a.condominioId && navegarPara(`/leiloes/condominios/${a.condominioId}`)} />
         : <Empty acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>Nenhum arremate registrado. Registre a compra de um leilão para ver aqui a nota cheia e a nossa parte.</Empty>}
   </PaginaFinanceira>;
 }
 
-export function CondominiosModulo({ podeLancar, verValores, podeVerFinanceiro, podeVerRebanho }: Permissoes & { podeVerRebanho: boolean }) {
-  const path = usePathname();
-  const id = parseCondominioId(path);
-  const [lista, setLista] = useState<Condominio[] | null>(null);
+type AcessoCondominio = Permissoes & { podeVerRebanho: boolean };
+
+export function CondominiosModulo(acesso: AcessoCondominio) {
+  const id = parseCondominioId(usePathname());
   const [situacao, setSituacao] = useState<"ativos" | "encerrados" | "todos">("ativos");
+  const [lista, setLista] = useState<Condominio[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (id) return;
+    let ativo = true;
+    setErro(null);
+    setLista(null);
+    listarCondominios(situacao).then((dados) => {
+      if (ativo) setLista(dados);
+    }).catch((e: Error) => { if (ativo) setErro(e.message); });
+    return () => { ativo = false; };
+  }, [id, situacao]);
+
+  // Mudar de animal descarta o diálogo, as mensagens e as consultas do anterior.
+  if (id) return <PaginaCondominio key={id} id={id} {...acesso} />;
+  const { podeLancar, verValores } = acesso;
+  return <PaginaFinanceira>
+    <PageHeader titulo="Condomínios" acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}
+      extra={<label className="text-sm">Situação <select className="ml-1 rounded-lg border border-input bg-card px-2 py-1.5" value={situacao} onChange={(e) => setSituacao(e.target.value as typeof situacao)}><option value="ativos">Ativos</option><option value="encerrados">Encerrados</option><option value="todos">Todos</option></select></label>} />
+    <ErrorBox erro={erro} />
+    {!lista ? !erro && <PaginaCarregando label="Carregando condomínios" />
+      : lista.length ? <ListaCondominios condominios={lista} verValores={verValores} onAbrir={(c) => navegarPara(`/leiloes/condominios/${c.id}`)} />
+        : situacao === "ativos"
+          ? <Empty acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>Nenhum condomínio ativo. Quando você registrar um arremate com outros sócios, o animal, os percentuais e a nossa parte aparecem aqui. Os encerrados ficam em Situação → Encerrados.</Empty>
+          : <Empty>{situacao === "encerrados" ? "Nenhum condomínio encerrado." : "Nenhum condomínio registrado."}</Empty>}
+  </PaginaFinanceira>;
+}
+
+function PaginaCondominio({ id, podeLancar, verValores, podeVerFinanceiro, podeVerRebanho }: AcessoCondominio & { id: string }) {
   const [detalhe, setDetalhe] = useState<Condominio | null>(null);
   const [opcoes, setOpcoes] = useState<OpcoesLeiloes | null>(null);
   const [ajustando, setAjustando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  useEffect(() => { if (id) return; setErro(null); setLista(null); listarCondominios(situacao).then(setLista).catch((e: Error) => setErro(e.message)); }, [id, situacao]);
-  useEffect(() => { if (!id) return; setErro(null); setDetalhe(null); buscarCondominio(id).then(setDetalhe).catch((e: Error) => setErro(e.message)); }, [id]);
+  useEffect(() => {
+    let ativo = true;
+    buscarCondominio(id).then((dados) => {
+      if (ativo) setDetalhe(dados);
+    }).catch((e: Error) => { if (ativo) setErro(e.message); });
+    return () => { ativo = false; };
+  }, [id]);
 
-  if (id) return <PaginaFinanceira>
+  return <PaginaFinanceira>
     <PageHeader titulo="Condomínio" contexto={<button type="button" className="text-sm text-primary underline" onClick={() => navegarPara("/leiloes/condominios")}>Condomínios</button>} />
     <ErrorBox erro={erro} />
     {aviso && <p role="status" className="mb-3 rounded-lg bg-[var(--fin-positive-bg)] p-3 text-sm">{aviso}</p>}
     {detalhe ? <CondominioDetalhe condominio={detalhe} verValores={verValores} podeLancar={podeLancar} podeVerFinanceiro={podeVerFinanceiro} podeVerRebanho={podeVerRebanho}
-      onAjustar={() => { setAviso(null); setAjustando(true); if (!opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }} />
+      onAjustar={() => { setAviso(null); setErro(null); setAjustando(true); if (!opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }} />
       : !erro && <PaginaCarregando label="Carregando condomínio" />}
     {ajustando && detalhe && opcoes && <AjustarPercentuaisDialog condominio={detalhe} parceiros={opcoes.parceiros} onFechar={() => setAjustando(false)}
       onSalvo={(novo) => { setDetalhe(novo); setAjustando(false); setAviso("Nova composição salva. A anterior continua no histórico."); }} />}
-  </PaginaFinanceira>;
-
-  return <PaginaFinanceira>
-    <PageHeader titulo="Condomínios" acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}
-      extra={<label className="text-sm">Situação <select className="ml-1 rounded-lg border border-input bg-card px-2 py-1.5" value={situacao} onChange={(e) => setSituacao(e.target.value as typeof situacao)}><option value="ativos">Ativos</option><option value="encerrados">Encerrados</option><option value="todos">Todos</option></select></label>} />
-    <ErrorBox erro={erro} />
-    {!lista && !erro ? <PaginaCarregando label="Carregando condomínios" />
-      : lista?.length ? <ListaCondominios condominios={lista} verValores={verValores} onAbrir={(c) => navegarPara(`/leiloes/condominios/${c.id}`)} />
-        : situacao === "ativos"
-          ? <Empty acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>Nenhum condomínio ativo. Quando você registrar um arremate com outros sócios, o animal, os percentuais e a nossa parte aparecem aqui. Os encerrados ficam em Situação → Encerrados.</Empty>
-          : <Empty>{situacao === "encerrados" ? "Nenhum condomínio encerrado." : "Nenhum condomínio registrado."}</Empty>}
   </PaginaFinanceira>;
 }
