@@ -83,7 +83,38 @@ const hrefMaterialGenetico = (id: string) => `/pecuaria/rebanho/cadastros?aba=ma
 
 type Ordem = "nome" | "categoria" | "valor";
 
-/** Link para outra tela do app sem recarregar a página: o que já foi carregado (e o cache) continua valendo. */
+function coberturaMinima(s: SaldoDTO) {
+  return s.minimoEstoque != null && s.minimoEstoque > 0
+    ? (s.saldoDisponivel ?? s.saldo) / s.minimoEstoque : Infinity;
+}
+
+function compararPrioridade(a: SaldoDTO, b: SaldoDTO) {
+  return Number(b.saldo < 0) - Number(a.saldo < 0) || coberturaMinima(a) - coberturaMinima(b) || a.nome.localeCompare(b.nome, "pt-BR");
+}
+
+// Os indicadores resumem todos os saldos retornados para o sítio e o centro de custo. Busca e filtros locais afetam apenas a lista.
+function resumirIndicadores(saldos: SaldoDTO[]) {
+  let valorTotal = 0, valoresPendentes = 0, valoresConhecidos = 0;
+  let nNegativos = 0, nAbaixoMin = 0, nEmEstoque = 0;
+  let prioridadeReposicao: SaldoDTO | undefined;
+  for (const s of saldos) {
+    if (s.saldo < 0) nNegativos++;
+    if (s.saldo > 0) nEmEstoque++;
+    if (s.abaixoMinimo) nAbaixoMin++;
+    if ((s.abaixoMinimo || s.saldo < 0) && (!prioridadeReposicao || compararPrioridade(s, prioridadeReposicao) < 0)) {
+      prioridadeReposicao = s;
+    }
+    // Um cadastro vazio não documenta custo. Saldo positivo a custo zero, sim.
+    if (s.saldo === 0) continue;
+    if (s.valor == null) valoresPendentes++;
+    else if (s.saldo > 0) {
+      valoresConhecidos++;
+      valorTotal += Math.max(0, s.valor);
+    }
+  }
+  return { valorTotal, valoresPendentes, valoresConhecidos, nNegativos, nAbaixoMin, nEmEstoque, prioridadeReposicao };
+}
+
 const detalhesExtras = (s: SaldoDTO) => motivosForaDoDisponivel(s).length > 0 || !!s.consumoVirtual;
 
 /** Por que parte do saldo físico não está disponível: lote vencido, sem validade, fora de lote ou embalagem aberta. */
@@ -302,13 +333,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   // Total encolheu (estorno, novo filtro no servidor): volta à última página existente.
   useEffect(() => { if (!movimentos.loading && paginaMov > totalPaginasMov) setPaginaMov(totalPaginasMov); }, [movimentos.loading, paginaMov, totalPaginasMov]);
   const filtrosMovAtivos = buscaMovAplicada !== "" || origemMov !== "" || centroMov !== "" || periodoMov.inicio !== "" || periodoMov.fim !== "";
-  const valorTotal = useMemo(() => saldos.data.reduce((soma, s) => soma + Math.max(0, s.valor ?? 0), 0), [saldos.data]);
-  const valoresPendentes = saldos.data.filter(s => s.valor == null).length;
-  const valoresConhecidos = saldos.data.length - valoresPendentes;
-  const nNegativos = useMemo(() => saldos.data.filter((s) => s.saldo < 0).length, [saldos.data]);
-  const nAbaixoMin = useMemo(() => saldos.data.filter((s) => s.abaixoMinimo).length, [saldos.data]);
-  const nEmEstoque = useMemo(() => saldos.data.filter((s) => s.saldo > 0).length, [saldos.data]);
-  const prioridadeReposicao = saldosVisiveis.filter(s => s.abaixoMinimo || s.saldo < 0).sort((a, b) => Number(b.saldo < 0) - Number(a.saldo < 0) || ((a.minimoEstoque ?? 0) > 0 ? (a.saldoDisponivel ?? a.saldo) / a.minimoEstoque! : Infinity) - ((b.minimoEstoque ?? 0) > 0 ? (b.saldoDisponivel ?? b.saldo) / b.minimoEstoque! : Infinity) || a.nome.localeCompare(b.nome, "pt-BR"))[0];
+  const { valorTotal, valoresPendentes, valoresConhecidos, nNegativos, nAbaixoMin, nEmEstoque, prioridadeReposicao } =
+    useMemo(() => resumirIndicadores(saldos.data), [saldos.data]);
   const unidadePorProduto = useMemo(() => new Map(saldos.data.map((s) => [s.produtoId, s.unidadeContagem || rotuloUnidade(s.unidade)] as const)), [saldos.data]);
 
   // Últimas entradas: o movimento de ENTRADA (compra/inventário/bonificação/produção,
