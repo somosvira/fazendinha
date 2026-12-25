@@ -49,12 +49,12 @@ jobs:
       FINANCE_DB_INTEGRATION: "1"
       PECUARIA_DB_INTEGRATION: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # histórico completo: `vitest --changed` compara com a base do PR ou com o push anterior
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4 # lê packageManager (pnpm@10.7.1) do package.json
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6 # lê packageManager (pnpm@10.7.1) do package.json
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -156,9 +156,9 @@ jobs:
       DATABASE_URL: postgresql://fazendinha:fazendinha@localhost:5432/fazendinha_local
       DIRECT_URL: postgresql://fazendinha:fazendinha@localhost:5432/fazendinha_local
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # lê packageManager (pnpm@10.7.1) do package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # lê packageManager (pnpm@10.7.1) do package.json
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -190,11 +190,11 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -232,9 +232,9 @@ jobs:
       R2_BUCKET_NOTAS: seed-ci-inerte
       STORAGE_NAMESPACE: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -299,9 +299,9 @@ jobs:
       R2_BUCKET_NOTAS: seed-ci-inerte
       STORAGE_NAMESPACE: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -359,7 +359,7 @@ jobs:
           export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/fazendinha_test
           export DIRECT_URL="$DATABASE_URL"
           pnpm --filter rionovo-server exec vitest run src/services/pecuaria/nutricao/mensal.integration.test.ts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: homologacao
@@ -376,9 +376,9 @@ jobs:
       name: ${{ github.ref_name == 'main' && 'producao' || 'staging' }}
       url: ${{ github.ref_name == 'main' && 'https://fazendinha-producao.somosvirasudo.workers.dev' || 'https://fazendinha-stg.somosvirasudo.workers.dev' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
