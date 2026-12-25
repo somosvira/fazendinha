@@ -44,14 +44,17 @@ function SecaoAplicacoes({ geral, children, somenteCarencias, acao }: { geral: b
   if (!somenteCarencias) return <SecaoGeralAnimal id="aplicacoes-sanitarias-animal" icon={Syringe} titulo="Aplicações sanitárias" acao={acao}>{children}</SecaoGeralAnimal>;
   return <SecaoFicha acoes={acao} titulo={<span className="ficha-titulo-com-icone"><Syringe size={20} aria-hidden />Prazos por aplicação</span>}>{children}</SecaoFicha>;
 }
-export function SanidadeAnimal({ filtrosColunas, filtrosUI, resumoUI, animalId, propriedadeId, podeLancar, recarregarToken, lista, onMudou, geral = false, somenteCarencias = false, abrirDetalhe, onCarencia }: {
+export function SanidadeAnimal({ filtrosColunas, filtrosUI, resumoUI, animalId, propriedadeId, podeLancar, recarregarToken, lista, estadoLista = "pronta", onMudou, geral = false, somenteCarencias = false, abrirDetalhe, onCarencia }: {
   filtrosColunas?: FiltrosColunas;
+  estadoLista?: "carregando" | "erro" | "pronta";
   somenteCarencias?: boolean;
   onCarencia?: (carencia: CarenciaAnimal | null) => void;
   animalId: string; propriedadeId: number | null; podeLancar: boolean; recarregarToken: number;
   filtrosUI?: ReactNode | ((acao: ReactNode) => ReactNode); resumoUI?: ReactNode; lista?: AplicacaoSanitaria[]; onMudou?: (id?: string, propriedadeIdFato?: number) => void; geral?: boolean; abrirDetalhe?: (tipo: string, id: string, propriedadeId?: number | null) => void;
 }) {
-  const [aplicacoes, setAplicacoes] = useState<AplicacaoSanitaria[]>([]);
+  const [locais, setLocais] = useState<AplicacaoSanitaria[]>([]);
+  const externa = lista !== undefined;
+  const aplicacoes = lista ?? locais;
   const [carencia, setCarencia] = useState<CarenciaAnimal | null>(null);
   const [reconciliando, setReconciliando] = useState<AplicacaoSanitaria | null>(null);
   const [aberto, setAberto] = useState(false);
@@ -69,7 +72,8 @@ export function SanidadeAnimal({ filtrosColunas, filtrosUI, resumoUI, animalId, 
   const [conteudo, setConteudo] = useState<unknown>(null);
   const [erroDetalhe, setErroDetalhe] = useState<string | null>(null);
   const [retryDetalhe, setRetryDetalhe] = useState(0);
-  const [carregando, setCarregando] = useState(true);
+  const [carregandoDados, setCarregando] = useState(!externa || !!animalId);
+  const carregando = carregandoDados || estadoLista === "carregando";
   const [erroConsulta, setErroConsulta] = useState<string | null>(null);
   useEffect(() => { const selecionar = () => { const id = new URLSearchParams(window.location.search).get("participacaoId"); if (window.location.hash === "#sanidade" && id) setDetalhe({ tipo: "execucao", id }); }; window.addEventListener("popstate", selecionar); return () => window.removeEventListener("popstate", selecionar); }, [animalId]);
   useEffect(() => {
@@ -96,13 +100,25 @@ export function SanidadeAnimal({ filtrosColunas, filtrosUI, resumoUI, animalId, 
   }
   useEffect(() => {
     let vivo = true;
-    setCarregando(true); setErroConsulta(null);
-    Promise.all([lista ? Promise.resolve(lista) : listarAplicacoes(animalId), animalId ? consultarCarencia(animalId) : Promise.resolve(null)])
-      .then(([lista, prazos]) => { if (vivo) { setAplicacoes(lista); setCarencia(prazos); } })
+    setErroConsulta(null);
+    if (externa && !animalId) {
+      setCarencia(null);
+      setCarregando(false);
+      return;
+    }
+    setCarregando(true);
+    // A lista externa é paginada pela tela. Mudanças do cabeçalho e dos
+    // contadores não exigem nova consulta de carência nem uma cópia da página.
+    Promise.all([externa ? null : listarAplicacoes(animalId), animalId ? consultarCarencia(animalId) : null])
+      .then(([itens, prazos]) => {
+        if (!vivo) return;
+        if (itens) setLocais(itens);
+        setCarencia(prazos);
+      })
       .catch((e) => { if (vivo) setErroConsulta(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
-  }, [animalId, recarregarToken, versao, lista]);
+  }, [animalId, propriedadeId, recarregarToken, versao, externa]);
 
   useEffect(() => { onCarencia?.(carregando || erroConsulta ? null : carencia); }, [onCarencia, carencia, carregando, erroConsulta]);
 
@@ -115,7 +131,7 @@ export function SanidadeAnimal({ filtrosColunas, filtrosUI, resumoUI, animalId, 
     {!erroConsulta && !carregando && animalId && (geral || somenteCarencias) && <CarenciasSanitarias carencia={carencia} integrado={somenteCarencias} />}
     {typeof filtrosUI !== "function" && filtrosUI}
 
-    {<SecaoAplicacoes geral={geral} somenteCarencias={somenteCarencias} acao={!somenteCarencias && podeLancar && propriedadeId != null ? <Button onClick={() => setAberto(true)}>Registrar aplicação</Button> : undefined}>{!geral && !somenteCarencias && !erroConsulta && !carregando && animalId && <CarenciasSanitarias carencia={carencia} integrado />}{!erroConsulta && !carregando && ((geral && !somenteCarencias || (geral && lista ? lista : aplicacoes).length > 0) ? <ListaAplicacoes icone={Syringe} filtrosColunas={filtrosColunas} rotulo="Aplicações sanitárias" itens={geral && lista ? lista : aplicacoes} chaveDe={(a) => a.id} onAbrir={verDetalhe} colunas={[
+    {<SecaoAplicacoes geral={geral} somenteCarencias={somenteCarencias} acao={!somenteCarencias && podeLancar && propriedadeId != null ? <Button onClick={() => setAberto(true)}>Registrar aplicação</Button> : undefined}>{!geral && !somenteCarencias && !erroConsulta && !carregando && animalId && <CarenciasSanitarias carencia={carencia} integrado />}{estadoLista === "pronta" && !erroConsulta && !carregando && ((geral && !somenteCarencias || aplicacoes.length > 0) ? <ListaAplicacoes icone={Syringe} filtrosColunas={filtrosColunas} rotulo="Aplicações sanitárias" itens={aplicacoes} chaveDe={(a) => a.id} onAbrir={verDetalhe} colunas={[
       ...(geral ? [{ chave: "animal", titulo: "Animal", principal: true, larguraMinima: 160, celula: (a: AplicacaoSanitaria) => a.animal ? nomeAnimalSanitario(a.animal) : "Animal não identificado" }] : []),
       { chave: "registro", titulo: geral || somenteCarencias ? "Registro" : "Data", principal: !geral, larguraMinima: geral ? 150 : 160, celula: (a) => <><div>{dataAplicacaoSanitaria(a)}</div><div className="text-sm text-ink-3">{tipoSanitario(a)}</div></> },
       { chave: "aplicacao", titulo: "Aplicação", larguraMinima: geral ? 210 : 180, larguraFlexivel: true, celula: (a) => <><div>{a.nomeProdutoAplicado || a.produto?.nome || "Medicamento não informado"} · {a.dose} {unidadeSanitaria(a.unidadeDose)}</div><div className="text-sm text-ink-3">{origemSanitaria(a.origemInsumo)}{a.produto?.nome ? (a.produto.nome !== a.nomeProdutoAplicado ? ` · Produto vinculado: ${a.produto.nome}` : "") : " · Sem produto vinculado"}</div></> },

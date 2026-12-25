@@ -3,7 +3,7 @@ import { preferirTabelas } from "@/lib/visualizacao.fixture";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SanidadeAnimal } from "./SanidadeAnimal";
-import { reqSanidade, type AplicacaoSanitaria } from "./api";
+import { consultarCarencia, reqSanidade, type AplicacaoSanitaria } from "./api";
 import { mudarCampo } from "@/lib/controles.fixture";
 vi.mock("./api", async (original) => ({ ...await original<typeof import("./api")>(), consultarCarencia: vi.fn().mockResolvedValue({ leite: { estado: "NENHUMA" }, carne: { estado: "NENHUMA" } }), listarAplicacoes: vi.fn().mockResolvedValue([]), reqSanidade: vi.fn().mockResolvedValue({ nomeProdutoAplicado: "Medicamento", aplicadaEm: "2026-10-05T13:04:00Z", tipoAplicacaoNomeSnapshot: "Tipo preservado" }) }));
 vi.mock("./HistoricoSanitario", () => ({ HistoricoSanitario: ({ abrir, onNovoFato }: { abrir: (tipo: string, id: string, propriedadeId?: number) => void; onNovoFato?: (tipo: "ocorrencia" | "exame") => void }) => <><button onClick={() => abrir("exame", "exame-historico", 1)}>Abrir exame histórico</button>{onNovoFato && <><button onClick={() => onNovoFato("ocorrencia")}>Nova ocorrência</button><button onClick={() => onNovoFato("exame")}>Registrar exame</button></>}</> }));
@@ -111,3 +111,19 @@ it("link da participação abre seu detalhe sanitário na ficha, usando sítio e
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.
 beforeEach(preferirTabelas);
+
+it("mantém os filtros, sem exibir uma tabela vazia ou repetir a carência ao atualizar contadores", async () => {
+  const props = { geral: true, animalId: "animal1", propriedadeId: 2, podeLancar: false, recarregarToken: 0 };
+  const { rerender } = render(<SanidadeAnimal {...props} lista={[]} estadoLista="carregando" filtrosUI={<span>Filtros ativos</span>} />);
+  expect(screen.getByText("Filtros ativos")).toBeTruthy();
+  expect(screen.getByRole("status", { name: /Carregando aplicações/ })).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+  rerender(<SanidadeAnimal {...props} lista={[aplicacao]} />);
+  await screen.findByRole("table");
+  rerender(<SanidadeAnimal {...props} lista={[aplicacao]} />);
+  expect(screen.getByRole("table")).toBeTruthy();
+  expect(consultarCarencia).toHaveBeenCalledTimes(1);
+  rerender(<SanidadeAnimal {...props} lista={[]} estadoLista="erro" />);
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText(/Nenhuma aplicação/)).toBeNull();
+});

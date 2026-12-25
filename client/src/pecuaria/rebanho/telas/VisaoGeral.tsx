@@ -122,8 +122,8 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
     <PageHeader titulo="Rebanho" acao={podeLancar ? <Button onClick={abrirNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
     <NavRebanho ativa="visao-geral" />
     <ErrorBox erro={erro} />
-    {carregando && <EsqueletoPainel label="Carregando rebanho" />}
     <ResumoAlertas />
+    {carregando && <EsqueletoPainel label="Carregando rebanho" />}
     {painel && <>
       <div className="pec-panorama-grid"><div className="pec-panorama-principal">
         <Panel className="min-w-0 overflow-hidden">

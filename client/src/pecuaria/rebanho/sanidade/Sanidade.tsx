@@ -285,7 +285,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     iniciar: () => { setAbaFiltros(aba); rascunho.iniciar(); },
   };
   const [erro, setErro] = useState<string | null>(null);
-  const [carregandoAba, setCarregandoAba] = useState(false);
+  const consultaNaAba = aba !== "animais" && (aba !== "agenda" || visaoAgenda === "tarefas") && !(aba === "carencias" && animalId);
+  const [carregandoAba, setCarregandoAba] = useState(consultaNaAba);
   const [erroAba, setErroAba] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const animal = animais.find((a) => a.id === animalId);
@@ -411,15 +412,11 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   useEffect(() => {
     if (aba === "animais") return;
     let vivo = true;
-    setCarregandoAba(true);
+    setCarregandoAba(consultaNaAba);
     setErroAba(null);
     setTarefas([]); setTotalTarefas(0); setOcorrencias([]); setResumoOcorrencias(null); setTotalOcorrencias(0); setOcorrenciasPaginadas(false); setAplicacoes([]); setExames([]); setCarencias([]); setTotalCarencias(0);
     if (aba === "carencias") { setQtdEmCarencia(null); setProximaExpiracao(null); }
-    if (aba === "agenda" && visaoAgenda !== "tarefas") { setCarregandoAba(false); return () => { vivo = false; }; }
-    if (aba === "carencias" && animalId) {
-      setCarregandoAba(false);
-      return () => { vivo = false; };
-    }
+    if (!consultaNaAba) return;
     if (busca === null) return;
     const params = new URLSearchParams({
       pagina: String(pagina),
@@ -470,7 +467,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     return () => {
       vivo = false;
     };
-  }, [aba, visaoAgenda, animalId, busca, loteId, de, ate, situacao, pagina, revisao, doencaVisual, sitioConsulta, atualizacaoLista]);
+  }, [aba, consultaNaAba, visaoAgenda, animalId, busca, loteId, de, ate, situacao, pagina, revisao, doencaVisual, sitioConsulta, atualizacaoLista]);
   function abrir(p: Painel | { tipo: "ocorrencia" | "exame" | "protocolo" }) {
     if (p.tipo === "protocolo" && !animalId) { setIniciandoCiclo(true); return; }
     if (!("id" in p)) { setNovoFato(p.tipo); return; }
@@ -827,7 +824,9 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           </Button>
         </div>
       )}
-      {carregandoAba && <SkeletonSanitario estrutura={aba === "agenda" && visaoAgenda === "rodadas" ? "ciclos" : "lista"} label={`Carregando ${aba === "ocorrencias" ? "ocorrências" : aba === "aplicacoes" ? "aplicações" : aba === "carencias" ? "carências" : aba === "exames" ? "exames" : "agenda sanitária"}…`} />}
+      {consultaNaAba && carregandoAba && aba !== "aplicacoes" ? (
+        <SkeletonSanitario label={`Carregando ${aba === "ocorrencias" ? "ocorrências" : aba === "carencias" ? "carências" : aba === "exames" ? "exames" : "agenda sanitária"}…`} />
+      ) : (
         <>
           {aba === "agenda" && (
             <>
@@ -857,7 +856,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
               )}
             </>
           )}
-          {aba === "aplicacoes" && aplicacaoId && (
+          {aba === "aplicacoes" && aplicacaoId && !erroAba && !carregandoAba && (
             <div
               className={`rounded-lg border p-4 ${aplicacaoSelecionada ? "border-pos bg-green-50 ring-2 ring-pos" : "border-border"}`}
             >
@@ -897,7 +896,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
               )}
             </div>
           )}
-          {aba === "aplicacoes" && <SanidadeAnimal filtrosColunas={filtrosColunas} resumoUI={resumoUI} filtrosUI={(acao) => filtrosTabela(acao, resumoUI)} geral animalId={animalId} propriedadeId={animal?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={revisao} lista={aplicacoes.map((a) => ({ ...a, animal: a.animal ?? animais.find((v) => v.id === a.animalId) }))} abrirDetalhe={abrirDetalhe} onMudou={atualizarAplicacao} />}
+          {aba === "aplicacoes" && <SanidadeAnimal estadoLista={erroAba ? "erro" : carregandoAba ? "carregando" : "pronta"} filtrosColunas={filtrosColunas} resumoUI={resumoUI} filtrosUI={(acao) => filtrosTabela(acao, resumoUI)} geral animalId={animalId} propriedadeId={animal?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={revisao} lista={aplicacoes.map((a) => ({ ...a, animal: a.animal ?? animais.find((v) => v.id === a.animalId) }))} abrirDetalhe={abrirDetalhe} onMudou={atualizarAplicacao} />}
           {aba === "exames" && (
             <>
               <ConsultaExames abas={abasExames} nomeAnimal={e => nomeAnimal(e.animalId)} filtrosColunas={filtrosColunas} rotulo="Exames sanitários" itens={examesVisiveis} chaveDe={(e) => e.id} onAbrir={(e) => abrirDetalhe("exame", e.id, e.propriedadeId)} colunas={[
@@ -911,10 +910,11 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
               )}
             </>
           )}
-          {aba !== "agenda" && aba !== "carencias" && !(aba === "ocorrencias" && ocorrenciasPaginadas) && (pagina > 1 || (aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aplicacoes.length) >= 50) &&
+          {!erroAba && !carregandoAba && aba !== "agenda" && aba !== "carencias" && !(aba === "ocorrencias" && ocorrenciasPaginadas) && (pagina > 1 || (aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aplicacoes.length) >= 50) &&
             <PaginacaoSequencial pagina={pagina} temProxima={(aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aplicacoes.length) >= 50} onPagina={setPagina} rotulo="Paginação dos registros sanitários" />
           }
         </>
+      )}
       </Panel>
       {detalhe && (
         <PainelDetalheSanitario tipo={detalhe.tipo} onFechar={fecharDetalhe}>

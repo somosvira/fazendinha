@@ -67,7 +67,9 @@ describe("VisaoGeral do rebanho", () => {
     render(<VisaoGeral />);
     expect(screen.getByRole("tablist", { name: "Rebanho" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Animais" })).toBeTruthy();
-    expect(screen.getByRole("status", { name: "Carregando rebanho" })).toBeTruthy();
+    const espera = screen.getByRole("status", { name: "Carregando rebanho" });
+    const cuidados = screen.getByRole("heading", { name: "Demandam atenção" });
+    expect(cuidados.compareDocumentPosition(espera) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Alertas tem entrada própria na sidebar; não é uma seção do Rebanho.
     expect(screen.queryByRole("tab", { name: "Alertas" })).toBeNull();
   });
