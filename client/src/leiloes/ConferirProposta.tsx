@@ -52,7 +52,7 @@ function Documento({ proposta, verValores, link }: { proposta: PropostaDetalhe; 
 export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verValores, podeLancar, api = apiPadrao, onConcluir, onDescartado, onVoltar }: {
   id: string;
   opcoes: OpcoesLeiloes;
-  sitioNome: string;
+  sitioNome: (id: number) => string;
   verValores: boolean;
   podeLancar: boolean;
   api?: Api;
@@ -64,7 +64,6 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
   const [campos, setCampos] = useState<CamposProposta | null>(null);
   const [opcoes, setOpcoes] = useState(opcoesIniciais);
   const [revisados, setRevisados] = useState<Set<CampoProposta>>(new Set());
-  const [versao, setVersao] = useState(0);
   const [avisoCadastro, setAvisoCadastro] = useState<string | null>(null);
   const [cadastrando, setCadastrando] = useState<string | null>(null);
   const [descartando, setDescartando] = useState(false);
@@ -92,7 +91,6 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
       setCampos((atual) => atual && (c.tipo === "LEILOEIRA"
         ? { ...atual, leilao: { ...atual.leilao, leiloeiraId: novo.id } }
         : { ...atual, compradores: atual.compradores.map((x, i) => (i === c.indice ? { ...x, papel: "SOCIO" as const, parceiroId: novo.id } : x)) }));
-      setVersao((v) => v + 1);
       setAvisoCadastro(`${novo.nome} cadastrado.`);
     } catch (e) { setErro(mensagem(e, `Não foi possível cadastrar ${c.nome}.`)); }
     finally { setCadastrando(null); }
@@ -109,7 +107,7 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
   return <div className="lei-conferir">
     <Documento proposta={proposta} verValores={verValores} link={api.link} />
     <div className="grid content-start gap-3">
-      <p className="text-sm text-ink-3">Recebido em {recebido} · {proposta.documentos.map((d) => TIPO_DOC[d.tipo ?? ""] ?? d.nome).join(" + ")}. Nada foi registrado ainda.</p>
+      <p className="text-sm text-ink-3">{sitioNome(proposta.propriedadeId)} · Recebido em {recebido} · {proposta.documentos.map((d) => TIPO_DOC[d.tipo ?? ""] ?? d.nome).join(" + ")}.{!resolvida && " Nada foi registrado ainda."}</p>
       <ErrorBox erro={erro} />
       {proposta.situacao === "ILEGIVEL" && <p role="status" className="lei-aviso">Não foi possível ler este documento. {proposta.motivo} Preencha o arremate à mão, conferindo pelo documento original.</p>}
       {resolvida
@@ -141,7 +139,7 @@ export function ConferirProposta({ id, opcoes: opcoesIniciais, sitioNome, verVal
             {avisoCadastro && <p role="status" className="mt-2 text-sm text-primary">{avisoCadastro}</p>}
           </div>}
           {podeLancar
-            ? <RegistrarArremate key={versao} compacto opcoes={opcoes} sitioNome={sitioNome} inicial={estado.inicial} origens={campos.origens}
+            ? <RegistrarArremate key={proposta.id} compacto opcoes={opcoes} sitioNome={sitioNome(proposta.propriedadeId)} inicial={estado.inicial} origens={campos.origens}
               propostaId={proposta.id} bloqueio={bloqueio}
               // Grava no sítio da proposta: na visão consolidada o escopo da sessão não é o dela.
               registrar={(envio) => api.registrar({ ...envio, propriedadeId: proposta.propriedadeId })} onConcluir={onConcluir} onCancelar={onVoltar}

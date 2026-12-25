@@ -79,13 +79,21 @@ describe("AjustarPercentuaisDialog", () => {
   });
 });
 
-describe("CondominioDetalhe após o estorno da compra", () => {
+describe("CondominioDetalhe", () => {
+  it("oferece a ficha do animal apenas para quem pode ver o rebanho", () => {
+    const props = { condominio: cond("1", "Aurora", "SITIO"), verValores: false, podeLancar: false, podeVerFinanceiro: false, onAjustar: vi.fn() };
+    const { rerender } = render(<CondominioDetalhe {...props} podeVerRebanho={false} />);
+    expect(screen.queryByRole("button", { name: "Ficha do animal" })).toBeNull();
+    rerender(<CondominioDetalhe {...props} podeVerRebanho />);
+    expect(screen.getByRole("button", { name: "Ficha do animal" })).toBeTruthy();
+  });
+
   it("diz que a compra foi estornada em vez de 'Quitado' e chama a composição de última", () => {
     const estornado = cond("9", "Smoke Aurora", "SITIO", {
       encerradoEm: "2026-12-01", pagas: 0, totalParcelas: 0, aPagar: "0.00", investido: "336000.00", proximasParcelas: [],
       origem: { leilao: "Leilão", data: "2026-12-01", lote: "12", numeroNota: null, leiloeira: "Genética", vendedor: null, parcelas: 30, comissaoPct: "5", operacao: { id: "op", numero: 132, status: "CANCELADA" } },
     });
-    render(<CondominioDetalhe condominio={estornado} verValores podeLancar podeVerFinanceiro={false} onAjustar={vi.fn()} />);
+    render(<CondominioDetalhe condominio={estornado} verValores podeLancar podeVerRebanho podeVerFinanceiro={false} onAjustar={vi.fn()} />);
     expect(screen.queryByText("Quitado")).toBeNull();
     expect(screen.getByText("Compra estornada no Financeiro. Não há parcelas a pagar.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: /Última composição/ })).toBeTruthy();

@@ -64,6 +64,16 @@ describe("EnviarDocumento", () => {
 });
 
 describe("NossosDocumentosDialog", () => {
+  it("não deixa substituir a lista salva quando não foi possível carregá-la", async () => {
+    const salvar = vi.fn();
+    render(<NossosDocumentosDialog ler={vi.fn().mockRejectedValue(new Error("Sem conexão"))} salvar={salvar} onFechar={vi.fn()} />);
+    expect(await screen.findByText("Não foi possível carregar a configuração.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ Adicionar CPF ou CNPJ" }));
+    expect(screen.queryByLabelText("CPF ou CNPJ 1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(salvar).not.toHaveBeenCalled();
+  });
+
   it("carrega, edita e salva os CPF/CNPJ que identificam nós nos documentos", async () => {
     const ler = vi.fn().mockResolvedValue({ documentosComprador: ["12345678909"] });
     const salvar = vi.fn().mockResolvedValue({ documentosComprador: ["12345678909", "22333444000155"] });

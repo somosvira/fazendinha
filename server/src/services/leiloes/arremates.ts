@@ -3,6 +3,8 @@
 // quando há sócios, o condomínio com a primeira composição. Ver docs/pecuaria/planos/condominio-leilao.md.
 import type { Prisma } from "@prisma/client";
 import { confirmarRascunhoOperacao } from "../financeiro/operacoes.js";
+import { parceiroComercial } from "../financeiro/papeis.js";
+import { dinheiro } from "../financeiro/regras.js";
 import { datasParcelas } from "../financeiro/parcelas.calc.js";
 import { criarGenitorTx } from "../pecuaria/rebanho/genitores.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
@@ -49,7 +51,8 @@ export function vencimentosDoLance(input: Pick<RegistrarArremateInput, "lance" |
 export function planejarArremate(input: RegistrarArremateInput): PlanoArremate {
   const lanceCentavos = centavos(input.lance.valorParcela);
   const totalLance = lanceCentavos * input.lance.parcelas;
-  const comissaoCentavos = Math.round((totalLance * input.lance.comissaoPct) / 100);
+  // Arredonde em centavos só depois da multiplicação decimal (ex.: R$ 50 × 1,13%).
+  const comissaoCentavos = dinheiro(totalLance).mul(input.lance.comissaoPct).div(100).toDecimalPlaces(0).toNumber();
   const cotas = cotasRateio(input.cotas);
   const iNos = cotas.findIndex((c) => c.propria);
   const valoresNota = [...(comissaoCentavos > 0 ? [comissaoCentavos] : []), ...Array<number>(input.lance.parcelas).fill(lanceCentavos)];
@@ -73,9 +76,11 @@ export function planejarArremate(input: RegistrarArremateInput): PlanoArremate {
 async function exigirParceirosAtivos(tx: Prisma.TransactionClient, input: ArremateEntrada) {
   const socios = (input.cotas ?? []).flatMap((c) => ("parceiroId" in c ? [c.parceiroId] : []));
   const custodiante = input.animal.destino === "FORA" ? input.animal.custodianteId : null;
-  const ids = [...new Set([...socios, ...(custodiante ? [custodiante] : [])])];
+  const vendedor = input.leilao.vendedorId;
+  const ids = [...new Set([...socios, ...(custodiante ? [custodiante] : []), ...(vendedor ? [vendedor] : [])])];
   if (!ids.length) return;
-  const ativos = new Set((await tx.parceiro.findMany({ where: { id: { in: ids }, ativo: true }, select: { id: true } })).map((p) => p.id));
+  const ativos = new Set((await tx.parceiro.findMany({ where: { id: { in: ids }, ativo: true, ...parceiroComercial }, select: { id: true } })).map((p) => p.id));
+  if (vendedor && !ativos.has(vendedor)) throw new LeiloesError("VALIDACAO", "Selecione um vendedor cadastrado e ativo", "leilao.vendedorId");
   if (socios.some((id) => !ativos.has(id))) throw new LeiloesError("VALIDACAO", "Selecione sócios cadastrados e ativos", "cotas");
   if (custodiante && !ativos.has(custodiante)) throw new LeiloesError("VALIDACAO", "Selecione com quem o animal vai ficar", "animal.custodianteId");
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import "../lib/controles.fixture"; // ResizeObserver e scrollIntoView para o Radix
+import { alterarControle } from "../lib/controles.fixture";
 import type { OpcoesLeiloes } from "./api";
 import { RegistrarArremate, type EstadoInicialArremate } from "./RegistrarArremate";
 
@@ -28,6 +28,38 @@ const texto = (id: string) => screen.getByTestId(id).textContent?.replace(/\u00a
 const montar = (registrar = vi.fn()) => render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={inicial} registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
 
 describe("RegistrarArremate", () => {
+  it("apresenta os vencimentos mensais e semanais e a comissão em centavos do Financeiro", async () => {
+    const dados = { ...inicial, nossaParte: "50", lance: { valorParcela: "25", parcelas: "2", comissaoPct: "1.13" } };
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={dados} registrar={vi.fn()} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    const primeira = screen.getByLabelText("Primeira parcela");
+    fireEvent.change(primeira, { target: { value: "31/01/2027" } });
+    expect(screen.getByText("31/01/2027 a 28/02/2027")).toBeTruthy();
+    expect(screen.getByLabelText("Nota cheia").textContent?.replace(/\u00a0/g, " ")).toBe("R$ 50,57");
+    await alterarControle(screen.getByLabelText("Frequência"), { target: { value: "SEMANAL" } });
+    expect(screen.getByText("31/01/2027 a 07/02/2027")).toBeTruthy();
+    fireEvent.change(primeira, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Registrar arremate" })).toHaveProperty("disabled", true);
+  });
+
+  it("mantém o formulário ao digitar parcelas e valores inválidos sem gravar quantidades truncadas", () => {
+    montar();
+    fireEvent.click(screen.getByRole("radio", { name: /Só nós/ }));
+    const confirmar = screen.getByRole("button", { name: "Registrar arremate" });
+    for (const [rotulo, invalido, correto] of [
+      [/^Parcelas/, "2.5", "2"],
+      [/^Parcelas/, "121", "2"],
+      [/^Lance por parcela/, "-1", "25"],
+      [/^Lance por parcela/, "1.234", "25"],
+      [/^Comissão \(%\)/, "1.123", "1.13"],
+    ] as const) {
+      const campo = screen.getByRole("spinbutton", { name: rotulo });
+      fireEvent.change(campo, { target: { value: invalido } });
+      expect(confirmar).toHaveProperty("disabled", true);
+      fireEvent.change(campo, { target: { value: correto } });
+      expect(confirmar).toHaveProperty("disabled", false);
+    }
+  });
+
   it("soma em 90%: avisa quanto falta e bloqueia o registro", () => {
     montar();
     expect(screen.getByText("Soma 90% · faltam 10%")).toBeTruthy();

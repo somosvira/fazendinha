@@ -2,7 +2,7 @@
 // O valor entra como o leilão anuncia (lance por parcela × parcelas + comissão). Com condomínio, o rateio
 // acumulado (lib/rateio, espelho do servidor) mostra a parte de cada sócio; o servidor recalcula ao gravar.
 import { ArrowRight, ArrowUpDown, Gavel, PawPrint, Users, Wallet } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -11,10 +11,10 @@ import { CAMPO, SELECT } from "../financeiro/CamposOperacao";
 import { brl, Button, ErrorBox } from "../financeiro/financeiro-ui";
 import { SelectCampo } from "../financeiro/SelectCampo";
 import { LeiloesApiError, registrarArremate as registrarApi, type CampoProposta, type CotaEnvio, type OpcoesLeiloes, type OrigemCampo, type RegistrarArremateEnvio } from "./api";
-import { dividirIgualmente, fecharSoma, percentualEmUnidades, ratearParcelasAcumulado, UM_INTEIRO, type CotaRateio } from "./lib/rateio";
+import { comissaoEmCentavos, dividirIgualmente, fecharSoma, percentualEmUnidades, ratearParcelasAcumulado, UM_INTEIRO, type CotaRateio } from "./lib/rateio";
 
 export type EstadoInicialArremate = {
-  leilao?: Partial<{ nome: string; data: string; lote: string; leiloeiraId: string; vendedorId: string }>;
+  leilao?: Partial<{ nome: string; data: string; lote: string; leiloeiraId: string; vendedorId: string; numeroNota: string }>;
   animal?: Partial<{ nome: string; brinco: string; sexo: "F" | "M"; dataNascimento: string; registro: string }>;
   lance?: Partial<{ valorParcela: string; parcelas: string; comissaoPct: string }>;
   socios?: { parceiroId: string; percentual: string }[];
@@ -26,14 +26,24 @@ export type EstadoInicialArremate = {
 export type GrupoParcelas = { quantidade: number; vencimento: string; mensal: boolean };
 type LinhaGrupo = { chave: number; quantidade: string; vencimento: string; mensal: boolean };
 
-type LinhaSocio = { chave: number; parceiroId: string; texto: string; valor: string };
+type LinhaSocio = { chave: number; parceiroId: string; texto: string; valor: string; indiceDocumento?: number };
 let proximaChave = 1;
 const linha = (parceiroId = "", percentual = ""): LinhaSocio => ({ chave: proximaChave++, parceiroId, texto: percentual, valor: percentual });
 const exibir = (canonico: string) => Number(canonico).toLocaleString("pt-BR", { maximumFractionDigits: 4, useGrouping: false });
 const unidades = (texto: string): bigint | null => { try { return texto.trim() ? percentualEmUnidades(texto) : null; } catch { return null; } };
 const pctTexto = (u: bigint) => `${(Number(u) / 1e10).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
-const somarMeses = (iso: string, meses: number) => { const [a, m, d] = iso.split("-").map(Number); const dt = new Date(Date.UTC(a, m - 1 + meses, d)); return dt.toISOString().slice(0, 10); };
-const somarDiasCorridos = (iso: string, dias: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+function somarMeses(iso: string, meses: number) {
+  if (!iso) return "";
+  const [ano, mes, dia] = iso.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(ano, mes + meses, 0)).getUTCDate();
+  return new Date(Date.UTC(ano, mes - 1 + meses, Math.min(dia, ultimoDia))).toISOString().slice(0, 10);
+}
+const somarDiasCorridos = (iso: string, dias: number) => iso ? new Date(Date.parse(`${iso}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10) : "";
+const quantidadeParcelas = (valor: string) => {
+  const n = Number(valor);
+  return Number.isInteger(n) && n >= 1 && n <= 120 ? n : 0;
+};
+const ateDuasCasas = (valor: string) => /^\d+(\.\d{0,2})?$/.test(valor);
 let proximoGrupo = 1;
 /** Padrão dos leilões de elite: 2 à vista + 2/30 + 2/60 + 2/90 + 2/120 + o restante mensal a partir de 150 dias. */
 export function planoPadraoLeilao(dataLeilao: string, parcelas: number): GrupoParcelas[] {
@@ -75,12 +85,24 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
   onCancelar: () => void;
 }) {
   const hoje = getHojeISO();
-  const [leilao, setLeilao] = useState({ nome: "", data: hoje, lote: "", leiloeiraId: "", vendedorId: "", ...inicial.leilao });
+  const [leilao, setLeilao] = useState({ nome: "", data: hoje, lote: "", leiloeiraId: "", vendedorId: "", numeroNota: "", ...inicial.leilao });
   const [animal, setAnimal] = useState({ nome: "", brinco: "", sexo: "F" as "F" | "M", dataNascimento: "", registro: "", ...inicial.animal });
   const [lance, setLance] = useState({ valorParcela: "", parcelas: "30", comissaoPct: "0", ...inicial.lance });
   const [dono, setDono] = useState<"nos" | "condominio">(inicial.socios?.length ? "condominio" : "nos");
   const [nossa, setNossa] = useState(() => linha("", inicial.nossaParte ?? "50"));
-  const [socios, setSocios] = useState<LinhaSocio[]>(() => inicial.socios?.map((s) => linha(s.parceiroId, s.percentual)) ?? [linha()]);
+  const [socios, setSocios] = useState<LinhaSocio[]>(() => inicial.socios?.map((s, indiceDocumento) => ({ ...linha(s.parceiroId, s.percentual), indiceDocumento })) ?? [linha()]);
+  // Um cadastro feito durante a conferência completa só a referência vazia, sem perder o que já foi conferido.
+  const leiloeiraInicial = inicial.leilao?.leiloeiraId;
+  useEffect(() => {
+    if (leiloeiraInicial) setLeilao(l => l.leiloeiraId ? l : { ...l, leiloeiraId: leiloeiraInicial });
+  }, [leiloeiraInicial]);
+  useEffect(() => {
+    if (!inicial.socios) return;
+    setSocios(atuais => atuais.map(s => {
+      const parceiroId = s.indiceDocumento == null ? undefined : inicial.socios?.[s.indiceDocumento]?.parceiroId;
+      return s.parceiroId || !parceiroId ? s : { ...s, parceiroId };
+    }));
+  }, [inicial.socios]);
   const [onde, setOnde] = useState<"SITIO" | "FORA">("SITIO");
   const [custodianteId, setCustodianteId] = useState("");
   const [pagamento, setPagamento] = useState({ primeiroVencimento: somarMeses(hoje, 1), comissaoVencimento: inicial.pagamento?.comissaoVencimento ?? hoje, frequencia: "MENSAL" as "MENSAL" | "SEMANAL" });
@@ -100,9 +122,11 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
   const destino: "SITIO" | "FORA" = condominio ? onde : "SITIO";
 
   const calculo = useMemo(() => {
-    const lanceCentavos = Math.round(Number(lance.valorParcela || 0) * 100);
-    const parcelas = Math.max(0, Math.floor(Number(lance.parcelas || 0)));
-    const comissao = Math.round((lanceCentavos * parcelas * Number(lance.comissaoPct || 0)) / 100);
+    const valorValido = ateDuasCasas(lance.valorParcela) && Number(lance.valorParcela) <= 99_999_999.99;
+    const lanceCentavos = valorValido ? Math.round(Number(lance.valorParcela) * 100) : 0;
+    const parcelas = quantidadeParcelas(lance.parcelas);
+    const comissaoValida = ateDuasCasas(lance.comissaoPct || "0") && Number(lance.comissaoPct) <= 20;
+    const comissao = comissaoValida ? comissaoEmCentavos(lanceCentavos, parcelas, Number(lance.comissaoPct)) : 0;
     const nota = lanceCentavos * parcelas + comissao;
     const linhas = condominio ? [nossa, ...socios] : [nossa];
     const us = condominio ? linhas.map((l) => unidades(l.valor)) : [UM_INTEIRO];
@@ -117,13 +141,15 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
     const matriz = fecha && valores.length ? ratearParcelasAcumulado(valores, cotas) : null;
     const partes = matriz ? cotas.map((_, i) => matriz.reduce((s, l) => s + l[i], 0)) : us.map((u) => Math.floor((nota * Number(u ?? 0n)) / Number(UM_INTEIRO)));
     const nossas = matriz ? matriz.map((l) => l[0]) : [];
-    return { lanceCentavos, parcelas, comissao, nota, soma, fecha, completo, partes, nossas, finais };
+    return { lanceCentavos, parcelas, comissao, comissaoValida, nota, soma, fecha, completo, partes, nossas, finais };
   }, [lance, condominio, nossa, socios]);
 
   const nossaTotal = calculo.partes[0] ?? 0;
-  const somaGrupos = grupos.reduce((s, g) => s + (Number.parseInt(g.quantidade, 10) || 0), 0);
-  const gruposOk = modoParcelas === "iguais" || (grupos.length > 0 && somaGrupos === calculo.parcelas && grupos.every((g) => (Number.parseInt(g.quantidade, 10) || 0) > 0 && g.vencimento));
-  const podeRegistrar = gruposOk && !!(leilao.nome.trim() && leilao.lote.trim() && leilao.leiloeiraId && centroCustoId && calculo.lanceCentavos > 0 && calculo.parcelas > 0
+  const somaGrupos = grupos.reduce((s, g) => s + quantidadeParcelas(g.quantidade), 0);
+  const gruposOk = modoParcelas === "iguais" ? !!pagamento.primeiroVencimento :
+    grupos.length > 0 && somaGrupos === calculo.parcelas && grupos.every((g) => quantidadeParcelas(g.quantidade) > 0 && g.vencimento);
+  const podeRegistrar = gruposOk && !!(leilao.nome.trim() && leilao.data && leilao.lote.trim() && leilao.leiloeiraId && centroCustoId && calculo.lanceCentavos > 0 && calculo.parcelas > 0
+    && calculo.comissaoValida && (calculo.comissao === 0 || pagamento.comissaoVencimento)
     && animal.nome.trim() && (destino === "FORA" ? custodianteId : animal.brinco.trim() && animal.dataNascimento)
     && calculo.fecha && calculo.completo && !enviando && !bloqueio);
 
@@ -139,13 +165,13 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
     const envio: RegistrarArremateEnvio = {
       chave,
       ...(propostaId ? { propostaId } : {}),
-      leilao: { nome: leilao.nome.trim(), data: leilao.data, lote: leilao.lote.trim(), leiloeiraId: leilao.leiloeiraId, vendedorId: leilao.vendedorId || null },
+      leilao: { nome: leilao.nome.trim(), data: leilao.data, lote: leilao.lote.trim(), leiloeiraId: leilao.leiloeiraId, vendedorId: leilao.vendedorId || null, numeroNota: leilao.numeroNota.trim() || null },
       animal: destino === "FORA"
         ? { destino: "FORA", custodianteId, nome: animal.nome.trim(), sexo: animal.sexo, registro: animal.registro.trim() || null }
         : { destino: "SITIO", registro: animal.registro.trim() || null, dados: { brinco: animal.brinco.trim(), nome: animal.nome.trim() || null, sexo: animal.sexo, dataNascimento: animal.dataNascimento, aptidao: "REPRODUCAO" } },
       lance: { valorParcela: calculo.lanceCentavos / 100, parcelas: calculo.parcelas, comissaoPct: Number(lance.comissaoPct || 0) },
       pagamento: modoParcelas === "grupos"
-        ? { frequencia: "MENSAL", comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null, grupos: grupos.map((g) => ({ quantidade: Number.parseInt(g.quantidade, 10), vencimento: g.vencimento, mensal: g.mensal })) }
+        ? { frequencia: "MENSAL", comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null, grupos: grupos.map((g) => ({ quantidade: quantidadeParcelas(g.quantidade), vencimento: g.vencimento, mensal: g.mensal })) }
         : { primeiroVencimento: pagamento.primeiroVencimento, frequencia: pagamento.frequencia, comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null },
       cotas,
       centroCustoId,
@@ -157,8 +183,8 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
 
   const statusSoma = calculo.fecha ? "Soma 100% ✓" : `Soma ${pctTexto(calculo.soma)} · ${calculo.soma < UM_INTEIRO ? "faltam" : "sobram"} ${pctTexto(calculo.soma < UM_INTEIRO ? UM_INTEIRO - calculo.soma : calculo.soma - UM_INTEIRO)}`;
   const nomeParceiro = (id: string) => opcoes.parceiros.find((p) => p.id === id)?.nome ?? "";
-  const vencimentosLance = (n: number) => pagamento.frequencia === "MENSAL" ? somarMeses(pagamento.primeiroVencimento, n - 1) : null;
-  const dataBR = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "semanal");
+  const vencimentosLance = (n: number) => pagamento.frequencia === "MENSAL" ? somarMeses(pagamento.primeiroVencimento, n - 1) : somarDiasCorridos(pagamento.primeiroVencimento, (n - 1) * 7);
+  const dataBR = (iso: string) => (iso ? iso.split("-").reverse().join("/") : "—");
   const nossaLance = calculo.nossas.slice(calculo.comissao > 0 ? 1 : 0);
   const faixa = nossaLance.length ? [Math.min(...nossaLance), Math.max(...nossaLance)] : null;
 
@@ -169,6 +195,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
           <label className="text-sm font-medium md:col-span-2">Leilão *{etq("leilao.nome")}<Input className={CAMPO} value={leilao.nome} onChange={(e) => setLeilao({ ...leilao, nome: e.target.value })} /></label>
           <label className="text-sm font-medium">Data *{etq("leilao.data")}<DatePicker aria-label="Data do leilão" className="mt-1.5" value={leilao.data} onChange={(v) => setLeilao({ ...leilao, data: v })} /></label>
           <label className="text-sm font-medium">Lote *{etq("leilao.lote")}<Input className={CAMPO} value={leilao.lote} onChange={(e) => setLeilao({ ...leilao, lote: e.target.value })} /></label>
+          {propostaId && (inicial.leilao?.numeroNota || origens?.["leilao.numeroNota"]) && <label className="text-sm font-medium">Número da nota{etq("leilao.numeroNota")}<Input className={CAMPO} maxLength={60} value={leilao.numeroNota} onChange={(e) => setLeilao({ ...leilao, numeroNota: e.target.value })} /></label>}
           <label className="text-sm font-medium md:col-span-2">Leiloeira *{etq("leilao.leiloeira")}<SelectCampo aria-label="Leiloeira" className={SELECT} value={leilao.leiloeiraId} onValueChange={(v) => setLeilao({ ...leilao, leiloeiraId: v })}><option value="">Selecione</option>{leiloeiras.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
           <label className="text-sm font-medium md:col-span-2">Vendedor{etq("leilao.vendedor")}<SelectCampo aria-label="Vendedor" className={SELECT} value={leilao.vendedorId} onValueChange={(v) => setLeilao({ ...leilao, vendedorId: v })}><option value="">Não informado</option>{opcoes.parceiros.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
         </div>
@@ -278,7 +305,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
           <tbody>
             {calculo.comissao > 0 && <tr><td>Comissão do leiloeiro</td><td>{dataBR(pagamento.comissaoVencimento)}</td><td className="text-right">{brl(calculo.comissao / 100)}</td><td className="text-right font-semibold">{brl(calculo.nossas[0] / 100)}</td></tr>}
             {(() => { let inicio = 0; return grupos.map((g, i) => {
-              const q = Number.parseInt(g.quantidade, 10) || 0;
+              const q = quantidadeParcelas(g.quantidade);
               const fatia = nossaLance.slice(inicio, inicio + q); inicio += q;
               const [min, max] = fatia.length ? [Math.min(...fatia), Math.max(...fatia)] : [0, 0];
               return <tr key={g.chave}><td>{q} × {g.mensal ? "mensais" : "na mesma data"}</td><td>{dataBR(g.vencimento)}{g.mensal && q > 1 ? ` a ${dataBR(somarMeses(g.vencimento, q - 1))}` : ""}</td>
@@ -307,7 +334,7 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
       <h2 className="mb-3 text-base font-semibold text-ink">O que será registrado</h2>
       {condominio && <div className="lei-bloco"><h4>Condomínio</h4><p>{socios.length + 1} sócios · nossa parte {pctTexto(unidades(nossa.valor) ?? 0n)}</p>
         <dl><div><dt>Nota cheia</dt><dd>{brl(calculo.nota / 100)}</dd></div><div><dt>Partes dos outros sócios</dt><dd>{brl((calculo.partes.slice(1).reduce((s, v) => s + v, 0)) / 100)}</dd></div></dl></div>}
-      <div className="lei-bloco"><h4>A pagar</h4><p><strong data-testid="previa-total">{brl(nossaTotal / 100)}</strong> em {calculo.parcelas + (calculo.comissao > 0 ? 1 : 0)} parcelas</p><p className="text-ink-3">{nomeParceiro(leilao.leiloeiraId) || "Leiloeira não escolhida"}</p></div>
+      <div className="lei-bloco"><h4>A pagar</h4><p><strong data-testid="previa-total">{brl(nossaTotal / 100)}</strong> em {calculo.nossas.filter(v => v > 0).length} parcelas</p><p className="text-ink-3">{nomeParceiro(leilao.leiloeiraId) || "Leiloeira não escolhida"}</p></div>
       <div className="lei-bloco"><h4>Rebanho</h4><p>{destino === "FORA" ? `Nenhum animal entra no rebanho. ${animal.nome || "O animal"} fica com ${nomeParceiro(custodianteId) || "outra pessoa"}.` : `1 animal entra no ${sitioNome}`}</p></div>
       {condominio && !calculo.fecha && <p role="alert" className="lei-aviso">Os percentuais somam {pctTexto(calculo.soma)}. Ajuste para 100% para registrar.</p>}
       {bloqueio && <p role="status" className="lei-aviso">{bloqueio}</p>}

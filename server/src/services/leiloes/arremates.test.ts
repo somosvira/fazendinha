@@ -31,6 +31,26 @@ const base = (extra: Partial<RegistrarArremateInput> = {}): RegistrarArremateInp
 const soma = (v: number[]) => v.reduce((s, x) => s + x, 0);
 
 describe("planejarArremate", () => {
+  it("arredonda meio centavo da comissão e mantém o vencimento no último dia de fevereiro", () => {
+    const plano = planejarArremate(base({
+      cotas: null, lance: { valorParcela: 25, parcelas: 2, comissaoPct: 1.13 },
+      pagamento: { primeiroVencimento: "2027-01-31", frequencia: "MENSAL" },
+    }));
+    expect(plano.comissaoCentavos).toBe(57);
+    expect(plano.notaCheiaCentavos).toBe(5057);
+    expect(plano.parcelas.at(-1)).toEqual({ centavos: 2500, dataVencimento: "2027-02-28" });
+  });
+
+  it("recusa datas inexistentes, frações de centavo e comissão que o cadastro não representa", () => {
+    const entrada = base();
+    for (const campos of [
+      { leilao: { ...entrada.leilao, data: "2026-02-29" } },
+      { pagamento: { ...entrada.pagamento, comissaoVencimento: "2027-02-31" } },
+      { lance: { ...entrada.lance, valorParcela: 12.015 } },
+      { lance: { ...entrada.lance, comissaoPct: 1.123 } },
+    ]) expect(registrarArremateSchema.safeParse({ ...entrada, ...campos }).success).toBe(false);
+  });
+
   it("nota de 30 × R$ 32.000 + 5% em 3 sócios: 31 parcelas nossas somando R$ 336.000,00", () => {
     const plano = planejarArremate(base());
     expect(plano.notaCheiaCentavos).toBe(100_800_000);
@@ -126,6 +146,14 @@ beforeEach(() => {
 });
 
 describe("registrarArremateTx", () => {
+  it("recusa vendedor indisponível antes de confirmar a operação", async () => {
+    const { tx } = txFalso();
+    const entrada = base();
+    await expect(registrarArremateTx(tx, { ...entrada, propriedadeId: 1, leilao: { ...entrada.leilao, vendedorId: LEILOEIRA } }, 7))
+      .rejects.toMatchObject({ code: "VALIDACAO", campo: "leilao.vendedorId" });
+    expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+  });
+
   it("animal no sítio: compra com o animal, só a nossa parte, e condomínio ligado ao animal criado", async () => {
     const { tx, criados } = txFalso();
     const r = await registrarArremateTx(tx, { ...base(), propriedadeId: 1 }, 7);

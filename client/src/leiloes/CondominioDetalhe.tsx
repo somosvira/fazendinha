@@ -8,8 +8,8 @@ import { BarraComposicao, EtiquetaLocal } from "./Condominios";
 const dataBR = (iso: string | null | undefined) => (iso ? iso.split("-").reverse().join("/") : "—");
 const ORIGEM: Record<string, string> = { COMPRA_LEILAO: "Compra em leilão", COMPRA_PARTICULAR: "Compra particular", VENDA_COTA: "Venda de cota", COMPRA_COTA: "Compra de cota", AJUSTE: "Ajuste de percentuais" };
 
-export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeVerFinanceiro, onAjustar }: {
-  condominio: Condominio; verValores: boolean; podeLancar: boolean; podeVerFinanceiro: boolean; onAjustar: () => void;
+export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeVerFinanceiro, podeVerRebanho, onAjustar }: {
+  condominio: Condominio; verValores: boolean; podeLancar: boolean; podeVerFinanceiro: boolean; podeVerRebanho: boolean; onAjustar: () => void;
 }) {
   const sub = [c.animal.sexo === "F" ? "Fêmea" : c.animal.sexo === "M" ? "Macho" : null, c.animal.brinco ? `Brinco ${c.animal.brinco}` : null, c.animal.registro ? `Registro ${c.animal.registro}` : null].filter(Boolean).join(" · ");
   return <div className="grid gap-4">
@@ -20,7 +20,7 @@ export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeV
         <p className="mt-2">{c.encerradoEm ? <span className="lei-local encerrado">Encerrado em {dataBR(c.encerradoEm)}</span> : <EtiquetaLocal onde={c.onde} />}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {c.animal.animalId && !c.encerradoEm && <Button secondary onClick={() => navegarPara(linkFichaAnimal(c.animal.animalId!))}>Ficha do animal</Button>}
+        {podeVerRebanho && c.animal.animalId && !c.encerradoEm && <Button secondary onClick={() => navegarPara(linkFichaAnimal(c.animal.animalId!))}>Ficha do animal</Button>}
         {podeLancar && !c.encerradoEm && <Button secondary onClick={onAjustar}>Ajustar percentuais</Button>}
       </div>
     </header>

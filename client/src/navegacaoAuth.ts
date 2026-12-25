@@ -3,7 +3,7 @@ import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
 import { pecuariaSomenteLeitura, areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
-import { isConfiguracaoFolha, isNovoAnimalRebanho, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
+import { isConfiguracaoFolha, isNovoAnimalRebanho, isNovoArremate, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
 import { modoAppAtivo, somenteConsulta, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
@@ -85,6 +85,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
 export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boolean {
   const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
+  if (isNovoArremate(url.pathname) && !usuario.dono && !usuario.flags.includes("lancar")) return false;
   const tablet = /^\/pecuaria\/sanidade\/tablet(?:\/(aprovacao|templates))?\/?$/.exec(url.pathname);
   if (pecuariaSomenteLeitura(usuario) && (tablet || isNovoAnimalRebanho(url.pathname) || /^\/pecuaria\/visitas\/nova\/?$/.test(url.pathname))) return false;
   if (tablet) {

@@ -22,17 +22,13 @@ function usePathname() {
   return path;
 }
 
-function useSitioNome() {
-  const { data } = usePropriedades();
-  const ativa = getPropriedadeAtiva();
-  return (data.find((p) => p.id === ativa) ?? data.find((p) => p.principal) ?? data[0])?.nome ?? "nosso sítio";
-}
-
 const dataBR = (iso: string) => iso.split("-").reverse().join("/");
 
 export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
   const path = usePathname();
-  const sitioNome = useSitioNome();
+  const { data: sitios } = usePropriedades();
+  const sitioNome = (id: number) => sitios.find(s => s.id === id)?.nome ?? `sítio ${id}`;
+  const sitioManual = getPropriedadeAtiva() ?? (sitios.length === 1 ? sitios[0].id : null);
   const propostaId = parsePropostaId(path);
   const [arremates, setArremates] = useState<ArremateResumo[] | null>(null);
   const [propostas, setPropostas] = useState<PropostaResumo[]>([]);
@@ -66,7 +62,9 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
     return <PaginaFinanceira>
       <PageHeader titulo="Registrar arremate" contexto={<button type="button" className="text-sm text-primary underline" onClick={() => navegarPara("/leiloes/arremates")}>Arremates e vendas</button>} />
       <ErrorBox erro={erro} />
-      {opcoes ? <RegistrarArremate opcoes={opcoes} sitioNome={sitioNome} onCancelar={() => navegarPara("/leiloes/arremates")}
+      {opcoes ? <RegistrarArremate opcoes={opcoes} sitioNome={sitioManual == null ? "sítio selecionado" : sitioNome(sitioManual)}
+        bloqueio={sitioManual == null && sitios.length > 1 ? "Escolha um sítio no seletor de sítio antes de registrar." : null}
+        onCancelar={() => navegarPara("/leiloes/arremates")}
         onConcluir={(r) => { carregar(); navegarPara(r.condominioId ? `/leiloes/condominios/${r.condominioId}` : "/leiloes/arremates"); }} />
         : !erro && <PaginaCarregando label="Carregando cadastros" />}
     </PaginaFinanceira>;
@@ -108,7 +106,7 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
   </PaginaFinanceira>;
 }
 
-export function CondominiosModulo({ podeLancar, verValores, podeVerFinanceiro }: Permissoes) {
+export function CondominiosModulo({ podeLancar, verValores, podeVerFinanceiro, podeVerRebanho }: Permissoes & { podeVerRebanho: boolean }) {
   const path = usePathname();
   const id = parseCondominioId(path);
   const [lista, setLista] = useState<Condominio[] | null>(null);
@@ -126,7 +124,7 @@ export function CondominiosModulo({ podeLancar, verValores, podeVerFinanceiro }:
     <PageHeader titulo="Condomínio" contexto={<button type="button" className="text-sm text-primary underline" onClick={() => navegarPara("/leiloes/condominios")}>Condomínios</button>} />
     <ErrorBox erro={erro} />
     {aviso && <p role="status" className="mb-3 rounded-lg bg-[var(--fin-positive-bg)] p-3 text-sm">{aviso}</p>}
-    {detalhe ? <CondominioDetalhe condominio={detalhe} verValores={verValores} podeLancar={podeLancar} podeVerFinanceiro={podeVerFinanceiro}
+    {detalhe ? <CondominioDetalhe condominio={detalhe} verValores={verValores} podeLancar={podeLancar} podeVerFinanceiro={podeVerFinanceiro} podeVerRebanho={podeVerRebanho}
       onAjustar={() => { setAviso(null); setAjustando(true); if (!opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }} />
       : !erro && <PaginaCarregando label="Carregando condomínio" />}
     {ajustando && detalhe && opcoes && <AjustarPercentuaisDialog condominio={detalhe} parceiros={opcoes.parceiros} onFechar={() => setAjustando(false)}

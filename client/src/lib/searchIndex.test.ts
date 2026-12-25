@@ -5,6 +5,12 @@ const labels = (q: string) => buscar(COMANDOS, q).map((c) => c.label);
 const ids = (q: string) => buscar(COMANDOS, q).map((c) => c.id);
 
 describe("buscar()", () => {
+  it("mantém os destinos de Leilões e exige lançamento para registrar", () => {
+    expect(buscar(COMANDOS, "arremate")).toContainEqual(expect.objectContaining({ tab: "lei-arremates", caminho: "/leiloes/arremates" }));
+    expect(buscar(COMANDOS, "condomínio")).toContainEqual(expect.objectContaining({ tab: "lei-condominios", caminho: "/leiloes/condominios" }));
+    expect(buscar(COMANDOS, "registrar arremate")).toContainEqual(expect.objectContaining({ tab: "lei-arremates", caminho: "/leiloes/arremates/novo", exigeLancamento: true }));
+  });
+
   it("query vazia retorna a curadoria de destinos-topo (não vazia)", () => {
     const r = buscar(COMANDOS, "");
     expect(r.length).toBeGreaterThan(0);

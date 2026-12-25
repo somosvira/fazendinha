@@ -2,7 +2,7 @@ import { z } from "zod";
 import { animalCompraSchema } from "../pecuaria/rebanho/schemas.js";
 import { percentualEmUnidades, RateioError, UM_INTEIRO } from "./rateio.calc.js";
 
-const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida");
+const dataIso = z.string().date("Informe uma data válida");
 const uuid = z.string().uuid();
 const percentualTexto = z.string().trim().min(1, "Informe o percentual").max(20);
 
@@ -72,9 +72,9 @@ export const registrarArremateSchema = z.object({
   }).strict(),
   animal: z.discriminatedUnion("destino", [animalSitioSchema, animalForaSchema]),
   lance: z.object({
-    valorParcela: z.coerce.number().positive("Informe o lance por parcela").max(99_999_999.99),
+    valorParcela: z.coerce.number().positive("Informe o lance por parcela").max(99_999_999.99).multipleOf(0.01, "Informe o lance com até duas casas decimais"),
     parcelas: z.number().int().min(1).max(120),
-    comissaoPct: z.coerce.number().min(0).max(20).default(0),
+    comissaoPct: z.coerce.number().min(0).max(20).multipleOf(0.01, "Informe a comissão com até duas casas decimais").default(0),
   }).strict(),
   pagamento: z.object({
     /** Parcelas iguais e periódicas a partir desta data (dispensado quando há `grupos`). */
