@@ -380,8 +380,14 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       assert.equal(matriz.situacao, situacao);
       assert.equal(matriz.contextoTemporal.situacaoReprodutiva, situacao);
       assert.equal(matriz.tentativasCiclo, tentativasCiclo);
-      await ficha(animalId, "reproducao");
-      await page.locator(".miolo").getByText(rotulo, { exact: true }).waitFor();
+      // A escrita ocorreu pela API. Repetir goto na mesma URL com hash
+      // preserva o documento anterior no Chromium e não refaz a consulta.
+      if (new URL(page.url()).pathname.endsWith("/animais/" + animalId)) {
+        await page.reload({ waitUntil: "domcontentloaded" });
+      } else {
+        await ficha(animalId, "reproducao");
+      }
+      await page.locator("#ficha-painel-reproducao .miolo").getByText(rotulo, { exact: true }).waitFor();
       return matriz;
     };
     await preparar("/reproducao/situacoes-iniciais", {
@@ -445,6 +451,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       assert.equal(medida.litros.toString(), "7.125");
     }
     await ficha(animalId, "producao");
+    await page.reload({ waitUntil: "domcontentloaded" });
     const atual = page.locator("#lactacao-atual-animal");
     await botao(atual, "Ver datas da lactação").getByText("11", { exact: true }).waitFor();
     await botao(atual, "Registrar aferição").click();
