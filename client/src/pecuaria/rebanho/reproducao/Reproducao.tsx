@@ -14,6 +14,7 @@ import { Button, PageHeader, PaginaFinanceira } from "../../../financeiro/financ
 import { navegarPara } from "../../../router";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 
+const ProgramacoesReproducao = lazy(() => import("./ProgramacoesReproducao").then(m => ({ default: m.ProgramacoesReproducao })));
 const ConteudoReproducao = lazy(() => import("./ConteudoReproducao").then(m => ({ default: m.ConteudoReproducao })));
 const ParticipacaoProtocolo = lazy(() => import("../protocolos/ParticipacaoProtocolo").then(m => ({ default: m.ParticipacaoProtocolo })));
 const ManejoReprodutivo = lazy(() => import("./ManejoReprodutivo").then(m => ({ default: m.ManejoReprodutivo })));
@@ -112,14 +113,14 @@ function RotinasReprodutivas({ podeLancar, onSelecionarSitio }: Props) {
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null} podeLancar={podeLancar}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={null}/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao="consolidado" podeLancar={podeLancar}/>
-        : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={null} podeLancar={podeLancar} secao="programacoes"/>
+        : rotina === "programacoes" ? <ProgramacoesReproducao propriedadeId={null} podeLancar={podeLancar}/>
         : lista(null)}
     </div>;
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao={sitioId} propriedadeId={sitioId} podeLancar={podeLancar}/>
-        : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={sitioId} podeLancar={podeLancar} secao="programacoes"/>
+        : rotina === "programacoes" ? <ProgramacoesReproducao propriedadeId={sitioId} podeLancar={podeLancar}/>
         : lista(sitioId)
       }
     </div>}</ConsultaPorSitio>;
@@ -136,7 +137,7 @@ function RotinasReprodutivas({ podeLancar, onSelecionarSitio }: Props) {
     return <PaginaFinanceira><ConsultaPorSitio cabecalhoAviso={cabecalho}>{sitioId =>
       comIndicacao && sitioDaRota !== sitioId
         ? <>{cabecalho}<p>Escolha no seletor de sítio o sítio dos animais indicados para preparar a programação.</p></>
-        : <ConteudoReproducao secao="programacoes" propriedadeId={sitioId} podeLancar={podeLancar} paginaProgramacao solicitarProgramacao onCancelarProgramacao={voltar}/>
+        : <ProgramacoesReproducao propriedadeId={sitioId} podeLancar={podeLancar} paginaProgramacao onCancelarProgramacao={voltar}/>
     }</ConsultaPorSitio></PaginaFinanceira>;
   }
   if(detalheRota) {
@@ -145,7 +146,7 @@ function RotinasReprodutivas({ podeLancar, onSelecionarSitio }: Props) {
     const voltar=()=>navegarPara(destinoRetorno);
     const detalheNoSitio = (sitioId: number) => <div key={`${tipo}:${id}:${sitioId}`} className="mt-5">{tipo === "partos"
       ? <DetalheParto id={id} propriedadeId={sitioId} podeLancar={podeLancar} retornoFicha={retornoFicha}/>
-      : <ConteudoReproducao secao="programacoes" programacaoId={id} propriedadeId={sitioId} podeLancar={podeLancar} onFecharDetalhe={voltar}/>}</div>;
+      : <ProgramacoesReproducao programacaoId={id} propriedadeId={sitioId} podeLancar={podeLancar} onFecharDetalhe={voltar}/>}</div>;
     return <PaginaFinanceira>
       {tipo === "programacoes" ? <nav aria-label="Caminho do protocolo" className="protocolo-caminho"><LinkInterno area="pecuaria" href={destinoRetorno}>{retornoFicha ? "Voltar à ficha" : "Reprodução · Protocolos"}</LinkInterno><span aria-hidden="true">/</span><span>Programação</span></nav>
         : <PageHeader titulo="Parto e pós-parto" acao={<Button secondary onClick={voltar}>{retornoFicha ? "Voltar à ficha" : "Voltar à lista"}</Button>}/>}

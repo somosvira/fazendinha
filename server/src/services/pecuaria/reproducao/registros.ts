@@ -1514,6 +1514,26 @@ async function reversoesDaFicha(animalId: string, propriedadeId: number | null, 
   });
 }
 
+export async function listarMatrizesProgramacao(propriedadeId: number | null) {
+  const hoje = hojeFazendaDate();
+  const vigencia = { OR: [{ ate: null }, { ate: { gt: hoje } }] };
+  const animais = await prisma.animal.findMany({
+    where: {
+      sexo: "F",
+      ...(propriedadeId == null ? {} : { localizacoes: { some: { propriedadeId, desde: { lte: hoje }, ...vigencia } } }),
+    },
+    select: {
+      id: true, brinco: true, nome: true,
+      // As restrições acompanham a matriz mesmo depois de uma transferência.
+      _count: { select: { RestricaoReprodutiva: { where: { status: "VALIDO", data: { lte: hoje }, ...vigencia } } } },
+    },
+    orderBy: { brinco: "asc" },
+  });
+  return animais.map(({ id, brinco, nome, _count }) => ({
+    animalId: id, brinco, nome, temRestricao: _count.RestricaoReprodutiva > 0,
+  }));
+}
+
 export function listarRegrasSanitarias(propriedadeId: number | null) {
   return prisma.regraSanitariaReprodutiva.findMany({ where: propriedadeId == null ? {} : { propriedadeId } });
 }

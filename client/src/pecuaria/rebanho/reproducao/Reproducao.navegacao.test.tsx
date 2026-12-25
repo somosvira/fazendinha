@@ -5,7 +5,7 @@ import { Reproducao } from "./Reproducao";
 // Transforma a rotina antes de medir as interações do teste com o DOM.
 import "./ConteudoReproducao";
 import { ReproducaoIndividual } from "./ReproducaoIndividual";
-import { obterReproducao } from "./api";
+import { obterMatrizesProgramacao, obterReproducao } from "./api";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { Iatf } from "./Iatf";
 import { ElegibilidadeAnimal } from "./ElegibilidadeAnimal";
@@ -14,7 +14,7 @@ vi.mock("./ConfiguracaoReprodutiva", () => ({ ConfiguracaoReprodutiva: ({ propri
 vi.mock("./PartosPosParto", () => ({ PartosPosParto: ({ propriedadeId }: { propriedadeId: number; podeLancar: boolean }) => <p>Partos do sítio {propriedadeId}</p> }));
 vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Escola" }, { id: 8, nome: "Destino" }]) }));
 vi.mock("./ElegibilidadeAnimal", () => ({ ElegibilidadeAnimal: vi.fn(({ propriedadeId }: { propriedadeId: number }) => <p>Elegibilidade no sítio {propriedadeId}</p>) }));
-vi.mock("./api", () => ({obterReproducao:vi.fn(),reqV4:vi.fn().mockImplementation(async (path: string) => path.startsWith("/reproducao/acompanhamento?") ? { itens: [], total: 0, pagina: 1, porPagina: 10, resumo: { total: 0, pendentes: 0, resolvidas: 0, encerradas: 0, semData: 0 } } : [])}));
+vi.mock("./api", () => ({obterMatrizesProgramacao:vi.fn().mockResolvedValue([]),obterReproducao:vi.fn(),reqV4:vi.fn().mockImplementation(async (path: string) => path.startsWith("/reproducao/acompanhamento?") ? { itens: [], total: 0, pagina: 1, porPagina: 10, resumo: { total: 0, pendentes: 0, resolvidas: 0, encerradas: 0, semData: 0 } } : [])}));
 vi.mock("./ListaManejoReprodutivo", () => ({ ListaManejoReprodutivo: ({ propriedadeId }: { propriedadeId: number }) => <p>Animais e acompanhamentos do sítio {propriedadeId}</p> }));
 vi.mock("./VisaoGeralReprodutiva",()=>({VisaoGeralReprodutiva:({propriedadeId}:{propriedadeId:number})=><p>Visão geral operacional do sítio {propriedadeId}</p>}));
 vi.mock("./Iatf", () => ({Iatf:vi.fn(()=>null)}));
@@ -94,14 +94,15 @@ it("elegibilidade individual recebe localização comprovada mesmo com outro sí
   expect(vi.mocked(ElegibilidadeAnimal).mock.calls.at(-1)?.[0]).toMatchObject({ animalId: "a", propriedadeId: 7, podeLancar: true });
 });
 
-it("link direto da programação recebe painel e animais para adicionar e executar", async()=>{
+it("link direto da programação recebe as matrizes e a indicação de restrição sem carregar o histórico", async()=>{
  setPropriedadeAtiva(7);
- const painel={animais:[{animalId:"a",brinco:"M-01",nome:null,situacao:"VAZIA",partos:0,tentativasCiclo:0,gestacao:null,restricoes:[]}],tentativas:[],avaliacoes:[],partos:[],restricoes:[]};
- vi.mocked(obterReproducao).mockResolvedValue(painel);
+ const animais=[{animalId:"a",brinco:"M-01",nome:null,temRestricao:true}];
+ vi.mocked(obterMatrizesProgramacao).mockResolvedValueOnce(animais);
  window.history.replaceState(null,"","/pecuaria/reproducao/programacoes/programacao?sitio=7");
  render(<Reproducao podeLancar/>);
- await waitFor(()=>expect(vi.mocked(Iatf).mock.calls.at(-1)?.[0]).toMatchObject({programacaoId:"programacao",painel,animais:painel.animais,propriedadeId:7,podeLancar:true}));
- expect(obterReproducao).toHaveBeenCalledWith(undefined,7);
+ await waitFor(()=>expect(vi.mocked(Iatf).mock.calls.at(-1)?.[0]).toMatchObject({programacaoId:"programacao",animais,propriedadeId:7,podeLancar:true}));
+ expect(obterMatrizesProgramacao).toHaveBeenCalledWith(7,expect.any(AbortSignal));
+ expect(obterReproducao).not.toHaveBeenCalled();
 });
 
 it("animais e acompanhamentos é a entrada padrão e conserva todas as rotinas e os aliases históricos", async () => {
@@ -196,7 +197,7 @@ it("abre a programação do sítio indicado pela participação na ficha", async
   window.history.replaceState(null, "", `/pecuaria/reproducao/programacoes/programacao?${consulta}`);
   render(<Reproducao podeLancar={false} />);
   await waitFor(() => expect(vi.mocked(Iatf).mock.calls.at(-1)?.[0]).toMatchObject({ programacaoId: "programacao", propriedadeId: 8, podeLancar: false }));
-  expect(obterReproducao).toHaveBeenCalledWith(undefined, 8);
+  expect(obterMatrizesProgramacao).toHaveBeenCalledWith(8, expect.any(AbortSignal));
 });
 
 it("abre Histórico como aba e volta aos animais sem arrastar o destino de uma tentativa", async () => {

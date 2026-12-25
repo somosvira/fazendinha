@@ -364,6 +364,10 @@ export async function reqV4<T>(
     );
   return resultado as T;
 }
+export type MatrizProgramacao = Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome"> & { temRestricao: boolean };
+export const obterMatrizesProgramacao = (propriedadeId: number | null, signal: AbortSignal) =>
+  reqV4<MatrizProgramacao[]>("/reproducao?recorte=matrizes-programacao", undefined, "GET", propriedadeId ?? undefined, signal);
+
 export const obterRegrasSanitarias = (propriedadeId: number) =>
   reqV4<Pick<PainelReprodutivo, "regrasSanitarias">>("/reproducao?recorte=regras-sanitarias", undefined, "GET", propriedadeId);
 

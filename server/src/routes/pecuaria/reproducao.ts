@@ -266,6 +266,9 @@ export const reproducaoRouter = new Hono()
       if (animalId) s.uuid.parse(animalId);
       const propriedadeId = await resolverEscopoLeitura(c);
       const recorte = c.req.query("recorte");
+      if (!animalId && recorte === "matrizes-programacao") {
+        return c.json(apresentarV4(c, await registros.listarMatrizesProgramacao(propriedadeId)));
+      }
       if (!animalId && recorte === "partos-previstos") {
         return c.json(apresentarV4(c, await registros.listarPartosPrevistos(s.sitio.parse(propriedadeId))));
       }

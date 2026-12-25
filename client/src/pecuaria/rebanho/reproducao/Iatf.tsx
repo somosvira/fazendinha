@@ -56,7 +56,7 @@ import {
 } from "../../../financeiro/PainelCadastro";
 import { Paginacao } from "../ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { reqV4, type PainelReprodutivo, type AnimalReprodutivo } from "./api";
+import { reqV4, type AnimalReprodutivo } from "./api";
 import { type UnidadeMedida } from "../../../lib/unidades";
 import { EsqueletoFicha, EsqueletoTabela } from "../../../components/Esqueleto";
 export type EtapaIatf = {
@@ -209,10 +209,9 @@ export function Iatf({
   programacaoId?: string;
   onAbrirProgramacao?: (id: string) => void;
   onFecharDetalhe?: () => void;
-  animais?: Array<Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome"> & Partial<Pick<AnimalReprodutivo, "restricoes">>>;
+  animais?: Array<Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome"> & Partial<Pick<AnimalReprodutivo, "restricoes">> & { temRestricao?: boolean }>;
   animaisIndicadosInicialmente?: string[];
   propriedadeId?: number;
-  painel?: PainelReprodutivo;
   modo?: "operacao" | "cadastros";
   podeLancar: boolean;
   onMudou?: () => Promise<void>;
@@ -303,7 +302,13 @@ export function Iatf({
   const [nome, setNome] = useState("");
   const [identificados, setIdentificados] = useState<Array<{animalId:string;brinco:string;nome:string|null;loteNome?:string|null;aviso?:string|null;aptidao?:string|null}>>(animais);
   const receberIdentificados = useCallback((novos: AnimalPlanner[]) => setIdentificados(atuais => [...atuais.filter(a => !novos.some(n => n.animalId === a.animalId)), ...novos.map(a => ({ animalId: a.animalId, brinco: a.brinco ?? "Animal selecionado", nome: a.nome ?? null, loteNome: a.lote?.nome ?? null, aviso: a.impedimentoProgramacao ?? null, aptidao: a.aptidaoReprodutiva ?? null }))]), []);
-  const animaisConhecidos: typeof identificados = [...identificados, ...animais.filter(a => !identificados.some(x => x.animalId === a.animalId))];
+  const animaisConhecidos = new Map<string, (typeof identificados)[number]>();
+  for (const item of identificados) animaisConhecidos.set(item.animalId, item);
+  const comRestricao = new Set<string>();
+  for (const item of animais) {
+    if (!animaisConhecidos.has(item.animalId)) animaisConhecidos.set(item.animalId, item);
+    if (item.temRestricao || item.restricoes?.length) comRestricao.add(item.animalId);
+  }
   const [cienciaSanitaria, setCienciaSanitaria] = useState(false);
   const [haImpedimentoSanitario, setHaImpedimentoSanitario] = useState(false);
   const [chaveProgramacao, setChaveProgramacao] = useState(() =>
@@ -331,7 +336,7 @@ export function Iatf({
   const [marcados, setMarcados] = useState<string[]>([]);
   const [confirmarRetirada, setConfirmarRetirada] = useState(false);
   const animaisMarcados = confirmarRetirada ? marcados.map(id => {
-    const animal = animaisConhecidos.find(item => item.animalId === id);
+    const animal = animaisConhecidos.get(id);
     return { id, brinco: animal?.brinco ?? "Animal selecionado", nome: animal?.nome ?? null };
   }) : [];
   const [selecionados, setSelecionados] = useState<string[]>([]);
@@ -837,7 +842,7 @@ export function Iatf({
                 {modeloInicio.erro && <Button secondary onClick={modeloInicio.recarregar}>Atualizar etapas</Button>}
                 </div></section>
                 <section hidden={paginaProgramacao && passo !== 1} className={paginaProgramacao ? "programacao-bloco" : "contents"}>
-                {(!paginaProgramacao || cienciaSanitaria || haImpedimentoSanitario || selecionados.some(id => animais.find(a => a.animalId === id)?.restricoes?.length) || /sanitári|sanitari/i.test(erro ?? "")) && <label className="text-sm">
+                {(!paginaProgramacao || cienciaSanitaria || haImpedimentoSanitario || selecionados.some(id => comRestricao.has(id)) || /sanitári|sanitari/i.test(erro ?? "")) && <label className="text-sm">
                   <input
                     type="checkbox"
                     checked={cienciaSanitaria}
@@ -858,7 +863,7 @@ export function Iatf({
                     </header>
                     {selecionados.length ? <>
                       <TabelaParticipantesProgramacao animais={selecionados.map(id => {
-                        const animal = animaisConhecidos.find(item => item.animalId === id);
+                        const animal = animaisConhecidos.get(id);
                         return { id, brinco: animal?.brinco ?? "Animal selecionado", nome: animal?.nome ?? null, loteNome: animal?.loteNome, aviso: animal?.aviso, aptidao: animal?.aptidao };
                       })} aptidaoCompacta marcados={marcados} onMarcar={setMarcados} />
                       {!!marcados.length && <div><Button type="button" danger onClick={() => setConfirmarRetirada(true)}>Retirar marcados ({marcados.length})</Button></div>}
@@ -874,8 +879,8 @@ export function Iatf({
                   </div>
                 </div>} confirmLabel="Retirar" tone="danger" focoInicial="cancelar" onCancel={() => setConfirmarRetirada(false)} onConfirm={() => { setSelecionados(ids => ids.filter(id => !marcados.includes(id))); setCienciaSanitaria(false); setRetirados(marcados); setMarcados([]); setConfirmarRetirada(false); }}/>
 
-                {!paginaProgramacao && <DatasDiagnosticoIndividual animais={selecionados.map(id=>({id,brinco:animaisConhecidos.find(a=>a.animalId===id)?.brinco??"Animal selecionado",nome:animaisConhecidos.find(a=>a.animalId===id)?.nome}))} valores={diagnosticosIndividuais} onChange={(id,data)=>{setDiagnosticosIndividuais(v=>({...v,[id]:data}));setChaveProgramacao(crypto.randomUUID());}}/>}
-                {temAutomaticas && modeloInicio.etapas && sitioEfetivo != null && selecionados.length > 0 && <PreparacaoAutomacao protocoloId={modeloInicioId} etapas={modeloInicio.etapas} animais={selecionados.map(id=>({id,brinco:animaisConhecidos.find(a=>a.animalId===id)?.brinco??id}))} propriedadeId={sitioEfetivo} inicio={inicio} onChange={receberPreparo}/>}
+                {!paginaProgramacao && <DatasDiagnosticoIndividual animais={selecionados.map(id=>({id,brinco:animaisConhecidos.get(id)?.brinco??"Animal selecionado",nome:animaisConhecidos.get(id)?.nome}))} valores={diagnosticosIndividuais} onChange={(id,data)=>{setDiagnosticosIndividuais(v=>({...v,[id]:data}));setChaveProgramacao(crypto.randomUUID());}}/>}
+                {temAutomaticas && modeloInicio.etapas && sitioEfetivo != null && selecionados.length > 0 && <PreparacaoAutomacao protocoloId={modeloInicioId} etapas={modeloInicio.etapas} animais={selecionados.map(id=>({id,brinco:animaisConhecidos.get(id)?.brinco??id}))} propriedadeId={sitioEfetivo} inicio={inicio} onChange={receberPreparo}/>}
                 </section>
             </fieldset>
             {paginaProgramacao && passo === 2 && previaInicio?.consumoPrevisto && <ConsumoProgramacao consumo={previaInicio.consumoPrevisto} total={selecionados.length}/>}
@@ -904,7 +909,7 @@ export function Iatf({
                   </div>
                   <span className="programacao-conferencia-total">{previaInicio.totalGrupos ?? previaInicio.total} {(previaInicio.totalGrupos ?? previaInicio.total) === 1 ? "etapa" : "etapas"} · {previaInicio.total} {previaInicio.total === 1 ? "procedimento" : "procedimentos"}</span>
                 </header>
-              <CalendarioProgramacao grupos={(paginaProgramacao ? previaInicio.todosGrupos : previaInicio.grupos) ?? previaInicio.itens.map(p => ({ id: p.id, nome: p.nome, legado: true, procedimentos: [p] }))} modo={id => { const revisoes = preparo?.revisoes.filter(r => r.etapaId === id) ?? []; return revisoes.length ? <span>{revisoes.map(r => <span className="block" key={`${r.animalId}:${r.etapaId}`}>{animaisConhecidos.find(a => a.animalId === r.animalId)?.brinco ?? "Animal selecionado"}: {r.decisao === "DISPENSAR" ? "Dispensa preparada" : "Registro manual"} · {r.motivo}</span>)}</span> : modeloInicio.etapas?.find(e => e.id === id)?.momento?.politicaExecucao === "AUTOMATICA_EXCECAO" ? "Execução automática" : "Confirmação obrigatória"; }}/>
+              <CalendarioProgramacao grupos={(paginaProgramacao ? previaInicio.todosGrupos : previaInicio.grupos) ?? previaInicio.itens.map(p => ({ id: p.id, nome: p.nome, legado: true, procedimentos: [p] }))} modo={id => { const revisoes = preparo?.revisoes.filter(r => r.etapaId === id) ?? []; return revisoes.length ? <span>{revisoes.map(r => <span className="block" key={`${r.animalId}:${r.etapaId}`}>{animaisConhecidos.get(r.animalId)?.brinco ?? "Animal selecionado"}: {r.decisao === "DISPENSAR" ? "Dispensa preparada" : "Registro manual"} · {r.motivo}</span>)}</span> : modeloInicio.etapas?.find(e => e.id === id)?.momento?.politicaExecucao === "AUTOMATICA_EXCECAO" ? "Execução automática" : "Confirmação obrigatória"; }}/>
                 {!paginaProgramacao && (previaInicio.totalGrupos ?? previaInicio.total) > 10 && <Paginacao paginaAtual={previaInicio.paginaGrupos ?? previaInicio.pagina} totalPaginas={Math.ceil((previaInicio.totalGrupos ?? previaInicio.total) / 10)}
                   totalItens={previaInicio.totalGrupos ?? previaInicio.total} itensPorPagina={10}
                   onPaginaChange={p => void executar(async () => { await conferirInicio(p); return false; })}

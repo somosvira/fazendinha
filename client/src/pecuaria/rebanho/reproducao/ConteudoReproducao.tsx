@@ -12,7 +12,7 @@ import { CampoFiltro } from "@/financeiro/PainelFiltros";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { useOrdenacaoTabela } from "@/financeiro/OrdenarConsulta";
-import { chavesHistorico, urlConsultaComSitio } from "./contexto-consulta";
+import { chavesHistorico } from "./contexto-consulta";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, ErrorBox, Panel, Pill } from "../../../financeiro/financeiro-ui";
 import { classeInput } from "../../../financeiro/PainelCadastro";
@@ -20,7 +20,6 @@ import { navegarPara } from "../../../router";
 import { obterReproducao, type AnimalReprodutivo, type PainelReprodutivo } from "./api";
 import { FormReproducao, type AcaoReprodutiva } from "./FormReproducao";
 import { Exposicoes } from "./Exposicoes";
-import { Iatf } from "./Iatf";
 import { DetalheFato } from "./DetalheFato";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
@@ -44,21 +43,9 @@ const ROTULOS: Record<string, string> = {
 };
 
 export function ConteudoReproducao({
-  secao = "historico",
   propriedadeId,
   podeLancar,
-  programacaoId,
-  onFecharDetalhe,
-  solicitarProgramacao,
-  paginaProgramacao,
-  onCancelarProgramacao,
 }: {
-  paginaProgramacao?: boolean;
-  onCancelarProgramacao?: () => void;
-  solicitarProgramacao?: boolean;
-  secao?: "historico" | "programacoes";
-  programacaoId?: string;
-  onFecharDetalhe?: () => void;
   propriedadeId?: number | null;
   podeLancar: boolean;
 }) {
@@ -111,7 +98,7 @@ export function ConteudoReproducao({
     setAcao(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("acao");
-    if (secao === "historico") url.searchParams.set("rotina", "historico");
+    url.searchParams.set("rotina", "historico");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     setConsultaUrl(url.search);
   };
@@ -130,7 +117,7 @@ export function ConteudoReproducao({
       (!situacao || a.situacao === situacao) &&
       `${a.brinco} ${a.nome ?? ""}`.toLowerCase().includes(q.toLowerCase()),
   );
-  const fatos = useMemo(() => painel && secao === "historico" ? fatosDoPainel(painel) : [], [painel, secao]);
+  const fatos = useMemo(() => painel ? fatosDoPainel(painel) : [], [painel]);
   const ordemAnimais = useOrdenacaoTabela<AnimalReprodutivo>([
     { chave: "animal", rotulo: "Animal", tipo: "texto", obter: a => `${a.brinco} ${a.nome ?? ""}` },
     { chave: "situacao", rotulo: "Situação", tipo: "texto", obter: a => ROTULOS[a.situacao] ?? a.situacao },
@@ -167,12 +154,6 @@ export function ConteudoReproducao({
     propriedadeId={propriedadeId ?? undefined}
     onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined}
     onFechar={fecharFormulario} onSalvo={() => { fecharFormulario(); void carregar(); }}/>;
-  if (secao === "programacoes") return <div className="space-y-5">
-    <ErrorBox erro={erro}/>
-    {erro && <Button secondary onClick={() => void carregar()}>Tentar novamente</Button>}
-    {carregando && <EsqueletoTabela label="Carregando programações" />}
-    {!carregando && painel && <Iatf paginaProgramacao={paginaProgramacao} onCancelarProgramacao={onCancelarProgramacao} solicitarProgramacao={solicitarProgramacao} acaoProgramarNoCabecalho={!programacaoId} programacaoId={programacaoId} onFecharDetalhe={onFecharDetalhe} onMudou={carregar} animais={painel.animais} propriedadeId={propriedadeId ?? undefined} painel={painel} podeLancar={podeLancar} onAbrirProgramacao={id=>{ const retorno = paginaProgramacao ? new URLSearchParams(window.location.search).get("retorno") : window.location.pathname+window.location.search; navegarPara(urlConsultaComSitio(`/pecuaria/reproducao/programacoes/${id}?retorno=${encodeURIComponent(retorno?.startsWith("/pecuaria/") ? retorno : "/pecuaria/reproducao?rotina=programacoes")}`,propriedadeId??undefined)); }}/>}
-  </div>;
   return (
     <div className="space-y-5">
       <ErrorBox erro={erro} />

@@ -130,6 +130,7 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
         return resposta.json();
       };
       const completo = await consultar("");
+      const matrizes = await consultar("?recorte=matrizes-programacao");
       const previsto = await consultar("?recorte=partos-previstos");
       const regras = await consultar("?recorte=regras-sanitarias");
       const comparar = itens => itens.slice().sort((a, b) => a.id.localeCompare(b.id));
@@ -139,11 +140,15 @@ export async function executar({ page, verificar, base, sitio, prisma, token }) 
           gestacao: { id: gestacao.id, status: gestacao.status, encerradaEm: null, previsaoParto: gestacao.previsaoParto },
         }));
       const porAnimal = (a, b) => a.animalId.localeCompare(b.animalId);
+      const candidatas = completo.animais.map(({ animalId, brinco, nome, restricoes }) => ({
+        animalId, brinco, nome, temRestricao: restricoes.length > 0,
+      }));
+      assert.deepEqual(matrizes.sort(porAnimal), candidatas.sort(porAnimal));
       assert.deepEqual(previsto.animais.sort(porAnimal), vigentes.sort(porAnimal));
       assert.deepEqual(comparar(regras.regrasSanitarias), comparar(completo.regrasSanitarias));
       assert.deepEqual(Object.keys(previsto), ["animais"]);
       assert.deepEqual(Object.keys(regras), ["regrasSanitarias"]);
-      const bytes = [completo, previsto, regras].map(x => Buffer.byteLength(JSON.stringify(x)));
+      const bytes = [completo, previsto, regras, matrizes].map(x => Buffer.byteLength(JSON.stringify(x)));
       console.log("PAINEL_REPRODUCAO", id === sitio.id ? "principal" : "outro", vigentes.length, ...bytes);
     }
   });

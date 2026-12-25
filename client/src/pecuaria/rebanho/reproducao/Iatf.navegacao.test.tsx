@@ -58,7 +58,7 @@ it.each(["IA", "TE"] as const)("cria modelo %s com procedimentos no mesmo calend
 it("abre programação de outro retorno por popstate sem remontar",async()=>{
   vi.mocked(reqV4).mockImplementation(async path=>path.endsWith("/um") ? {id:"um",nome:"Primeira programação",participantes:[]} : path.endsWith("/dois") ? {id:"dois",nome:"Segunda programação",participantes:[]} : []);
   window.history.replaceState(null,"","/pecuaria/reproducao?programacaoId=um");
-  render(<Iatf animais={[]} painel={{animais:[],tentativas:[],avaliacoes:[],partos:[],restricoes:[]}} podeLancar={false} />);
+  render(<Iatf animais={[]} podeLancar={false} />);
   await screen.findByText(/Primeira programação/);
   window.history.pushState(null,"","/pecuaria/reproducao?programacaoId=dois");
   fireEvent(window,new PopStateEvent("popstate"));

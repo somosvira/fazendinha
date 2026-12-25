@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it("conclusão comum atualiza programação uma vez sem abrir a fila legada", async () => {
   const onMudou = vi.fn();
   vi.mocked(reqV4).mockImplementation(async path => path.startsWith("/reproducao/programacoes/g") ? { id: "g", nome: "Turma", protocoloId: "p", status: "ABERTA", participantes: [] } : []);
-  render(<Iatf programacaoId="g" propriedadeId={1} animais={[]} painel={{ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }} podeLancar onMudou={onMudou} />);
+  render(<Iatf programacaoId="g" propriedadeId={1} animais={[]} podeLancar onMudou={onMudou} />);
   fireEvent.click(await screen.findByRole("button", { name: "Concluir atendimento conjunto" }));
   await waitFor(() => expect(onMudou).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(obterCabecalhoProtocolo).toHaveBeenCalledTimes(2));
