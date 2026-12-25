@@ -880,7 +880,10 @@ it.each(["{", "null", "{}", '{"id":"p-b","animalId":"b"}'])("preserva o envio se
     const salvos = await preencherDuas();
     await revisarESalvar(2);
     await waitFor(() => expect(salvos).toHaveBeenCalledWith(["b"]));
-    expect(grupo("A-01 · Aurora").getByText(/Não foi possível confirmar o parto/)).toBeTruthy();
+    const mensagem = corpo === "{"
+      ? "A confirmação ficou incompleta. Consulte o registro antes de repetir a operação."
+      : "Não foi possível confirmar o parto desta matriz. Tente novamente para conferir o envio.";
+    expect(grupo("A-01 · Aurora").getByText(mensagem)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(salvos).toHaveBeenLastCalledWith(["a"]));
     expect(servidor).toHaveBeenCalledTimes(3);
