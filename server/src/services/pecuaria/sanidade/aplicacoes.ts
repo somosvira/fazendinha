@@ -1,4 +1,4 @@
-import { comEvidenciaAdministracao } from "../sanidade/evidencia.js";
+import { comEvidenciaAdministracao } from "./evidencia.js";
 import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { conferirImpactosTx, aplicarImpactosTx, type ConfirmacaoImpacto } from "../reproducao/impactos.js";
 import { reconciliarAlertasReprodutivosAnimalTx } from "../reproducao/alertas/produtor.js";
@@ -16,7 +16,7 @@ import { RebanhoError, auditar, travarAnimais } from "../rebanho/regras.js";
 import { estornarMovimentoTx } from "../../estoque/estoque.js";
 import { converterQuantidade, UNIDADES } from "../../estoque/unidades.js";
 import { exigirPeriodoAberto } from "../../financeiro/regras.js";
-import { calcularPrazoCarencia } from "./carencia.calc.js";
+import { calcularPrazoCarencia, prazoVigente } from "./carencia.calc.js";
 import { conferirAnimalNoFato } from "../fatos.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { confirmarFato } from "../idempotencia.js";
@@ -368,18 +368,74 @@ export async function carenciaAnimal(animalId: string, propriedadeId: number | n
   return carenciaAnimalTx(prisma, animalId, dataReferencia);
 }
 
+const camposPrazo = {
+  data: true, aplicadaEm: true, precisaoTemporal: true,
+  carenciaLeiteHoras: true, carenciaCarneHoras: true,
+  estadoCarenciaLeite: true, estadoCarenciaCarne: true,
+  aptidaoCarenciaSnapshot: true, consumoMantido: true, administracaoMantida: true,
+} satisfies Prisma.AplicacaoProdutoSelect;
+
+type DoseCarencia = Prisma.AplicacaoProdutoGetPayload<{ select: typeof camposPrazo }>;
+
+function carenciasDasDoses(animal: { sexo: string; destinos: { aptidao: string }[] }, aplicacoes: DoseCarencia[]) {
+  const revisarLeite = animal.sexo === "F" && animal.destinos[0]?.aptidao === "LEITE" && aplicacoes.some(a => a.estadoCarenciaLeite === "NAO_APLICAVEL" && a.aptidaoCarenciaSnapshot !== "LEITE");
+  const revisarAdministracao = aplicacoes.some(a => a.consumoMantido && a.administracaoMantida == null);
+  return {
+    leite: revisarLeite || revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "LEITE"),
+    carne: revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "CARNE"),
+    revisaoLeitePendente: revisarLeite || revisarAdministracao,
+    revisaoAdministracaoPendente: revisarAdministracao,
+  };
+}
+
 export async function listarCarencias(propriedadeId: number | null, filtro: ConsultaSanitaria) {
-  const animais = await prisma.animal.findMany({
-    where: {
-      ...buscaAnimal(filtro),
-      ...(filtro.animalId ? { id: filtro.animalId } : {}),
-      ...(propriedadeId == null ? {} : { localizacoes: { some: { propriedadeId, ate: null } } }),
-      aplicacaoProdutos: { some: { ...filtrosFatos(filtro) } },
-    },
-    select: { id: true, brinco: true, nome: true }, orderBy: [{ brinco: "asc" }, { id: "asc" }], ...limites(filtro),
-  });
-  // O período filtra os animais consultados, não elimina doses ainda relevantes.
-  return Promise.all(animais.map(async (animal) => ({ animal, ...await carenciaAnimalTx(prisma, animal.id) })));
+  // O período seleciona animais, sem descartar doses anteriores ou de outro sítio.
+  // Situação da carência é calculada sobre o histórico, não é status do documento.
+  const where: Prisma.AnimalWhereInput = {
+    ...buscaAnimal(filtro),
+    ...(filtro.animalId ? { id: filtro.animalId } : {}),
+    ...(propriedadeId == null ? {} : { localizacoes: { some: { propriedadeId, ate: null } } }),
+    aplicacaoProdutos: { some: filtrosFatos({ ...filtro, situacao: undefined }) },
+  };
+  const { skip, take } = limites(filtro);
+  const agora = new Date();
+  const itens: (ReturnType<typeof carenciasDasDoses> & { animal: { id: string; brinco: string; nome: string | null } })[] = [];
+  let total = 0, vigentes = 0;
+  let proximaExpiracao: Date | null = null;
+  // Limite de memória independente do tamanho do rebanho. As relações são lidas em lote.
+  const tamanho = 500;
+  let cursor: string | undefined;
+  for (;;) {
+    const animais = await prisma.animal.findMany({
+      where, orderBy: [{ brinco: "asc" }, { id: "asc" }], take: tamanho,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true, brinco: true, nome: true, sexo: true,
+        destinos: { where: { ate: null }, select: { aptidao: true }, take: 1 },
+        aplicacaoProdutos: { where: comEvidenciaAdministracao, select: camposPrazo },
+      },
+    });
+    for (const animal of animais) {
+      const carencias = carenciasDasDoses(animal, animal.aplicacaoProdutos);
+      const prazos = [carencias.leite, carencias.carne];
+      const vigente = prazos.some(p => prazoVigente(p, agora));
+      if (vigente) {
+        vigentes++;
+        for (const prazo of prazos) {
+          if (prazo.estado === "CONHECIDO" && prazoVigente(prazo, agora) && (!proximaExpiracao || prazo.ate < proximaExpiracao))
+            proximaExpiracao = prazo.ate;
+        }
+      }
+      if (filtro.situacao === "CARÊNCIA_VIGENTE" && !vigente) continue;
+      if (filtro.situacao === "CARÊNCIA_DESCONHECIDA" && !prazos.some(p => p.estado === "NAO_INFORMADO")) continue;
+      if (total >= skip && itens.length < take)
+        itens.push({ animal: { id: animal.id, brinco: animal.brinco, nome: animal.nome }, ...carencias });
+      total++;
+    }
+    if (animais.length < tamanho) break;
+    cursor = animais[animais.length - 1].id;
+  }
+  return filtro.paginado === "true" ? { itens, total, vigentes, proximaExpiracao, pagina: filtro.pagina, porPagina: filtro.porPagina } : itens;
 }
 
 export async function carenciaAnimalTx(tx: Prisma.TransactionClient, animalId: string, dataReferencia?: string) {
@@ -390,20 +446,10 @@ export async function obterCarenciaAnimalTx(tx: Prisma.TransactionClient, animal
   // A carência acompanha o animal. Uma dose aplicada no sítio anterior ainda
   // importa para o leite/carne no sítio atual; o acesso, porém, é pelo local atual.
   const aplicacoes = await tx.aplicacaoProduto.findMany({ where: { animalId, ...comEvidenciaAdministracao, ...(dataReferencia ? { data: { lte: new Date(dataReferencia + "T00:00:00Z") } } : {}) },
-    select: { id: true, propriedadeId: true, nomeProdutoAplicado: true, status: true, data: true, aplicadaEm: true, precisaoTemporal: true, carenciaLeiteHoras: true, carenciaCarneHoras: true, estadoCarenciaLeite: true, estadoCarenciaCarne: true, aptidaoCarenciaSnapshot: true, consumoMantido: true, administracaoMantida: true } });
+    select: { id: true, propriedadeId: true, nomeProdutoAplicado: true, status: true, ...camposPrazo } });
   const animal = await tx.animal.findUnique({ where: { id: animalId }, select: { sexo: true, destinos: { where: dataReferencia ? { desde: { lte: new Date(dataReferencia + "T00:00:00Z") }, OR: [{ ate: null }, { ate: { gt: new Date(dataReferencia + "T00:00:00Z") } }] } : { ate: null }, take: 1 } } });
   if (!animal) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
-  const revisarLeite = animal?.sexo === "F" && animal.destinos[0]?.aptidao === "LEITE" && aplicacoes.some((a) => a.estadoCarenciaLeite === "NAO_APLICAVEL" && a.aptidaoCarenciaSnapshot !== "LEITE");
-  const revisarAdministracao = aplicacoes.some(a => a.consumoMantido && a.administracaoMantida == null);
-  return {
-    aplicacoes,
-    carencias: {
-      leite: revisarLeite || revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "LEITE"),
-      carne: revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "CARNE"),
-      revisaoLeitePendente: revisarLeite || revisarAdministracao,
-      revisaoAdministracaoPendente: revisarAdministracao,
-    },
-  };
+  return { aplicacoes, carencias: carenciasDasDoses(animal, aplicacoes) };
 }
 
 export async function anularAplicacao(id: string, propriedadeId: number, motivo: string, usuarioId: number | null, destinoConsumo?: "DEVOLVER_ESTOQUE" | "MANTER_CONSUMO", administracaoMantida?: boolean | null) {

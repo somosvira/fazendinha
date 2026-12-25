@@ -157,11 +157,33 @@ describe("busca e atualização da Sanidade", () => {
     expect(tabela.queryByRole("button", { name: /Mais ações/ })).toBeNull();
   });
 
+  it("usa o total de vigentes e solicita o filtro antes de paginar as carências", async () => {
+    const registros = ["BR001", "BR051"].map(brinco => ({
+      animal: { id: brinco, brinco, nome: null },
+      leite: { estado: "CONHECIDO", ate: "2099-01-01T00:00:00Z" }, carne: { estado: "NENHUMA" },
+    }));
+    mocks.req.mockImplementation(async (caminho: string) => {
+      if (!caminho.startsWith("/carencias?")) return [];
+      const q = new URLSearchParams(caminho.split("?")[1]);
+      const filtrado = q.get("situacao") === "CARÊNCIA_VIGENTE" && q.get("paginado") === "true";
+      return { total: filtrado ? 2 : 52, vigentes: 2, itens: filtrado ? registros : registros.slice(0, 1) };
+    });
+    window.history.replaceState(null, "", "/pecuaria/sanidade?aba=exames");
+    render(<Sanidade podeLancar={false} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Carências (2)" }));
+    await screen.findByText(/BR001/);
+    const dialogo = await abrirFiltrosConsulta();
+    await alterarControle(within(dialogo).getByRole("combobox", { name: "Filtrar por situação" }), { target: { value: "CARÊNCIA_VIGENTE" } });
+    await aplicarFiltrosConsulta();
+    expect(await screen.findByText(/BR051/)).toBeTruthy();
+    expect(screen.getByText(/BR001/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Carências (2)" })).toBeTruthy();
+  });
   it("mantém carências desconhecidas e revisão de finalidade explícitas na tabela", async () => {
-    mocks.req.mockImplementation((caminho: string) => Promise.resolve(caminho.startsWith("/carencias?") ? [
+    mocks.req.mockImplementation((caminho: string) => Promise.resolve(caminho.startsWith("/carencias?") ? { total: 2, vigentes: 0, itens: [
       { animal: { id: "um", brinco: "DEV-001", nome: "Aurora" }, leite: { estado: "NAO_INFORMADO" }, carne: { estado: "NAO_APLICAVEL" } },
       { animal: { id: "dois", brinco: "DEV-002", nome: "Brisa" }, leite: { estado: "CONHECIDO", ate: "2026-09-01T10:00:00Z", prazoZero: true }, carne: { estado: "NENHUMA" }, revisaoLeitePendente: true },
-    ] : []));
+    ] } : []));
     window.history.replaceState(null, "", "/pecuaria/sanidade?visualTarefas=tabela&visualOcorrencias=tabela&aba=carencias");
     render(<Sanidade podeLancar={false} />);
     const tabela = within(await screen.findByRole("table", { name: "Carências sanitárias" }));
