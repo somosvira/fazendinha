@@ -200,6 +200,10 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
     const d = item.modelo && selecionada ? definicaoModelo(item.modelo, selecionada) : item.def;
     return { d: d.dias && !item.emissao ? { ...d, ...periodo(d.dias) } : d, erro: undefined, revisar: false };
   }, [c, item, criando, locationRevision]);
+  useEffect(() => {
+    // Se o link ou o catálogo falhar, o editor não monta para liberar o trilho.
+    if (criando && (erro || inicial?.erro)) onEdicao?.(false);
+  }, [criando, erro, inicial?.erro, onEdicao]);
   const favoritar = (k: string) => {
     const a = favoritos.includes(k) ? favoritos.filter((x) => x !== k) : [...favoritos, k];
     F(a);

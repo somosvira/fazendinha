@@ -61,6 +61,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); setPropriedadeAtiva(null); });
 
 describe("App — sítio e histórico da central de relatórios", () => {
+  it("abre o relatório novo com menu recolhido já no carregamento e respeita a expansão antes de montar o editor", async () => {
+    localStorage.setItem("side-collapsed", "0");
+    window.history.replaceState(null, "", "/relatorios/novo?fonte=animais");
+    render(<App />);
+    fireEvent.click(screen.getByText("Expandir menu"));
+    fireEvent.click(await screen.findByText("Começar edição"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    expect(localStorage.getItem("side-collapsed")).toBe("0");
+
+    act(() => navegarPara("/relatorios"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    act(() => navegarPara("/relatorios/novo"));
+    expect(screen.getByText("Expandir menu")).toBeTruthy();
+    fireEvent.click(screen.getByText("Encerrar edição"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    act(() => navegarPara("/relatorios/novo?fonte=leite"));
+    expect(screen.getByText("Expandir menu")).toBeTruthy();
+    act(() => navegarPara("/relatorios"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    expect(localStorage.getItem("side-collapsed")).toBe("0");
+  });
+
   it.each(["0", "1"])("recolhe o menu durante a edição e restaura a preferência %s", async preferencia => {
     localStorage.setItem("side-collapsed", preferencia);
     window.history.replaceState(null, "", "/relatorios/modelos/1004");

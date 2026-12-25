@@ -207,14 +207,21 @@ export function App() {
   const [preferenciaColapso, setPreferenciaColapso] = useState<boolean>(() => {
     try { return localStorage.getItem("side-collapsed") === "1"; } catch { return false; }
   });
-  // A edição começa com o trilho recolhido. Expandir durante a edição não
-  // altera a preferência que volta a valer ao sair do editor.
-  const [colapsoEditor, setColapsoEditor] = useState<boolean | null>(null);
-  const setEditandoRelatorio = useCallback((ativo: boolean) => setColapsoEditor(ativo ? true : null), []);
+  // Na criação, reserve o trilho desde o primeiro quadro, antes de carregar
+  // catálogo e editor. Uma expansão manual vale só para esta navegação.
+  const [menuEditor, setMenuEditor] = useState<{ revisao: number; recolhido: boolean | null }>();
+  const criandoRelatorio = tab === "relatorios" && /^\/relatorios\/novo\/?$/.test(window.location.pathname);
+  const colapsoEditor = menuEditor?.revisao === locationRevision ? menuEditor.recolhido : criandoRelatorio ? true : null;
+  const setEditandoRelatorio = useCallback((ativo: boolean) => {
+    setMenuEditor(atual => {
+      if (ativo && atual?.revisao === locationRevision && atual.recolhido != null) return atual;
+      return { revisao: locationRevision, recolhido: ativo ? true : null };
+    });
+  }, [locationRevision]);
   const temporario = tab === "relatorios" && colapsoEditor != null;
   const sideColapsada = temporario ? colapsoEditor : preferenciaColapso;
   const toggleSidebar = () => {
-    if (temporario) { setColapsoEditor(!sideColapsada); return; }
+    if (temporario) { setMenuEditor({ revisao: locationRevision, recolhido: !sideColapsada }); return; }
     setPreferenciaColapso(!sideColapsada);
     try { localStorage.setItem("side-collapsed", sideColapsada ? "0" : "1"); } catch { /* noop */ }
   };

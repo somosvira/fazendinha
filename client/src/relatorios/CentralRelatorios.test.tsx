@@ -820,6 +820,16 @@ describe("Central de relatórios", () => {
     },
   );
 
+  it("libera o menu temporário se a fonte do novo relatório não puder ser aberta", async () => {
+    const onEdicao = vi.fn();
+    history.replaceState(null, "", "/relatorios/novo?fonte=indisponivel");
+    setPropriedadeAtiva(7);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(catalogo)));
+    render(<CentralRelatorios propriedadeId={7} usuario={usuario} locationRevision={0} onEdicao={onEdicao} />);
+    await screen.findByRole("heading", { name: "Esta fonte não está disponível para o seu acesso." });
+    expect(onEdicao).toHaveBeenCalledWith(false);
+  });
+
   it.each([
     [
       "/relatorios/novo?fonte=animais&campo=salario",
