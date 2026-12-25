@@ -480,7 +480,7 @@ export async function anularAplicacaoTx(tx: Prisma.TransactionClient, id: string
     const salva = await tx.aplicacaoProduto.update({ where: { id }, data: { status: "ANULADO", ...(atual.consumoOriginalId ? { consumoOriginalId: null } : {}), motivoAnulacao: motivo, anuladoEm: new Date(), consumoMantido: destino === "MANTER_CONSUMO", administracaoMantida: destino === "MANTER_CONSUMO" ? administracaoMantida ?? null : null } });
     await revisarAplicacaoAnuladaTx(tx, id, motivo, usuarioId);
     await marcarRegularizacaoFatoTx(tx, { fatoTipo: "APLICACAO", fatoId: id, destinoConsumo: destino === "SOMENTE_EVIDENCIA" ? null : destino, motivo, usuarioId });
-    await auditar(tx, { entidade: "AplicacaoProduto", entidadeId: id, animalId: existente.animalId, acao: "ANULACAO", usuarioId,
+    await auditar(tx, { entidade: "AplicacaoProduto", entidadeId: id, animalId: existente.animalId, propriedadeId, acao: "ANULACAO", usuarioId,
       antes: existente, depois: { status: salva.status, motivo, destinoConsumo: atual.consumoOriginalId ? null : destino, consumoMantido: salva.consumoMantido, administracaoMantida: salva.administracaoMantida } });
     await reconciliarAlertasReprodutivosAnimalTx(tx,existente.animalId,usuarioId);
     return salva;

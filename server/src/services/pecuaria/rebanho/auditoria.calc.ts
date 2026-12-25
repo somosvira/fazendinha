@@ -206,6 +206,46 @@ const CAMPOS_POR_ENTIDADE: Record<string, Record<string, CampoConfig>> = {
   },
 };
 
+// Campos operacionais gravados no sítio do fato. As chaves antigas permanecem
+// no mapa acima para o histórico anterior à mudança dos modelos.
+const estadoPrazo = enumRotulo({ INFORMADO: "Informado", NAO_INFORMADO: "Não informado", NAO_APLICAVEL: "Não aplicável" });
+const CAMPOS_DO_SITIO: Record<string, Record<string, CampoConfig>> = {
+  OcorrenciaSanitaria: {
+    inicio: { rotulo: "Início", formatar: data }, fim: { rotulo: "Fim", formatar: data },
+    doencaNomeSnapshot: { rotulo: "Doença" },
+  },
+  AplicacaoProduto: {
+    nomeProdutoAplicado: { rotulo: "Produto aplicado" }, dose: { rotulo: "Dose", formatar: numero }, unidadeDose: { rotulo: "Unidade da dose" },
+    origemInsumo: { rotulo: "Origem do medicamento", formatar: enumRotulo({
+      BAIXA_ESTOQUE: "Estoque", COMPRA_CONSUMO_DIRETO: "Compra direta",
+      INCLUSO_SERVICO: "Incluído em serviço", SEM_ORIGEM_JUSTIFICADA: "Origem não localizada",
+    }) },
+    estadoCarenciaLeite: { rotulo: "Prazo para leite", formatar: estadoPrazo },
+    estadoCarenciaCarne: { rotulo: "Prazo para abate", formatar: estadoPrazo },
+    carenciaLeiteHoras: { rotulo: "Carência do leite (h)", formatar: numero },
+    carenciaCarneHoras: { rotulo: "Carência para abate (h)", formatar: numero },
+    consumoMantido: { rotulo: "Consumo mantido", formatar: booleano },
+    administracaoMantida: { rotulo: "Administração mantida no registro original", formatar: booleano },
+  },
+  PartoAnimal: {
+    retencaoPlacenta: { rotulo: "Retenção de placenta", formatar: booleano },
+    grauRetencaoPlacenta: { rotulo: "Grau da retenção de placenta", formatar: numero },
+    assistenciaDescricao: { rotulo: "Assistência prestada" },
+  },
+  LactacaoAnimal: {
+    encerradaEm: { rotulo: "Encerramento", formatar: data },
+    inicioHorario: { rotulo: "Horário de início" }, encerramentoHorario: { rotulo: "Horário de encerramento" },
+  },
+  AfericaoReferenciaLeite: {
+    dataOperacional: { rotulo: "Data da aferição", formatar: data }, litros: { rotulo: "Volume (L)", formatar: numero },
+    motivoAnulacao: { rotulo: "Motivo da anulação" },
+  },
+  RestricaoReprodutiva: {
+    tipo: { rotulo: "Restrição", formatar: enumRotulo({ TEMPORARIA: "Temporária", PERMANENTE: "Permanente", DESCARTE: "Descarte reprodutivo" }) },
+    ate: { rotulo: "Até", formatar: data },
+  },
+};
+
 function valorFormatado(config: CampoConfig, v: unknown): string | null {
   if (v === undefined || v === null) return null;
   // Snapshots são JSON de origem variável. Um campo escalar conhecido nunca
@@ -227,9 +267,10 @@ function comoRegistro(v: unknown): Record<string, unknown> | null {
  * Entidade sem mapa configurado (ex.: `Movimentacao`, `ComposicaoRacial`) devolve `[]` — o
  * resumo textual (`resumoAuditoria`) já cobre esses casos.
  */
-export function diferencas(entidade: string, antes: unknown, depois: unknown, nomesRacas: Record<string, string> = {}, verValores = false): CampoAlteracao[] {
+export function diferencas(entidade: string, antes: unknown, depois: unknown, nomesRacas: Record<string, string> = {}, verValores = false, mesmoSitio = false): CampoAlteracao[] {
   // A renomeação da tabela não reescreve snapshots nem entidades já auditadas.
-  const campos = CAMPOS_POR_ENTIDADE[entidade === "DestinoAnimal" ? "FinalidadeAnimal" : entidade];
+  const comuns = CAMPOS_POR_ENTIDADE[entidade === "DestinoAnimal" ? "FinalidadeAnimal" : entidade];
+  const campos = mesmoSitio && CAMPOS_DO_SITIO[entidade] ? { ...comuns, ...CAMPOS_DO_SITIO[entidade] } : comuns;
   if (!campos) return [];
   const registroAntes = comoRegistro(antes);
   const registroDepois = comoRegistro(depois);
