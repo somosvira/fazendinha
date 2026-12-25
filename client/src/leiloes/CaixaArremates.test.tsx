@@ -87,9 +87,9 @@ describe("NossosDocumentosDialog", () => {
     expect(onFechar).toHaveBeenCalled();
   });
 
-  it("número que não é CPF nem CNPJ bloqueia o salvar", async () => {
+  it.each(["123", "...", "texto", "123.456.789-09abc"])("entrada inválida %s bloqueia o salvar", async (value) => {
     render(<NossosDocumentosDialog ler={vi.fn().mockResolvedValue({ documentosComprador: [] })} salvar={vi.fn()} onFechar={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText("CPF ou CNPJ 1"), { target: { value: "123" } });
+    fireEvent.change(await screen.findByLabelText("CPF ou CNPJ 1"), { target: { value } });
     expect((screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Use CPF (11 dígitos) ou CNPJ (14 dígitos).")).toBeTruthy();
   });

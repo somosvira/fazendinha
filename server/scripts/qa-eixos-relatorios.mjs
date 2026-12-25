@@ -258,6 +258,13 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
     await dialogo.getByLabel("Participação de " + socioA.nome).fill("20");
     await dialogo.getByLabel("Participação de " + socioB.nome).fill("30");
     await dialogo.getByRole("textbox", { name: /^Motivo/ }).fill("Transferência parcial entre os sócios " + marca);
+    const vigencia = dialogo.getByLabel("Vale a partir de", { exact: true });
+    const dataInicial = await vigencia.inputValue();
+    await vigencia.fill("31/02/2026");
+    await botao(dialogo, "Salvar nova composição").click();
+    assert.ok(await vigencia.evaluate(campo => !campo.validity.valid));
+    assert.equal(await prisma.composicaoCondominio.count({ where: { condominioId: recibo.condominioId } }), 1);
+    await vigencia.fill(dataInicial);
     await gravar(page, "/api/leiloes/condominios/" + recibo.condominioId + "/composicoes",
       () => botao(dialogo, "Salvar nova composição").click());
     await noCelular(page, async () => {
@@ -318,8 +325,10 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
       const entrada = await abrirConfiguracao();
       if (originais.length) await botao(entrada, "+ Adicionar CPF ou CNPJ").click();
       const campo = entrada.getByLabel(identificador, { exact: true });
-      await campo.fill("123");
-      assert.ok(await botao(entrada, "Salvar").isDisabled());
+      for (const invalido of ["123", "texto"]) {
+        await campo.fill(invalido);
+        assert.ok(await botao(entrada, "Salvar").isDisabled());
+      }
       await campo.fill(documento);
       await salvar(entrada);
       const atualizado = await consultar();

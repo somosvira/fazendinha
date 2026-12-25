@@ -216,8 +216,10 @@ export async function lerConfiguracao() {
 }
 
 export async function salvarConfiguracao(input: { documentosComprador: string[] }, usuarioId: number | null) {
-  const documentos = [...new Set(input.documentosComprador.map(somenteDigitos).filter(Boolean))];
-  if (documentos.some((d) => d.length !== 11 && d.length !== 14)) throw new LeiloesError("VALIDACAO", "Informe CPF (11 dígitos) ou CNPJ (14 dígitos)", "documentosComprador");
+  const preenchidos = input.documentosComprador.filter((l) => l.trim());
+  const documentos = [...new Set(preenchidos.map(somenteDigitos))];
+  if (preenchidos.some((l) => /[^\d\s./-]/.test(l)) || documentos.some((d) => d.length !== 11 && d.length !== 14))
+    throw new LeiloesError("VALIDACAO", "Informe CPF (11 dígitos) ou CNPJ (14 dígitos)", "documentosComprador");
   if (documentos.length > 20) throw new LeiloesError("VALIDACAO", "Cadastre até 20 documentos", "documentosComprador");
   const config = await prisma.configuracaoLeiloes.upsert({
     where: { id: 1 },

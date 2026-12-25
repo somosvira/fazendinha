@@ -61,7 +61,7 @@ export function AjustarPercentuaisDialog({ condominio, parceiros, ajustar = ajus
 
   const disponiveis = (atual: string) => parceiros.filter((p) => p.id === atual || !linhas.some((l) => l.parceiroId === p.id));
   return <DialogFinanceiro titulo="Ajustar percentuais" eyebrow={`${condominio.animal.nome} · a nossa parte (${formatarPct(nossa.percentual)}) fica como está`} onClose={onFechar} largura="ampla">
-    <div className="grid gap-4 p-5">
+    <form className="grid gap-4 p-5" onSubmit={(e) => { e.preventDefault(); if (podeSalvar) void salvar(); }}>
       <p className="rounded-lg bg-[var(--campo-info-claro,#e4efff)] p-3 text-sm text-[var(--campo-info,#245e87)]">Use para registrar um acerto entre os sócios, como uma cota que trocou de dono. A nossa parte não muda aqui, porque isso gera lançamento financeiro. A venda e a compra de cota terão um fluxo próprio.</p>
       <table className="lei-socios" aria-label="Novos percentuais">
         <thead><tr><th>Sócio</th><th>Participação</th><th className="text-right">Antes</th><th><span className="sr-only">Ações</span></th></tr></thead>
@@ -82,14 +82,14 @@ export function AjustarPercentuaisDialog({ condominio, parceiros, ajustar = ajus
         <span role="status" className={`ml-auto text-sm font-semibold ${situacao.fecha ? "text-primary" : "text-destructive"}`}>{situacao.fecha ? "Soma 100% ✓" : `Soma ${pct(situacao.soma)} · ${situacao.soma < UM_INTEIRO ? "faltam" : "sobram"} ${pct(situacao.soma < UM_INTEIRO ? UM_INTEIRO - situacao.soma : situacao.soma - UM_INTEIRO)}`}</span>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-sm font-medium">Vale a partir de *<DatePicker aria-label="Vale a partir de" className="mt-1.5" value={vigenteDesde} min={condominio.vigenteDesde ?? undefined} onChange={setVigenteDesde} /></label>
-        <label className="text-sm font-medium sm:col-span-2">Motivo *<Input className={CAMPO} placeholder="Ex.: João vendeu 10% para Marcos" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
+        <label className="text-sm font-medium">Vale a partir de *<DatePicker required aria-label="Vale a partir de" className="mt-1.5" value={vigenteDesde} min={condominio.vigenteDesde ?? undefined} onChange={setVigenteDesde} /></label>
+        <label className="text-sm font-medium sm:col-span-2">Motivo *<Input className={CAMPO} maxLength={500} placeholder="Ex.: João vendeu 10% para Marcos" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
       </div>
       <ErrorBox erro={erro} />
       <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
         <Button type="button" secondary onClick={onFechar}>Cancelar</Button>
-        <Button type="button" disabled={!podeSalvar} onClick={() => void salvar()}>{salvando ? "Salvando…" : "Salvar nova composição"}</Button>
+        <Button type="submit" disabled={!podeSalvar}>{salvando ? "Salvando…" : "Salvar nova composição"}</Button>
       </div>
-    </div>
+    </form>
   </DialogFinanceiro>;
 }

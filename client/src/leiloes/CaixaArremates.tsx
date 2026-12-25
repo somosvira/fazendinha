@@ -81,8 +81,9 @@ export function NossosDocumentosDialog({ ler = lerConfiguracaoLeiloes, salvar = 
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   useEffect(() => { ler().then((c) => setLinhas(c.documentosComprador.length ? c.documentosComprador.map(formatar) : [""])).catch(() => setErro("Não foi possível carregar a configuração.")); }, [ler]);
-  const preenchidas = (linhas ?? []).map(digitos).filter(Boolean);
-  const invalido = preenchidas.some((d) => d.length !== 11 && d.length !== 14);
+  const documentos = (linhas ?? []).filter((l) => l.trim());
+  const preenchidas = documentos.map(digitos);
+  const invalido = documentos.some((l) => /[^\d\s./-]/.test(l)) || preenchidas.some((d) => d.length !== 11 && d.length !== 14);
   async function confirmar() {
     setErro(null); setSalvando(true);
     try { await salvar([...new Set(preenchidas)]); onFechar(); }

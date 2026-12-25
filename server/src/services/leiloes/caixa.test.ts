@@ -208,6 +208,10 @@ describe("salvarConfiguracao", () => {
   it("guarda só dígitos, sem repetir, e recusa documento que não é CPF nem CNPJ", async () => {
     const r = await salvarConfiguracao({ documentosComprador: ["123.456.789-09", "12345678909", "22.333.444/0001-55"] }, 7);
     expect(r.documentosComprador).toEqual(["12345678909", "22333444000155"]);
-    await expect(salvarConfiguracao({ documentosComprador: ["123"] }, 7)).rejects.toMatchObject({ code: "VALIDACAO" });
+    for (const documento of ["123", "...", "texto", "123.456.789-09abc"]) {
+      await expect(salvarConfiguracao({ documentosComprador: [documento] }, 7)).rejects.toMatchObject({ code: "VALIDACAO" });
+      expect(banco.estado.config?.documentosComprador).toEqual(r.documentosComprador);
+    }
+    await expect(salvarConfiguracao({ documentosComprador: [] }, 7)).resolves.toEqual({ documentosComprador: [] });
   });
 });

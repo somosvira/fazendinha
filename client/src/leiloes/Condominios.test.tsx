@@ -101,6 +101,24 @@ describe("AjustarPercentuaisDialog", () => {
     expect(ajustar.mock.calls[0][1].propriedadeId).toBe(1);
   });
 
+  it("não salva a data anterior quando o usuário digita uma data inválida", async () => {
+    const ajustar = vi.fn().mockResolvedValue(c);
+    render(<AjustarPercentuaisDialog condominio={c} parceiros={parceiros} ajustar={ajustar} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Participação de Serra Azul"), { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText("Participação de Três Rios"), { target: { value: "35" } });
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Acerto entre os sócios" } });
+    const data = screen.getByLabelText("Vale a partir de");
+    const salvar = screen.getByRole("button", { name: "Salvar nova composição" });
+    for (const value of ["31/02/2026", "01/05/2026", ""]) {
+      fireEvent.change(data, { target: { value } });
+      fireEvent.click(salvar);
+      expect(ajustar).not.toHaveBeenCalled();
+    }
+    fireEvent.change(data, { target: { value: "15/05/2026" } });
+    fireEvent.click(salvar);
+    await waitFor(() => expect(ajustar).toHaveBeenCalledWith("1", expect.objectContaining({ vigenteDesde: "2026-05-15" })));
+  });
+
   it("mantém dez casas dos sócios não editados e não cria versão só por arredondamento", async () => {
     const fracionado = cond("1", "Aurora", "SITIO", { nossaParte: "20", socios: [
       { nome: "Nós", parceiroId: null, percentual: "20", propria: true },
