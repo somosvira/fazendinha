@@ -34,7 +34,29 @@ describe("filtros operacionais antes da paginação", () => {
   it("busca carências por brinco/nome, lote e sítio na seleção dos animais", async () => {
     const filtro = consultaSanitariaSchema.parse({ buscaAnimal: "GV3", loteId: "00000000-0000-4000-8000-000000000001", pagina: "3" });
     await listarCarencias(2, filtro);
-    expect(mocks.animais).toHaveBeenCalledWith(expect.objectContaining({ skip: 100, take: 50, where: expect.objectContaining({ OR: expect.arrayContaining([{ brinco: { contains: "GV3", mode: "insensitive" } }]), localizacoes: { some: { propriedadeId: 2, ate: null } }, aplicacaoProdutos: { some: expect.objectContaining({ animal: expect.objectContaining({ localizacoes: expect.any(Object) }) }) } }) }));
+    expect(mocks.animais).toHaveBeenCalledWith(expect.objectContaining({ take: 500, where: expect.objectContaining({ OR: expect.arrayContaining([{ brinco: { contains: "GV3", mode: "insensitive" } }]), localizacoes: { some: { propriedadeId: 2, ate: null } }, aplicacaoProdutos: { some: expect.objectContaining({ animal: expect.objectContaining({ localizacoes: expect.any(Object) }) }) } }) }));
+  });
+  it("apura a vigência do rebanho inteiro antes de recortar a página, sem consulta por animal", async () => {
+    const dose = { aplicadaEm: new Date("2026-01-01"), data: new Date("2026-01-01"), precisaoTemporal: "HORA",
+      estadoCarenciaLeite: "INFORMADO", estadoCarenciaCarne: "INFORMADO", carenciaLeiteHoras: 0, carenciaCarneHoras: 0 };
+    const animais = Array.from({ length: 502 }, (_, i) => ({
+      id: String(i + 1), brinco: String(i + 1).padStart(3, "0"), nome: null,
+      sexo: "F", destinos: [{ aptidao: "LEITE" }],
+      aplicacaoProdutos: [
+        i === 501 ? { ...dose, consumoMantido: true, administracaoMantida: null }
+          : i === 0 || i === 50 || i === 500 ? { ...dose, aplicadaEm: new Date(), carenciaLeiteHoras: 24 } : dose,
+      ],
+    }));
+    mocks.animais.mockImplementation(async ({ cursor, take }) => animais.slice(Number(cursor?.id ?? 0), Number(cursor?.id ?? 0) + take));
+    const consultar = (situacao: string, pagina = 1) => listarCarencias(2, consultaSanitariaSchema.parse({ situacao, pagina, paginado: "true", porPagina: 2 }));
+    expect(await consultar("CARÊNCIA_VIGENTE")).toMatchObject({ total: 3, vigentes: 3, itens: [{ animal: { id: "1" } }, { animal: { id: "51" } }] });
+    expect(mocks.animais).toHaveBeenCalledTimes(2);
+    expect(mocks.animais.mock.calls[0][0].where.aplicacaoProdutos.some).not.toHaveProperty("status");
+    expect(mocks.animais.mock.calls[0][0].select.aplicacaoProdutos.where.OR).toContainEqual({ consumoMantido: true, OR: [{ administracaoMantida: true }, { administracaoMantida: null }] });
+    expect(await consultar("CARÊNCIA_VIGENTE", 2)).toMatchObject({ total: 3, itens: [{ animal: { id: "501" } }] });
+    expect(await consultar("CARÊNCIA_DESCONHECIDA")).toMatchObject({ total: 1, itens: [{ animal: { id: "502" }, revisaoAdministracaoPendente: true }] });
+    expect(mocks.animal).not.toHaveBeenCalled();
+    expect(mocks.aplicacoes).not.toHaveBeenCalled();
   });
   it("consulta a carência e aptidão histórica na data da baixa", async () => {
     await carenciaAnimal("animal", 2, "2026-10-06");

@@ -1,3 +1,4 @@
+import { comEvidenciaAdministracao } from "./sanidade/evidencia.js";
 import { Prisma } from "@prisma/client";
 import { consultarOrigensGeraisTx } from "./leite/origens-gerais.js";
 import { resolverFinalidadeLeite } from "./leite/finalidade.calc.js";
@@ -90,7 +91,10 @@ export async function conferirFatosNaBaixa(
 ) {
   const fatos = await Promise.all([
     tx.tentativaReprodutiva.count({
-      where: { animalId, status: "VALIDO", data: { gt: data } },
+      where: {
+        status: "VALIDO", data: { gt: data },
+        OR: [{ animalId }, { tipo: "COBERTURA", touroId: animalId }],
+      },
     }),
     tx.avaliacaoReprodutiva.count({
       where: { animalId, status: "VALIDO", data: { gt: data } },
@@ -118,7 +122,7 @@ export async function conferirFatosNaBaixa(
       },
     }),
     tx.aplicacaoProduto.count({
-      where: { animalId, status: "VALIDO", data: { gt: data } },
+      where: { animalId, ...comEvidenciaAdministracao, data: { gt: data } },
     }),
     tx.exameAnimal.count({
       where: { animalId, status: "VALIDO", data: { gt: data } },
@@ -148,7 +152,7 @@ export async function conferirFatosNaBaixa(
   if (fatos.some(Boolean))
     throw new RebanhoError(
       "CONFLITO",
-      "A baixa antecede fatos sanitários ou de manejo; revise-os antes",
+      "A baixa antecede fatos sanitários, reprodutivos ou de manejo; revise-os antes",
       "data",
     );
 }
@@ -177,7 +181,7 @@ export async function conferirHistoricoDosFatos(
         select: { animalId: true, data: true, localizacaoFechadaId: true },
       }),
       tx.aplicacaoProduto.findMany({
-        where,
+        where: { animalId: where.animalId, ...comEvidenciaAdministracao },
         select: {
           animalId: true,
           propriedadeId: true,
@@ -228,6 +232,7 @@ export async function conferirHistoricoDosFatos(
     ]);
   const [
     tentativas,
+    coberturas,
     avaliacoes,
     partos,
     iniciais,
@@ -236,6 +241,11 @@ export async function conferirHistoricoDosFatos(
     lactacoes,
   ] = await Promise.all([
     tx.tentativaReprodutiva.findMany({ where }),
+    // Só na monta natural o reprodutor deve estar presente no sítio na data do fato.
+    tx.tentativaReprodutiva.findMany({
+      where: { touroId: { in: animalIds }, tipo: "COBERTURA", status: "VALIDO" },
+      select: { touroId: true, data: true, propriedadeId: true, origem: true },
+    }),
     tx.avaliacaoReprodutiva.findMany({ where }),
     tx.partoAnimal.findMany({ where }),
     tx.situacaoInicialReprodutiva.findMany({ where }),
@@ -313,7 +323,10 @@ export async function conferirHistoricoDosFatos(
           baixas.some(b => b.animalId === origem.animalId && b.localizacaoFechadaId === l.id && b.data.getTime() === origem.data.getTime())))))
       throw new RebanhoError("CONFLITO", "A alteração retira a localização comprovada de uma origem geral; regularize a entrada antes");
   }
+  if (coberturas.some(c => c.touroId && porId.get(c.touroId)?.sexo !== "M"))
+    throw new RebanhoError("CONFLITO", "O reprodutor de uma cobertura válida não pode mudar para fêmea", "sexo");
   const fatos = [
+    ...coberturas.map(c => ({ ...c, animalId: c.touroId! })),
     ...origensGerais.map(p => ({ ...p, origem: "MANUAL" })),
     ...destinosLeite.map(p => ({ animalId: p.animalId, propriedadeId: p.destino.propriedadeId, data: p.destino.data, origem: "MANUAL" })),
     ...afericoesFicha.map(p => ({ ...p, data: p.dataOperacional, origem: "MANUAL" })),
@@ -388,7 +401,7 @@ export async function conferirCadastroIndevidoSemFatosTx(
   animalId: string,
 ) {
   const fatos = await Promise.all([
-    tx.tentativaReprodutiva.count({ where: { animalId } }),
+    tx.tentativaReprodutiva.count({ where: { OR: [{ animalId }, { tipo: "COBERTURA", touroId: animalId }] } }),
     tx.avaliacaoReprodutiva.count({ where: { animalId } }),
     tx.partoAnimal.count({ where: { animalId } }),
     tx.criaParto.count({ where: { animalId } }),

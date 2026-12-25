@@ -1,3 +1,4 @@
+import { restricoesNaBaixa } from "../sanidade/carencia.calc.js";
 import { criarPartoTx } from "../reproducao/registros.js";
 import { partoAmpliadoSchema } from "../reproducao/partos.schemas.js";
 import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
@@ -1513,7 +1514,10 @@ export async function mudarDestino(input: MudarDestinoInput & { animalId: string
 // ---------- desfazer (localização / destino) ----------
 
 /** Converte MovimentacaoError de planejarDesfazer em RebanhoError (422). */
-function planejarDesfazerOuFalha(linhas: Array<{ id: string; desde: Date; ate: Date | null; criadoEm: Date }>) {
+function planejarDesfazerOuFalha(linhas: Array<{ id: string; desde: Date; ate: Date | null; criadoEm: Date }>, linhaId: string) {
+  // A confirmação refere-se à linha exibida na ficha, inclusive em reenvios após perda da resposta.
+  if (linhas.find(l => l.ate === null)?.id !== linhaId)
+    throw new RebanhoError("CONFLITO", "O histórico mudou. Atualize a ficha e confira a última alteração antes de desfazer.");
   try {
     return planejarDesfazer(linhas);
   } catch (e) {
@@ -1522,16 +1526,14 @@ function planejarDesfazerOuFalha(linhas: Array<{ id: string; desde: Date; ate: D
   }
 }
 
-export async function desfazerLocalizacao(animalId: string, usuarioId: number | null, escopo: number | null = null): Promise<AnimalResumo> {
-  await exigirNoEscopo(prisma, animalId, escopo);
-
+export async function desfazerLocalizacao(animalId: string, linhaId: string, usuarioId: number | null, escopo: number | null = null): Promise<AnimalResumo> {
   await transacaoPecuaria(async (tx) => {
     await travarAnimais(tx, [animalId]);
-    const animal = await exigirAnimal(tx, animalId);
+    const animal = await exigirNoEscopo(tx, animalId, escopo);
     await exigirAnimalAtivo(tx, animalId);
 
     const linhas = await tx.localizacaoAnimal.findMany({ where: { animalId }, orderBy: [{ desde: "desc" }, { criadoEm: "desc" }] });
-    const plano = planejarDesfazerOuFalha(linhas.map((l) => ({ id: l.id, desde: l.desde, ate: l.ate, criadoEm: l.criadoEm })));
+    const plano = planejarDesfazerOuFalha(linhas, linhaId);
 
     // só baixa ativa protege a linha; a estornada perde o vínculo (FK ON DELETE SET NULL)
     const referenciada = await tx.baixaAnimal.findFirst({ where: { localizacaoFechadaId: plano.remover.id, estornadaEm: null } });
@@ -1681,15 +1683,14 @@ export async function desfazerMovimentacao(id: string, motivo: string, usuarioId
   });
 }
 
-export async function desfazerDestino(animalId: string, usuarioId: number | null, escopo: number | null = null): Promise<AnimalResumo> {
-  await exigirNoEscopo(prisma, animalId, escopo);
-
+export async function desfazerDestino(animalId: string, linhaId: string, usuarioId: number | null, escopo: number | null = null): Promise<AnimalResumo> {
   await transacaoPecuaria(async (tx) => {
     await travarAnimais(tx, [animalId]);
+    await exigirNoEscopo(tx, animalId, escopo);
     await exigirAnimalAtivo(tx, animalId);
 
     const linhas = await tx.finalidadeAnimal.findMany({ where: { animalId }, orderBy: [{ desde: "desc" }, { criadoEm: "desc" }] });
-    const plano = planejarDesfazerOuFalha(linhas.map((l) => ({ id: l.id, desde: l.desde, ate: l.ate, criadoEm: l.criadoEm })));
+    const plano = planejarDesfazerOuFalha(linhas, linhaId);
 
     // só baixa ativa protege a linha; a estornada perde o vínculo (FK ON DELETE SET NULL)
     const referenciada = await tx.baixaAnimal.findFirst({ where: { destinoFechadoId: plano.remover.id, estornadaEm: null } });
@@ -1748,8 +1749,7 @@ export async function registrarBaixaTx(
     const compra = await tx.itemOperacao.findFirst({ where: { animalId, operacao: { tipo: "COMPRA_ANIMAIS", status: "CONFIRMADA" } }, select: { operacao: { select: { numero: true } } } });
     if (compra) throw new RebanhoError("CONFLITO", `Animal da compra #${compra.operacao.numero}: estorne a compra ou registre a devolução no Financeiro.`, "tipo");
   }
-  const fimDia = new Date(`${input.data}T00:00:00-03:00`);
-  const restricoes = [carencias.leite, carencias.carne].filter((p) => p.estado === "NAO_INFORMADO" || (p.estado === "CONHECIDO" && p.ate > fimDia));
+  const restricoes = restricoesNaBaixa(carencias, input.data);
   if (["VENDA", "ABATE", "NAO_DETERMINADO"].includes(input.tipo) && restricoes.length && (!input.cienciaSanitaria || !input.justificativaSanitaria?.trim())) throw new RebanhoError("VALIDACAO", "Há carência vigente ou desconhecida. Confirme ciência e justifique a baixa", "justificativaSanitaria");
   const animal = await exigirAnimal(tx, animalId);
   const [ativa, localAberta, destAberto, ultimaPesagem] = await Promise.all([

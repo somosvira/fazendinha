@@ -65,6 +65,9 @@ import {
 } from "./FormAplicacaoServico";
 import { EsqueletoLista } from "../../../components/Esqueleto";
 
+type LinhaCarencia = CarenciaAnimal & { animal: { id: string; brinco: string; nome: string | null } };
+type PaginaCarencias = PaginaSanitaria<LinhaCarencia> & { vigentes: number; proximaExpiracao: string | null };
+
 type Ocorrencia = {
   id: string;
   propriedadeId: number;
@@ -248,11 +251,22 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   const [recarregarDetalhe, setRecarregarDetalhe] = useState(0);
   const [animais, setAnimais] = useState<AnimalResumo[]>([]);
   const [buscaAnimal, setBuscaAnimal] = useState(() => estadoDaUrl().buscaAnimal);
-  const [carencias, setCarencias] = useState<
-    (CarenciaAnimal & {
-      animal: { id: string; brinco: string; nome: string | null };
-    })[]
-  >([]);
+  const [carencias, setCarencias] = useState<LinhaCarencia[]>([]);
+  const [totalCarencias, setTotalCarencias] = useState(0);
+  const [qtdEmCarencia, setQtdEmCarencia] = useState<number | null>(null);
+  const [proximaExpiracao, setProximaExpiracao] = useState<string | null>(null);
+  const [revisaoCarencias, setRevisaoCarencias] = useState(0);
+  const sitioConsulta = getPropriedadeAtiva();
+  const atualizacaoLista = aba === "carencias" ? revisaoCarencias : 0;
+  useEffect(() => {
+    if (!proximaExpiracao) return;
+    const prazo = new Date(proximaExpiracao).getTime() - Date.now();
+    const timer = window.setTimeout(() => {
+      setProximaExpiracao(null);
+      setRevisaoCarencias(v => v + 1);
+    }, Math.min(2_147_483_647, Math.max(1000, prazo)));
+    return () => window.clearTimeout(timer);
+  }, [proximaExpiracao]);
   const [animalId, setAnimalId] = useState(() => estadoDaUrl().animalId);
   const [loteId, setLoteId] = useState(() => estadoDaUrl().loteId);
   const [lotes, setLotes] = useState<Lote[]>([]);
@@ -436,7 +450,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     let vivo = true;
     setCarregandoAba(true);
     setErroAba(null);
-    setTarefas([]); setTotalTarefas(0); setOcorrencias([]); setResumoOcorrencias(null); setTotalOcorrencias(0); setOcorrenciasPaginadas(false); setAplicacoes([]); setExames([]); setCarencias([]);
+    setTarefas([]); setTotalTarefas(0); setOcorrencias([]); setResumoOcorrencias(null); setTotalOcorrencias(0); setOcorrenciasPaginadas(false); setAplicacoes([]); setExames([]); setCarencias([]); setTotalCarencias(0);
+    if (aba === "carencias") { setQtdEmCarencia(null); setProximaExpiracao(null); }
     if (aba === "agenda" && visaoAgenda === "cuidados") { setCarregandoAba(false); return () => { vivo = false; }; }
     if (aba === "carencias" && animalId) {
       setCarregandoAba(false);
@@ -452,23 +467,14 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     if (de) params.set("de", de);
     if (ate) params.set("ate", ate);
     if (aba === "ocorrencias" && doencaVisual) params.set("doencaId", doencaVisual);
-    if (situacao) {
-      const situacaoApi = ["CARÊNCIA_VIGENTE", "CARÊNCIA_DESCONHECIDA"].includes(situacao)
-          ? ""
-          : situacao;
-      if (situacaoApi) params.set("situacao", situacaoApi);
-    }
+    if (situacao) params.set("situacao", situacao);
     const q = "?" + params.toString();
     const requisicoes: Record<Exclude<Aba, "animais">, () => Promise<unknown>> = {
       agenda: () => reqSanidade<PaginaSanitaria<Tarefa>>(`/tarefas${q}&paginado=true&ordenacaoTarefas=prioridade`),
       ocorrencias: () => reqSanidade<PaginaSanitaria<Ocorrencia> & { resumo: ResumoOcorrencias }>(`/ocorrencias${q}&paginado=true`),
       aplicacoes: () => reqSanidade<AplicacaoSanitaria[]>(`/aplicacoes${q}`),
       exames: () => reqSanidade<Exame[]>(`/exames${q}`),
-      carencias: () => reqSanidade<
-        (CarenciaAnimal & {
-          animal: { id: string; brinco: string; nome: string | null };
-        })[]
-      >(`/carencias${q}`),
+      carencias: () => reqSanidade<PaginaCarencias>(`/carencias${q}&paginado=true`),
     };
     const extras = Promise.allSettled([
       reqSanidade<Doenca[]>("/doencas"),
@@ -514,12 +520,15 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           ]);
       }
       if (aba === "exames") setExames(value as Exame[]);
-      if (aba === "carencias")
-        setCarencias(
-          value as (CarenciaAnimal & {
-            animal: { id: string; brinco: string; nome: string | null };
-          })[],
-        );
+      if (aba === "carencias") {
+        const p = value as PaginaCarencias;
+        const ultimaPagina = Math.max(1, Math.ceil(p.total / 50));
+        if (pagina > ultimaPagina) { setPagina(ultimaPagina); return; }
+        setCarencias(p.itens ?? []);
+        setTotalCarencias(p.total ?? 0);
+        setQtdEmCarencia(p.vigentes ?? null);
+        setProximaExpiracao(p.proximaExpiracao ?? null);
+      }
     })
       .catch((e: unknown) => {
         if (vivo) setErroAba(`${aplicacaoSalvaId ? "Aplicação salva. Não conseguimos atualizar a consulta. Tente novamente. " : ""}${e instanceof Error ? e.message : String(e)}`);
@@ -531,7 +540,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     return () => {
       vivo = false;
     };
-  }, [aba, visaoAgenda, animalId, buscaAnimal, loteId, de, ate, situacao, pagina, revisao, doencaVisual]);
+  }, [aba, visaoAgenda, animalId, buscaAnimal, loteId, de, ate, situacao, pagina, revisao, doencaVisual, sitioConsulta, atualizacaoLista]);
   useEffect(() => {
     setServicos([]);
     setServicoId("");
@@ -834,7 +843,6 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   const abasExames = <SubTabs variant="financeiro" aparencia="segmentado" ariaLabel="Situação dos exames" active={situacao === "AGUARDANDO_RESULTADO" ? situacao : ""} onSelect={v => { setSituacao(v); setPagina(1); }} tabs={[{ id: "", label: "Todos" }, { id: "AGUARDANDO_RESULTADO", label: `Aguardando resultado (${qtdAguardando})` }]} />;
   const [totalPendentesAgenda, setTotalPendentesAgenda] = useState(0);
   const [qtdOcorrenciasAbertas, setQtdOcorrenciasAbertas] = useState<number | null>(null);
-  const [qtdEmCarencia, setQtdEmCarencia] = useState<number | null>(null);
   const [pendenciasTablet, setPendenciasTablet] = useState(0);
   const podeRevisarTablet = !!usuario && (usuario.dono || usuario.flags.includes("revisarAplicacoesTablet"));
   useEffect(() => {
@@ -850,9 +858,16 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   useEffect(() => {
     if (naAbaCarencias) return;
     let vivo = true;
-    reqSanidade<CarenciaAnimal[]>("/carencias?pagina=1&porPagina=50").then(l => { if (vivo && Array.isArray(l)) { const agora = Date.now(); setQtdEmCarencia(l.filter(c => [c.leite, c.carne].some(p => p.estado === "CONHECIDO" && !p.prazoZero && new Date(p.ate).getTime() > agora)).length); } }).catch(() => {});
+    setQtdEmCarencia(null);
+    setProximaExpiracao(null);
+    reqSanidade<PaginaCarencias>("/carencias?pagina=1&porPagina=1&paginado=true").then(p => {
+      if (vivo) {
+        setQtdEmCarencia(p.vigentes ?? null);
+        setProximaExpiracao(p.proximaExpiracao ?? null);
+      }
+    }).catch(() => {});
     return () => { vivo = false; };
-  }, [revisao, naAbaCarencias]);
+  }, [revisao, naAbaCarencias, sitioConsulta, revisaoCarencias]);
   const acessosTablet = ([
     ["enviarAplicacoesTablet", "", "Aplicações no tablet"],
     ["revisarAplicacoesTablet", "/aprovacao", "Aprovação do tablet"],
@@ -1054,11 +1069,12 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           {carenciasIndividuais && <div className="sanidade-carencias-consulta"><SanidadeAnimal key={animalId} somenteCarencias animalId={animalId} propriedadeId={animal?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={revisao} onMudou={atualizarAplicacao} /></div>}
           {aba === "carencias" && !animalId && (
             <div className="sanidade-carencias-tabela">
-              <ConsultaCarencias filtrosColunas={filtrosColunas} rotulo="Carências sanitárias" itens={carencias.filter(c => !situacao || (situacao === "CARÊNCIA_VIGENTE" ? [c.leite, c.carne].some(p => p.estado === "CONHECIDO" && !p.prazoZero && new Date(p.ate).getTime() > agoraCarencias) : [c.leite, c.carne].some(p => p.estado === "NAO_INFORMADO")))} chaveDe={c => c.animal.id} onAbrir={c => navegarPara(`/pecuaria/sanidade?aba=carencias&animalId=${c.animal.id}`)} colunas={[
+              <ConsultaCarencias filtrosColunas={filtrosColunas} rotulo="Carências sanitárias" itens={carencias} chaveDe={c => c.animal.id} onAbrir={c => navegarPara(`/pecuaria/sanidade?aba=carencias&animalId=${c.animal.id}`)} colunas={[
                 { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 180, celula: c => <LinkInterno area="pecuaria" href={`/pecuaria/sanidade?aba=carencias&animalId=${c.animal.id}`}>{nomeAnimalSanitario(c.animal)}</LinkInterno> },
                 { chave: "leite", titulo: "Leite", larguraMinima: 240, larguraFlexivel: true, celula: c => <PrazoCarencia estado={c.leite} agora={agoraCarencias} revisao={c.revisaoLeitePendente} /> },
                 { chave: "carne", titulo: "Abate / carne", larguraMinima: 240, larguraFlexivel: true, celula: c => <PrazoCarencia estado={c.carne} agora={agoraCarencias} /> },
               ]} />
+              {totalCarencias > 0 && <Paginacao paginaAtual={pagina} totalPaginas={Math.ceil(totalCarencias / 50)} totalItens={totalCarencias} itensPorPagina={50} onPaginaChange={setPagina} rotulo="carências" idSelect="pagina-carencias" />}
               {!carregandoAba && !erroAba && !carencias.length && (
                 <Empty>Nenhuma carência encontrada para os filtros atuais.</Empty>
               )}
@@ -1078,8 +1094,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
               )}
             </>
           )}
-          {aba !== "agenda" && !carenciasIndividuais && (pagina > 1 || (aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aba === "carencias" ? carencias.length : aplicacoes.length) >= 50) &&
-            <PaginacaoSequencial pagina={pagina} temProxima={(aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aba === "carencias" ? carencias.length : aplicacoes.length) >= 50} onPagina={setPagina} rotulo="Paginação dos registros sanitários" />
+          {aba !== "agenda" && aba !== "carencias" && !(aba === "ocorrencias" && ocorrenciasPaginadas) && (pagina > 1 || (aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aplicacoes.length) >= 50) &&
+            <PaginacaoSequencial pagina={pagina} temProxima={(aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aplicacoes.length) >= 50} onPagina={setPagina} rotulo="Paginação dos registros sanitários" />
           }
         </>
       </Panel>

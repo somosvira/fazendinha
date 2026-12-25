@@ -146,26 +146,32 @@ describe("rebanhoRouter — gate de permissão `lancar` (achado 2)", () => {
   });
 
   it("usuário sem `lancar`: escrita é bloqueada com 403 e o service não é chamado", async () => {
-    const res = await app(usuario({ flags: [] })).request(`/animais/${ID}/localizacao/desfazer`, { method: "POST" });
+    const res = await app(usuario({ flags: [] })).request(`/animais/${ID}/localizacao/desfazer`, jsonBody({ linhaId: ID }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "sem permissão" });
     expect(mocks.desfazerLocalizacao).not.toHaveBeenCalled();
   });
 
+  it.each(["localizacao", "destino"])("recusa desfazer %s sem a linha revisada", async campo => {
+    const res = await app(usuario({ flags: ["lancar"] })).request(`/animais/${ID}/${campo}/desfazer`, jsonBody({}));
+    expect(res.status).toBe(422);
+    expect(mocks.desfazerLocalizacao).not.toHaveBeenCalled();
+  });
+
   it("usuário com `lancar`: escrita é permitida", async () => {
-    const res = await app(usuario({ flags: ["lancar"] })).request(`/animais/${ID}/localizacao/desfazer`, { method: "POST" });
+    const res = await app(usuario({ flags: ["lancar"] })).request(`/animais/${ID}/localizacao/desfazer`, jsonBody({ linhaId: ID }));
     expect(res.status).toBe(200);
     expect(mocks.desfazerLocalizacao).toHaveBeenCalledTimes(1);
   });
 
   it("dono: escrita é permitida mesmo sem a flag `lancar`", async () => {
-    const res = await app(usuario({ dono: true, flags: [] })).request(`/animais/${ID}/localizacao/desfazer`, { method: "POST" });
+    const res = await app(usuario({ dono: true, flags: [] })).request(`/animais/${ID}/localizacao/desfazer`, jsonBody({ linhaId: ID }));
     expect(res.status).toBe(200);
     expect(mocks.desfazerLocalizacao).toHaveBeenCalledTimes(1);
   });
 
   it("sem usuário autenticado: escrita responde 401 (antes do gate de permissão)", async () => {
-    const res = await app(null).request(`/animais/${ID}/localizacao/desfazer`, { method: "POST" });
+    const res = await app(null).request(`/animais/${ID}/localizacao/desfazer`, jsonBody({ linhaId: ID }));
     expect(res.status).toBe(401);
   });
 
@@ -276,7 +282,7 @@ describe("rebanhoRouter — escritas simultâneas viram 409, não 500 (A2)", () 
 
   it("linha fechada por outra transação (exigirAfetadas) sai como 409 com a mensagem do service", async () => {
     mocks.desfazerLocalizacao.mockRejectedValue(new RebanhoError("CONFLITO", "O animal foi alterado enquanto você salvava. Recarregue e tente de novo."));
-    const res = await app(usuario({ flags: ["lancar"] })).request(`/animais/${ID}/localizacao/desfazer`, { method: "POST" });
+    const res = await app(usuario({ flags: ["lancar"] })).request(`/animais/${ID}/localizacao/desfazer`, jsonBody({ linhaId: ID }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "O animal foi alterado enquanto você salvava. Recarregue e tente de novo.", code: "CONFLITO" });
   });

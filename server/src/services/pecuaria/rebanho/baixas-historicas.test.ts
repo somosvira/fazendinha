@@ -54,6 +54,14 @@ describe("executor único de baixa", () => {
 });
 
 describe("regularização histórica", () => {
+  it("dispensa ciência com carência zero na baixa comum, histórica e na reclassificação", async () => {
+    const prazo = { estado: "CONHECIDO", prazoZero: true, ate: new Date(origem.data + "T10:00:00-03:00") };
+    m.carencias = { leite: prazo, carne: prazo };
+    await registrarBaixaTx(banco().tx, { animalId: "animal", tipo: "VENDA", data: origem.data }, 7);
+    const { tx } = banco();
+    const baixa = await regularizarBaixaHistoricaTx(tx, "animal", origem, 7, 3);
+    await expect(revisarClassificacaoBaixaTx(tx, "animal", baixa.id, { ...revisao, tipo: "VENDA" }, 7, 3)).resolves.toMatchObject({ tipo: "VENDA" });
+  });
   it("cria uma saída com autoria/evidência, fecha as mesmas linhas e mantém IDs no reenvio", async () => {
     const { tx, estado } = banco();
     const primeira = await regularizarBaixaHistoricaTx(tx, "animal", origem, 7, 3);

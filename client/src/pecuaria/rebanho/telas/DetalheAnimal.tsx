@@ -178,8 +178,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const [baixaHistorica, setBaixaHistorica] = useState<{ baixa?: AnimalFicha["historicoBaixas"][number] } | null>(null);
   const [estornandoBaixa, setEstornandoBaixa] = useState(false);
   const [excluindoCadastro, setExcluindoCadastro] = useState(false);
-  const [desfazendoLocalizacao, setDesfazendoLocalizacao] = useState(false);
-  const [desfazendoDestino, setDesfazendoDestino] = useState(false);
+  const [desfazendoLocalizacao, setDesfazendoLocalizacao] = useState<AnimalFicha | null>(null);
+  const [desfazendoDestino, setDesfazendoDestino] = useState<AnimalFicha | null>(null);
   const [excluindoPesagem, setExcluindoPesagem] = useState<Pesagem | null>(null);
   const [emAcao, setEmAcao] = useState(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
@@ -334,8 +334,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
                 {secaoAtiva !== "geral" && <Button secondary onClick={() => { setAcoesAbertas(false); setPesagemForm({ modo: "novo" }); }}>Registrar pesagem</Button>}
                 <Button secondary onClick={() => { setAcoesAbertas(false); setDefinindoFiliacao(true); }}>Definir filiação</Button>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setMudandoDestino(true); }}>Mudar finalidade</Button>
-                {animal.historicoLocalizacoes.length >= 2 && <Button secondary onClick={() => { setAcoesAbertas(false); setErroAcao(null); setDesfazendoLocalizacao(true); }}>Desfazer última movimentação</Button>}
-                {animal.historicoDestinos.length >= 2 && <Button secondary onClick={() => { setAcoesAbertas(false); setErroAcao(null); setDesfazendoDestino(true); }}>Desfazer última mudança</Button>}
+                {animal.historicoLocalizacoes.length >= 2 && animal.historicoLocalizacoes.some(l => l.ate == null) && <Button secondary onClick={() => { setAcoesAbertas(false); setErroAcao(null); setDesfazendoLocalizacao(animal); }}>Desfazer última movimentação</Button>}
+                {animal.historicoDestinos.length >= 2 && animal.historicoDestinos.some(l => l.ate == null) && <Button secondary onClick={() => { setAcoesAbertas(false); setErroAcao(null); setDesfazendoDestino(animal); }}>Desfazer última mudança</Button>}
                 <Button secondary onClick={() => { setAcoesAbertas(false); setAlterandoCategoria(true); }}>Alterar categoria</Button>
                 {animal.categoriaOrigem === "MANUAL" && <Button secondary onClick={() => { setAcoesAbertas(false); setErroAcao(null); setVoltandoAutomatico(true); }}>Voltar ao automático</Button>}
                 {secaoAtiva !== "geral" && <Button secondary onClick={() => { setAcoesAbertas(false); setEditandoDados(true); }}>Editar dados</Button>}
@@ -552,16 +552,24 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
       impacto={<p>O animal voltará ao cadastro ativo.</p>} labelMotivo="Motivo do estorno" labelConfirmar="Estornar baixa" confirmando={emAcao} erro={erroAcao} onFechar={() => setEstornandoBaixa(false)} onConfirmar={(motivo) => { void executar(() => estornarBaixaAnimal(animal.id, { motivo }), () => setEstornandoBaixa(false)); }} />}
     {excluindoCadastro && <ModalMotivo titulo="Excluir cadastro" eyebrow={identificacaoAnimal} impacto={<p>O animal receberá uma baixa do tipo "Cadastro indevido" e deixará de contar como ativo. Esta ação pode ser estornada depois, reabrindo o cadastro.</p>} labelConfirmar="Excluir cadastro" confirmando={emAcao} erro={erroAcao} onFechar={() => setExcluindoCadastro(false)} onConfirmar={(motivo) => { void executar(() => darBaixaAnimal(animal.id, { data: hoje(), tipo: "CADASTRO_INDEVIDO", motivoId: null, observacao: motivo }), () => setExcluindoCadastro(false)); }} />}
 
-    <ConfirmDialog open={desfazendoLocalizacao} contexto={identificacaoAnimal} focoInicial="cancelar" title="Desfazer última movimentação?" message={<div className="grid gap-3 text-foreground">
+    <ConfirmDialog open={desfazendoLocalizacao?.id === animal.id} contexto={identificacaoAnimal} focoInicial="cancelar" title="Desfazer última movimentação?" message={<div className="grid gap-3 text-foreground">
       {erroAcao && <p role="alert" className="text-destructive">{erroAcao}</p>}
-      <ImpactoMovimentacao animal={animal} />
+      <ImpactoMovimentacao animal={desfazendoLocalizacao ?? animal} />
       <p>A localização atual será removida e a anterior será reaberta.</p>
-    </div>} confirmLabel="Desfazer movimentação" cancelLabel="Cancelar" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(false)} onConfirm={() => { void executar(() => desfazerLocalizacaoAnimal(animal.id), () => setDesfazendoLocalizacao(false)); }} />
-    <ConfirmDialog open={desfazendoDestino} contexto={identificacaoAnimal} focoInicial="cancelar" title="Desfazer última mudança de finalidade?" message={<div className="grid gap-3 text-foreground">
+    </div>} confirmLabel="Desfazer movimentação" cancelLabel="Cancelar" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(null)} onConfirm={() => {
+      const linha = desfazendoLocalizacao?.historicoLocalizacoes.find(l => l.ate == null);
+      if (linha && desfazendoLocalizacao?.id === animal.id)
+        void executar(() => desfazerLocalizacaoAnimal(animal.id, linha.id), () => setDesfazendoLocalizacao(null));
+     }} />
+    <ConfirmDialog open={desfazendoDestino?.id === animal.id} contexto={identificacaoAnimal} focoInicial="cancelar" title="Desfazer última mudança de finalidade?" message={<div className="grid gap-3 text-foreground">
       {erroAcao && <p role="alert" className="text-destructive">{erroAcao}</p>}
-      <ImpactoFinalidade animal={animal} />
+      <ImpactoFinalidade animal={desfazendoDestino ?? animal} />
       <p>A finalidade atual será removida e a anterior será reaberta.{animal.sexo === "F" && " Se houve mudança de papel reprodutivo vinculada a esse registro, ela também será desfeita."}</p>
-    </div>} confirmLabel="Desfazer mudança" cancelLabel="Cancelar" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(false)} onConfirm={() => { void executar(() => desfazerDestinoAnimal(animal.id), () => setDesfazendoDestino(false)); }} />
+    </div>} confirmLabel="Desfazer mudança" cancelLabel="Cancelar" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(null)} onConfirm={() => {
+      const linha = desfazendoDestino?.historicoDestinos.find(l => l.ate == null);
+      if (linha && desfazendoDestino?.id === animal.id)
+        void executar(() => desfazerDestinoAnimal(animal.id, linha.id), () => setDesfazendoDestino(null));
+     }} />
     <ConfirmDialog open={!!excluindoPesagem} title="Excluir pesagem?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>Esta pesagem será removida permanentemente do histórico do animal.</p></>} confirmLabel="Excluir pesagem" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setExcluindoPesagem(null)} onConfirm={() => { void excluirPesagemConfirmada(); }} />
 
     {movimentacaoAbertaId && <DetalheMovimentacao id={movimentacaoAbertaId} podeLancar={podeLancar} onFechar={() => setMovimentacaoAbertaId(null)} onMudou={() => { void carregar(); }} />}
