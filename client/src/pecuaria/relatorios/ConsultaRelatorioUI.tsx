@@ -1,7 +1,7 @@
 import "./relatorios.css";
 import "./consulta-relatorio-ui.css";
 import type {ReactNode} from 'react';
-import {CalendarDays,Download,Printer,SlidersHorizontal} from 'lucide-react';
+import {CalendarDays,Download,History,Printer,SlidersHorizontal} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import { ModalTerrano } from "@/components/ModalTerrano";
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
@@ -13,6 +13,7 @@ export function PeriodoRelatorio({periodo,titulo='Período',aberto,onOpenChange,
  return <><Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`${referencia?'Data':'Período'}: ${periodo}`} onClick={()=>onOpenChange(true)}><CalendarDays size={18} aria-hidden/>{periodo}</Button><ModalTerrano aberto={aberto} titulo={titulo} icone={SlidersHorizontal} className="rel-detalhe-dialog" onFechar={()=>onOpenChange(false)}>{children}</ModalTerrano></>;
 }
 export type AcaoRelatorio={rotulo:string;executar:()=>void;desabilitado?:boolean;icone?:ReactNode};
-export function AcoesRelatorio({imprimir,rotuloImprimir='Imprimir relatório',impressaoDesabilitada=false,acoes=[]}:{imprimir?:()=>void;rotuloImprimir?:string;impressaoDesabilitada?:boolean;acoes?:AcaoRelatorio[]}){
- return <div className="rel-acoes-icones">{imprimir&&<Button variant="outline" size="icon" aria-label={rotuloImprimir} title={rotuloImprimir} disabled={impressaoDesabilitada} onClick={imprimir}><Printer size={18}/></Button>}{acoes.length>0&&<DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Exportar e gerenciar relatório" title="Exportar e gerenciar relatório"><Download size={18}/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{acoes.map(a=><DropdownMenuItem key={a.rotulo} disabled={a.desabilitado} onSelect={a.executar}>{a.icone}{a.rotulo}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</div>;
+export function AcoesRelatorio({somenteEmissoes=false,imprimir,rotuloImprimir='Imprimir relatório',impressaoDesabilitada=false,acoes=[]}:{somenteEmissoes?:boolean;imprimir?:()=>void;rotuloImprimir?:string;impressaoDesabilitada?:boolean;acoes?:AcaoRelatorio[]}){
+ const rotulo=somenteEmissoes?"Gerenciar emissões":"Exportar e gerenciar relatório";
+ return <div className="rel-acoes-icones">{imprimir&&<Button variant="outline" size="icon" aria-label={rotuloImprimir} title={rotuloImprimir} disabled={impressaoDesabilitada} onClick={imprimir}><Printer size={18}/></Button>}{acoes.length>0&&<DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={rotulo} title={rotulo}>{somenteEmissoes?<History size={18}/>:<Download size={18}/>}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{acoes.map(a=><DropdownMenuItem key={a.rotulo} disabled={a.desabilitado} onSelect={a.executar}>{a.icone}{a.rotulo}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>}</div>;
 }

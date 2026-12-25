@@ -81,6 +81,24 @@ describe("buscar()", () => {
 });
 
 describe("destinos atuais da busca", () => {
+  it("abre Modelos ou o editor sem exigir valores e preserva os históricos especializados", () => {
+    expect(buscar(COMANDOS, "relatórios")[0]).toMatchObject({
+      id: "relatorios", caminho: "/relatorios", exigeValores: false,
+    });
+    expect(ids("")).toContain("relatorios");
+    for (const termo of ["Excel", "xlsx", "PDF", "gráficos"]) expect(ids(termo)).toContain("relatorios");
+    expect(ids("")).not.toContain("fin-relatorio");
+    expect(buscar(COMANDOS, "criar relatório")[0]).toMatchObject({
+      tab: "relatorios", acao: true, caminho: "/relatorios/novo", exigeValores: false,
+    });
+    expect(buscar(COMANDOS, "relatório gerencial")[0]).toMatchObject({
+      tab: "relatorio", caminho: "/financeiro/relatorios", exigeValores: true,
+    });
+    expect(buscar(COMANDOS, "indicadores").find(c => c.id === "pec-relatorios")).toMatchObject({
+      caminho: "/pecuaria/relatorios?tipo=partos", exigeValores: false,
+    });
+  });
+
   it.each(["leite", "reproducao", "visitas", "painel administrativo", "qualidade", "tanques", "genitores", "protocolos", "categorias", "centros de custo"])("localiza %s com destino explícito", termo => {
     const encontrados = buscar(COMANDOS, termo);
     expect(encontrados.length).toBeGreaterThan(0);

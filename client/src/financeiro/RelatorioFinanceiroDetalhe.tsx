@@ -8,8 +8,7 @@ import { Button as Botao } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChartNoAxesColumn, Download, FileText, Info, Layers, List, Maximize, Minus, Plus, X } from "lucide-react";
 import { RelatorioGerencialDocumento } from "../components/relatorio-gerencial/RelatorioGerencialDocumento";
-import { rotuloSaldoContas } from "../components/relatorio-gerencial/export";
-import { templatePadrao } from "../components/relatorio-gerencial/template";
+import { rotuloSaldoContas } from "../components/relatorio-gerencial/rotulos";
 import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type LinhaComposicaoRelatorio, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
 import { brl, Button, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, StatusPill, Paginacao, TabelaFinanceira, TIPO_OPERACAO, type ColunaTabela, Empty } from "./financeiro-ui";
 import { dataCurta, REGIMES_RELATORIO } from "./lib/relatorios";
@@ -189,7 +188,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
         </TabsContent>
         <TabsContent value="documento">
       <PreviaDocumento>
-        <RelatorioGerencialDocumento dto={snapshot.gerencial} template={{ ...templatePadrao(), titulo: dados.nome }} />
+        <RelatorioGerencialDocumento dto={snapshot.gerencial} titulo={dados.nome} />
       </PreviaDocumento>
         </TabsContent>
       </Tabs>

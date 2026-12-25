@@ -225,7 +225,9 @@ export function RelatoriosLeite({
   const trava = useRef(false),
     geracao = useRef(0);
   useEffect(() => {
-    const atual = ++geracao.current;
+    // Um link pode abrir uma emissão enquanto o histórico ainda carrega.
+    let ativa = true;
+    geracao.current++;
     setLista(null);
     setErro("");
     setEmissao(null);
@@ -234,20 +236,21 @@ export function RelatoriosLeite({
       sitio,
     )
       .then((r) => {
-        if (atual === geracao.current) setLista(r);
+        if (ativa) setLista(r);
       })
       .catch((e) => {
-        if (atual === geracao.current)
+        if (ativa)
           setErro(
             e instanceof Error ? e.message : "Falha na consulta dos relatórios",
           );
       });
     return () => {
+      ativa = false;
       geracao.current++;
     };
   }, [sitio, pagina, revisao]);
   const [emissaoConsultaId] = useBuscaUrl("emissaoId");
-  useEffect(() => { if (emissaoConsultaId) void abrir(emissaoConsultaId); }, [emissaoConsultaId, sitio]);
+  useEffect(() => { if (emissaoConsultaId) void abrir(emissaoConsultaId, sitio); }, [emissaoConsultaId, sitio]);
   async function emitir() {
     if (!podeExportar || trava.current) return;
     trava.current = true;
@@ -271,23 +274,28 @@ export function RelatoriosLeite({
       setOcupado(false);
     }
   }
-  async function abrir(id: string) {
+  async function abrir(id: string, escopo = lista?.propriedadeId ?? sitio) {
     const atual = ++geracao.current;
     setErro("");
     setEmissao(null);
     try {
       const r = await consultarLeite<Emissao>(
-        `/relatorios/emissoes/${id}`,
-        lista?.propriedadeId ?? sitio,
+        `/relatorios/emissoes/${encodeURIComponent(id)}`,
+        escopo,
       );
-      if (atual === geracao.current) {setEmissao(r);setHistoricoAberto(false);}
+      if (atual !== geracao.current) return;
+      if (escopo != null && r.snapshot.propriedade.id !== escopo)
+        throw new Error("O relatório não pertence ao sítio da consulta.");
+      setEmissao(r);
+      setHistoricoAberto(false);
     } catch (e) {
       if (atual === geracao.current)
         setErro(e instanceof Error ? e.message : "Falha ao abrir emissão");
     }
   }
   async function baixar() {
-    if (!emissao || trava.current) return;
+    if (!podeExportar || !emissao || trava.current) return;
+    const atual = geracao.current;
     trava.current = true;
     setOcupado(true);
     setErro("");
@@ -305,14 +313,17 @@ export function RelatoriosLeite({
         const d = await r.json().catch(() => ({}));
         throw new Error(d.error ?? "Falha na exportação");
       }
-      const url = URL.createObjectURL(await r.blob());
+      const blob = await r.blob();
+      if (atual !== geracao.current) return;
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `leite-${emissao.snapshot.filtros.inicio}-${emissao.snapshot.filtros.fim}.csv`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha na exportação");
+      if (atual === geracao.current)
+        setErro(e instanceof Error ? e.message : "Falha na exportação");
     } finally {
       trava.current = false;
       setOcupado(false);
@@ -321,7 +332,7 @@ export function RelatoriosLeite({
   const periodoVisivel = `${dataPt(emissao?.snapshot.filtros.inicio ?? periodoAtual.inicio)} a ${dataPt(emissao?.snapshot.filtros.fim ?? periodoAtual.fim)}`;
   return (
     <section className="leite-operacoes leite-comercial-consulta rel-leite">
-      <BarraRelatorio acoes={<AcoesRelatorio imprimir={emissao?()=>window.print():undefined} impressaoDesabilitada={ocupado} acoes={[
+      <BarraRelatorio acoes={<AcoesRelatorio somenteEmissoes={!podeExportar} imprimir={podeExportar&&emissao?()=>window.print():undefined} impressaoDesabilitada={ocupado} acoes={[
         ...(podeExportar?[{rotulo:'Exportar esta emissão em CSV',executar:()=>{void baixar()},desabilitado:!emissao||ocupado}]:[]),
         ...(podeExportar&&!lista?.consolidado?[{rotulo:'Emitir relatório preservado',executar:()=>setFiltrosAbertos(true),desabilitado:ocupado||!lista}]:[]),
         {rotulo:'Emissões anteriores',executar:()=>setHistoricoAberto(true),icone:<History size={16}/>},

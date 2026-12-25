@@ -22,11 +22,14 @@ import {
   type RealizadoAgregado,
   type SaldoContasAgregado,
 } from "./relatorio-gerencial.calc.js";
-import type { RegimeRelatorio, RelatorioGerencialQuery } from "./relatorio-gerencial.schemas.js";
+import type { ConfiguracaoRelatorioFinanceiro } from "./financeiro/relatorios.schemas.js";
 import { operacaoSemFolha } from "./financeiro/folha.regras.js";
 import { liquidacaoConfirmada } from "./financeiro/regras.js";
 import { tituloCompromisso } from "./financeiro/titulos.js";
 import { filtroVazio, operacaoPassa, partePassa, type FiltroRelatorio } from "./financeiro/relatorios.calc.js";
+
+type RegimeRelatorio = ConfiguracaoRelatorioFinanceiro["regime"];
+type RelatorioGerencialQuery = { inicio: string; fim: string; regime: RegimeRelatorio };
 
 export interface RelatorioGerencialDTO {
   meta: {
@@ -64,7 +67,13 @@ const SEM_CENTRO_GERENCIAL = "(Sem centro de custo)";
  * O saldo gerencial soma todos os movimentos das contas autorizadas.
  * O realizado inclui o pagamento avulso e o de operação cancelada depois.
  * O estorno entra no período da data do estorno. */
-export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, propriedadeId: number | null, filtro?: FiltroRelatorio | null, verSalarios = true): Promise<RelatorioGerencialDTO> {
+export async function gerarRelatorioGerencial(
+  query: RelatorioGerencialQuery,
+  propriedadeId: number | null,
+  filtro?: FiltroRelatorio | null,
+  verSalarios = true,
+  centrosDaEmissao?: ReadonlyMap<string, string>,
+): Promise<RelatorioGerencialDTO> {
   const { inicio, fim, regime } = query;
   const filtroCaixa = filtro ? { ...filtro, status: [] } : filtro;
   const escopo = propriedadeId != null ? { propriedadeId } : {};
@@ -91,7 +100,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
       where: propriedadeId != null ? { id: propriedadeId } : {},
       select: { id: true, nome: true, modoFinanceiro: true },
     }) : [],
-    prisma.centroCusto.findMany({ select: { id: true, nome: true } }),
+    centrosDaEmissao ? [] : prisma.centroCusto.findMany({ select: { id: true, nome: true } }),
   ]);
   const propriedade = propriedadeId != null ? propriedades[0] : undefined;
   const sitiosComContas = propriedades.filter((sitio) => sitio.modoFinanceiro === "CONTAS").map((sitio) => sitio.id);
@@ -114,7 +123,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   // Nome vivo por id: o snapshot de um item pode estar desatualizado se o
   // centro foi renomeado depois — agrupamento (agregarRealizado) é por id,
   // mas o rótulo exibido precisa ser o nome atual, não o congelado no item.
-  const nomesCentro = new Map(centrosCusto.map((c) => [c.id, c.nome]));
+  const nomesCentro = centrosDaEmissao ?? new Map(centrosCusto.map((c) => [c.id, c.nome]));
 
   // Base do extrato (por lançamento): centro da operação. As linhas analíticas
   // abaixo substituem categoria e centro pelos da PARTE rateada (item ?? operação).

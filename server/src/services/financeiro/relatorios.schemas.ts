@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { SEM_VINCULO } from "../../lib/ids.js";
-import { LIMITE_MESES, REGIMES_RELATORIO, mesesEntreDatas } from "../relatorio-gerencial.schemas.js";
+
+const REGIMES_RELATORIO = ["realizado", "previsto", "ambos"] as const;
+
+const LIMITE_MESES = 24;
+
+function mesesEntreDatas(inicio: string, fim: string): number {
+  const [ai, mi] = inicio.split("-").map(Number);
+  const [af, mf] = fim.split("-").map(Number);
+  return (af - ai) * 12 + (mf - mi) + 1;
+}
 
 // Transferência financeira só redistribui saldo entre contas próprias; não é
 // uma dimensão de composição do relatório.

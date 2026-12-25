@@ -1,7 +1,6 @@
-import { rotuloSaldoContas } from "../components/relatorio-gerencial/export";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_TIPO } from "../components/relatorio-gerencial/export";
+import { rotuloSaldoContas, ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_TIPO } from "../components/relatorio-gerencial/rotulos";
 import type { BlocoCompromisso } from "../components/relatorio-gerencial/types";
 import { brl, TabelaFinanceira, type ColunaTabela } from "./financeiro-ui";
 import type { SnapshotRelatorioFinanceiro } from "./novo-api";
