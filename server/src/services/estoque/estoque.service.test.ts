@@ -539,7 +539,7 @@ describe("listarSaldos", () => {
   const produtoMl = (movimentos: ReturnType<typeof mov>[] = [], materialGenetico: { id: string } | null = null) => ({
     id: uid(3), nome: "Ivermectina", unidade: "ML", minimoEstoque: null, categoria: null, centrosCusto: [], materialGenetico, movimentos,
   });
-  function prepararProdutos(produtos: ReturnType<typeof produtoMl>[]) {
+  function prepararProdutos(produtos: Pick<ReturnType<typeof produtoMl>, "id" | "movimentos">[]) {
     mocks.produtoFindMany.mockResolvedValue(produtos.map(({ movimentos: _, ...produto }) => produto));
     mocks.movGroupBy.mockResolvedValue(produtos.flatMap(p => p.movimentos.map(m => ({ ...m, produtoId: p.id }))));
   }
