@@ -256,6 +256,11 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(leite.consolidado.producao.litros, null);
     assert.equal(leite.consolidado.custoPorLitro, null);
     assert.equal(leite.consolidado.situacao, "NAO_APURADO");
+    const resumo = await consultar("/leite/custos", { ...periodo, formato: "resumo" });
+    assert.equal(resumo.consolidado.custos.totalConhecido, "0.00");
+    assert.equal(resumo.consolidado.custoPorLitro, null);
+    assert.deepEqual(resumo.consolidado.motivos, leite.consolidado.motivos);
+    assert.ok(!("animais" in resumo) && !("componentes" in resumo.consolidado.custos));
   });
 
   await verificar("Visitas · criar uma visita veterinária e abrir a seleção livre", async () => {

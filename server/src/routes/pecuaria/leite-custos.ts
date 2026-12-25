@@ -19,16 +19,25 @@ async function consultar(c: Context) {
     );
   try {
     const propriedadeId = await resolverEscopoLeitura(c);
-    // Consolidado: cada sítio é apurado e os resultados são somados.
-    if (propriedadeId === null)
-      return c.json(await consultarCustosLeiteConsolidado(validacao.data, podeVerValoresFinanceiros(getUsuario(c))));
-    return c.json(
-      await consultarCustosLeite(
-        propriedadeId,
-        validacao.data,
-        podeVerValoresFinanceiros(getUsuario(c)),
-      ),
-    );
+    const { formato, ...filtro } = validacao.data;
+    const verValores = podeVerValoresFinanceiros(getUsuario(c));
+    // A aba Produção só mostra os totais. Consultas detalhadas e exportações
+    // continuam recebendo a memória de cálculo completa.
+    const resumo = formato === "resumo" && !c.req.path.endsWith("/exportacao");
+    if (resumo && !verValores) return c.json({ consolidado: { situacao: "OCULTO" } });
+    const resultado = propriedadeId === null
+      ? await consultarCustosLeiteConsolidado(filtro, verValores)
+      : await consultarCustosLeite(propriedadeId, filtro, verValores);
+    if (!resumo) return c.json(resultado);
+
+    const { situacao, custoPorLitro, motivos, custos } = resultado.consolidado;
+    return c.json({
+      consolidado: { situacao, custoPorLitro, motivos, custos: { totalConhecido: custos.totalConhecido } },
+      porClassificacao: resultado.porClassificacao.map(({ finalidade, custos }) => ({
+        finalidade, custos: { totalConhecido: custos.totalConhecido },
+      })),
+      ...("porSitio" in resultado ? { escopoConsolidado: true, porSitio: resultado.porSitio } : {}),
+    });
   } catch (erro) {
     return falhaV4(c, erro);
   }

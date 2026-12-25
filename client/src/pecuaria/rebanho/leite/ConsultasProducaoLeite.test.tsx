@@ -13,7 +13,7 @@ it("consulta produção e custos no mesmo recorte com turnos históricos e ausê
   render(<ConsultasProducaoLeite podeExportar />);
   await screen.findByRole("table", { name: "Volumes de produção" });
   expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("agrupamento=MES"), 2);
-  expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-10-01&fim=2026-10-31", 2);
+  expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-10-01&fim=2026-10-31&formato=resumo", 2);
   expect(screen.getAllByText("Noturna")[0]).toBeTruthy();
   const produzido = within(screen.getByRole("article", { name: "Leite produzido" }));
   expect(produzido.getByText("Não apurado")).toBeTruthy();
@@ -32,7 +32,7 @@ it("cancelar edição de filtros não consulta; aplicar muda os dois recortes e 
   expect((screen.getByLabelText("Data de produção") as HTMLInputElement).value).toBe("31/10/2026");
   fireEvent.change(screen.getByLabelText("Data de produção"), { target: { value: "2026-09-15" } });
   fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
-  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-09-01&fim=2026-09-30", 2));
+  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-09-01&fim=2026-09-30&formato=resumo", 2));
   expect(location.search).toContain("leiteSecao=producao");
 });
 it("separa classificação pendente das três naturezas e envia o contrato legado", async () => {

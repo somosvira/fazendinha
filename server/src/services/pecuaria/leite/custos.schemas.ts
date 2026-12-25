@@ -2,6 +2,7 @@ import { z } from "zod";
 import { dataLeiteSchema } from "./schemas.js";
 
 export const consultaCustosLeiteSchema = z.object({
+  formato: z.literal("resumo").optional(),
   inicio: dataLeiteSchema,
   fim: dataLeiteSchema,
   animalId: z.string().uuid().optional(),

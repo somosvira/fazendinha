@@ -1,3 +1,4 @@
+import { EsqueletoLista } from "@/components/Esqueleto";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { consultarLeite } from "./operacoes-api";
 import { hojeOperacional } from "./modelo";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
-interface Custos { totalConhecido: string | null; cobertura: string }
+interface Custos { totalConhecido: string | null }
 interface CustoSitio { propriedadeId: number; nome: string; custoPorLitro: string | null; totalConhecido: string | null; litros: number | null }
 interface Relatorio { escopoConsolidado?: boolean; porSitio?: CustoSitio[]; consolidado: { situacao: string; custoPorLitro: string | null; custos: Custos; motivos: string[] }; porClassificacao: { finalidade: string; custos: Custos }[] }
 const dinheiro = (v: string | null) => v === null ? "Sem valor" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -18,10 +19,19 @@ export function CustosLeite({ periodo, podeExportar: _podeExportar = false }: { 
   const natureza = periodo?.natureza ?? "";
   const sitio = getPropriedadeAtiva();
   const [dados, setDados] = useState<Relatorio | null>(null), [erro, setErro] = useState(""), [revisao, setRevisao] = useState(0);
-  useEffect(() => { let ativa = true; setDados(null); setErro(""); void consultarLeite<Relatorio>(`/custos?${new URLSearchParams({ inicio, fim, ...(natureza ? { natureza } : {}) })}`, sitio).then(r => { if (ativa) setDados(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar os custos."); }); return () => { ativa = false; }; }, [inicio, fim, natureza, sitio, revisao]);
+  useEffect(() => {
+    let ativa = true;
+    setDados(null);
+    setErro("");
+    const params = new URLSearchParams({ inicio, fim, formato: "resumo", ...(natureza ? { natureza } : {}) });
+    void consultarLeite<Relatorio>(`/custos?${params}`, sitio)
+      .then(r => { if (ativa) setDados(r); })
+      .catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar os custos."); });
+    return () => { ativa = false; };
+  }, [inicio, fim, natureza, sitio, revisao]);
   const oculto = dados?.consolidado.situacao === "OCULTO";
   return <section className="leite-consulta-custos"><CabecalhoTabela titulo="Custos da produção" rotuloAjuda="Sobre custos da produção" />
-    {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando custos…</p> : <>
+    {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <EsqueletoLista label="Consultando custos" itens={2} /> : <>
       {oculto ? <p>Sem acesso a valores.</p> : <>
         <ConsultaOperacional icone={ICONES_TABELA.valor} rotulo="Custos registrados por classificação" itens={dados.porClassificacao ?? []} chaveDe={l => l.finalidade} colunas={[
           { chave: "classificacao", titulo: "Classificação", principal: true, celula: l => nomes[l.finalidade] ?? l.finalidade },
