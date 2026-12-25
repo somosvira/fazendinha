@@ -65,11 +65,22 @@ Carências de leite e carne são calculadas separadamente. O prazo vem da aplica
 | Nenhuma | Nenhuma aplicação no conjunto consultado; não é certificado de saúde |
 | Em revisão | Administração/dados não confirmados exigem esclarecimento |
 
+Em **Sanidade → Carências**, **Carência vigente** e **Prazo não informado** filtram todos os animais da consulta antes da divisão em páginas. Um prazo informado de zero horas não cria uma restrição no dia da aplicação nem estende uma dose anterior. Confira outras doses e pendências do animal.
+
 Na produção, essa evidência é apresentada como Sem restrição registrada, Em carência ou Não aferível. Comercialização valida o contexto da produção; expiração posterior não torna comercial a origem restrita. Não há escolha de prazo clínico universal pelo software.
 
 ## Correção de aplicação com material já usado
 
 Anular o lançamento pode manter o consumo. Nesse caso é preciso distinguir administração confirmada, descarte sem administração e informação não confirmada. Administração confirmada conserva a evidência de carência; informação não confirmada deixa o contexto em revisão. Uma aplicação substituta válida pode assumir o vínculo clínico sem duplicar o consumo.
+
+Para esclarecer uma administração avulsa em revisão, sem tarefa ou visita vinculada, use uma aplicação clínica válida da mesma dose.
+
+1. Confira o animal, o sítio, a data, o medicamento, a quantidade, o horário e os prazos no comprovante. Se ainda faltar o registro clínico, use **Origem não localizada** e justifique com a referência à aplicação anulada. Preserve o nome do medicamento. O consumo já consta na aplicação original. Não registre nova saída, compra ou serviço.
+2. Em **Sanidade → Aplicações**, filtre por **Anulada**, abra o detalhe da aplicação original e escolha **Regularizar administração** com permissão de lançamento.
+3. Em **Fato substituto comprovado**, selecione a aplicação compatível sem outro consumo, tarefa ou visita. Descreva a evidência conferida e confirme. Sem comprovação, mantenha a revisão aberta.
+4. Confira novamente a origem do leite. O sistema considera a administração comprovada no momento da ordenha. A revisão não libera automaticamente uma produção com restrição ou prazo desconhecido.
+
+A auditoria preserva o responsável, o motivo e o vínculo entre os registros. Anular a substituta reabre a revisão da aplicação original e mantém o consumo físico.
 
 O sistema não devolve ao saldo utilizável uma dose realmente usada só porque o registro foi corrigido. Também não conserva um diagnóstico falso por conveniência contábil: fato clínico e efeito físico precisam de regularização coerente.
 

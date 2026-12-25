@@ -19,6 +19,8 @@ export async function validarSubstitutoTx(tx: Prisma.TransactionClient, fatoTipo
     : fatoTipo === "AplicacaoProduto" ? await tx.aplicacaoProduto.findFirst({where})
     : fatoTipo === "ExameAnimal" ? await tx.exameAnimal.findFirst({where}) : fatoTipo==="ManejoAnimal"?await tx.manejoAnimal.findFirst({where}):null;
   if(!fato) throw new RebanhoError("VALIDACAO", "Substituto deve ser fato válido do mesmo tipo, animal, sítio e data", "fatoId");
+  if ("consumoOriginalId" in fato && fato.consumoOriginalId)
+    throw new RebanhoError("CONFLITO", "Esta aplicação já substitui outra evidência clínica", "fatoId");
   if(fatoTipo === "TentativaReprodutiva") {
     const anterior = anteriorId ? await tx.tentativaReprodutiva.findUnique({where:{id:anteriorId}}) : null;
     if(anterior && "tipo" in fato && anterior.tipo !== fato.tipo)
@@ -64,7 +66,7 @@ export async function listarSubstitutosTx(tx: Prisma.TransactionClient, fatoTipo
       return { id: f.id, descricao: `${nota || resultados[f.resultado] || f.resultado} · ${data.split("-").reverse().join("/")}` };
     });
   }
-  if (fatoTipo === "AplicacaoProduto") return (await tx.aplicacaoProduto.findMany({ where, select: { id: true, nomeProdutoAplicado: true, aplicadaEm: true }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${f.nomeProdutoAplicado} · ${data}${f.aplicadaEm ? ` · ${f.aplicadaEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}` : ""}` }));
+  if (fatoTipo === "AplicacaoProduto") return (await tx.aplicacaoProduto.findMany({ where: { ...where, consumoOriginalId: null }, select: { id: true, nomeProdutoAplicado: true, aplicadaEm: true }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${f.nomeProdutoAplicado} · ${data}${f.aplicadaEm ? ` · ${f.aplicadaEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}` : ""}` }));
   if (fatoTipo === "ExameAnimal") return (await tx.exameAnimal.findMany({ where: { ...where, interpretacao: null }, select: { id: true, tipoExameId: true, tipoExame: { select: { nome: true } } }, orderBy: { criadoEm: "desc" } })).map(f => ({ id: f.id, descricao: `${nomeExameApresentacao(f.tipoExameId, f.tipoExame.nome)} · ${data}` }));
   return [];
 }

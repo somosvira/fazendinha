@@ -1,3 +1,4 @@
+import { RegularizarOrigem } from "../reproducao/RegularizarOrigem";
 import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { podeLancarPecuaria } from "../../../lib/areas";
 import { camposExameParaExibicao, nomeExame } from "./nomeExame";
@@ -58,7 +59,7 @@ function DesvioProtocolo({ valor }: { valor: unknown }) {
   const naoAferido = snapshot.aferido === false || snapshot.referencia === "LEGADO_SEM_SNAPSHOT";
   return <section className="grid gap-2 rounded-lg border border-border p-3"><h3 className="font-semibold">Planejado e realizado</h3>{naoAferido && <p>Planejamento antigo sem todos os parâmetros congelados. Conformidade não aferida.</p>}{diferencas.length ? <ul className="list-inside list-disc">{diferencas.map((d, i) => <li key={i}>{rotulos[String(d.campo)] ?? String(d.campo)}: {valorComparacaoExecucao(String(d.campo), d.planejado, planejado[String(d.campo)])} → {valorComparacaoExecucao(String(d.campo), d.realizado, realizado[String(d.campo)])}</li>)}</ul> : !naoAferido && <p>Conforme o planejado.</p>}{(diferencas.length > 0 || naoAferido) && <p><strong>Motivo:</strong> {textoDetalhe(snapshot.motivo)}</p>}</section>;
 }
-export function DetalheSanitario({ tipo, valor, abrir, onAtualizado }: { tipo: string; valor: unknown; abrir: (tipo: string, id: string, propriedadeId?: number) => void; onAtualizado?: () => void }) {
+export function DetalheSanitario({ tipo, valor, abrir, onAtualizado, podeLancar = false }: { podeLancar?: boolean; tipo: string; valor: unknown; abrir: (tipo: string, id: string, propriedadeId?: number) => void; onAtualizado?: () => void }) {
   const IconeDetalhe = tipo === "exame" ? FlaskConical : tipo === "tarefa" ? CalendarDays : tipo === "aplicacao" ? Syringe : Activity;
   const fato = registro(valor);
   const [erroCusto, setErroCusto] = useState<string | null>(null);
@@ -133,6 +134,14 @@ export function DetalheSanitario({ tipo, valor, abrir, onAtualizado }: { tipo: s
       <HistoricoExame key={String(fato.id)} exameId={String(fato.id)} tipoExameId={fato.tipoExameId ?? tipoExame.id} propriedadeId={typeof fato.propriedadeId === "number" ? fato.propriedadeId : undefined} formato={(fato as unknown as ExameResultado).formatoSnapshot} />
     </>}
     {(tipo === "aplicacao" || fato.observacao != null || fato.motivoAnulacao != null) && <section className="sanitario-observacoes"><h3>Observações</h3>{tipo === "aplicacao" && fato.observacao == null && <p>Sem observações.</p>}{fato.observacao != null && <p>{textoDetalhe(fato.observacao)}</p>}{fato.motivoAnulacao != null && <p><strong>Motivo da anulação:</strong> {textoDetalhe(fato.motivoAnulacao)}</p>}</section>}
+    {tipo === "aplicacao" && fato.emRevisaoAvulsa === true && <section className="grid gap-2">
+      <p>Administração em revisão. O consumo foi mantido e as carências seguem sem confirmação.</p>
+      {podeLancar && typeof fato.propriedadeId === "number" && typeof fato.id === "string" &&
+        <RegularizarOrigem key={fato.id} path={`/sanidade/aplicacoes/${fato.id}/regularizacao`} propriedadeId={fato.propriedadeId}
+          aplicacaoAvulsa consumoMantido onMudou={async () => onAtualizado?.()} />}
+    </section>}
+    {tipo === "aplicacao" && typeof fato.consumoOriginalId === "string" &&
+      <p>Registro substituto. O consumo foi mantido na aplicação original.</p>}
     {fato.criadoEm != null && <dl className="sanitario-dados sanitario-autoria"><div><dt>Registrado em</dt><dd>{dataHoraSanitaria(String(fato.criadoEm))}</dd></div>{!!registro(fato.criadoPor).nome && <div><dt>Registrado por</dt><dd>{String(registro(fato.criadoPor).nome)}</dd></div>}</dl>}
     {!!fato.loteNome && typeof fato.partidaCodigoSnapshot === "string" && fato.partidaCodigoSnapshot !== fato.loteNome && !/^LOTE-[0-9a-f-]{36}$/i.test(fato.partidaCodigoSnapshot) && <p className="text-ink-3">Referência histórica do lote: {fato.partidaCodigoSnapshot}</p>}
     {!!movimento.id && <p><strong>Saída do estoque:</strong> <LinkInterno area="estoque" href={`/estoque?movimentoId=${encodeURIComponent(String(movimento.id))}${fato.propriedadeId ? `&propriedadeId=${encodeURIComponent(String(fato.propriedadeId))}` : ""}`}>Ver movimento</LinkInterno></p>}

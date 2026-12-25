@@ -62,3 +62,22 @@ it("onze candidatos paginam dez e conservam a escolha ao mudar de página",async
   await waitFor(()=>expect(mudou).toHaveBeenCalledOnce());
   expect(vi.mocked(reqV4).mock.calls.find(([,body])=>body)?.[1]).toMatchObject({fatoId:"f0"});
 });
+
+it("a administração avulsa exige substituta conferida e envia sua versão sem permitir simples encerramento", async () => {
+  const versao = "2026-12-01T13:00:00.000Z";
+  vi.mocked(reqV4).mockReset().mockResolvedValueOnce({ itens: [{ id: "s", descricao: "Dose clínica", versao }], pagina: 1, total: 1 }).mockResolvedValue({});
+  const mudou = vi.fn().mockResolvedValue(undefined);
+  const path = "/sanidade/aplicacoes/original/regularizacao";
+  render(<RegularizarOrigem path={path} propriedadeId={2} aplicacaoAvulsa consumoMantido onMudou={mudou} />);
+  fireEvent.click(screen.getByRole("button", { name: "Regularizar administração" }));
+  expect(screen.queryByLabelText("Ação")).toBeNull();
+  expect(screen.getByRole("button", { name: "Confirmar regularização" })).toHaveProperty("disabled", true);
+  await esperarOpcoes(() => screen.getByLabelText("Fato substituto comprovado"), o => o.some(i => i.texto === "Dose clínica"));
+  mudarCampo(screen.getByLabelText("Fato substituto comprovado"), { target: { value: "s" } });
+  mudarCampo(screen.getByLabelText("Motivo e evidência conferida"), { target: { value: "Registro conferido" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar regularização" }));
+  await waitFor(() => expect(mudou).toHaveBeenCalledOnce());
+  expect(reqV4).toHaveBeenLastCalledWith(path, expect.objectContaining({
+    acao: "VINCULAR_SUBSTITUTO", fatoId: "s", propriedadeId: 2, motivo: "Registro conferido", versaoSubstituta: versao,
+  }), "POST", 2);
+});
