@@ -10,6 +10,7 @@ import { useBuscaUrl } from "../lib/useBuscaUrl";
 import { useEffect, useState } from "react";
 import { Check, Circle, CircleCheck, Mail, Search, ShieldCheck, UserCheck, UserPlus, UserX, Users, TriangleAlert, MailCheck } from "lucide-react";
 import "./acessos.css";
+import { SeletorOpcoes } from "./SeletorOpcoes";
 import { ABAS, AREAS, FLAGS, PAPEIS } from "../data/acessos";
 import {
   listarUsuarios,
@@ -548,7 +549,11 @@ export function Acessos() {
           </div>
           <div className="acessos-barra">
             <label className="acessos-busca"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Buscar pessoa" placeholder="Buscar nome ou e-mail" value={busca} onChange={e => setBusca(e.target.value)} /></label>
-            <div className="acessos-status-filtros" role="group" aria-label="Filtrar pessoas por situação">{[["", "Todos"], ["ATIVO", "Ativos"], ["PENDENTE", "Pendentes"], ["INATIVO", "Inativos"]].map(([valor, texto]) => <button type="button" key={valor} aria-pressed={statusFiltro === valor} onClick={() => setStatusFiltro(valor)}>{texto}</button>)}</div>
+            <SeletorOpcoes rotulo="Filtrar pessoas por situação" className="acessos-status-filtros"
+              valor={statusFiltro} onChange={setStatusFiltro} opcoes={[
+                { valor: "", texto: "Todos" }, { valor: "ATIVO", texto: "Ativos" },
+                { valor: "PENDENTE", texto: "Pendentes" }, { valor: "INATIVO", texto: "Inativos" },
+              ]} />
           </div>
           {carregando ? <EsqueletoTabela label="Carregando pessoas" className="p-5" /> : erroCarga ? <div className="p-5 text-sm" role="alert"><p>{erroCarga}</p><Button secondary className="mt-3" onClick={() => setRevisao(v => v + 1)}>Tentar novamente</Button></div> : usersVisiveis.length === 0 ? (
             <div className="px-[18px] py-[22px] text-[13px] text-ink-3">{users.length ? "Nenhuma pessoa encontrada. Ajuste a busca ou a situação." : "Ninguém por aqui ainda. Convide a primeira pessoa."}</div>
