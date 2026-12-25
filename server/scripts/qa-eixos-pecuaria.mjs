@@ -49,6 +49,15 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     return resposta.json();
   };
 
+  const abrirClassificacao = async (animalId, fonte) => {
+    await ficha(animalId, "reproducao");
+    await botao(page.getByRole("navigation", { name: "Consultas da matriz" }), "Custos diretos").click();
+    await botao(page, "Ajustar custos").click();
+    const editor = page.locator(".custos-classificacao");
+    await selecionar(page, editor.getByRole("combobox").first(), fonte);
+    return editor;
+  };
+
   await verificar("Rebanho · editar dados e reabrir a ficha", async () => {
     const animal = await criarAnimal("identidade");
     const nome = "Estrela " + sufixo;
@@ -234,11 +243,7 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(antes.totalConhecido, null);
     assert.equal(antes.componentesPendentes, 1);
     assert.equal(antes.componentes[0].fonteId, exame.id);
-    await ficha(animal.id, "reproducao");
-    await botao(page.getByRole("navigation", { name: "Consultas da matriz" }), "Custos diretos").click();
-    await botao(page, "Ajustar custos").click();
-    const editor = page.locator(".custos-classificacao");
-    await selecionar(page, editor.getByRole("combobox").first(), "EXAME:" + exame.id);
+    const editor = await abrirClassificacao(animal.id, "EXAME:" + exame.id);
     await selecionar(page, editor.locator("label").filter({ hasText: "Finalidade gerencial" }).getByRole("combobox"), "REPRODUCAO");
     await editor.getByRole("checkbox", { name: "Serviço/procedimento não aplicável" }).click();
     await editor.getByLabel("Motivo da classificação").fill("Exame sem serviço cobrado " + sufixo);
@@ -467,5 +472,85 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     const leite = await consultar("/leite/custos", { animalId, inicio: dataOperacional, fim: dataOperacional });
     assert.equal(leite.consolidado.producao.litros, 7.125 * medicoes.length);
     assert.equal(leite.consolidado.producao.pendentes, 0);
+  });
+
+  await verificar("Custo por litro · rastrear despesa e produção da mesma matriz na folha individual", async () => {
+    // Na V5 o último mês é GERAL. Aqui usamos um dia livre da janela
+    // INDIVIDUAL, sem sobrescrever as folhas ou entradas de estoque da seed.
+    const rotina = await prisma.configuracaoOrdenha.findFirstOrThrow({
+      where: { propriedadeId, fonteProducao: "INDIVIDUAL", dias: { some: {} } },
+      orderBy: { vigenteDesde: "desc" },
+    });
+    const data = deslocar(rotina.vigenteDesde.toISOString().slice(0, 10), 3);
+    const vigente = await prisma.configuracaoOrdenha.findFirstOrThrow({
+      where: { propriedadeId, vigenteDesde: { lte: new Date(data) } }, orderBy: { vigenteDesde: "desc" },
+    });
+    assert.equal(vigente.id, rotina.id);
+    assert.equal(await prisma.diaProducaoLeite.count({ where: { propriedadeId, dataOperacional: new Date(data) } }), 0);
+    const animal = await criarAnimal("litro", { dataEntrada: deslocar(data, -8), partosAntesDaEntrada: 1 });
+    const animalId = animal.id;
+    const lactacao = await preparar("/reproducao/lactacoes", {
+      chave: randomUUID(), animalId, inicio: deslocar(data, -30), motivo: "Lactação em curso na entrada",
+    });
+    const aplicacao = await preparar("/sanidade/aplicacoes", {
+      chave: randomUUID(), animalId, data, aplicadaEm: data + "T12:00:00Z", finalidade: "TRATAMENTO",
+      origemInsumo: "SEM_ORIGEM_JUSTIFICADA", justificativaSemOrigem: "Comprovante avulso da simulação",
+      nomeProdutoAplicado: "Material QA " + sufixo, dose: "2", unidadeDose: "ML",
+      estadoCarenciaLeite: "INFORMADO", estadoCarenciaCarne: "INFORMADO", carenciaLeiteHoras: 0, carenciaCarneHoras: 0,
+    });
+    const periodo = { animalId, inicio: data, fim: data };
+    const folha = await consultar("/leite/folha", { dataOperacional: data });
+    assert.ok(folha.sessoes.length > 1);
+    assert.ok(folha.animais.some(a => a.animalId === animalId && a.lactacaoId === lactacao.id));
+    const medicoes = folha.sessoes.map(({ posicaoId }) => ({ animalId, posicaoId, estado: "MEDIDO", litros: 8 }));
+    await preparar("/leite/folha", { chave: randomUUID(), dataOperacional: data, versaoEsperada: folha.versao, medicoes });
+    const medidas = await prisma.medicaoLeite.findMany({
+      where: { participante: { animalId }, sessao: { dia: { propriedadeId, dataOperacional: new Date(data), configuracaoId: rotina.id } } },
+    });
+    assert.equal(medidas.length, medicoes.length);
+    assert.ok(medidas.every(m => m.lactacaoId === lactacao.id && m.litros.toString() === "8"));
+    const litros = 8 * medicoes.length;
+    const custo = (12 * medicoes.length).toFixed(2);
+    const pendente = await consultar("/leite/custos", periodo);
+    assert.equal(pendente.consolidado.producao.litros, litros);
+    assert.equal(pendente.consolidado.custoPorLitro, null);
+    assert.ok(pendente.consolidado.motivos.includes("CUSTO_PENDENTE"));
+    const editor = await abrirClassificacao(animalId, "APLICACAO:" + aplicacao.id);
+    await selecionar(page, editor.locator("label").filter({ hasText: "Finalidade gerencial" }).getByRole("combobox"), "SANIDADE");
+    await editor.getByRole("checkbox", { name: "Serviço/procedimento não aplicável" }).click();
+    await editor.getByRole("spinbutton").fill(custo);
+    const referencia = "QA-" + sufixo;
+    await editor.getByLabel("Referência da comprovação").fill(referencia);
+    await editor.getByLabel("Evidência do valor").fill("Comprovante sintético do material atribuído à matriz");
+    await editor.getByLabel("Motivo da classificação").fill("Conferido na simulação de custo individual");
+    await gravar(botao(page, "Salvar classificação"), "/custos/classificacao", "PUT");
+    const classe = await prisma.classificacaoCustoPecuaria.findUniqueOrThrow({ where: { aplicacaoId: aplicacao.id } });
+    assert.equal(classe.valorMaterialDocumentado.toFixed(2), custo);
+    assert.equal(classe.documentoMaterial.referencia, referencia);
+    const direto = await consultar("/custos", periodo);
+    assert.equal(direto.totalConhecido, custo);
+    assert.equal(direto.componentesPendentes, 0);
+    const leite = await consultar("/leite/custos", periodo);
+    assert.equal(leite.coberturaPeriodo.completa, true);
+    assert.equal(leite.animais.length, 1);
+    assert.equal(leite.animais[0].animalId, animalId);
+    for (const total of [leite.animais[0], leite.consolidado]) {
+      assert.equal(total.custos.totalConhecido, custo);
+      assert.equal(total.custos.cobertura, "COMPLETO");
+      const material = total.custos.componentes.filter(c => c.natureza === "MATERIAL");
+      assert.equal(material.length, 1);
+      assert.equal(material[0].fonteId, aplicacao.id);
+      assert.equal(material[0].valor, custo);
+      assert.equal(total.producao.litros, litros);
+      assert.equal(total.producao.completa, true);
+      assert.equal(total.situacao, "APURADO");
+      assert.equal(total.custoPorLitro, "1.50");
+    }
+    const resumo = await consultar("/leite/custos", { ...periodo, formato: "resumo" });
+    assert.equal(resumo.consolidado.custoPorLitro, "1.50");
+    const umaOrdenha = await consultar("/leite/custos", { ...periodo, posicaoId: medicoes[0].posicaoId });
+    assert.equal(umaOrdenha.consolidado.producao.litros, 8);
+    assert.equal(umaOrdenha.consolidado.custoPorLitro, null);
+    assert.ok(umaOrdenha.consolidado.motivos.includes("ORDENHA_SEM_RATEIO"));
   });
 }
