@@ -15,14 +15,7 @@ import { Button } from "./ui/button";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { ChartContainer, ChartLegend, ChartTooltip, type ChartConfig } from "./ui/chart";
 
-export const fmtMoneyExact = (val: number): string => {
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "−" : "";
-  return `${sign}R$ ${abs.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-};
+import { fmtMoneyExact } from "../lib/moeda";
 
 /** Rótulos da escala em reais, com abreviações para milhares e milhões. */
 export function fmtBRL(n: number, opts: { compact?: boolean; decimals?: number } = {}): string {

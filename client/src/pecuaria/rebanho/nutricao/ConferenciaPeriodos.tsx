@@ -11,7 +11,7 @@ import { SelecaoPartidas, conferirDistribuicaoPartidas, type DistribuicaoPartida
 import { confirmarPeriodos, previaPeriodos, type CentroNutricional, type Previa } from "./api";
 import { estimativaConferida, somarEstimativas } from "./conferencia.calc";
 import { formatarDataBR } from "../lib/rotulos";
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { navegarPara } from "../../../router";
 import { quantidadeNutricional, un } from "./quantidades";
 

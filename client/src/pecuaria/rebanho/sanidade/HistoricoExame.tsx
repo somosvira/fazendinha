@@ -7,7 +7,7 @@ import { Button } from "../../../components/ui/button";
 import { nomeCampoExame } from "./CamposExame";
 import { consultarHistoricoExame, type HistoricoExame as DadosHistorico } from "./api";
 import { dataHoraSanitaria, resultadoExameSanitario } from "./rotulos";
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import type { ExameResultado } from "./ResultadoExame";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { EsqueletoLista } from "../../../components/Esqueleto";

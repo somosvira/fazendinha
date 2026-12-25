@@ -2,7 +2,7 @@ import { AjudaCampo } from "@/components/Dica";
 import { Esqueleto, EsqueletoCartoesCorpo, EsqueletoFichaCorpo, EsqueletoMetricasCorpo, EsqueletoTabelaCorpo } from "@/components/Esqueleto";
 import type { ReactNode } from "react";
 import { Button, Destaques, ErrorBox, Panel, Pill } from "../../../financeiro/financeiro-ui";
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { navegarPara } from "../../../router";
 import type { ResumoNutricional } from "./api";
 

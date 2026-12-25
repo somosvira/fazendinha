@@ -31,7 +31,7 @@ import { rotuloUnidade } from "../lib/unidades";
 import { embalagemDoItem, unidadeDeContagem } from "./embalagem";
 import { UnidadeContagem } from "./EquivalenciaSaldo";
 import { iconeDoProduto } from "./iconeProduto";
-import { fmtMoneyExact } from "@/components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { TransferirEstoque } from "./TransferirEstoque";
 import { BaixaEstoque, type BaixaSalva, type ProdutoInicialBaixa } from "./BaixaEstoque";

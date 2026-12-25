@@ -1,8 +1,13 @@
+import { fmtMoneyExact } from "../lib/moeda";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EntradaSaidaChart, fmtBRL, pontosEntradaSaida, serieEhMensal, serieEntradaSaida } from "./charts";
 
 describe("escala monetária", () => {
+  it("mantém milhar, centavos e sinal em tabelas, detalhes e relatórios", () => {
+    expect([0, -0, -0.25, 12563.5].map(fmtMoneyExact)).toEqual(["R$ 0,00", "R$ 0,00", "−R$ 0,25", "R$ 12.563,50"]);
+  });
+
   it("distingue os centavos do zero e as divisões de um gráfico de um centavo", () => {
     expect([0, 0.1, 0.2, 0.3].map(valor => fmtBRL(valor))).toEqual(["R$ 0", "R$ 0,10", "R$ 0,20", "R$ 0,30"]);
     expect(fmtBRL(-0.2)).toBe("−R$ 0,20");
