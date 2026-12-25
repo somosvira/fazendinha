@@ -80,6 +80,42 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
     await page.getByPlaceholder("Buscar em tudo…").waitFor({ state: "hidden" });
   });
 
+  await verificar("Busca global · páginas locais, falha de rede e repetição em registros", async () => {
+    await abrir("/gerencial");
+    await page.keyboard.press("Control+k");
+    const campo = page.getByPlaceholder("Buscar em tudo…");
+    const area = page.getByRole("dialog", { name: "Busca global" });
+    const url = "**/api/busca?**";
+    const falhar = r => r.abort();
+    await page.route(url, falhar, { times: 1 });
+    try {
+      await area.getByRole("button", { name: "Páginas", exact: true }).click();
+      await campo.fill("Estoque");
+      await area.getByRole("option").filter({ hasText: /^Estoque/ }).first().waitFor();
+      await campo.fill("DEV-037");
+      await area.getByRole("button", { name: "Registros", exact: true }).click();
+      await area.getByText("Não foi possível buscar os registros").waitFor();
+      await area.getByRole("button", { name: "Tentar novamente" }).click();
+      await area.getByRole("option").filter({ hasText: "DEV-037" }).first().waitFor();
+      await page.keyboard.press("Escape");
+      await area.waitFor({ state: "hidden" });
+    } finally {
+      await page.unroute(url, falhar);
+    }
+  }, true);
+
+  await verificar("Busca de animais · atalho, resumo e abertura da ficha pelo brinco", async () => {
+    await abrir("/pecuaria/rebanho/animais");
+    await page.keyboard.press("Control+Shift+k");
+    const campo = page.getByRole("searchbox", { name: "Buscar animal", exact: true });
+    await campo.fill("DEV-037");
+    await page.getByRole("button", { name: "Ver resumo de DEV-037", exact: true }).click();
+    await page.getByRole("button", { name: /Ver ficha completa/ }).click();
+    await page.waitForURL(url => url.pathname.startsWith("/pecuaria/rebanho/animais/"));
+    await page.getByRole("navigation", { name: "Consultas da matriz" }).waitFor();
+    assert.match(await page.locator("#main-content").innerText(), /DEV-037/);
+  }, true);
+
   await verificar("Sítios · validar, criar, editar, cancelar e desativar", async () => {
     await abrir("/configuracoes/sitios");
     const nome = "Fazenda de teste " + codigo;
@@ -195,4 +231,25 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
     await page.getByText(/e-mail ou senha inválidos/i).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("rionovo:auth-token")), null);
   });
+
+  await verificar("Acesso · recuperar senha, corrigir o endereço e retornar ao login", async () => {
+    // Endereço reservado e inexistente na seed. Não há envio de e-mail.
+    const email = "nao-cadastrado-" + codigo + "@example.invalid";
+    await abrir("/signin");
+    await page.locator("#login-email").fill(email);
+    await page.getByRole("link", { name: "Esqueci a senha" }).click();
+    const endereco = page.locator("#recuperacao-email");
+    await endereco.waitFor();
+    assert.equal(await endereco.inputValue(), email);
+    const resposta = page.waitForResponse(r => r.url() === base + "/api/auth/forgot-password");
+    await acao("Enviar link de recuperação");
+    assert.ok((await resposta).ok());
+    await page.getByText("Confira seu e-mail").waitFor();
+    await acao("Usar outro e-mail");
+    assert.equal(await endereco.inputValue(), "");
+    await endereco.fill(email);
+    await page.getByRole("link", { name: "Voltar para entrar" }).click();
+    assert.equal(await page.locator("#login-email").inputValue(), email);
+    assert.equal(await page.evaluate(() => localStorage.getItem("rionovo:auth-token")), null);
+  }, true);
 }

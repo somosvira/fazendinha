@@ -204,6 +204,26 @@ describe("busca global integrada", () => {
     fireEvent.change(input, { target: { value: "outro" } });
     expect(screen.queryByText("Estrela 184")).toBeNull();
   });
+  it("suspende a busca no servidor ao navegar apenas por páginas e ações", async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    vi.stubGlobal("fetch", fetch);
+    vi.useFakeTimers();
+    render(h(CommandPalette, baseProps()));
+    const campo = screen.getByPlaceholderText(PLACEHOLDER);
+    fireEvent.click(screen.getByRole("button", { name: "Páginas" }));
+    fireEvent.change(campo, { target: { value: "leite" } });
+    expect(screen.getByText("Produção de leite")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(300);
+    fireEvent.click(screen.getByRole("button", { name: "Ações" }));
+    fireEvent.change(campo, { target: { value: "animal" } });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Registros" }));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toBe("/api/busca?q=animal");
+  });
+
   it("troca entre registros e páginas sem perder a consulta", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => [{ tipo: "produto", entidadeId: "1", label: "Leite cru", sublabel: "Estoque", tab: "estoque", grupo: "Produtos", caminho: "/estoque/produtos/1" }] }));
     vi.useFakeTimers(); render(h(CommandPalette, baseProps()));

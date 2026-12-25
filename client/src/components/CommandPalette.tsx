@@ -58,13 +58,14 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
   // Uma mini aba de família restringe a lista àqueles registros, sem páginas/ações.
   const paginas = !familia && (filtro === "Tudo" || filtro === "Páginas") ? comandos.filter(c => !c.acao) : [];
   const acoes = !familia && (filtro === "Tudo" || filtro === "Ações") ? comandos.filter(c => c.acao) : [];
+  const mostrarRegistros = filtro === "Tudo" || filtro === "Registros";
   const entidades = useMemo(() => resposta?.q === termo ? resposta.itens.filter(e => {
     if (!podeVer(e.tab as Tab) || (podeVerCaminho && !podeVerCaminho(e.caminho))) return false;
     if (!privacidade || e.tipo !== "conta") return true;
     const id = Number(new URL(e.caminho, window.location.origin).searchParams.get("propriedadeId")) || propriedadeId;
     return modoFinanceiroVigente(privacidade, id) === "CONTAS" && revisaoFinanceira(privacidade, id) <= resposta.revisaoFinanceiro;
   }) : [], [resposta, termo, podeVer, podeVerCaminho, privacidade, propriedadeId]);
-  const familias = useMemo(() => agruparPorFamilia(filtro === "Tudo" || filtro === "Registros" ? entidades : []), [entidades, filtro]);
+  const familias = useMemo(() => agruparPorFamilia(mostrarRegistros ? entidades : []), [entidades, mostrarRegistros]);
   const gruposVisiveis = familia ? familias.filter(g => g.familia === familia) : familias;
   const registros = gruposVisiveis.flatMap(g => g.itens);
   const primeiroId = registros[0] ? `${registros[0].tipo}:${registros[0].entidadeId}` : paginas[0]?.id ?? acoes[0]?.id ?? "";
@@ -75,7 +76,8 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
     if (aberto) { setQuery(termoInicial); setFiltro("Tudo"); setResposta(null); setErro(false); }
   }, [aberto, termoInicial]);
   useEffect(() => {
-    if (!aberto || !consultaValida(termo)) { setResposta(null); setBuscando(false); setErro(false); return; }
+    // Páginas e ações vêm do índice local. Só os registros dependem do servidor.
+    if (!aberto || !mostrarRegistros || !consultaValida(termo)) { setResposta(null); setBuscando(false); setErro(false); return; }
     const controller = new AbortController();
     let vivo = true;
     setErro(false); setBuscando(true);
@@ -91,9 +93,8 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
       } finally { if (vivo) setBuscando(false); }
     }, 200);
     return () => { vivo = false; controller.abort(); window.clearTimeout(timer); };
-  }, [aberto, termo, tentativa, revisaoFinanceiro]);
+  }, [aberto, mostrarRegistros, termo, tentativa, revisaoFinanceiro]);
 
-  const mostrarRegistros = filtro === "Tudo" || filtro === "Registros";
   const semResultados = !paginas.length && !acoes.length && !registros.length && !(mostrarRegistros && (buscando || erro));
   const escolher = (tab: Tab, id: string | undefined, caminho: string) => { onNav(tab, id, caminho); onFechar(); };
   return <Dialog open={aberto} onOpenChange={open => { if (!open) onFechar(); }}>
