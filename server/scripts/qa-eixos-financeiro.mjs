@@ -44,9 +44,9 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.equal(await origemValor(produto).inputValue(), "Nota fiscal " + id);
   }
 
-  async function consultar(rota) {
+  async function consultar(rota, sitioId = propriedadeId) {
     const resposta = await page.request.get(base + "/api" + rota, {
-      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(propriedadeId) },
+      headers: { Authorization: "Bearer " + token, "X-Propriedade-Id": String(sitioId) },
     });
     assert.ok(resposta.ok(), "GET " + rota + " retornou " + resposta.status());
     return resposta.json();
@@ -122,13 +122,20 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
       where: { contaId: { in: [origem.id, destino.id] } }, include: { transacao: true },
     });
     assert.equal(movimentos.length, 2);
-    for (const [contaId, direcao] of [[origem.id, "SAIDA"], [destino.id, "ENTRADA"]]) {
+    const contas = await consultar("/financeiro/contas");
+    for (const [contaId, direcao, saldo] of [[origem.id, "SAIDA", 4000], [destino.id, "ENTRADA", 6000]]) {
       const m = movimentos.find(m => m.contaId === contaId);
       assert.equal(m.direcao, direcao);
       assert.equal(m.valor.toFixed(2), "1000.00");
       assert.equal(m.transacaoId, recibo.id);
       assert.equal(m.transacao.criadoPorId, usuario.id);
       assert.equal(m.transacao.propriedadeId, propriedadeId);
+      const resumo = contas.find(c => c.id === contaId);
+      assert.equal(resumo.temMovimentos, true);
+      assert.equal(Number(resumo.saldoAtual), saldo);
+      assert.deepEqual(resumo.ultimaOperacao, {
+        tipo: m.transacao.tipo, descricao: m.transacao.descricao, data: m.transacao.data.toISOString(), propriedadeId,
+      });
     }
   });
 
@@ -391,6 +398,9 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     assert.deepEqual(movimentos.map(m => [m.transacaoId, m.direcao, m.valor.toFixed(2)]), [
       [primeira, "SAIDA", "40.15"], [segunda, "SAIDA", "80.10"],
     ]);
+    const contas = await consultar("/financeiro/contas", local.id);
+    assert.deepEqual(contas.map(c => [c.id, Number(c.saldoAtual), c.ultimaOperacao.propriedadeId]), [[banco.id, 4879.75, local.id]]);
+    assert.ok(!(await consultar("/financeiro/contas")).some(c => c.id === banco.id));
   });
 
   try {

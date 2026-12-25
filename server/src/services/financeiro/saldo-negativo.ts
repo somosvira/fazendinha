@@ -1,3 +1,4 @@
+import { variacoesPorConta } from "./saldo-conta.js";
 import { Prisma } from "@prisma/client";
 import { exigirContaAtiva } from "./regras.js";
 import { assinarConfirmacao, conferirAssinaturaConfirmacao } from "./idempotencia.js";
@@ -22,8 +23,8 @@ export class SaldoNegativoError extends Error {
 export async function conferirSaldoNegativo(tx: Prisma.TransactionClient, input: { propriedadeId: number; contaId: string; valor: Prisma.Decimal; intencao: unknown; ciencia: CienciaSaldo }) {
   await travarContasSaldo(tx, [input.contaId], input.propriedadeId);
   const conta = await exigirContaAtiva(tx, input.contaId, input.propriedadeId);
-  const movimentos = await tx.movimentoConta.findMany({ where: { contaId: input.contaId }, select: { direcao: true, valor: true } });
-  const saldoAtual = movimentos.reduce((saldo, m) => m.direcao === "ENTRADA" ? saldo.plus(m.valor) : saldo.minus(m.valor), new Prisma.Decimal(conta.saldoAbertura));
+  const variacoes = await variacoesPorConta(tx, [input.contaId]);
+  const saldoAtual = new Prisma.Decimal(conta.saldoAbertura).plus(variacoes.get(input.contaId) ?? 0);
   const projetado = saldoAtual.minus(input.valor);
   if (!projetado.isNegative()) return;
   const snapshot = { propriedadeId: input.propriedadeId, contaId: input.contaId, saldoAtual: saldoAtual.toFixed(2), valorPagamento: input.valor.toFixed(2), saldoProjetado: projetado.toFixed(2) };
