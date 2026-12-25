@@ -114,6 +114,25 @@ function lerMultiplos() {
   const p = new URLSearchParams(window.location.search);
   return Object.fromEntries(Object.keys(FAMILIAS).map(k => [k, k === "propriedadeIds" && getPropriedadeAtiva() != null ? [] : p.getAll(k)])) as Record<Familia, string[]>;
 }
+function papelNaLista(item: AnimalResumo) {
+  if (item.papelReprodutivoEstado === "CONFLITO") return "Papel em revisão";
+  return item.papelReprodutivo && item.papelReprodutivo !== "NENHUM" ? rotuloPapelReprodutivo(item.papelReprodutivo) : null;
+}
+
+const ROTULOS_REPRODUCAO: Record<string, string> = {
+  GESTANTE: "Gestante", VAZIA: "Vazia", APTA: "Apta", AGUARDANDO_DIAGNOSTICO: "DG pend.",
+};
+
+function reproducaoNaLista(item: AnimalResumo) {
+  return item.sexo === "F" ? ROTULOS_REPRODUCAO[item.contextoCartao?.situacaoReprodutiva ?? ""] ?? null : null;
+}
+
+function diasLactacaoNaLista(item: AnimalResumo) {
+  const produtivo = item.contextoCartao?.produtivo;
+  return item.sexo === "F" && produtivo?.situacaoProdutiva === "LACTANTE" && produtivo.del != null
+    ? `${produtivo.del.toLocaleString("pt-BR")} dias` : null;
+}
+
 function pillSituacao(situacao: Situacao) {
   return <Pill tone={situacao === "ATIVO" ? "green" : "neutral"}>{rotuloSituacao(situacao)}</Pill>;
 }
@@ -445,22 +464,25 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
       ? <a href={`/pecuaria/rebanho/lotes/${item.lote.id}`} onClick={(e) => { e.stopPropagation(); if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();navegarPara(`/pecuaria/rebanho/lotes/${item.lote!.id}`);} }} className="break-words font-semibold text-mast hover:underline">{item.lote.nome}</a>
       : "—" },
     { chave: "aptidao", titulo: "Finalidade", larguraMinima: 100, celula: (item) => item.aptidao ? <Pill tone="brown">{rotuloAptidao(item.aptidao)}</Pill> : "—" },
-    { chave: "papel", titulo: "Papel", larguraMinima: 110, celula: (item) => item.papelReprodutivoEstado === "CONFLITO" ? <Pill tone="amber">Papel em revisão</Pill> : item.papelReprodutivo && item.papelReprodutivo !== "NENHUM" ? <Pill tone="amber">{rotuloPapelReprodutivo(item.papelReprodutivo)}</Pill> : "—" },
+    { chave: "papel", titulo: "Papel", larguraMinima: 110, celula: (item) => {
+      const papel = papelNaLista(item);
+      return papel ? <Pill tone="amber">{papel}</Pill> : "—";
+    } },
     { chave: "peso", titulo: "Último peso", larguraMinima: 130, celula: (item) => item.ultimoPeso ? <>{item.ultimoPeso.kg.toLocaleString("pt-BR")} kg<div className="text-sm text-ink-3">{formatarDataBR(item.ultimoPeso.data)}</div></> : "—" },
     { chave: "gmd", titulo: "GMD", larguraMinima: 110, celula: (item) => formatarGmd(item.gmdRecente) },
     ...(!pesagem ? [
       { chave: "reproducao", titulo: "Reprodução", larguraMinima: 120, celula: (item: AnimalResumo) => {
         if (item.sexo === "M") return <AjudaCelula texto="Não se aplica">—</AjudaCelula>;
         const situacaoReprodutiva = item.contextoCartao?.situacaoReprodutiva;
-        const rotulos: Record<string, string> = { GESTANTE: "Gestante", VAZIA: "Vazia", APTA: "Apta", AGUARDANDO_DIAGNOSTICO: "DG pend." };
-        const rotulo = rotulos[situacaoReprodutiva ?? ""];
+        const rotulo = reproducaoNaLista(item);
         if (!rotulo) return <AjudaCelula texto="Sem informação">—</AjudaCelula>;
         return situacaoReprodutiva === "AGUARDANDO_DIAGNOSTICO" ? <AjudaCelula texto="Aguardando diagnóstico"><Pill tone="amber">{rotulo}</Pill></AjudaCelula> : <Pill tone={situacaoReprodutiva === "GESTANTE" ? "green" : "neutral"}>{rotulo}</Pill>;
       } },
       { chave: "del", titulo: "DEL", larguraMinima: 90, celula: (item: AnimalResumo) => {
         const produtivo = item.contextoCartao?.produtivo;
-        return item.sexo === "F" && produtivo?.situacaoProdutiva === "LACTANTE" && produtivo.del != null
-          ? <AjudaCelula texto="Dias em lactação">{produtivo.del.toLocaleString("pt-BR")} dias</AjudaCelula>
+        const dias = diasLactacaoNaLista(item);
+        return dias
+          ? <AjudaCelula texto="Dias em lactação">{dias}</AjudaCelula>
           : <AjudaCelula texto={item.sexo === "M" ? "Não se aplica" : produtivo?.situacaoProdutiva === "SECA" ? "Sem lactação vigente" : "Sem informação de lactação vigente"}>—</AjudaCelula>;
       } },
     ] : []),
@@ -493,11 +515,14 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
       case "sitio": return item.propriedade?.nome ?? null;
       case "idade": return formatarIdade(item.idadeMeses);
       case "aptidao": return item.aptidao ? rotuloAptidao(item.aptidao) : null;
-      case "papel": return item.papelReprodutivo && item.papelReprodutivo !== "NENHUM" ? rotuloPapelReprodutivo(item.papelReprodutivo) : null;
+      case "papel": return papelNaLista(item);
       case "peso": return item.ultimoPeso ? `${item.ultimoPeso.kg.toLocaleString("pt-BR")} kg` : null;
       case "gmd": return item.gmdRecente != null ? formatarGmd(item.gmdRecente) : null;
-      case "reproducao": return item.sexo === "F" ? ({ GESTANTE: "Gestante", VAZIA: "Vazia", APTA: "Apta", AGUARDANDO_DIAGNOSTICO: "DG pend." } as Record<string, string>)[item.contextoCartao?.situacaoReprodutiva ?? ""] ?? null : null;
-      case "del": return item.sexo === "F" && item.contextoCartao?.produtivo?.situacaoProdutiva === "LACTANTE" && item.contextoCartao.produtivo.del != null ? `DEL ${item.contextoCartao.produtivo.del.toLocaleString("pt-BR")} dias` : null;
+      case "reproducao": return reproducaoNaLista(item);
+      case "del": {
+        const dias = diasLactacaoNaLista(item);
+        return dias ? `DEL ${dias}` : null;
+      }
       case "situacao": return pillSituacao(item.situacao);
       default: return null;
     }

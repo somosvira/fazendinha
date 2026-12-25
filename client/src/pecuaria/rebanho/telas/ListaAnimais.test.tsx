@@ -114,11 +114,15 @@ describe("ListaAnimais", () => {
     expect(screen.queryByRole("group", { name: "Visualização dos animais" })).toBeNull();
   });
 
-  it("no celular, seleciona sem abrir a ficha e abre a ficha ao tocar na linha", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(max-width: 900px)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
-    }));
-    try {
+  describe("lista compacta no celular", () => {
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(max-width: 900px)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      }));
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("seleciona sem abrir a ficha e abre a ficha ao tocar na linha", async () => {
       vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({ id: "animal-1", nome: "Mimosa" })], total: 1, painel: painelVazio });
       const abrir = vi.fn();
       montar({ onAbrirAnimal: abrir });
@@ -135,9 +139,33 @@ describe("ListaAnimais", () => {
       fireEvent.click(within(lista).getByRole("button", { name: /Abrir ficha.*0001.*Mimosa/ }));
       expect(abrir).toHaveBeenCalledTimes(1);
       expect(abrir).toHaveBeenCalledWith("animal-1");
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    });
+
+    it("mantém identificação, categoria e lote sem expor colunas não escolhidas", async () => {
+      const animal = criarAnimal({
+        nome: "Mimosa", lote: { id: "l", nome: "Lactantes" }, papelReprodutivo: "RECEPTORA",
+        ultimoPeso: { kg: 510, data: "2026-10-29" }, gmdRecente: 1.5,
+        contextoCartao: {
+          situacaoReprodutiva: "GESTANTE", ocorrencias: [{ id: "o", nome: "Ocorrência comprovada", inicio: "2026-10-30" }],
+          produtivo: { dataReferencia: "2026-10-30", situacaoProdutiva: "LACTANTE", del: 0, diasPosParto: 0, diasDesdeConfirmacao: null, idadeGestacionalDias: null, partosRealizados: 1, pendencias: [] },
+        },
+      });
+      vi.mocked(listarAnimais).mockResolvedValue({ itens: [animal], total: 1, painel: painelVazio });
+      montar();
+      const lista = within(await screen.findByRole("list", { name: "Animais" }));
+      for (const texto of ["0001", "Mimosa", "Vaca", "Lote Lactantes"]) expect(lista.getByText(texto)).toBeTruthy();
+      expect(lista.queryByText(/Sede|Receptora|Ocorrência comprovada|Gestante|DEL|510 kg|GMD|29.10.2026|01.01.2023/i)).toBeNull();
+    });
+
+    it("avisa quando o papel está em revisão e evita presumir o estado reprodutivo ou produtivo", async () => {
+      const animal = criarAnimal({ papelReprodutivoEstado: "CONFLITO", papelReprodutivo: null });
+      vi.mocked(listarAnimais).mockResolvedValue({ itens: [animal], total: 1, painel: painelVazio });
+      comColunas(["brinco", "papel", "reproducao", "del"]);
+      montar();
+      const lista = within(await screen.findByRole("list", { name: "Animais" }));
+      expect(await lista.findByText("Papel em revisão")).toBeTruthy();
+      expect(lista.queryByText(/Receptora|Gestante|Vazia|saudável|dias em lactação|DEL/i)).toBeNull();
+    });
   });
 
   it("prioriza busca e lista sem repetir composição e indicadores do panorama", async () => {
