@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { executarLeite } from "./qa-eixos-leite.mjs";
 
 // O executor compartilha a sessão do dono e a seed V5. Só as pré-condições
 // são criadas pelo Prisma. O navegador grava e o banco confirma os efeitos.
@@ -792,4 +793,6 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   } finally {
     if (viewport) await page.setViewportSize(viewport);
   }
+
+  await executarLeite({ page, base, token, prisma, verificarEmSitio, conta, abrir, consultar, gravar, selecionar });
 }
