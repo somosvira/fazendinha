@@ -27,23 +27,28 @@ const EVENTO_MUDOU = "terrano:propriedades-mudaram";
 async function escrever<T>(fn: () => Promise<T>): Promise<T> {
   const r = await fn();
   emCurso.clear();
+  abertura = undefined;
   window.dispatchEvent(new Event(EVENTO_MUDOU));
   return r;
 }
 
-// O cabeçalho e os formulários podem montar juntos. Compartilhamos só a
-// requisição pendente, no mesmo escopo, sem reutilizar dados depois de gravar.
+// Apenas a montagem de uma tela assíncrona pode aproveitar os sítios que o
+// cabeçalho acabou de consultar. Ações explícitas sempre consultam de novo.
+let abertura: { contexto: string; dados: PropriedadeDTO[]; ate: number } | undefined;
+const chaveConsulta = (caminho: string) => JSON.stringify([caminho, comPropriedade()]);
 const emCurso = new Map<string, Promise<PropriedadeDTO[]>>();
 
 export function listarPropriedades(opts?: { incluirInativos?: boolean }) {
   const caminho = opts?.incluirInativos ? "/propriedades?incluirInativos=true" : "/propriedades";
-  const chave = () => JSON.stringify([caminho, comPropriedade()]);
+  const chave = () => chaveConsulta(caminho);
   const contexto = chave();
   const pendente = emCurso.get(contexto);
   if (pendente) return pendente;
+  if (!opts?.incluirInativos) abertura = undefined;
   const pedido: Promise<PropriedadeDTO[]> = req<PropriedadeDTO[]>(caminho).then(lista => {
     if (!Array.isArray(lista)) throw new Error("Lista de sítios incompleta.");
     if (!opts?.incluirInativos && emCurso.get(contexto) === pedido && contexto === chave()) {
+      if (comPropriedade().authorization) abertura = { contexto, dados: lista, ate: Date.now() + 1_500 };
       guardarPropriedadesConhecidas(lista);
     }
     return lista;
@@ -80,7 +85,11 @@ export function usePropriedades(opts?: { incluirInativos?: boolean }) {
     }).finally(() => { if (atual === revisao.current) setLoading(false); });
   }, [incluirInativos]);
   useEffect(() => {
-    recarregar();
+    if (!incluirInativos && abertura && abertura.ate > Date.now() && abertura.contexto === chaveConsulta("/propriedades")) {
+      setData(abertura.dados);
+      setLoading(false);
+      setErro(undefined);
+    } else recarregar();
     window.addEventListener(EVENTO_MUDOU, recarregar);
     return () => {
       revisao.current++;

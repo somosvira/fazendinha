@@ -45,3 +45,32 @@ it("recupera uma falha sem guardar a rejeição", async () => {
   await waitFor(() => expect(result.current.data[0]?.nome).toBe("Atual"));
   expect(result.current.erro).toBeUndefined();
 });
+
+it("reaproveita a leitura do topo ao montar a tela e revalida na recarga explícita", async () => {
+  const api = vi.fn().mockResolvedValueOnce(lista("Antes")).mockResolvedValueOnce(lista("Depois"));
+  vi.stubGlobal("fetch", api);
+  setToken("montagem");
+  await listarPropriedades();
+  const { result } = renderHook(() => usePropriedades());
+  expect(result.current.data[0]?.nome).toBe("Antes");
+  expect(api).toHaveBeenCalledTimes(1);
+  act(() => result.current.recarregar());
+  await waitFor(() => expect(result.current.data[0]?.nome).toBe("Depois"));
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("limpa os nomes ao trocar de conta e só mostra a nova lista quando chegar", async () => {
+  let resolver!: (r: Response) => void;
+  const api = vi.fn().mockResolvedValueOnce(lista("Conta anterior"))
+    .mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; }));
+  vi.stubGlobal("fetch", api);
+  setToken("conta-a");
+  await listarPropriedades();
+  setToken("conta-b");
+  const { result } = renderHook(() => ({ consulta: usePropriedades(), conhecidos: usePropriedadesConhecidas() }));
+  expect(result.current.conhecidos).toEqual([]);
+  expect(result.current.consulta.loading).toBe(true);
+  await act(async () => resolver(lista("Nova conta")));
+  await waitFor(() => expect(result.current.conhecidos[0]?.nome).toBe("Nova conta"));
+  expect(api).toHaveBeenCalledTimes(2);
+});
