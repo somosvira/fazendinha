@@ -14,7 +14,7 @@ Abra [index.html](index.html) diretamente no navegador. O arquivo contém os cap
 
 ## Regenerar
 
-Edite o Markdown e execute `scripts/documentacao/gerar-guia.mjs` com Node 22+ e **marked 17** disponível no caminho de módulos. Não é dependência do aplicativo. No runtime de artefatos do Codex, obtenha os caminhos de Node/pacotes por `load_workspace_dependencies` e use:
+Edite o Markdown e execute `scripts/documentacao/gerar-guia.mjs` com Node 24+ e **marked 17** disponível no caminho de módulos. Não é dependência do aplicativo. No runtime de artefatos do Codex, obtenha os caminhos de Node/pacotes por `load_workspace_dependencies` e use:
 
 ```bash
 NODE_PATH=/caminho/para/node_modules /caminho/para/node scripts/documentacao/gerar-guia.mjs

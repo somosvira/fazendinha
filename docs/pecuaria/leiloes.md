@@ -84,4 +84,3 @@ Ao registrar, o Financeiro recebe uma **compra de animais só com a nossa parte*
 - Sem a leitura automática configurada (chave da OpenAI), o documento é guardado e a proposta aparece como "não foi possível ler": registre à mão olhando o documento.
 
 Para desfazer um arremate, cancele a compra em Financeiro → Operações. O condomínio é encerrado e o histórico fica preservado. Para corrigir valores, cancele e registre o arremate de novo: a correção da compra pelo Financeiro é recusada nesse caso.
-
