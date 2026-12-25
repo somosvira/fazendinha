@@ -579,19 +579,24 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(leite.consolidado.producao.pendentes, 0);
   });
 
-  await verificar("Custo por litro · rastrear despesa e produção da mesma matriz na folha individual", async () => {
+  const diaIndividualLivre = async deslocamento => {
     // Na V5 o último mês é GERAL. Aqui usamos um dia livre da janela
     // INDIVIDUAL, sem sobrescrever as folhas ou entradas de estoque da seed.
     const rotina = await prisma.configuracaoOrdenha.findFirstOrThrow({
       where: { propriedadeId, fonteProducao: "INDIVIDUAL", dias: { some: {} } },
       orderBy: { vigenteDesde: "desc" },
     });
-    const data = deslocar(rotina.vigenteDesde.toISOString().slice(0, 10), 3);
+    const data = deslocar(rotina.vigenteDesde.toISOString().slice(0, 10), deslocamento);
     const vigente = await prisma.configuracaoOrdenha.findFirstOrThrow({
       where: { propriedadeId, vigenteDesde: { lte: new Date(data) } }, orderBy: { vigenteDesde: "desc" },
     });
     assert.equal(vigente.id, rotina.id);
     assert.equal(await prisma.diaProducaoLeite.count({ where: { propriedadeId, dataOperacional: new Date(data) } }), 0);
+    return { rotina, data };
+  };
+
+  await verificar("Custo por litro · rastrear despesa e produção da mesma matriz na folha individual", async () => {
+    const { rotina, data } = await diaIndividualLivre(3);
     const animal = await criarAnimal("litro", { dataEntrada: deslocar(data, -8), partosAntesDaEntrada: 1 });
     const animalId = animal.id;
     const lactacao = await preparar("/reproducao/lactacoes", {
@@ -935,5 +940,96 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       }
       await page.locator(`.sanidade-carencias-tabela a[href$="animalId=${fato.animalId}"]`).filter({ hasText: linha.animal.brinco }).first().waitFor();
     }
+  });
+
+  await verificar("Leite · impedir a venda de uma origem com carência retroativa mesmo após anular o documento", async () => {
+    const { data } = await diaIndividualLivre(4);
+    const animal = await criarAnimal("origem", { dataEntrada: deslocar(data, -8), partosAntesDaEntrada: 1 });
+    const animalId = animal.id;
+    const lactacao = await preparar("/reproducao/lactacoes", {
+      chave: randomUUID(), animalId, inicio: deslocar(data, -30), motivo: "Lactação comprovada na aquisição",
+    });
+    const produto = await prisma.produto.create({ data: {
+      nome: "Leite com origem QA " + sufixo, unidade: "L", rastrearPartidas: false,
+      categoria: { create: { nome: "Ordenha QA " + sufixo } },
+    } });
+    const comprador = await prisma.parceiro.create({ data: {
+      nome: "Comprador QA " + sufixo, papeis: { create: [{ papel: "CLIENTE" }] },
+    } });
+    const folha = await consultar("/leite/folha", { dataOperacional: data });
+    assert.ok(folha.animais.some(a => a.animalId === animalId && a.lactacaoId === lactacao.id));
+    const medicoes = folha.sessoes.slice(0, 2).map(({ posicaoId }) => ({ animalId, posicaoId, estado: "MEDIDO", litros: 9 }));
+    assert.equal(medicoes.length, 2);
+    const salva = await preparar("/leite/folha", { chave: randomUUID(), dataOperacional: data, versaoEsperada: folha.versao, medicoes });
+    const matriz = salva.animais.find(a => a.animalId === animalId);
+    const confirmarOrigem = indice => {
+      const sessao = salva.sessoes[indice];
+      const medicao = matriz.medicoes.find(m => m.posicaoId === sessao.posicaoId);
+      assert.equal(medicao.litros, 9);
+      return page.request.post(base + raiz + "/leite/estoque/confirmacoes", {
+        headers, data: {
+          chave: randomUUID(), produtoId: produto.id, sessaoId: sessao.id, versaoEsperada: sessao.versao,
+          natureza: "COMERCIAL", medicaoIds: [medicao.id], motivoNatureza: "Leite destinado à venda",
+          motivoParcial: "Somente a matriz de controle desta ordenha",
+        },
+      });
+    };
+    const entrada = await confirmarOrigem(0);
+    if (!entrada.ok()) throw new Error(`Confirmação de origem HTTP ${entrada.status()} · ${await entrada.text()}`);
+    const recibo = await entrada.json();
+    const origem = await prisma.entradaProducaoLeite.findUniqueOrThrow({
+      where: { id: recibo.id }, include: { vinculosMedicoes: { where: { ativo: true } } },
+    });
+    assert.deepEqual(origem.vinculosMedicoes.map(v => v.medicaoId), [matriz.medicoes.find(m => m.posicaoId === salva.sessoes[0].posicaoId).id]);
+    assert.equal(origem.snapshot.carencia.animais[0].estado, "SEM_RESTRICAO_REGISTRADA");
+    const saldo = () => consultar("/leite/estoque", { produtoId: produto.id });
+    const inicial = await saldo();
+    assert.deepEqual([inicial.comercial.confiavel, Number(inicial.comercial.quantidadeLitros)], [true, 9]);
+
+    // O produto só tem esta origem. Quando a aplicação chega depois da entrada,
+    // a venda precisa reavaliar a ordenha, mesmo que a carência já tenha vencido hoje.
+    const anterior = deslocar(data, -1);
+    const aplicacao = await preparar("/sanidade/aplicacoes", {
+      chave: randomUUID(), animalId, data: anterior, aplicadaEm: anterior + "T12:00:00Z", finalidade: "TRATAMENTO",
+      origemInsumo: "SEM_ORIGEM_JUSTIFICADA", justificativaSemOrigem: "Documento de manejo lançado posteriormente",
+      nomeProdutoAplicado: "Aplicação retroativa QA " + sufixo, dose: "2", unidadeDose: "ML",
+      estadoCarenciaLeite: "INFORMADO", estadoCarenciaCarne: "INFORMADO", carenciaLeiteHoras: 72, carenciaCarneHoras: 96,
+    });
+    const segunda = await confirmarOrigem(1);
+    assert.equal(segunda.status(), 409);
+    const restricao = await segunda.json();
+    assert.deepEqual([restricao.code, restricao.campo], ["CONFLITO", "natureza"]);
+    assert.match(restricao.error, /carência de venda/i);
+    await preparar("/sanidade/aplicacoes/" + aplicacao.id + "/anulacao", {
+      motivo: "Documento incorreto, administração e consumo confirmados", destinoConsumo: "MANTER_CONSUMO", administracaoMantida: true,
+    });
+    const anulada = await prisma.aplicacaoProduto.findUniqueOrThrow({ where: { id: aplicacao.id } });
+    assert.deepEqual([anulada.status, anulada.consumoMantido, anulada.administracaoMantida], ["ANULADO", true, true]);
+
+    await ir("/leite?leiteSecao=vendas");
+    await botao(page, "Venda avulsa").click();
+    const venda = page.getByRole("dialog", { name: "Venda avulsa", exact: true });
+    await botao(venda, "Produto de leite").click();
+    const selecao = page.getByRole("dialog", { name: "Selecionar produto" });
+    await selecao.getByRole("searchbox", { name: "Buscar produto" }).fill(produto.nome);
+    await selecao.getByRole("radio", { name: new RegExp(produto.nome) }).click();
+    await botao(selecao, "Confirmar seleção").click();
+    await selecionar(page, venda.locator("label").filter({ hasText: "Comprador" }).getByRole("combobox"), comprador.id);
+    await venda.getByLabel("Litros retirados").fill("1");
+    await venda.getByLabel("Valor total acordado (R$)").fill("3");
+    const [bloqueio] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === raiz + "/leite/estoque/vendas"),
+      botao(venda, "Confirmar retirada e venda").click(),
+    ]);
+    assert.equal(bloqueio.status(), 409);
+    const falha = await bloqueio.json();
+    assert.equal(falha.code, "CONFLITO");
+    assert.match(falha.error, /carência histórica/i);
+    await venda.getByRole("alert").filter({ hasText: /carência histórica/i }).waitFor();
+    assert.equal(await venda.getByLabel("Litros retirados").inputValue(), "1");
+    assert.equal(await prisma.operacao.count({ where: { propriedadeId, parceiroId: comprador.id } }), 0);
+    const movimentos = await prisma.movimentoEstoque.findMany({ where: { propriedadeId, produtoId: produto.id } });
+    assert.deepEqual(movimentos.map(m => [m.id, m.tipo, m.status, Number(m.quantidade)]), [[origem.movimentoId, "ENTRADA", "CONFIRMADO", 9]]);
+    assert.equal(Number((await saldo()).quantidadeLitros), 9);
   });
 }
