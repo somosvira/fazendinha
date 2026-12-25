@@ -6,6 +6,7 @@ import {
   porFonte,
   porLinha,
   tituloComUnidade,
+  horarioFazenda as civil,
   valor,
   type Campo,
   type Catalogo,
@@ -32,16 +33,6 @@ import {
   xml,
 } from "./excel-xml";
 
-const civil = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
 const diaMs = 86_400_000;
 
 function dataExcel(ref: string, v: string) {

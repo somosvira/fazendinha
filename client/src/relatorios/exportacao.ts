@@ -1,7 +1,7 @@
 import { textoCSV, type Catalogo, type Resultado } from "./dados";
 
 export type FormatoArquivo = "pdf" | "xlsx" | "csv";
-export type PedidoArquivo = { catalogo: Catalogo; resultado: Resultado; formato: Exclude<FormatoArquivo, "csv"> };
+export type PedidoArquivo = { catalogo: Catalogo; resultado: Resultado; formato: FormatoArquivo };
 export type RespostaArquivo = { bytes: Uint8Array } | { erro: string };
 const tipos = {
   csv: "text/csv;charset=utf-8",
@@ -39,7 +39,12 @@ function validarEmissao(c: Catalogo, r: Resultado) {
 export async function baixarEmissao(c: Catalogo, r: Resultado, formato: FormatoArquivo, signal: AbortSignal) {
   signal.throwIfAborted();
   validarEmissao(c, r);
-  if (formato === "csv") return baixarArquivo(r, formato, textoCSV(c, r));
+  if (formato === "csv") {
+    // A conversão de 125 mil células textuais já ultrapassa 100 ms no desktop.
+    // Evite o custo de iniciar e alimentar o worker nas exportações pequenas.
+    const celulas = r.tabelas.reduce((n, t, i) => n + t.total * r.definicao.secoes[i].colunas.length, 0);
+    if (celulas <= 25_000 || typeof Worker === "undefined") return baixarArquivo(r, formato, textoCSV(c, r));
+  }
   const fontes = new Set(r.definicao.secoes.flatMap((s) => [s.fonte, ...s.colunas.map((x) => x.fonte)]));
   const catalogo: Catalogo = {
     ...c,

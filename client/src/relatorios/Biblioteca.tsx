@@ -36,7 +36,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { podeAcessarTab } from "@/navegacaoAuth";
 import type { UsuarioSessao } from "@/lib/auth";
 import { navegarPara } from "@/router";
-import { norm, titulo, definicaoModelo, type Item } from "./dados";
+import { norm, titulo, definicaoModelo, horarioFazenda, type Item } from "./dados";
 import type { Catalogo } from "./dados";
 const icones: Record<number, LucideIcon> = {
   1004: Tags,
@@ -299,7 +299,7 @@ export function Biblioteca({
                           )}
                           <small>
                             {m.emissao
-                              ? new Date(m.emissao.criadoEm).toLocaleString("pt-BR")
+                              ? horarioFazenda.format(new Date(m.emissao.criadoEm))
                               : m.def.descricao ||
                                 m.def.secoes.reduce((n, s) => n + s.colunas.length, 0) + " colunas"}
                           </small>

@@ -35,6 +35,7 @@ import {
   definicaoModelo,
   porFonte,
   contextoPeriodo,
+  horarioFazenda,
   usaPeriodo,
   reorganizar,
   secao,
@@ -569,7 +570,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             <div className="cr-contexto">
               <MapPin />
               {abrangencia} · {contextoPeriodo(c, d)}
-              {emitida && " · Emitido em " + new Date(emitida.criadoEm).toLocaleString("pt-BR")}
+              {emitida && " · Emitido em " + horarioFazenda.format(new Date(emitida.criadoEm))}
               {editando && principal?.porAnimal && (
                 <button onClick={() => abrir({ tipo: "linhas" })}>
                   Ajustar linhas

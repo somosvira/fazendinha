@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
-import { definicaoModelo, secao, vazio } from "../../client/src/relatorios/dados.ts";
+import { definicaoModelo, secao, textoCSV, vazio } from "../../client/src/relatorios/dados.ts";
 
 const botao = (raiz, name) => raiz.getByRole("button", { name, exact: true });
 
@@ -181,6 +181,38 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
   console.log("RELATORIOS_VALORES", JSON.stringify(valores));
   await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "relatorios-catalogo.json"),
     JSON.stringify({ periodo, resumo, eixos, consultas, reproducao, valores }, null, 2));
+
+  await verificar("Relatórios · API e banco · recusar emissão vazia e filtro sem coluna", async () => {
+    const solicitacao = randomUUID();
+    const fonte = consultas.find(c => c.modo === sitio.modoFinanceiro && c.tipo === "fonte" && c.total === 0);
+    assert.ok(fonte, "A seed deve incluir uma fonte vazia.");
+    const definicao = { ...casosPrincipais.find(c => c.id === fonte.id).definicao, ...periodo };
+    await assert.rejects(lerPrincipal("emissoes", { definicao, solicitacao }), /HTTP 422 Não há registros/);
+    const [s] = definicao.secoes;
+    const filtros = [{ indice: s.colunas.length, op: "igual", valor: "QA" }];
+    const invalida = { ...definicao, secoes: [{ ...s, filtros }] };
+    await assert.rejects(lerPrincipal("emissoes", { definicao: invalida, solicitacao }), /HTTP 422 Coluna de filtro/);
+    assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { solicitacao } }), 0);
+  });
+
+  await verificar("Relatórios · baixar CSV grande com três seções e repetir emissão sem duplicar", async () => {
+    const fontes = ["est-movimentos", "custos", "qualidade"];
+    const secoes = fontes.map(f => casosPrincipais.find(c => c.id === f).definicao.secoes[0]);
+    const definicao = { ...vazio(), ...periodo, nome: "Exportação completa QA", secoes };
+    const solicitacao = randomUUID();
+    const r = await lerPrincipal("emissoes", { definicao, solicitacao });
+    const celulas = r.tabelas.reduce((n, t, i) => n + t.total * secoes[i].colunas.length, 0);
+    assert.ok(celulas > 25_000, "A seed deve atingir o caminho de exportação em segundo plano.");
+    const repetida = await lerPrincipal("emissoes", { definicao, solicitacao });
+    assert.equal(repetida.id, r.id);
+    assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { solicitacao } }), 1);
+    await page.goto(base + "/relatorios/modelos/" + r.id, { waitUntil: "domcontentloaded" });
+    await page.locator("#main-content").getByRole("heading", { name: "Resultado salvo" }).waitFor();
+    const [bytes] = await Promise.all([baixar(page, "CSV", "csv"), page.waitForEvent("worker")]);
+    assert.ok(bytes.equals(Buffer.from(textoCSV(await lerPrincipal("catalogo"), r))),
+      "O CSV baixado diverge do conteúdo integral da emissão.");
+    console.log("RELATORIOS_CSV", JSON.stringify({ secoes: secoes.length, celulas, bytes: bytes.length }));
+  });
 
   // Abrir cada modelo do sistema e suas variações no navegador. Nos eixos
   // sem modelos, abrir uma fonte pelo mesmo link usado pelas telas de origem.

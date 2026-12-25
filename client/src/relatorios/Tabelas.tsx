@@ -10,8 +10,10 @@ import {
   resumoFiltro,
   criterios,
   contextoPeriodo,
+  horarioFazenda,
   porFonte,
   titulo,
+  tituloComUnidade,
   valor,
   type Catalogo,
   type Definicao,
@@ -251,7 +253,7 @@ export function Impressao({
       <h1>{d.nome}</h1>
       <p>
         {tabelas.every((t) => t.fazenda) ? "Toda a fazenda" : c.sitios[0].nome} · {contextoPeriodo(c, d)} ·{" "}
-        {new Date(criadoEm).toLocaleString("pt-BR")}
+        {horarioFazenda.format(new Date(criadoEm))}
       </p>
       {d.secoes.map((s, i) => (
         <div key={i}>
@@ -281,7 +283,7 @@ export function Impressao({
                     {dividida && <th scope="col">Linha</th>}
                     {colunas.map(({ j, col }) => (
                       <th scope="col" key={j}>
-                        {titulo(c, col)}
+                        {tituloComUnidade(c, col)}
                       </th>
                     ))}
                   </tr>

@@ -93,6 +93,9 @@ describe("Relatório em PDF", () => {
     ]);
     r.tabelas[0].somas = [{ indice: 1, valor: 100.25 }];
     r.definicao.secoes[0].colunas[3].titulo = "Valor";
+    const csv = textoCSV(c, r);
+    expect(csv).toContain("23/12/2026, 22:10:00");
+    expect(csv).toContain('"Valor (R$)"');
     const [doc] = paginas(r);
     for (const s of [
       "Relatório de produção",

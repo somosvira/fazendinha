@@ -199,6 +199,18 @@ const custoUnitario = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
   maximumFractionDigits: 4,
 });
+const moedaTotal = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const numero = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
+export const horarioFazenda = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
 
 export function casasMoeda(k: Campo, col: Coluna) {
   if (col.agregacao === "contagem" || k.unidade !== "R$") return null;
@@ -212,6 +224,8 @@ export function valor(v: Valor, k: Campo, col: Coluna) {
     return custoUnitario.format(Number(v));
   // Uma medição pode ter mais casas em exames com vários parâmetros. Mantenha a precisão da origem.
   if (typeof v === "number" && k.id === "resultado" && k.tipo === "texto") return String(v).replace(".", ",");
+  // Tabelas, impressão e PDF podem formatar milhares de medições em sequência.
+  if (typeof v === "number") return (moeda ? moedaTotal : numero).format(v);
   if (typeof v === "string" && k.tipo !== "data" && !moeda) {
     const opcoes = opcoesFiltro(col);
     return opcoes && Object.hasOwn(opcoes, v) ? opcoes[v] : textoIdeagri(v);
@@ -401,49 +415,41 @@ export async function api<T>(
     throw new Error((await r.json().catch(() => null))?.error ?? "Não foi possível carregar o relatório.");
   return r.json();
 }
+function linhaCSV(valores: string[]) {
+  return valores.map((s) => {
+    // Não interpretar dados livres como fórmulas. Preserve os números negativos.
+    const protegido = s.replace(/^(?!-\d+(?:,\d+)?$)(\s*[=+@-]|\s*[\t\r\n])/, "'$1");
+    return '"' + protegido.replaceAll('"', '""') + '"';
+  }).join(";");
+}
+
 export function textoCSV(c: Catalogo, r: Resultado) {
   const d = r.definicao;
-  const linhas = r.tabelas.flatMap((t, i) => {
-    const s = d.secoes[i],
-      f = porFonte(c, s.fonte);
-    return [
-      [
-        d.nome,
-        t.fazenda ? "Toda a fazenda" : c.sitios[0].nome,
-        contextoPeriodo(c, { ...d, secoes: [s] }),
-        f.linha,
-        new Date(r.criadoEm).toLocaleString("pt-BR"),
-      ],
-      ...criterios(c, d, s, t).map((texto) => [texto]),
-      s.colunas.map((x) => titulo(c, x)),
-      ...t.linhas.map((l) =>
-        l.map((v, j) =>
-          typeof v === "number" ? v.toString().replace(".", ",") : valor(v, campo(c, s.colunas[j]), s.colunas[j]),
-        ),
-      ),
-      ...(t.somas ?? []).map(({ indice, valor }) => [
-        "Total sem repetir animais",
-        titulo(c, s.colunas[indice]),
-        valor.toString().replace(".", ","),
-      ]),
-      [],
-    ];
-  });
-  return (
-    "\ufeff" +
-    linhas
-      .map((l) =>
-        l
-          .map(
-            (s) =>
-              '"' +
-              String(s)
-                .replace(/^(?!-\d+(?:,\d+)?$)(\s*[=+@-]|\s*[\t\r\n])/, "'$1")
-                .replaceAll('"', '""') +
-              '"',
-          )
-          .join(";"),
-      )
-      .join("\r\n")
-  );
+  const emissao = horarioFazenda.format(new Date(r.criadoEm));
+  const linhas: string[] = [];
+  for (const [i, t] of r.tabelas.entries()) {
+    const s = d.secoes[i];
+    const campos = s.colunas.map((col) => campo(c, col));
+    const titulos = s.colunas.map((col) => tituloComUnidade(c, col));
+    linhas.push(linhaCSV([
+      d.nome,
+      t.fazenda ? "Toda a fazenda" : c.sitios[0].nome,
+      contextoPeriodo(c, { ...d, secoes: [s] }),
+      porFonte(c, s.fonte).linha,
+      emissao,
+    ]));
+    for (const texto of criterios(c, d, s, t)) linhas.push(linhaCSV([texto]));
+    linhas.push(linhaCSV(titulos));
+    // Uma linha pronta por vez, sem uma segunda matriz de células em memória.
+    for (const l of t.linhas) {
+      const celulas = l.map((v, j) =>
+        typeof v === "number" ? v.toString().replace(".", ",") : valor(v, campos[j], s.colunas[j]),
+      );
+      linhas.push(linhaCSV(celulas));
+    }
+    for (const { indice, valor: total } of t.somas ?? [])
+      linhas.push(linhaCSV(["Total sem repetir animais", titulos[indice], total.toString().replace(".", ",")]));
+    linhas.push("");
+  }
+  return "\ufeff" + linhas.join("\r\n");
 }
