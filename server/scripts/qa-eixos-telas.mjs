@@ -82,8 +82,10 @@ async function abrir(page, base, rota, amostras) {
     assert.equal(destino.searchParams.get("aba"), esperado.searchParams.get("aba"));
   }
   if (esperado.searchParams.get("leiteSecao") === "producao") {
-    const eixo = page.locator(".leite-grafico-area .recharts-xAxis text");
+    // Os rótulos podem ser desenhados em outra camada SVG pelo Recharts.
+    const eixo = page.locator(".leite-grafico-area svg text").filter({ hasText: /^\d{2}\/\d{2}(?:\/\d{2})?$/ });
     await eixo.first().waitFor();
+    assert.ok(await eixo.count() >= 2, "O gráfico deve indicar o início e o fim do período");
     const cortes = await eixo.evaluateAll(datas => datas.filter(data => {
       const limite = data.closest("svg").getBoundingClientRect();
       const caixa = data.getBoundingClientRect();
