@@ -153,7 +153,7 @@ export function AcoesReprodutivas({
     setCausaClinica("DESCONHECIDA");setDescricaoCausa("");
     setEvidenciasPerda("");
     setPrevisao(modalMatriz && a.tipo === "previsao" ? anterior ?? "" : "");
-    setTentativaId(modalMatriz && a.tipo === "vinculo" ? gestacaoEditada?.tentativaId ?? "" : "");
+    setTentativaId(a.tipo === "vinculo" ? gestacaoEditada?.tentativaId ?? "" : "");
     setBrinco("");
     setNomeCria("");
     setErro(null);
@@ -167,6 +167,13 @@ export function AcoesReprodutivas({
     painel.animais.find((a) => a.animalId === id)?.brinco ?? "Animal";
   const animal = painel.animais.find(a => a.animalId === animalId);
   const gestacao = painel.gestacoes?.find(g => (animal?.gestacao ? g.id === animal.gestacao.id : g.animalId === animalId && g.status === "VALIDO" && !g.encerradaEm)) ?? animal?.gestacao;
+  const gestacaoDoVinculo = acao?.tipo === "vinculo"
+    ? painel.gestacoes?.find(g => g.id === acao.id) ?? painel.animais.find(a => a.animalId === acao.animalId)?.gestacao
+    : undefined;
+  const tentativasDoVinculo = acao?.tipo === "vinculo" ? painel.tentativas.filter(t =>
+    t.animalId === acao.animalId && t.status !== "ANULADO" &&
+    (!gestacaoDoVinculo?.confirmadaEm || t.data.slice(0, 10) <= gestacaoDoVinculo.confirmadaEm.slice(0, 10))
+  ) : [];
   const tentativa = gestacao?.tentativaId ? painel.tentativas.find(t => t.id === gestacao.tentativaId) : null;
   const avaliacao = gestacao ? painel.avaliacoes.filter(a => a.animalId === animalId && a.status !== "ANULADO" && a.gestacaoId === gestacao.id).sort((a, b) => b.data.localeCompare(a.data))[0] : null;
   const lactacoes = (painel.lactacoes ?? []).filter(l => l.animalId === animalId).sort((a, b) => b.inicio.localeCompare(a.inicio));
@@ -561,13 +568,9 @@ export function AcoesReprodutivas({
                   onValueChange={valor => { alterado.current = true; setTentativaId(valor); }}
                 >
                   <option value="">Vínculo desconhecido</option>
-                  {painel.tentativas
-                    .filter(
-                      (t) =>
-                        t.animalId === acao.animalId && t.status !== "ANULADO" &&
-                        (!gestacao?.confirmadaEm || t.data.slice(0, 10) <= gestacao.confirmadaEm.slice(0, 10)),
-                    )
-                    .map((t) => (
+                  {gestacaoDoVinculo?.tentativaId && !tentativasDoVinculo.some(t => t.id === gestacaoDoVinculo.tentativaId) &&
+                    <option value={gestacaoDoVinculo.tentativaId}>Vínculo atual fora deste histórico</option>}
+                  {tentativasDoVinculo.map((t) => (
                       <option key={t.id} value={t.id}>
                         {formatBRDateISO(t.data)} · {rotulosReprodutivos[t.tipo ?? ""] ?? t.tipo}
                       </option>

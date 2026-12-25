@@ -244,3 +244,11 @@ it("traduz as restrições e permite antecipar um prazo vigente somente com perm
     propriedadeId: 1, data: "2025-01-01", motivo: "Liberada no exame",
   }));
 });
+
+it.each([true, false])("preserva vínculo da gestação ao editar, tentativa visível: %s", async visivel => {
+ const painel: PainelReprodutivo = {animais:[{animalId:"a",brinco:"100",nome:null,situacao:"GESTANTE",partos:0,tentativasCiclo:1,gestacao:{id:"g",status:"VALIDO"},restricoes:[]}],tentativas:visivel?[{id:"t",animalId:"a",data:"2026-10-04",tipo:"IA",status:"VALIDO"}]:[],avaliacoes:[],partos:[],restricoes:[],gestacoes:[{id:"g",animalId:"a",status:"VALIDO",tentativaId:"t",previsaoParto:"2027-07-01"}]};
+ render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7} podeLancar onMudou={vi.fn()}/>);
+ fireEvent.click(screen.getByRole("button",{name:"Corrigir vínculo"}));
+ expect((await screen.findByRole("combobox", { name: /Tentativa comprovada/ }) as HTMLSelectElement).value).toBe("t");
+ if (!visivel) expect(screen.getByText("Vínculo atual fora deste histórico")).toBeTruthy();
+});
