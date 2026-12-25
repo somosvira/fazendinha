@@ -61,7 +61,7 @@
 .painel-gerencial caption { text-align: left; font-size:14px; padding-bottom: 8px; color: var(--ger-suave); }
 .painel-gerencial .ger-caixa-zerado { margin: 12px 0; padding: 14px; background: var(--muted); border-radius: 6px; font-size:14px; }
 .painel-gerencial .ger-nota { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size:14px; color: var(--ger-suave); }
-.painel-gerencial .ger-carregando, .painel-gerencial .ger-vazio { padding: 24px 0; color: var(--ger-suave); }
+.painel-gerencial .ger-vazio { padding: 24px 0; color: var(--ger-suave); }
 @media(max-width:1150px) { .painel-gerencial .ger-cabecalho { flex-wrap: wrap; }.painel-gerencial .ger-caixa-valores { grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); } }
 @media(max-width:800px) { .painel-gerencial .ger-grade { grid-template-columns: minmax(0,1fr); grid-template-areas: 'caixa' 'compromissos' 'nutricao' 'custos' 'mensal' 'vencimentos' 'centros' 'clinico' 'estoque'; } }
 .painel-gerencial .ger-finalidades > div { flex-wrap: wrap; }

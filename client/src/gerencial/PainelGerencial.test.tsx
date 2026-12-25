@@ -160,3 +160,16 @@ it("preserva transações e tabela mensal com caixa líquido zerado, sem gráfic
   expect(within(mensal).getByRole("table")).toBeTruthy();
   expect(mensal.querySelector(".ger-grafico")).toBeNull();
 });
+
+it("mostra o esqueleto e não envia à API um período maior que 366 dias", async () => {
+  mocks.consulta.mockImplementation(() => new Promise(() => {}));
+  const onPeriodo = vi.fn();
+  render(<PainelGerencial propriedadeId={1} onPeriodo={onPeriodo} />);
+  expect(screen.getByRole("status", { name: "Consultando as fontes do painel" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar período" }));
+  fireEvent.change(screen.getByLabelText("Início"), { target: { value: "2024-01-01" } });
+  await screen.findByText("Escolha um período de até 366 dias.");
+  fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+  expect(onPeriodo).not.toHaveBeenCalled();
+  expect(mocks.consulta).toHaveBeenCalledTimes(1);
+});

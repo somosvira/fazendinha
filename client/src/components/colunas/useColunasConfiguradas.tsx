@@ -20,7 +20,13 @@ export function useColunasConfiguradas<T>(catalogo: CatalogoColunas, colunas: Co
   const finais = aplicarColunas(catalogo, colunas, salva?.colunas ?? null);
   const autoria = salva ? `Colunas definidas por ${salva.alteradoPorNome} · ${new Date(salva.alteradoEm).toLocaleDateString("pt-BR")}` : null;
   const botao = contexto && podeConfigurarColunas() ? <>
-    <Button type="button" variant="outline" disabled={!contexto.carregado} onClick={() => setAberto(true)}><Columns3 aria-hidden size={18} />Colunas</Button>
+    {contexto.falhou ?
+      <Button type="button" variant="outline" title="Não foi possível carregar a escolha da fazenda." onClick={contexto.recarregar}>
+        <Columns3 aria-hidden size={18} />Recarregar colunas
+      </Button> :
+      <Button type="button" variant="outline" aria-busy={!contexto.carregado} disabled={!contexto.carregado} onClick={() => setAberto(true)}>
+        <Columns3 aria-hidden size={18} />Colunas
+      </Button>}
     {aberto && <EditorColunas
       catalogo={catalogo}
       titulos={Object.fromEntries(colunas.map(coluna => [coluna.chave, coluna.titulo || coluna.chave]))}

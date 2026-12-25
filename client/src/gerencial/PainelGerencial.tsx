@@ -1,3 +1,4 @@
+import { EsqueletoPainel } from "../components/Esqueleto";
 import { DatePicker } from "../components/DatePicker";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarDays, CircleAlert, LockKeyhole, RefreshCw, LayoutDashboard, Wallet, ClipboardList, TrendingUp, Layers, Leaf, Scale, Package, Milk } from "lucide-react";
@@ -47,6 +48,7 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
   const [periodo, setPeriodo] = useState(() => periodoGerencial(window.location.search));
   const [edicao, setEdicao] = useState(periodo);
   const [periodoAberto, setPeriodoAberto] = useState(false);
+  const periodoLongo = Date.parse(edicao.fim) - Date.parse(edicao.inicio) >= 366 * 86_400_000;
   const [dados, setDados] = useState<ResumoGerencial | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -63,12 +65,12 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
     <header className="ger-cabecalho">
       <div><h1 className="rotina-titulo"><span><LayoutDashboard/></span>Painel administrativo</h1></div>
       <div className="ger-filtros"><ModalTerrano aberto={periodoAberto} titulo="Período do painel" icone={CalendarDays} largura="compacta" gatilho={<Botao variant="outline" aria-label="Selecionar período"><CalendarDays size={17} aria-hidden="true" />{dataBR(periodo.inicio)} – {dataBR(periodo.fim)}</Botao>}
-        onAbrir={() => { setPeriodoAberto(true); setEdicao(periodo); }} onFechar={() => setPeriodoAberto(false)} rodape={<Botao type="submit" form="form-periodo-gerencial">Aplicar período</Botao>}><form id="form-periodo-gerencial" onSubmit={e => { e.preventDefault(); setPeriodo({ ...edicao }); onPeriodo(edicao); setPeriodoAberto(false); }}><div className="ger-periodo-campos"><label>Início<DatePicker required className="mt-1.5" value={edicao.inicio} max={edicao.fim} onChange={(valor) => setEdicao(p => ({ ...p, inicio: valor }))} /></label>
-        <label>Fim<DatePicker required className="mt-1.5" value={edicao.fim} min={edicao.inicio} max={hojeGerencial()} onChange={(valor) => setEdicao(p => ({ ...p, fim: valor }))} /></label></div></form></ModalTerrano><Button secondary type="button" disabled={carregando} onClick={() => setRevisao(r => r + 1)}><RefreshCw size={16} aria-hidden="true" />Atualizar</Button></div>
+        onAbrir={() => { setPeriodoAberto(true); setEdicao(periodo); }} onFechar={() => setPeriodoAberto(false)} rodape={<Botao type="submit" form="form-periodo-gerencial" disabled={periodoLongo}>Aplicar período</Botao>}><form id="form-periodo-gerencial" onSubmit={e => { e.preventDefault(); if (periodoLongo) return; setPeriodo({ ...edicao }); onPeriodo(edicao); setPeriodoAberto(false); }}><div className="ger-periodo-campos"><label>Início<DatePicker required className="mt-1.5" value={edicao.inicio} max={edicao.fim} onChange={(valor) => setEdicao(p => ({ ...p, inicio: valor }))} /></label>
+        <label>Fim<DatePicker required className="mt-1.5" value={edicao.fim} min={edicao.inicio} max={hojeGerencial()} onChange={(valor) => setEdicao(p => ({ ...p, fim: valor }))} /></label></div>{periodoLongo && <p role="alert" className="mt-2 text-sm text-destructive">Escolha um período de até 366 dias.</p>}</form></ModalTerrano><Button secondary type="button" disabled={carregando} onClick={() => setRevisao(r => r + 1)}><RefreshCw size={16} aria-hidden="true" />Atualizar</Button></div>
     </header>
-    <p className="ger-contexto">{dados ? <>{dados.escopo.propriedadeId == null ? "Todos os sítios" : dados.escopo.sitios[0]?.nome ?? "Sítio selecionado"} <span>· {new Date(dados.corte).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span></> : "Selecione o sítio no menu da fazenda."}</p>
+    {dados && <p className="ger-contexto">{dados.escopo.propriedadeId == null ? "Todos os sítios" : dados.escopo.sitios[0]?.nome ?? "Sítio selecionado"} <span>· {new Date(dados.corte).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span></p>}
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
-    {carregando && <p role="status" className="ger-carregando">Consultando as fontes do painel…</p>}
+    {carregando && <EsqueletoPainel label="Consultando as fontes do painel" className="mt-5" />}
     {dados && !carregando && <>
       {(dados.clinico.estado === "DISPONIVEL" && dados.clinico.dados.acompanhamentosPendentes > 0) && <aside className="ger-atencao" aria-label="Prioridades atuais">
         {dados.clinico.estado === "DISPONIVEL" && dados.clinico.dados.acompanhamentosPendentes > 0 && <div><CircleAlert size={20} aria-hidden="true" /><strong>Pendências reprodutivas: {dados.clinico.dados.acompanhamentosPendentes}<small>Até {dataBR(dados.clinico.dados.data)}</small></strong><LinkOrigem href={link("/pecuaria/reproducao")}>Consultar acompanhamentos</LinkOrigem></div>}

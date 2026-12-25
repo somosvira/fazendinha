@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ColunaTabela } from "../../financeiro/financeiro-ui";
 import type { CatalogoColunas } from "./aplicarColunas";
@@ -64,4 +64,23 @@ it("botão Colunas só habilita depois que a escolha da fazenda carregou", async
   expect(botao.disabled).toBe(true);
   responder(new Response("[]", { status: 200 }));
   await waitFor(() => expect(botao.disabled).toBe(false));
+});
+
+it("não busca nas telas sem configuração e compartilha o pedido entre tabelas", async () => {
+  const pedido = responder([]);
+  const tela = render(<ColunasProvider><p>Consulta comum</p></ColunasProvider>);
+  expect(pedido).not.toHaveBeenCalled();
+  tela.rerender(<ColunasProvider><Tela /><Tela /></ColunasProvider>);
+  await waitFor(() => expect(pedido).toHaveBeenCalledTimes(1));
+});
+
+it("não sobrescreve uma escolha desconhecida depois de falha e recarrega no mesmo lugar", async () => {
+  const pedido = responder({}, false).mockResolvedValueOnce(Response.error());
+  render(<ColunasProvider><Tela /></ColunasProvider>);
+  const repetir = await screen.findByRole("button", { name: "Recarregar colunas" });
+  expect(screen.queryByRole("button", { name: "Colunas" })).toBeNull();
+  pedido.mockResolvedValueOnce(Response.json([{ tabela: "rebanho.animais", colunas: ["idade", "brinco"], alteradoPorNome: "Rafael", alteradoEm: "2026-12-21T13:42:00.000Z" }]));
+  fireEvent.click(repetir);
+  await waitFor(() => expect(screen.getByTestId("chaves").textContent).toBe("idade,brinco"));
+  expect((screen.getByRole("button", { name: "Colunas" }) as HTMLButtonElement).disabled).toBe(false);
 });

@@ -25,3 +25,19 @@
 .alertas-totais-destaque dd{margin:0;font-size:28px;font-weight:750;line-height:1.2;color:var(--primary);font-variant-numeric:tabular-nums}
 @media(max-width:600px){.alertas-totais-destaque{gap:20px;padding:16px}.alertas-totais-destaque>div{min-width:0;flex:1}.alertas-destaque-quantidade{font-size:16px}}
 .alertas-indicadores { --espaco-indicadores: 12px; }
+
+/* Os três contadores precisam deixar o primeiro cuidado visível no celular. */
+@media (max-width: 700px) {
+  .dashboard-indicadores.alertas-indicadores {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.46fr);
+    padding: 10px 8px;
+    gap: 5px;
+  }
+  .alertas-indicadores .dashboard-indicador { padding: 8px 2px; }
+  .alertas-indicadores .dashboard-indicador > div {
+    font-size: clamp(12px, 3.4vw, 14px);
+    gap: 4px;
+    overflow-wrap: anywhere;
+  }
+  .alertas-indicadores .dashboard-indicador > div > svg { display: none; }
+}

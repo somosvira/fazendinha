@@ -1,3 +1,4 @@
+import { EsqueletoFicha } from "@/components/Esqueleto";
 import { Bell } from "lucide-react";
 import { HistoricoAlerta } from "./HistoricoAlerta";
 import { useEffect, useState } from "react";
@@ -40,7 +41,7 @@ export function DetalheAlerta({
     setErro(null);
     setDados(null);
     consultarDetalhe(id, propriedadeId, controller.signal)
-      .then(setDados)
+      .then((detalhe) => { if (!controller.signal.aborted) setDados(detalhe); })
       .catch((e) => {
         if (!controller.signal.aborted)
           setErro(
@@ -122,7 +123,7 @@ export function DetalheAlerta({
             </Button>
           </>
         ) : !dados ? (
-          <p role="status">Consultando detalhes na origem…</p>
+          <EsqueletoFicha label="Consultando detalhes na origem" />
         ) : (
           <>
             <div className="alerta-topo">
