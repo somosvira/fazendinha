@@ -305,6 +305,7 @@ jobs:
       - run: pnpm --filter rionovo-server run seed
       - run: pnpm --filter rionovo-client exec vite build
       - name: Homologar fluxos com API e banco descartável
+        id: navegador
         env:
           NUTRICAO_MENSAL_ENABLED: "true"
         run: |
@@ -318,6 +319,31 @@ jobs:
             sleep 1
           done
           pnpm --filter rionovo-server exec tsx scripts/qa-homologacao.mjs
+      - name: Conferir vínculos e permissões no banco descartável
+        if: always() && !cancelled() && steps.navegador.outcome != 'skipped'
+        env:
+          IA_DB_INTEGRATION: "1"
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/scripts/qa-integridade.sql
+          # Apenas o PostgreSQL deste job. O app e as integrações externas ficam desligados.
+          senha=$(openssl rand -hex 20)
+          echo "::add-mask::$senha"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE terrano_ia LOGIN PASSWORD '$senha'"
+          export DATABASE_IA_URL="postgresql://terrano_ia:$senha@127.0.0.1:5432/fazendinha_seedatev3"
+          pnpm --filter rionovo-server exec vitest run src/services/assistente/consulta-livre.integration.test.ts
+      - name: Validar o fechamento mensal e a carga de nutrição em volume
+        if: always() && !cancelled() && steps.navegador.outcome != 'skipped'
+        env:
+          NUTRICAO_MENSAL_ENABLED: "true"
+          PECUARIA_DB_INTEGRATION: "1"
+          NUTRICAO_VOLUME_INTEGRATION: "1"
+        run: |
+          # O teste de volume exige um banco vazio exclusivo do CI.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE qa_volume_c1'
+          export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/qa_volume_c1
+          export DIRECT_URL="$DATABASE_URL"
+          pnpm --filter rionovo-server exec prisma migrate deploy
+          pnpm --filter rionovo-server exec vitest run --fileParallelism=false src/services/pecuaria/nutricao/{mensal,volume}.integration.test.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
