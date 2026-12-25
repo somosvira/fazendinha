@@ -287,17 +287,18 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     assert.equal(await prisma.visitaVeterinaria.count({ where: { nome, propriedadeId } }), 1);
   });
 
-  await verificar("Sanidade coletiva · revisar e confirmar duas coletas sem trocar ou arredondar resultados", async () => {
+  await verificar("Sanidade coletiva · conservar duas medições precisas e reabrir a terceira coleta pendente", async () => {
     const prefixo = "QA-exame-" + sufixo;
     const tipo = await preparar("/sanidade/tipos-exame", { nome: "Exame de conferência " + sufixo, tipoResultado: "NUMERO", unidade: "kg" });
     assert.equal(tipo.ativo, true);
     assert.equal(tipo.contexto, "SANITARIO");
     const a = await criarAnimal("A", { brinco: prefixo + "-A" });
     const b = await criarAnimal("B", { brinco: prefixo + "-B" });
+    const pendente = await criarAnimal("C", { brinco: prefixo + "-C" });
     const valores = [[a, "7,1253"], [b, "7,1254"]];
     await ir("/sanidade?aba=animais&busca=" + encodeURIComponent(prefixo));
     // A ordem dos cliques não pode inverter a associação animal-resultado.
-    for (const { brinco } of [b, a]) await page.getByRole("checkbox", { name: "Selecionar " + brinco, exact: true }).check();
+    for (const { brinco } of [b, pendente, a]) await page.getByRole("checkbox", { name: "Selecionar " + brinco, exact: true }).check();
     await botao(page, "Coleta").click();
     await selecionar(page, page.locator("#coleta-tipo"), tipo.id);
     for (const [animal, valor] of valores) {
@@ -308,10 +309,12 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
     for (const [animal, valor] of valores) {
       await page.locator(`summary[aria-label="${animal.brinco}"]`).getByText(valor + " kg", { exact: true }).waitFor();
     }
+    await page.locator(`summary[aria-label="${pendente.brinco}"]`).getByText("Aguardando resultado", { exact: true }).waitFor();
     const recibo = await gravar(botao(page, "Confirmar coletas"), "/sanidade/exames/coletivos");
-    assert.equal(recibo.resultados.length, valores.length);
+    assert.equal(recibo.resultados.length, valores.length + 1);
     const exames = await prisma.exameAnimal.findMany({ where: { tipoExameId: tipo.id } });
-    assert.equal(exames.length, valores.length);
+    assert.equal(exames.length, valores.length + 1);
+    assert.ok(exames.every(e => e.tarefaId === null));
     for (const [animal, valor] of valores) {
       const exame = exames.find(e => e.animalId === animal.id);
       assert.ok(exame, "Sem coleta para " + animal.brinco);
@@ -320,6 +323,14 @@ export async function executar({ page, prisma, verificar, base, sitio, token }) 
       assert.equal(exame.data.toISOString().slice(0, 10), hoje);
       assert.equal(exame.resultadoNumero.toString(), valor.replace(",", "."));
     }
+    const aguardando = exames.find(e => e.animalId === pendente.id);
+    assert.ok(aguardando);
+    assert.deepEqual([aguardando.propriedadeId, aguardando.status, aguardando.resultadoNumero], [propriedadeId, "VALIDO", null]);
+    const filtros = { buscaAnimal: prefixo, situacao: "AGUARDANDO_RESULTADO" };
+    const emAberto = await consultar("/sanidade/exames", filtros);
+    assert.deepEqual(emAberto.map(e => e.id), [aguardando.id]);
+    await ir("/sanidade?aba=exames&" + new URLSearchParams(filtros));
+    await page.locator(`a[href*="/animais/${pendente.id}"]`).filter({ hasText: pendente.brinco }).first().waitFor();
   });
 
   await verificar("Rebanho e Nutrição · recusar entrada em consumo fechado sem cadastrar o animal", async () => {
