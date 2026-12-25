@@ -23,7 +23,7 @@ export type AplicacaoSanitaria = {
 export type ServicoSanitario = { id: string; numero: number; data: string; descricao: string | null; propriedadeId?: number | null; propriedade?: { id: number; nome: string } | null; valorTotal?: string; parceiro: { nome: string } | null };
 
 export class SanidadeApiError extends Error {
-  constructor(message: string, public readonly code?: string, public readonly campo?: string, public readonly produtoExistente?: { id: string; nome: string }) {
+  constructor(message: string, public readonly code?: string, public readonly campo?: string, public readonly produtoExistente?: { id: string; nome: string }, public readonly status?: number) {
     super(message);
     this.name = "SanidadeApiError";
   }
@@ -34,7 +34,7 @@ export async function reqSanidade<T>(caminho: string, init?: RequestInit, propri
     ...init, headers: { ...comPropriedade({ ...(init?.body ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) }), ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}) },
   });
   const dados = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new SanidadeApiError(dados.error ?? `Erro HTTP ${resposta.status}`, dados.code, dados.campo, dados.produtoExistente);
+  if (!resposta.ok) throw new SanidadeApiError(dados.error ?? `Erro HTTP ${resposta.status}`, dados.code, dados.campo, dados.produtoExistente, resposta.status);
   return dados as T;
 }
 const req = reqSanidade;

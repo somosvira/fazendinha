@@ -93,7 +93,10 @@ export async function criarRodada(input:CriarRodadaInput,usuarioId:number|null) 
   const salvo=await confirmar(input,usuarioId,"RODADA_CRIAR",input.itens.map(i=>i.animalId),async tx=>{
     if(!await tx.propriedade.findFirst({where:{id:input.propriedadeId,ativo:true}}))throw new RebanhoError("VALIDACAO","Selecione um sítio ativo","propriedadeId");
     await conferirParticipantes(tx,input.protocoloId,input.propriedadeId,input.inicioReferencia,input.itens);
-    const r=await tx.programacaoProtocolo.create({data:{nome:input.nome,protocoloId:input.protocoloId,propriedadeId:input.propriedadeId,inicioReferencia:dia(input.inicioReferencia)}});
+    const r = await tx.programacaoProtocolo.create({ data: {
+      nome: input.nome, protocoloId: input.protocoloId, propriedadeId: input.propriedadeId,
+      inicioReferencia: dia(input.inicioReferencia), criadoPorId: usuarioId && usuarioId > 0 ? usuarioId : null,
+    } });
     await incluir(tx,r,input.itens,usuarioId);
     await auditar(tx,{entidade:"RodadaProtocoloSanitario",entidadeId:r.id,propriedadeId:r.propriedadeId,acao:"CRIACAO",usuarioId,depois:r}); return r;
   }); return obterRodada(salvo.id,input.propriedadeId);

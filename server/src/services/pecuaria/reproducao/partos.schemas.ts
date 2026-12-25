@@ -1,5 +1,6 @@
 import { confirmacaoImpactoSchema } from "./impactos.schemas.js";
 import { z } from "zod";
+import { horarioLactacaoSchema } from "./horario-lactacao.schema.js";
 
 const uuid = z.string().uuid();
 const data = z.string().date();
@@ -38,14 +39,25 @@ const campos = {
 function validarHorario(v: { ocorridoEm?: string | null; horarioEstimado?: boolean }, ctx: z.RefinementCtx) {
   if (v.horarioEstimado && !v.ocorridoEm) ctx.addIssue({ code: "custom", path: ["horarioEstimado"], message: "Horário estimado exige informar o horário do parto" });
 }
+const lactacaoConferida = { id: uuid, versaoEsperada: z.number().int().positive() };
+export const lactacaoAnteriorPartoSchema = z.discriminatedUnion("decisao", [
+  z.object({ ...lactacaoConferida, decisao: z.literal("DATA_DESCONHECIDA") }).strict(),
+  z.object({ ...lactacaoConferida, decisao: z.literal("SECAGEM_REAL"), data, horario: horarioLactacaoSchema.nullish(), motivo,
+    propriedadeId: z.number().int().positive().optional() }).strict(),
+  z.object({ ...lactacaoConferida, decisao: z.literal("SEM_PERIODO_SECO"), motivo }).strict(),
+]);
 const camposCriacao = z.object({
   chave: uuid, animalId: uuid, propriedadeId: z.number().int().positive(), data, ...campos,
   tentativaConfirmadaId: uuid.nullish(),
   previsaoPartoConferida: data.nullish(),
+  partosConferidosNaData: z.array(z.object({
+    id: z.string().min(1), versao: z.number().int().positive(), comLactacao: z.boolean(),
+  }).strict()).min(1).optional(),
   semTentativa: z.literal(true).optional(),
   declaracaoId: uuid.optional(),
   declaracaoVersao: z.number().int().positive().optional(),
   iniciarLactacao: z.boolean().default(false),
+  lactacaoAnterior: lactacaoAnteriorPartoSchema.nullish(),
   crias: z.array(z.object({ animalExistenteId: uuid.optional(), viva: z.boolean(), sexo: z.enum(["F", "M"]), aptidao: z.enum(["LEITE", "CORTE", "REPRODUCAO"]), brinco: z.string().trim().min(1).max(39).nullish(), nome: z.string().trim().max(120).nullish(), loteId: uuid.nullish(), pesoKg: peso.nullish() }).strict()).max(10).default([]),
 }).strict();
 export const partoAmpliadoSchema = camposCriacao.superRefine((v, ctx) => {
@@ -56,7 +68,7 @@ export const partoAmpliadoSchema = camposCriacao.superRefine((v, ctx) => {
   if (v.escoreMatriz && v.escoreMatriz.acao !== "REGISTRAR") ctx.addIssue({ code: "custom", path: ["escoreMatriz"], message: "Criação do parto admite registro de escore; revisões exigem parto existente" });
   if (v.ocorrenciaRetencao?.acao === "DESVINCULAR" || v.pesoMatriz?.acao === "DESVINCULAR" || v.pesoMatriz?.acao === "CORRIGIR") ctx.addIssue({ code: "custom", message: "Correção ou desvínculo exige parto existente" });
 });
-export const partoEntradaSchema = camposCriacao.omit({ animalId: true, propriedadeId: true, gestacaoId: true, tentativaConfirmadaId: true, declaracaoId: true, declaracaoVersao: true });
+export const partoEntradaSchema = camposCriacao.omit({ partosConferidosNaData: true, animalId: true, propriedadeId: true, gestacaoId: true, tentativaConfirmadaId: true, declaracaoId: true, declaracaoVersao: true, lactacaoAnterior: true });
 // Conversão para aborto e alteração da observação dependem do fato anterior, conferido pelo serviço.
 export const correcaoPartoAmpliadaSchema = z.object({
   propriedadeId: z.number().int().positive(), chave: uuid.optional(), motivo, versaoEsperada: z.number().int().positive().optional(), ...campos,

@@ -13,7 +13,7 @@ type Retorno = NonNullable<SugestoesVisita["retornos"]>[number];
 const animal = (animalId: string, situacao: string) => ({ animalId, brinco: `B-${animalId}`, nome: null, situacao, partos: 0, tentativasCiclo: 0, gestacao: null, restricoes: [] });
 const iatf = (id: string, data: string, etapaNome: string, extra: Partial<Retorno> = {}): Retorno => ({
   origem: "TAREFA_IATF", origemId: id, animalId: id, data, status: "PENDENTE", propriedadeId: 7,
-  programacaoId: "rodada-12", programacaoNome: "Rodada 12", etapaId: `etapa-${etapaNome}`, etapaNome, etapaPosicao: "MEIO", ...extra,
+  programacaoId: "rodada-12", programacaoNome: "Rodada 12", protocoloNome: "J-Synch", etapaId: `etapa-${etapaNome}`, etapaNome, etapaPosicao: "MEIO", ...extra,
 });
 function sugestoes(retornos: Retorno[]): SugestoesVisita {
   return {
@@ -31,8 +31,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/pecuaria/reproducao?rotina=geral&sitio=7");
   m.etapas.mockResolvedValue([]);
   m.sugestoes.mockResolvedValue(sugestoes([
-    iatf("a1", "2026-12-17", "D7 · Prostaglandina"),
-    iatf("a3", "2026-12-17", "D7 · Prostaglandina"),
+    iatf("a1", "2026-12-17", "Prostaglandina", { diaRelativo: 7, unidadeIntervalo: "DIAS" }),
+    iatf("a3", "2026-12-17", "Prostaglandina", { diaRelativo: 7, unidadeIntervalo: "DIAS" }),
     iatf("a4", "2026-12-12", "D0 · Implante", { status: "ATRASADO", etapaPosicao: "INICIO" }),
     { origem: "PREVISAO_PARTO", origemId: "g5", animalId: "a5", data: "2026-12-30", status: "PREVISTO", propriedadeId: 7 },
     { origem: "DIAGNOSTICO", origemId: null, demandaId: "d4", animalId: "a4", data: "2026-12-20", status: "PENDENTE", propriedadeId: 7 },
@@ -41,17 +41,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it("destaca o próximo manejo de protocolo com o progresso do dia e o atalho para a etapa", async () => {
-  m.etapas.mockResolvedValue([{ contextoId: "rodada-12", modo: "COLETIVO", nome: "Rodada 12", modelo: "J-Synch", etapaId: "etapa-D7 · Prostaglandina", etapa: "D7", totalAnimais: 6, atendidos: 4, pendentes: 2, encerrados: 0 }]);
+  m.etapas.mockResolvedValue([{ contextoId: "rodada-12", modo: "COLETIVO", nome: "Rodada 12", modelo: "J-Synch", etapaId: "etapa-Prostaglandina", etapa: "D7", totalAnimais: 6, atendidos: 4, pendentes: 2, encerrados: 0 }]);
   render(<VisaoGeralReprodutiva propriedadeId={7} />);
   const destaque = await screen.findByRole("region", { name: "Próximo manejo" });
-  expect(within(destaque).getByText("D7 · Prostaglandina")).toBeTruthy();
+  expect(within(destaque).getByText("Prostaglandina")).toBeTruthy();
   expect(within(destaque).getByText("Hoje")).toBeTruthy();
   expect(await within(destaque).findByText("4 de 6")).toBeTruthy();
   expect(within(destaque).getByRole("progressbar", { name: "Animais atendidos" }).getAttribute("aria-valuenow")).toBe("4");
   expect(within(destaque).getByRole("button", { name: "Ver animais" })).toBeTruthy();
   const abrir = within(destaque).getByRole("link", { name: "Registrar atendimento" }).getAttribute("href")!;
   expect(abrir).toContain("/pecuaria/reproducao/programacoes/rodada-12?");
-  expect(abrir).toContain("etapaId=etapa-D7");
+  expect(abrir).toContain("etapaId=etapa-Prostaglandina");
   expect(abrir).toContain("sitio=7");
   expect(m.sugestoes).toHaveBeenCalledWith("2026-12-17", {}, 7);
 });
@@ -86,14 +86,27 @@ it("lista os próximos manejos por dia, sem os atrasados, e abre os animais de c
   expect(dias).toEqual(["2026-12-17", "2026-12-20", "2026-12-30"]);
   expect(within(lista).queryByText("D0 · Implante")).toBeNull();
   expect(within(lista).getByText("hoje")).toBeTruthy();
-  expect(within(lista).getByRole("button", { name: /D7 · Prostaglandina/ }).textContent).toBe("D7 · ProstaglandinaRodada 122animais");
+  expect(within(lista).getByRole("button", { name: /J-Synch - D7 - Prostaglandina/ }).textContent).toBe("J-Synch - D7 - Prostaglandina2animais");
   expect(screen.getByRole("link", { name: "Ver agenda completa" }).getAttribute("href")).toContain("rotina=agenda");
-  fireEvent.click(within(lista).getByRole("button", { name: /D7 · Prostaglandina/ }));
+  fireEvent.click(within(lista).getByRole("button", { name: /J-Synch - D7 - Prostaglandina/ }));
   const modal = await screen.findByRole("dialog");
   expect(within(modal).getByText("B-a1")).toBeTruthy();
   expect(within(modal).getByText("B-a3")).toBeTruthy();
   expect(within(modal).getAllByRole("link", { name: "Abrir origem" })).toHaveLength(2);
   expect(within(modal).getByRole("link", { name: "Ver o dia na agenda" }).getAttribute("href")).toContain("agendaDia=2026-12-17");
+});
+
+it("mostra o intervalo real de cada etapa, incluindo D0 e horas, e conserva os outros manejos", async () => {
+  m.sugestoes.mockResolvedValue(sugestoes([
+    iatf("a1", "2026-12-17", "Implante", { diaRelativo: 0, unidadeIntervalo: "DIAS" }),
+    iatf("a3", "2026-12-18", "Aplicação", { diaRelativo: 36, unidadeIntervalo: "HORAS" }),
+    { origem: "PREVISAO_PARTO", origemId: "g5", animalId: "a5", data: "2026-12-30", status: "PREVISTO", propriedadeId: 7 },
+  ]));
+  render(<VisaoGeralReprodutiva propriedadeId={7} />);
+  const lista = await screen.findByRole("region", { name: "Lista de próximos manejos" });
+  expect(within(lista).getByRole("button", { name: /J-Synch - D0 - Implante/ })).toBeTruthy();
+  expect(within(lista).getByRole("button", { name: /J-Synch - H36 - Aplicação/ })).toBeTruthy();
+  expect(within(lista).getByRole("button", { name: /Previsão de parto/ }).textContent).toBe("Previsão de parto1animal");
 });
 
 it("pagina a lista de manejos de 20 em 20", async () => {

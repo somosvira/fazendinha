@@ -36,6 +36,7 @@ import { setPropriedadeAtiva, getPropriedadeAtiva, EVENTO_PEDIR_SITIO, EVENTO_SI
 import { EscopoSitioTopo } from "./components/FarmPicker";
 import { AvisoTrocaSitio } from "./components/AvisoTrocaSitio";
 import { EscolhaSitioGravacao } from "./components/EscolhaSitioGravacao";
+import { ProtecaoHistoricoManejo } from "./pecuaria/rebanho/manejo/HistoricoManejo";
 import { executarComGuardaNavegacao, instalarGuardaHistorico } from "./navegacaoGuardada";
 import { parseProdutoEstoqueId } from "./router";
 import { CommandPalette } from "./components/CommandPalette";
@@ -881,7 +882,7 @@ export function App() {
         data-eixo-financeiro={areaDaTab(tab) === "financeiro" || tab === "estoque" || naCentralFinanceira() ? "" : undefined}
         {...(mobileOpen ? { inert: "" } : {})}>
         <div key={areaMontada.revisao} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
-          <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}>{conteudo}</Suspense></LimiteCarregamentoArea>
+          <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}><ProtecaoHistoricoManejo>{conteudo}</ProtecaoHistoricoManejo></Suspense></LimiteCarregamentoArea>
         </div>
       </main>
       <AvisoTrocaSitio />

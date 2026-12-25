@@ -23,6 +23,13 @@ import { conferirTarefaProtocoloTx, type DesvioInput } from "./desvios.js";
 type TipoResultado = "TEXTO" | "NUMERO" | "OPCAO" | "MULTIPLO";
 const dia = (s: string) => new Date(`${s}T00:00:00Z`);
 
+function validarResultadoNumero(valor: number | null | undefined) {
+  if (valor == null) return;
+  const decimal = new Prisma.Decimal(valor);
+  if (!decimal.isFinite() || decimal.abs().gte("10000000000") || decimal.decimalPlaces() > 4)
+    throw new RebanhoError("VALIDACAO", "Informe um resultado numérico com até 10 dígitos inteiros e 4 casas decimais", "resultadoNumero");
+}
+
 
 export async function listarTiposExame(incluirInativos = false, contexto?: "SANITARIO" | "REPRODUTIVO") {
   const tipos = await prisma.tipoExame.findMany({ where: { formatoQualidadeLeite: null, ...(incluirInativos ? {} : { ativo: true }), ...(contexto ? { contexto: { in: [contexto, "COMPARTILHADO"] } } : {}) }, orderBy: { nome: "asc" },
@@ -154,7 +161,7 @@ export async function prepararExameTx(tx: Prisma.TransactionClient, input: Exame
     }
     const opcoes = Array.isArray(tipo.opcoes) ? tipo.opcoes : [];
     if (input.resultadoOpcao && !opcoes.some((opcao) => opcao === input.resultadoOpcao)) throw new RebanhoError("VALIDACAO", "Resultado fora das opções do exame", "resultadoOpcao");
-    if (input.resultadoNumero != null && !Number.isFinite(input.resultadoNumero)) throw new RebanhoError("VALIDACAO", "Resultado numérico inválido", "resultadoNumero");
+    validarResultadoNumero(input.resultadoNumero);
     if (input.ocorrenciaId && !(await tx.ocorrenciaSanitaria.findFirst({ where: { id: input.ocorrenciaId, animalId: input.animalId, status: "VALIDO" } }))) {
       throw new RebanhoError("VALIDACAO", "Ocorrência não pertence ao animal", "ocorrenciaId");
     }
@@ -222,7 +229,7 @@ export async function corrigirExameTx(tx: Prisma.TransactionClient, id: string, 
     if (multiplos && !multiplos.length) throw new RebanhoError("VALIDACAO", "Informe os resultados do exame", "resultados");
     if (multiplos && [input.resultadoTexto, input.resultadoNumero, input.resultadoOpcao].some(v => v != null && v !== "")) throw new RebanhoError("VALIDACAO", "Este formato usa observações estruturadas", "resultados");
     if (!input.anular && !multiplos) {
-      if (input.resultadoNumero != null && !Number.isFinite(input.resultadoNumero)) throw new RebanhoError("VALIDACAO", "Resultado numérico inválido", "resultadoNumero");
+      validarResultadoNumero(input.resultadoNumero);
       const preenchidos = [input.resultadoTexto, input.resultadoNumero, input.resultadoOpcao].filter((v) => v != null && v !== "");
       if (preenchidos.length !== 1 || (formato.tipoResultado === "TEXTO" && !input.resultadoTexto?.trim()) || (formato.tipoResultado === "NUMERO" && input.resultadoNumero == null) || (formato.tipoResultado === "OPCAO" && !formato.opcoes?.includes(input.resultadoOpcao ?? ""))) throw new RebanhoError("VALIDACAO", "Informe resultado no formato preservado na coleta", "resultado");
     }

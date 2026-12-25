@@ -211,7 +211,7 @@ export type SugestoesVisita = {
   categorias?: Array<{id: string; nome: string}>;
   lotes?: Array<{id: string; nome: string}>;
   criterios?: Record<string, unknown>;
-  retornos?: Array<{demandaId?: string | null; precisaoTemporal?: "DIA" | "HORA"; previsaoPendente?: boolean; origem: string; origemId: string | null; origemConsultavel?: boolean; animalId: string; data: string | null; status: string; propriedadeId: number; programacaoId?: string; participacaoId?: string; etapaId?: string; etapaNome?: string; etapaPosicao?: "INICIO" | "MEIO" | "FIM"; momentoId?: string | null; momentoNome?: string | null; programacaoNome?: string | null}>;
+  retornos?: Array<{demandaId?: string | null; precisaoTemporal?: "DIA" | "HORA"; previsaoPendente?: boolean; origem: string; origemId: string | null; origemConsultavel?: boolean; animalId: string; data: string | null; status: string; propriedadeId: number; programacaoId?: string; participacaoId?: string; etapaId?: string; etapaNome?: string; protocoloNome?: string; diaRelativo?: number; unidadeIntervalo?: string; etapaPosicao?: "INICIO" | "MEIO" | "FIM"; momentoId?: string | null; momentoNome?: string | null; programacaoNome?: string | null}>;
   animais:
     | import("./api").AnimalReprodutivo[]
     | import("./api").PainelReprodutivo;

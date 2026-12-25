@@ -210,6 +210,7 @@ export type PainelReprodutivo = {
   reversoes?: ReversaoHistorica[];
   marcos?:import("./CirculoMarcosReprodutivos").CirculoMarcosReprodutivosProps|null;
   animais: AnimalReprodutivo[];
+  identidadesHistoricas?: Array<{ id: string; brinco: string | null; nome: string | null }>;
   tentativas: FatoReprodutivo[];
   avaliacoes: FatoReprodutivo[];
   partos: FatoReprodutivo[];
@@ -316,8 +317,16 @@ export type CriaInput = {
   loteId?: string;
   pesoKg?: number;
 };
+export type LactacaoAnteriorPartoInput = { id: string; versaoEsperada: number } & (
+  | { decisao: "DATA_DESCONHECIDA" }
+  | { decisao: "SECAGEM_REAL"; data: string; horario?: string | null; motivo: string; propriedadeId?: number }
+  | { decisao: "SEM_PERIODO_SECO"; motivo: string }
+);
+export type PartoRegistrado = FatoReprodutivo & { lactacaoAberta?: { id: string; inicio: string | null } | null };
 export type PartoInput = FatoBase & CamposParto & {
+  lactacaoAnterior?: LactacaoAnteriorPartoInput | null;
   previsaoPartoConferida?: string | null;
+  partosConferidosNaData?: Array<{ id: string; versao: number; comLactacao: boolean }>;
   tentativaConfirmadaId?: string;
   semTentativa?: true;
   declaracaoId?: string;
@@ -374,8 +383,14 @@ export function listarReprodutoresInternos(animalId: string, data: string, propr
 }
 export const registrarAvaliacao = (input: AvaliacaoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/avaliacoes", input);
-export const registrarParto = (input: PartoInput) =>
-  reqV4<FatoReprodutivo>("/reproducao/partos", input);
+export async function registrarParto(input: PartoInput) {
+  const parto = await reqV4<PartoRegistrado>("/reproducao/partos", input, "POST", input.propriedadeId);
+  // Uma resposta truncada pode chegar depois do commit. A planilha deve preservar a chave para conferir o envio.
+  if (typeof parto?.id !== "string" || !parto.id.trim() || parto.animalId !== input.animalId) {
+    throw new Error("Não foi possível confirmar o parto desta matriz. Tente novamente para conferir o envio.");
+  }
+  return parto;
+}
 
 export type DestinoReversao = "VAZIA" | "RESTAURAR";
 export type EntradaReversao = {

@@ -52,3 +52,28 @@ it("bloqueia faixas inválidas no modal e não muda a consulta durante a correç
   expect(screen.getByRole("button",{name:"Aplicar filtros"}).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("alert").textContent).toContain("mínimo");
 });
+
+it("ordena o recorte completo pelo cabeçalho, volta à primeira página e mantém filtros", () => {
+  const url = window.location.href;
+  try {
+    render(<Consulta />);
+    const tabela = within(screen.getByRole("table", { name: "Consulta de teste" }));
+    expect(tabela.queryByText("Fora da primeira página")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(tabela.queryByText("Fora da primeira página")).toBeTruthy();
+    fireEvent.click(tabela.getByRole("columnheader", { name: "Valor" }));
+    expect(tabela.queryByText("Fora da primeira página")).toBeNull();
+    fireEvent.click(tabela.getByRole("columnheader", { name: "Valor" }));
+    expect(tabela.getByRole("columnheader", { name: "Valor" }).getAttribute("aria-sort")).toBe("descending");
+    expect(tabela.getAllByRole("row")[1].textContent).toContain("Fora da primeira página");
+    fireEvent.click(tabela.getByRole("button", { name: "Filtrar por valor" }));
+    fireEvent.change(screen.getByLabelText("Valor mínimo"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(tabela.getAllByRole("row")[1].textContent).toContain("Fora da primeira página");
+    fireEvent.click(tabela.getByRole("columnheader", { name: "Valor" }));
+    expect(tabela.getByRole("columnheader", { name: "Valor" }).getAttribute("aria-sort")).toBe("ascending");
+    expect(tabela.getByRole("button", { name: "Filtrar por valor, filtro ativo" })).toBeTruthy();
+  } finally {
+    window.history.replaceState(null, "", url);
+  }
+});

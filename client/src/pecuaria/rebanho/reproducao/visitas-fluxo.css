@@ -116,7 +116,6 @@
 .visita-revisao-escopo select {max-width:100%;border:1px solid var(--fin-control-border);border-radius:6px;padding:8px;}
 .visita-paginacao {display:flex;align-items:center;justify-content:space-between;gap:15px;padding:15px 22px;font-size:14px;color:var(--vf-muted);flex-wrap:wrap;}
 .visita-paginacao>div {display:flex;align-items:center;gap:12px;}
-.visita-fluxo .visita-ordenar {border:0;background:none;padding:0;font-size:inherit;font-weight:inherit;min-height:0;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;}
 .visita-tabela .contexto-visita-animal {white-space:nowrap;min-width:190px;max-width:240px;font-weight:650;}
 .visita-tabela .contexto-visita-animal strong {display:inline-block;white-space:nowrap;margin-right:10px;font-variant-numeric:tabular-nums;}
 .visita-tabela .contexto-visita-animal>span {display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;}

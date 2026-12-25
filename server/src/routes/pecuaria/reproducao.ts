@@ -435,6 +435,9 @@ export const reproducaoRouter = new Hono()
   .post("/partos", validarV4(s.partoSchema), async (c) => {
     try {
       const b = c.req.valid("json");
+      const lactacao = b.lactacaoAnterior;
+      if (lactacao?.decisao === "SECAGEM_REAL" && lactacao.propriedadeId !== undefined)
+        lactacao.propriedadeId = await resolverEscopoEscrita(c, lactacao.propriedadeId);
       return c.json(
         apresentarV4(c, await registros.criarParto(
           {

@@ -1,3 +1,4 @@
+import { resumoReprodutivo } from "./resumo-reprodutivo";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { AlertTriangle, CalendarDays } from "lucide-react";
 import { Button } from "../../../components/ui/button";
@@ -24,15 +25,16 @@ function somarDias(dia: string, dias: number) {
 }
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 /** Programação ou origem do manejo; a quantidade de animais vai à direita do item. */
-const contextoDoGrupo = (g: GrupoManejo) => g.retornos[0].programacaoNome ?? undefined;
+function tituloDoManejo(grupo: GrupoManejo) {
+  const primeiro = grupo.retornos[0];
+  if (primeiro.origem !== "TAREFA_IATF") return grupo.evento.titulo;
+  const intervalo = primeiro.diaRelativo == null ? null : `${primeiro.unidadeIntervalo === "HORAS" ? "H" : "D"}${primeiro.diaRelativo}`;
+  return [primeiro.protocoloNome ?? primeiro.programacaoNome, intervalo, grupo.evento.titulo].filter(Boolean).join(" - ");
+}
 
 /** Situação reprodutiva e participação em protocolo são eixos independentes: o protocolo é um recorte dentro de cada situação. */
 function contarRebanho(dados: SugestoesVisita, grupos: GrupoManejo[], hoje: string) {
-  const animais = Array.isArray(dados.animais) ? dados.animais : dados.animais.animais;
-  const emProtocolo = new Set([
-    ...(dados.participantesIatf ?? []).map(p => p.animalId),
-    ...dados.protocolosIatf.flatMap(p => (p.animalId ? [p.animalId] : [])),
-  ]);
+  const { animais, emProtocolo } = resumoReprodutivo(dados);
   const situacao = (a: { situacao: string }) => (a.situacao === "APTA" ? "VAZIA" : a.situacao);
   const contar = (s: string) => {
     const lista = animais.filter(a => situacao(a) === s);
@@ -126,7 +128,7 @@ export function VisaoGeralReprodutiva({ propriedadeId, podeLancar = true }: { pr
           <time dateTime={dia}><b>{Number(dia.slice(8))}</b><small>{dia === hoje ? "hoje" : dia === somarDias(hoje, 1) ? "amanhã" : semana(dia)}</small>{(dia.slice(0, 7) !== hoje.slice(0, 7) || dia > somarDias(hoje, 6)) && <em>{mesCurto(dia)}</em>}</time>
           <ul>{doDia.map(g => <li key={g.evento.id}>
             <button type="button" className="agenda-mensal-evento" style={{ "--agenda-natureza": g.evento.cor } as CSSProperties} onClick={() => setGrupoAberto(g.evento.id)}>
-              <span className="agenda-mensal-evento-texto"><strong>{g.evento.titulo}</strong>{contextoDoGrupo(g) && <span>{contextoDoGrupo(g)}</span>}
+              <span className="agenda-mensal-evento-texto"><strong>{tituloDoManejo(g)}</strong>
                 {g.atrasados > 0 && <span className="agenda-mensal-estado">{g.evento.estado?.rotulo}</span>}</span>
               <span className="repro-vg-qtd"><b>{g.retornos.length}</b>{g.retornos.length === 1 ? "animal" : "animais"}</span>
             </button>

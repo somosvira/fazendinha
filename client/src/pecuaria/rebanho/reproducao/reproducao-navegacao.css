@@ -10,3 +10,100 @@
 @media (max-width: 600px) {
   :root .app-main .reproducao-v4 > .fin-cabecalho-pagina { flex-wrap: wrap; }
 }
+
+/* A planilha substitui a consulta sem perder filtros, rolagem e marcações. */
+:root .app-main .pagina-financeira:has(> .reproducao-v4 .pm-parto-coletivo) {
+  padding: 12px;
+}
+:root .app-main .reproducao-v4:has(.pm-parto-coletivo) > :is(.fin-cabecalho-pagina, .abas-navegacao) {
+  display: none;
+}
+:root .app-main .reproducao-v4:has(.pm-parto-coletivo) > .abas-superficie {
+  min-width: 0;
+  padding: 0;
+}
+@media (max-width: 639px) {
+  :root .app-main .pagina-financeira:has(> .reproducao-v4 .pm-parto-coletivo) { padding: 8px; }
+}
+
+/* Só as colunas de seleção e ação têm largura fixa. O espaço extra vai para os dados. */
+:root .app-main .repro-lista-matrizes .fin-tabela:has(th[data-fin-coluna="marcar"]) {
+  table-layout: fixed;
+}
+:root .app-main .repro-lista-matrizes .fin-tabela:has(th[data-fin-coluna="marcar"]) col:is(:first-child, :last-child) {
+  width: var(--fin-coluna-largura);
+}
+:root .app-main .repro-lista-matrizes .fin-tabela:has(th[data-fin-coluna="marcar"]) col:nth-child(2) {
+  width: auto;
+}
+:root .app-main .repro-lista-matrizes .fin-tabela:has(th[data-fin-coluna="marcar"]) thead th {
+  height: 48px;
+  padding-block: 0;
+  line-height: 18px;
+}
+:root .app-main .repro-lista-matrizes .fin-tabela :is(th, td)[data-fin-coluna="marcar"] {
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
+}
+.repro-lista-matrizes [data-fin-coluna="marcar"] .fin-cabecalho-ordem { display: block; }
+.repro-lista-matrizes .repro-selecao {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-inline: auto;
+  cursor: pointer;
+}
+:root .app-main .repro-lista-matrizes .fin-tabela [data-fin-coluna="lancar"] { padding-inline: 8px; }
+:root .app-main .repro-lista-matrizes .fin-tabela th[data-ordenavel] { white-space: normal; }
+.repro-lista-matrizes .fin-ordenar-coluna { text-wrap: balance; }
+@container (max-width: 1080px) {
+  :root .app-main .repro-lista-matrizes .fin-tabela :is(th, td):not([data-fin-coluna="marcar"]) { padding-inline: 8px; }
+}
+/* A TabelaFinanceira expõe a região de rolagem somente se as colunas não couberem. */
+.repro-lista-matrizes .fin-tabela-desktop[role="region"]:has([data-fin-coluna="lancar"]) {
+  scroll-padding-inline-end: 148px;
+}
+.repro-lista-matrizes .fin-tabela-desktop[role="region"] [data-fin-coluna="lancar"] {
+  position: sticky;
+  right: 0;
+  box-shadow: -1px 0 var(--border);
+}
+.repro-lista-matrizes .fin-tabela-desktop[role="region"] td[data-fin-coluna="lancar"] { background: var(--card); }
+
+:root .repro-lista-matrizes .fin-tabela > tbody > tr:nth-child(even):where(:not(:hover, :focus-within)) > td {
+  background-color: color-mix(in srgb, var(--primary) 4.5%, var(--card));
+}
+
+.repro-lista-matrizes [data-slot="checkbox"][aria-checked="mixed"] svg {
+  display: none;
+}
+.repro-lista-matrizes [data-slot="checkbox"][aria-checked="mixed"]::after {
+  content: "";
+  display: block;
+  width: 12px;
+  margin: auto;
+  border-top: 2px solid var(--primary);
+}
+@media (max-width: 1100px) {
+  .repro-lista-matrizes .consulta-linha { flex-flow: row wrap; align-items: center; }
+  .repro-lista-matrizes .consulta-controles { display: contents; }
+  .repro-lista-matrizes .consulta-acoes { order: 3; }
+}
+
+@media (max-width: 639px) {
+  .repro-lista-matrizes .repro-acoes-grupo { padding-inline: 10px; gap: 6px; }
+  .repro-lista-matrizes .repro-acoes-grupo > strong { flex-basis: 100%; }
+  .repro-lista-matrizes .repro-acoes-grupo > button { flex: 1 0 auto; padding-inline: 8px; }
+  .repro-lista-matrizes .consulta-linha { gap: 8px; }
+  .repro-lista-matrizes .consulta-linha button:not([role=combobox]) { padding-inline: 8px; }
+}
+
+/* A última aba já está no fim da faixa e precisa de todo o rótulo visível. */
+@media (max-width: 900px) {
+  :root .app-main .reproducao-v4 > .abas-navegacao .abas-pasta:has(> [role="tab"]:last-child[aria-selected="true"]) {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
