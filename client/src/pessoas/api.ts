@@ -58,7 +58,7 @@ const vinculo = (id: string, vinculoId: string) => `${pessoa(id)}/vinculos/${enc
 
 export const listarPessoas = (sitio: number | null, busca: string, situacao: SituacaoPessoas, pagina: number, participacao?: ParticipacaoFolha, signal?: AbortSignal) =>
   requisicaoComSitio<ResultadoPaginado<Funcionario> & { podeVerSalarios: boolean; podeLancar: boolean }>(
-    `${base}?${new URLSearchParams({ q: busca, situacao, pagina: String(pagina), ...(participacao ? { participacao } : {}) })}`, { signal }, sitio,
+    `${base}?${new URLSearchParams({ q: busca, situacao, pagina: String(pagina), historico: "nenhum", ...(participacao ? { participacao } : {}) })}`, { signal }, sitio,
   );
 
 export const obterPessoa = (sitio: number | null, id: string, signal?: AbortSignal) =>

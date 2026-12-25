@@ -17,6 +17,25 @@ const argumentos = {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Pessoas", () => {
+  it("aguarda o fim da digitação e consulta somente o termo final sem pedir histórico salarial", async () => {
+    const consultar = vi.fn(async (url: string) => {
+      const q = new URL(url, window.location.origin).searchParams.get("q");
+      return json({ itens: q ? [pessoa] : [], pagina: 1, porPagina: 20, total: q ? 1 : 0, podeVerSalarios: true, podeLancar: true });
+    });
+    vi.stubGlobal("fetch", consultar);
+    render(<PessoasPage {...argumentos} />);
+    await screen.findByText("Nenhuma pessoa encontrada.");
+    const busca = screen.getByRole("searchbox", { name: "Buscar pessoas" });
+    for (const value of ["M", "Ma", "Maria", " Maria Exemplo "]) fireEvent.change(busca, { target: { value } });
+    expect(await screen.findByText(pessoa.nome)).toBeTruthy();
+    const consultas = () => consultar.mock.calls.map(([url]) => new URL(url, window.location.origin).searchParams);
+    expect(consultas().map(p => p.get("q"))).toEqual(["", "Maria Exemplo"]);
+    expect(consultas().every(p => p.get("historico") === "nenhum")).toBe(true);
+    fireEvent.change(busca, { target: { value: "" } });
+    await screen.findByText("Nenhuma pessoa encontrada.");
+    expect(consultas().map(p => p.get("q"))).toEqual(["", "Maria Exemplo", ""]);
+  });
+
   it("abre a ficha pelo resumo móvel sem repetir o botão ou reservar um valor vazio", async () => {
     vi.stubGlobal("innerWidth", 320);
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({

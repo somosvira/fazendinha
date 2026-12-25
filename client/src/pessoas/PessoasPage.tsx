@@ -1,6 +1,6 @@
 import { formatarDocumento } from "../financeiro/lib/validacao";
 import { FORMAS_PAGAMENTO } from "../financeiro/lib/parceiros";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, FileUp, Pencil, Plus } from "lucide-react";
 import { useTelaPequena } from "../financeiro/useTelaPequena";
 import "../financeiro/configuracoes-financeiras.css";
@@ -162,6 +162,9 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
   onNav: (tab: Tab) => void;
 }) {
   const [busca, setBusca] = useState("");
+  const [termo, setTermo] = useState("");
+  const texto = busca.trim();
+  const digitando = texto !== termo;
   const [participacao, setParticipacao] = useState<ParticipacaoFolha | "">("");
   const [recorrencia, setRecorrencia] = useState<Vinculo | null>(null);
   const [situacao, setSituacao] = useState<SituacaoPessoas>("ATIVOS");
@@ -169,9 +172,16 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
   const [editor, setEditor] = useState<EdicaoPessoa | null>(null);
   const [importando, setImportando] = useState(false);
   const [sucesso, setSucesso] = useState("");
-  const consultarLista = useCallback((signal: AbortSignal) => listarPessoas(propriedadeId, busca.trim(), situacao, pagina, (podeVerSalarios && podeVerFolha && participacao) || undefined, signal), [propriedadeId, busca, situacao, pagina, participacao, podeVerSalarios, podeVerFolha]);
+  useEffect(() => {
+    if (!digitando) return;
+    const aplicar = () => { setTermo(texto); setPagina(1); };
+    if (!texto) { aplicar(); return; }
+    const tempo = window.setTimeout(aplicar, 250);
+    return () => window.clearTimeout(tempo);
+  }, [digitando, texto]);
+  const consultarLista = useCallback((signal: AbortSignal) => listarPessoas(propriedadeId, termo, situacao, pagina, (podeVerSalarios && podeVerFolha && participacao) || undefined, signal), [propriedadeId, termo, situacao, pagina, participacao, podeVerSalarios, podeVerFolha]);
   const consultarDetalhe = useCallback((signal: AbortSignal) => obterPessoa(propriedadeId, pessoaId!, signal), [propriedadeId, pessoaId]);
-  const lista = useConsultaFolha(consultarLista, !pessoaId);
+  const lista = useConsultaFolha(consultarLista, !pessoaId && !digitando);
   const detalhe = useConsultaFolha(consultarDetalhe, !!pessoaId);
   const pessoa = detalhe.dados;
   const dados = lista.dados;
@@ -204,13 +214,13 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
       {podeLancar && propriedadeId == null && <p className="text-sm text-muted-foreground">Selecione um sítio para cadastrar pessoas ou importar uma planilha.</p>}
       <Panel className="fin-painel min-w-0 overflow-hidden">
         <BarraConsulta>
-          <Input className="fin-filtro-busca min-w-40 flex-1" type="search" maxLength={100} aria-label="Buscar pessoas" placeholder="Buscar por nome ou função" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} />
+          <Input className="fin-filtro-busca min-w-40 flex-1" type="search" maxLength={100} aria-label="Buscar pessoas" placeholder="Buscar por nome ou função" value={busca} onChange={e => setBusca(e.target.value)} />
           <SelectFiltro rotulo="Situação do vínculo" valor={situacao} opcoes={situacoes} onChange={valor => { setSituacao(valor as SituacaoPessoas); setPagina(1); }} />
           {podeVerFolha && podeVerSalarios && <SelectFiltro rotulo="Participação na folha" valor={participacao} opcoes={[
             { valor: "", texto: "Todas" }, { valor: "NA_FOLHA", texto: "Na folha" }, { valor: "FORA_DA_FOLHA", texto: "Fora da folha" },
           ]} onChange={valor => { setParticipacao(valor as ParticipacaoFolha | ""); setPagina(1); }} />}
         </BarraConsulta>
-        <EstadoLeitura {...lista} />
+        <EstadoLeitura {...lista} carregando={digitando || lista.carregando} />
         {dados && <>
           <TabelaFinanceira compacta rotulo="Pessoas" itens={dados.itens} chaveDe={p => p.id} vazio="Nenhuma pessoa encontrada."
             destinoDe={p => `${base}/${encodeURIComponent(p.id)}`} onAbrir={p => onAbrirPessoa(p.id)}

@@ -18,7 +18,7 @@ export type EscritaPessoas = { propriedadeId: number; autorId: number };
 export const normalizarPessoa = normalizarNomeCatalogo;
 const propriedade = (propriedadeId: number | null) => propriedadeId == null ? {} : { propriedadeId };
 
-function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean, podeVerRecorrencia: boolean) {
+function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean, podeVerRecorrencia: boolean, somenteVigenteEm?: Date) {
   return {
     select: {
       id: true, nome: true, parceiroId: true,
@@ -28,13 +28,14 @@ function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean
         select: {
           id: true, propriedadeId: true, propriedade: { select: { nome: true } },
           funcao: true, admissao: true, saida: true,
-          remuneracoes: podeVerSalarios ? {
+          remuneracoes: podeVerSalarios && !somenteVigenteEm ? {
             select: { id: true, inicio: true, fim: true, valor: true, unidade: true },
             orderBy: { inicio: "desc" },
           } : false,
           recorrenciasFolha: podeVerRecorrencia ? {
             select: { habilitada: true, valorLiquido: true, vigencia: true },
             orderBy: { vigencia: "desc" },
+            ...(somenteVigenteEm ? { where: { vigencia: { lte: somenteVigenteEm } }, take: 1 } : {}),
           } : false,
         },
       },
@@ -43,19 +44,19 @@ function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean
 }
 
 type PessoaRegistro = Prisma.FuncionarioGetPayload<ReturnType<typeof vinculosDaPessoa>>;
-function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean, podeVerRecorrencia: boolean) {
-  const hoje = dataBanco(formatoDiaLocal.format(new Date()));
+function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean, podeVerRecorrencia: boolean, somenteVigenteEm?: Date) {
+  const hoje = somenteVigenteEm ?? dataBanco(formatoDiaLocal.format(new Date()));
   return {
     id: pessoa.id, nome: pessoa.nome, parceiroId: pessoa.parceiroId,
     vinculos: pessoa.vinculos.map(vinculo => ({
       id: vinculo.id, propriedadeId: vinculo.propriedadeId, propriedadeNome: vinculo.propriedade.nome,
       funcao: vinculo.funcao, admissao: diaISO(vinculo.admissao), saida: vinculo.saida ? diaISO(vinculo.saida) : null,
       ...(podeVerRecorrencia ? {
-        recorrenciaFolha: apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.[0]),
+        ...(!somenteVigenteEm ? { recorrenciaFolha: apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.[0]) } : {}),
         recorrenciaFolhaAtual: vinculo.admissao <= hoje && (!vinculo.saida || vinculo.saida >= hoje)
           ? apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.find(r => r.vigencia <= hoje)) : null,
       } : {}),
-      remuneracoes: podeVerSalarios ? (vinculo.remuneracoes ?? []).map(versao => ({
+      remuneracoes: podeVerSalarios && !somenteVigenteEm ? (vinculo.remuneracoes ?? []).map(versao => ({
         id: versao.id, inicio: diaISO(versao.inicio), fim: versao.fim ? diaISO(versao.fim) : null,
         valor: versao.valor.toFixed(2), unidade: versao.unidade,
       })) : null,
@@ -107,11 +108,14 @@ export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, p
     }
     const where = { vinculos, AND: filtros } satisfies Prisma.FuncionarioWhereInput;
     const total = await tx.funcionario.count({ where });
+    // A lista só mostra a adesão vigente. A ficha conserva as versões futuras
+    // e o histórico de remunerações para consulta e edição.
+    const somenteVigenteEm = consulta.historico === "nenhum" ? hoje : undefined;
     const pessoas = await tx.funcionario.findMany({
-      ...vinculosDaPessoa(propriedadeId, podeVerSalarios, podeVerRecorrencia), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
+      ...vinculosDaPessoa(propriedadeId, podeVerSalarios, podeVerRecorrencia, somenteVigenteEm), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
       skip: (consulta.pagina - 1) * paginaPessoas, take: paginaPessoas,
     });
-    return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios, podeVerRecorrencia)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
+    return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios, podeVerRecorrencia, somenteVigenteEm)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
   }, { isolationLevel: "RepeatableRead" });
 }
 
