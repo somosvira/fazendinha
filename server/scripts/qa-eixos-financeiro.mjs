@@ -372,7 +372,13 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     const tabela = page.getByRole("table", { name: "Compromissos financeiros" });
     const linha = n => tabela.getByRole("row").filter({ hasText: "(" + n + "/2) " + descricao });
     const pagar = async (restante, valor, situacao) => {
-      await botao("Registrar pagamento", linha(1)).click();
+      const [resposta] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === "/api/financeiro/contas" && r.request().method() === "GET"),
+        botao("Registrar pagamento", linha(1)).click(),
+      ]);
+      assert.ok(resposta.ok());
+      assert.equal(await resposta.request().headerValue("x-propriedade-id"), String(local.id));
+      assert.deepEqual((await resposta.json()).map(c => c.id), [banco.id]);
       const modal = page.getByRole("dialog", { name: "Registrar pagamento" });
       await selecionar(modal, "Conta", banco.nome);
       const campo = modal.getByLabel("Valor", { exact: true });

@@ -42,10 +42,10 @@ function abrir(modo: "CONTAS" | "GASTOS" = "GASTOS", podeLancar = true) {
     if (destino.startsWith("/api/financeiro/folha/folha/operacoes")) return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
     if (destino === "/api/financeiro/folha/recorrencia") return Promise.resolve(json({ habilitada: false, diaVencimento: 5, antecedenciaDias: 2 }));
     if (destino === "/api/financeiro/configuracao-gastos") return Promise.resolve(json({ modo, bancos: [], versao: "1" }));
-    if (destino === "/api/financeiro/configuracoes?produtos=nenhum") return Promise.resolve(json({ contas: [
+    if (destino === "/api/financeiro/contas") return Promise.resolve(json([
       { id: "conta-a", nome: "Conta A", ativo: true, propriedadeId: 7 },
       { id: "conta-b", nome: "Conta B", ativo: true, propriedadeId: 7 },
-    ] }));
+    ]));
     return Promise.resolve(json([]));
   });
   vi.stubGlobal("fetch", requisitar);
@@ -466,10 +466,14 @@ describe("Folha de pagamento", () => {
   }, 30_000);
 
   it("confirma débitos com contas individuais sem obrigar uma conta padrão", async () => {
-    const { pagar } = abrir("CONTAS");
+    const { pagar, requisitar } = abrir("CONTAS");
     fireEvent.click(await screen.findByRole("button", { name: "Pagar todos" }));
     const modal = await screen.findByRole("dialog");
     await within(modal).findByRole("combobox", { name: "Conta de saída" });
+    expect(requisitar).toHaveBeenCalledWith("/api/financeiro/contas", expect.objectContaining({
+      headers: expect.objectContaining({ "X-Propriedade-Id": "7" }),
+    }));
+    expect(requisitar.mock.calls.some(([rota]) => rota.startsWith("/api/financeiro/configuracoes"))).toBe(false);
     fireEvent.click(within(modal).getByRole("checkbox", { name: "Registrar uma saída por funcionário" }));
     expect(await within(modal).findByRole("combobox", { name: "Conta padrão" })).toBeTruthy();
     fireEvent.click(within(modal).getByRole("button", { name: "Ajustar débito de Carlos Lima" }));

@@ -337,6 +337,11 @@ export async function obterOperacao(id: string) {
   return operacao;
 }
 export const listarCompromissos = (periodo?: { inicio: string; fim: string }) => req<Compromisso[]>(`/financeiro/compromissos${periodo?.inicio && periodo.fim ? `?${new URLSearchParams(periodo)}` : ""}`);
+export async function listarContasAtivas(propriedadeId: number | null, signal: AbortSignal) {
+  const contas = await req<Conta[]>("/financeiro/contas", { signal }, propriedadeId);
+  if (!Array.isArray(contas)) throw new ApiError("Não foi possível carregar as contas financeiras.", 502);
+  return contas;
+}
 export const obterExtratoConta = (id: string) => req<MovimentoConta[]>(`/financeiro/contas/${id}/extrato`);
 export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId).finally(limparConsultasEstoque);
 export type AjusteEstoqueInput = { chave?: string; produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };

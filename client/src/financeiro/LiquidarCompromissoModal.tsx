@@ -19,7 +19,7 @@ import { tituloCompromisso } from "./lib/compromissos";
 
 export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, onClose, onLiquidado, onErro }: {
   compromisso: Compromisso;
-  contas: Conta[];
+  contas?: Conta[];
   cobertura?: CoberturaModosFinanceiros;
   onClose: () => void;
   onLiquidado: () => void | Promise<void>;

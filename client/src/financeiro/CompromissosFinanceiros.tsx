@@ -24,7 +24,7 @@ import { periodoInicial } from "./lib/periodo";
 import { useCallback, useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { descartarRascunhoOperacao, listarCompromissos, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type Compromisso, type ConfiguracoesFinanceiras } from "./novo-api";
+import { descartarRascunhoOperacao, listarCompromissos, obterRascunhoOperacao, type Compromisso } from "./novo-api";
 import { brl, Button, dataBR, Empty, ErrorBox, mesAtual, PageHeader, PaginaCarregando, PaginaFinanceira, Panel, Pill, StatusPill, Paginacao, TabelaFinanceira } from "./financeiro-ui";
 import { ContagemFolha, linhaMovelCompromisso, progressoCompromisso } from "./linhaMovelCompromisso";
 import type { Tab } from "../components/Shell";
@@ -69,7 +69,7 @@ function AcaoCompromisso({ c, podeLancar, pagar, movel }: {
 export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (tab: Tab) => void; podeLancar?: boolean }) {
   const buscaCompacta = useTelaPequena(639);
   const [carregou, setCarregou] = useState(false);
-  const [itens, setItens] = useState<Compromisso[]>([]); const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null); const [pagando, setPagando] = useState<Compromisso | null>(null); const [erro, setErro] = useState<string | null>(null); const [situacoes, setSituacoes] = useState<string[]>(() => criteriosIniciaisCompromissos().tipos);
+  const [itens, setItens] = useState<Compromisso[]>([]); const [pagando, setPagando] = useState<Compromisso | null>(null); const [erro, setErro] = useState<string | null>(null); const [situacoes, setSituacoes] = useState<string[]>(() => criteriosIniciaisCompromissos().tipos);
   const [soVencidos, setSoVencidos] = useState(() => criteriosIniciaisCompromissos().vencidos);
   const [status, setStatus] = useState<string[]>(() => criteriosIniciaisCompromissos().status);
   const selecionarTipo = (tipos: string[]) => setSituacoes(tipos);
@@ -113,11 +113,13 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   const [novoCompromissoPendente, setNovoCompromissoPendente] = useState<"PAGAR" | "RECEBER" | null>(null); const [preparando, setPreparando] = useState(false);
   const carregar = useCallback(async (vigente: () => boolean = () => true) => {
     setCarregando(true); setErro(null);
-    try { const [c, cfg] = await Promise.all([listarCompromissos(), podeLancar ? obterConfiguracoesFinanceiras(undefined, undefined, "nenhum") : Promise.resolve(null)]); if (vigente()) { setItens(c); setConfig(cfg); } }
-    catch (e) { if (vigente()) { setItens([]); setErro(e instanceof Error ? e.message : String(e)); } }
+    try {
+      const compromissos = await listarCompromissos();
+      if (vigente()) setItens(compromissos);
+    } catch (e) { if (vigente()) { setItens([]); setErro(e instanceof Error ? e.message : String(e)); } }
     finally { if (vigente()) { setCarregando(false); setCarregou(true); } }
-  }, [podeLancar]);
-  useEffect(() => { let vigente = true; void carregar(() => vigente); return () => { vigente = false; }; }, [carregar]);
+  }, []);
+  useEffect(() => { let vigente = true; void carregar(() => vigente); return () => { vigente = false; }; }, [carregar, podeLancar]);
   const consultaColunas = useFiltrosTabelaLocal<Compromisso>([
     { chave: "parceiro", rotulo: "Parceiro", tipo: "opcoes", obter: c => c.parceiro?.id ?? "SEM", opcoes: [{ valor: "SEM", texto: "Sem parceiro" }, ...Array.from(new Map(itens.filter(c => c.parceiro).map(c => [c.parceiro!.id, { valor: c.parceiro!.id, texto: c.parceiro!.nome }])).values())] },
     { chave: "valor", rotulo: "Saldo pendente", tipo: "valor", obter: c => c.status === "CANCELADO" ? "0" : c.saldoPendente, limiteSugerido: Math.max(1, ...itens.map(c => Number(c.saldoPendente))) },
@@ -223,7 +225,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
         folha={{ id: pagando.folhaParcela.folhaId, competencia: pagando.folhaParcela.competencia }}
         compromissoId={pagando.id} vencimento={pagando.dataVencimento} jaPago={pagando.folhaParcela.pago}
         onClose={() => setPagando(null)} onPago={() => { setPagando(null); void carregar(); }} />
-      : !pagando.itemFolha && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} cobertura={config ?? undefined}
+      : !pagando.itemFolha && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando}
         onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />)}
     <ConfirmDialog
       open={novoCompromissoPendente != null}
