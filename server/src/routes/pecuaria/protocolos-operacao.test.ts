@@ -59,6 +59,9 @@ describe("operação comum de protocolos", () => {
     expect((await app().request("/vinculos-coletivos?propriedadeId=114")).status).toBe(422);
     expect((await app().request(`/origens-fato?propriedadeId=114&animalId=${animalId}&fatoId=${id}`)).status).toBe(200);
     expect(mocks.origensFato).toHaveBeenCalledWith(114, expect.objectContaining({ animalId, fatoId: id, pagina: 1, porPagina: 10 }));
+    const exameId = uid(408);
+    expect((await app().request(`/origens-fato?propriedadeId=114&animalId=${animalId}&fatoId=${id}&exameId=${exameId}&pagina=2`)).status).toBe(200);
+    expect(mocks.origensFato).toHaveBeenLastCalledWith(114, { animalId, fatoId: id, exameId, pagina: 2, porPagina: 10 });
     expect((await app().request(`/origens-fato?propriedadeId=114&animalId=${animalId}&fatoId=${id}&porPagina=11`)).status).toBe(422);
     expect((await app().request(`/programacoes/${id}/participantes?propriedadeId=114&porPagina=11`)).status).toBe(422);
   });
