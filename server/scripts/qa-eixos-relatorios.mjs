@@ -158,16 +158,16 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
     reproducao = { fontes: projecoes, separadasMs, agrupadasMs };
     console.log("RELATORIOS_REPRODUCAO", JSON.stringify(reproducao));
   });
-  await verificar("Relatórios · API de fontes, modelos e variações em Gastos", async () => {
-    const gastos = await prisma.propriedade.create({ data: {
-      nome: "Gastos QA " + randomUUID().slice(0, 7), modoFinanceiro: "GASTOS",
-    } });
-    try {
-      await consultar(gastos);
-    } finally {
-      await prisma.propriedade.update({ where: { id: gastos.id }, data: { ativo: false } });
-    }
-  });
+  const gastos = await prisma.propriedade.create({ data: {
+    nome: "Gastos QA " + randomUUID().slice(0, 7), modoFinanceiro: "GASTOS",
+  } });
+  try {
+    await verificar("Relatórios · API de fontes, modelos e variações em Gastos", () => consultar(gastos));
+    await verificar("Relatórios · consolidar sem gravar e isolar modelos e emissões por sítio",
+      () => conferirSitios({ page, prisma, base, sitio, gastos, usuario, token, periodo }));
+  } finally {
+    await prisma.propriedade.update({ where: { id: gastos.id }, data: { ativo: false } });
+  }
   const resumo = Object.entries(Object.groupBy(consultas, c => c.modo)).map(([modo, grupo]) => ({
     modo, ...resumir(grupo),
   }));
@@ -181,6 +181,9 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
   console.log("RELATORIOS_VALORES", JSON.stringify(valores));
   await writeFile(join(process.env.RUNNER_TEMP, "homologacao", "relatorios-catalogo.json"),
     JSON.stringify({ periodo, resumo, eixos, consultas, reproducao, valores }, null, 2));
+
+  await verificar("Relatórios · compartilhar com gestor, limitar a edição e revalidar o acesso à fonte",
+    () => conferirGestor({ page, prisma, base, sitio, token, periodo }));
 
   await verificar("Relatórios · API e banco · recusar emissão vazia e filtro sem coluna", async () => {
     const solicitacao = randomUUID();
@@ -234,6 +237,152 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
         await conferirLargura(page);
       }
     });
+  }
+}
+
+// Chamadas reais, inclusive para recusar escritas com um modelo que seria
+// válido no sítio de origem. Não registrar tokens ou respostas nos artefatos.
+function clienteApi(page, base, token, sitioId) {
+  return async (rota, data, status = 200, method = data ? "POST" : "GET") => {
+    const r = await page.request.fetch(base + "/api/" + rota, {
+      method, data, headers: {
+        ...(token && { Authorization: "Bearer " + token }),
+        ...(sitioId && { "X-Propriedade-Id": String(sitioId) }),
+      },
+    });
+    try {
+      assert.equal(r.status(), status, method + " " + rota + " retornou HTTP " + r.status());
+      return await r.json();
+    } finally {
+      await r.dispose();
+    }
+  };
+}
+
+function definicaoAnimais(periodo) {
+  return {
+    ...vazio(), ...periodo, nome: "Brincos QA " + randomUUID().slice(0, 7),
+    secoes: [{ fonte: "animais", colunas: [{ fonte: "animais", campo: "animal" }], filtros: [] }],
+  };
+}
+
+async function conferirSitios({ page, prisma, base, sitio, gastos, usuario, token, periodo }) {
+  const dono = clienteApi(page, base, token, sitio.id);
+  const outro = clienteApi(page, base, token, gastos.id);
+  const todos = clienteApi(page, base, token);
+  const definicao = definicaoAnimais(periodo);
+  const modelo = { definicao, compartilhado: true };
+  const salvo = await dono("relatorios/modelos", modelo, 201);
+  try {
+    const emitida = await dono("relatorios/emissoes", { definicao, solicitacao: randomUUID() }, 201);
+    const url = "relatorios/catalogo?incluir=" + salvo.id;
+    const catalogo = await todos(url);
+    assert.equal(catalogo.propriedadeId, null);
+    assert.deepEqual([catalogo.salvos, catalogo.emissoes], [[], []]);
+    const ids = catalogo.sitios.map(s => s.id);
+    assert.ok(ids.includes(sitio.id) && ids.includes(gastos.id));
+    const { tabelas } = await todos("relatorios/consulta", { definicao });
+    assert.equal(tabelas.length, ids.length);
+    for (const [id, api] of [[sitio.id, dono], [gastos.id, outro]]) {
+      const individual = await api("relatorios/consulta", { definicao });
+      assert.deepEqual(tabelas[ids.indexOf(id)], individual.tabelas[0]);
+    }
+    assert.ok(tabelas[ids.indexOf(sitio.id)].total > 0);
+    assert.equal(tabelas[ids.indexOf(gastos.id)].total, 0);
+    assert.ok(!(await outro(url)).salvos.some(m => m.id === salvo.id));
+    await outro("relatorios/emissoes/" + emitida.id, undefined, 404);
+    await outro("relatorios/modelos/" + salvo.id, { ...modelo, versao: salvo.versao }, 409, "PUT");
+    const solicitacao = randomUUID();
+    await todos("relatorios/modelos", modelo, 422);
+    await todos("relatorios/emissoes", { definicao, solicitacao }, 422);
+    assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { solicitacao } }), 0);
+    assert.equal(await prisma.modeloRelatorioCentral.count({
+      where: { autorId: usuario.id, definicao: { path: ["nome"], equals: definicao.nome } },
+    }), 1);
+
+    const estado = await page.context().storageState();
+    for (const origem of estado.origins)
+      origem.localStorage = origem.localStorage.filter(s => s.name !== "terrano:sitio-ativo:" + usuario.id);
+    const consolidado = await page.context().browser().newPage({ storageState: estado, locale: "pt-BR" });
+    try {
+      consolidado.setDefaultTimeout(12_000);
+      await consolidado.goto(base + "/relatorios/novo?fonte=animais&campo=animal");
+      const main = consolidado.locator("#main-content");
+      await main.getByText(/Todos os sítios · Os resultados são separados/).waitFor();
+      await main.locator(".cr-tabela tbody tr").first().waitFor();
+      assert.equal(await botao(main, "Gerar relatório").count(), 0);
+      assert.ok(await botao(main, "Salvar modelo").isDisabled());
+    } finally {
+      await consolidado.close();
+    }
+  } finally {
+    await dono("relatorios/modelos/" + salvo.id + "?versao=" + salvo.versao, undefined, 200, "DELETE");
+  }
+}
+
+async function conferirGestor({ page, prisma, base, sitio, token, periodo }) {
+  const dono = clienteApi(page, base, token, sitio.id);
+  const definicao = definicaoAnimais(periodo);
+  const modelo = { definicao, compartilhado: true };
+  const convite = await dono("usuarios", {
+    nome: "Gestor de relatórios QA", email: randomUUID() + "@example.test", papel: "gestor",
+  }, 201);
+  const conta = "usuarios/" + convite.usuario.id;
+  try {
+    const publico = clienteApi(page, base);
+    const sessao = await publico("auth/convite/aceitar", {
+      token: new URL(convite.conviteLink, base).pathname.split("/").at(-1), senha: randomUUID(),
+    });
+    const gestor = clienteApi(page, base, sessao.token, sitio.id);
+    const salvo = await dono("relatorios/modelos", modelo, 201);
+    const caminho = "relatorios/modelos/" + salvo.id;
+    const incluir = "relatorios/catalogo?incluir=" + salvo.id;
+    try {
+      const catalogo = await gestor(incluir);
+      assert.equal(catalogo.podeExportar, false);
+      assert.equal(catalogo.salvos.find(m => m.id === salvo.id)?.proprio, false);
+      await gestor(caminho, { ...modelo, versao: salvo.versao }, 409, "PUT");
+      await gestor(caminho + "?versao=" + salvo.versao, undefined, 409, "DELETE");
+      await gestor("relatorios/emissoes", { definicao, solicitacao: randomUUID() }, 403);
+      const navegador = await page.context().browser().newPage({ locale: "pt-BR", storageState: {
+        cookies: [], origins: [{ origin: new URL(base).origin, localStorage: [
+          { name: "rionovo:auth-token", value: sessao.token },
+          { name: "rionovo:usuario", value: JSON.stringify(sessao.usuario) },
+          { name: "terrano:sitio-ativo:" + sessao.usuario.id, value: String(sitio.id) },
+        ] }],
+      } });
+      try {
+        navegador.setDefaultTimeout(12_000);
+        await navegador.goto(base + "/relatorios");
+        const main = navegador.locator("#main-content");
+        await botao(main, "Compartilhados").click();
+        await main.locator(".cr-cartao").filter({ hasText: definicao.nome }).click();
+        await main.locator(".cr-tabela tbody tr").first().waitFor();
+        assert.equal(await botao(main, "Excluir modelo").count(), 0);
+        assert.equal(await botao(main, "Gerar relatório").count(), 0);
+        await dono(conta, { flags: ["verValores", "exportar"] }, 200, "PATCH");
+        const emitida = await gestor("relatorios/emissoes", { definicao, solicitacao: randomUUID() }, 201);
+        const historico = "relatorios/emissoes/" + emitida.id;
+        assert.equal((await gestor(historico)).id, emitida.id);
+        await dono(historico, undefined, 404);
+        await dono(conta, { areas: ["financeiro"] }, 200, "PATCH");
+        const restrito = await gestor(incluir);
+        assert.ok(!restrito.salvos.some(m => m.id === salvo.id));
+        assert.ok(!restrito.emissoes.some(m => m.id === emitida.id));
+        await gestor("relatorios/consulta", { definicao }, 403);
+        await gestor(historico, undefined, 404);
+        await navegador.reload();
+        await main.getByText("Este modelo não está disponível neste sítio.", { exact: true }).waitFor();
+        assert.equal(await main.locator(".cr-tabela").count(), 0);
+        assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { autorId: sessao.usuario.id } }), 1);
+      } finally {
+        await navegador.close();
+      }
+    } finally {
+      await dono(caminho + "?versao=" + salvo.versao, undefined, 200, "DELETE");
+    }
+  } finally {
+    await dono(conta, undefined, 200, "DELETE");
   }
 }
 
