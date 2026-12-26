@@ -1,0 +1,315 @@
+/* A grade mantém os dados da matriz à vista em qualquer posição horizontal. */
+.pm-pagina, .pm-modal .modal-terrano-corpo {
+  --pm-margem: var(--modal-respiro);
+  --pm-matriz: 168px;
+  --pm-acoes: 78px;
+  --pm-linha: 50px;
+  --pm-grade: color-mix(in srgb, var(--muted-foreground) 29%, var(--card));
+  --pm-suave: color-mix(in srgb, var(--primary) 6%, var(--card));
+  --pm-ativa: color-mix(in srgb, var(--primary) 14%, var(--card));
+  padding: 0;
+  gap: 0;
+}
+.pm-registro [hidden] { display: none; }
+.pm-registro form { container-type: inline-size; }
+.pm-registro fieldset { min-inline-size: 0; }
+.pm-registro .pm-comum {
+  display: grid;
+  grid-template-columns: 175px minmax(0, 440px);
+  align-items: start;
+  gap: 12px 20px;
+  padding: 10px var(--pm-margem) 12px;
+}
+.pm-responsavel { display: grid; gap: 8px; }
+.pm-registro .pm-comum [role="combobox"] { width: 100%; }
+.pm-rolagem {
+  isolation: isolate;
+  position: relative;
+  overflow: auto;
+  max-height: max(235px, 49dvh);
+  scroll-padding: 46px var(--pm-acoes) 2px var(--pm-matriz);
+  border-block: 1px solid var(--pm-grade);
+  overscroll-behavior-inline: contain;
+  scrollbar-color: var(--muted-foreground) var(--muted);
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela :is(th,td) {
+  line-height: 1.25;
+  padding: 0;
+  text-align: left;
+  vertical-align: middle;
+  border-inline-end: 1px solid var(--pm-grade);
+  border-bottom: 1px solid var(--pm-grade);
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela tbody:last-child tr:last-child > * { border-bottom: none; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela thead { position: sticky; top: 0; z-index: 4; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela thead th {
+  height: 38px;
+  padding: 5px 10px;
+  color: var(--foreground);
+  background: var(--pm-suave);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela thead th[data-ativa] { background: var(--pm-ativa); color: var(--primary); box-shadow: inset 0 -2px var(--primary); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela thead .pm-matriz { padding-left: 43px; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela thead b { color: var(--destructive); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td { height: var(--pm-linha); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela :is(.pm-matriz,.pm-acoes) { position: sticky; z-index: 2; }
+.pm-tabela tbody :is(.pm-matriz,.pm-acoes) { background-color: var(--card); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz { left: 0; box-shadow: 2px 0 0 var(--pm-grade); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-acoes { right: 0; border-right: none; box-shadow: -1px 0 0 var(--pm-grade); text-align: center; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz > div { display: flex; align-items: stretch; height: 100%; min-height: var(--pm-linha); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-numero {
+  flex: 0 0 33px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  border-right: 1px solid var(--pm-grade);
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz > div > div { display: grid; min-width: 0; align-content: center; padding: 5px 10px; gap: 2px; font-weight: 400; }
+.pm-matriz :is(strong,div > div > span), .pm-tabela .pm-fixo { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz strong { font-weight: 600; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz div > div > span { font-size: 14px; color: var(--muted-foreground); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-fixo { padding: 6px 9px; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela tbody[data-estado="marcado"] .pm-numero { color: var(--primary); box-shadow: inset 3px 0 var(--primary); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela tbody[data-estado="erro"] .pm-numero { box-shadow: inset 3px 0 var(--destructive); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela tr:focus-within .pm-numero { color: var(--primary); background: var(--pm-ativa); font-weight: 700; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-inativa { background: var(--muted); color: var(--muted-foreground); text-align: center; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-escolha { position: relative; }
+.pm-escolha svg { position: absolute; right: 8px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
+/* O contorno é da célula ativa, inclusive nos campos de data do Terrano. */
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td :is(input,select,textarea,button).pm-campo,
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td input[type="text"]:not(.pm-campo) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: var(--pm-linha);
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+}
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td input[type="text"]:not(.pm-campo) { padding-right: 36px; }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo { appearance: none; cursor: pointer; padding-right: 26px; }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td button.pm-campo { display: flex; text-align: left; }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td :is(select,button).pm-campo[data-vazio] { color: var(--muted-foreground); }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo[data-vazio="sim"] { color: transparent; }
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td textarea.pm-campo {
+  min-height: var(--pm-linha);
+  resize: none;
+  padding: 14px 10px;
+  line-height: 21px;
+  vertical-align: middle;
+}
+:root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td textarea.pm-campo:focus:not(:placeholder-shown) { height: 88px; }
+.pm-campo option { background: var(--card); color: var(--foreground); }
+/* O seletor nativo em camada superior mantém as opções dentro da página,
+   inclusive nas grades com rolagem e no diálogo de parto individual. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo,
+  .pm-planilha select.pm-campo::picker(select) {
+    appearance: base-select;
+  }
+  :root .pm-registro .pm-planilha .pm-rolagem .pm-tabela td select.pm-campo {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .pm-planilha select.pm-campo::picker-icon { display: none; }
+  .pm-planilha select.pm-campo::picker(select) {
+    min-width: max(10rem, anchor-size(width));
+    max-width: min(24rem, 95vw);
+    max-height: min(20rem, 50vh);
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    box-shadow: 0 6px 20px rgb(20 50 48 / 14%);
+  }
+  .pm-planilha select.pm-campo option { padding: 8px; white-space: normal; overflow-wrap: anywhere; }
+  .pm-planilha select.pm-campo option:checked { color: var(--primary); font-weight: 600; }
+  .pm-planilha select.pm-campo option:is(:hover, :focus) { background: var(--pm-ativa); outline: none; }
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela input[inputmode="decimal"] { text-align: right; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela input::placeholder { color: var(--muted-foreground); font-size: 14px; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has([aria-invalid="true"]) {
+  background: color-mix(in srgb, var(--destructive) 6%, var(--card));
+  box-shadow: inset 0 -2px var(--destructive);
+}
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has(:is(select,input,textarea,button.pm-campo):enabled):hover { background-color: var(--pm-suave); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has(:is(input,select,textarea,button.pm-campo):focus) { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--pm-suave); }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td:has([aria-invalid="true"]:focus) { outline-color: var(--destructive); }
+.pm-acoes button { display: inline-grid; width: 34px; height: 36px; place-items: center; color: var(--primary); border-radius: 4px; cursor: pointer; }
+.pm-acoes button:is(:hover,:focus-visible) { background: var(--pm-ativa); }
+.pm-acoes button svg { width: 17px; height: 17px; }
+.pm-restaurar { display: block; margin: -5px auto 5px; font-size: 14px; color: var(--primary); text-decoration: underline; }
+.pm-atalhos, .pm-atalhos nav, .pm-atalhos > span { display: flex; align-items: center; gap: 9px; }
+.pm-atalhos { justify-content: space-between; padding: 5px var(--pm-margem); font-size: 14px; color: var(--muted-foreground); }
+.pm-atalhos nav button { padding: 6px 8px; color: var(--primary); cursor: pointer; }
+.pm-atalhos nav button[aria-current], .pm-atalhos nav button:hover { box-shadow: inset 0 -2px var(--primary); font-weight: 600; }
+.pm-atalhos kbd { font: inherit; font-size: 14px; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; }
+.pm-atalhos kbd + kbd { margin-left: 8px; }
+.pm-registro .pm-mensagem { position: sticky; left: 0; width: 100cqw; padding: 8px var(--pm-margem); }
+.pm-registro .pm-erro { padding: 6px 10px; color: var(--destructive); font-size: 14px; }
+.pm-resultado, .pm-resultado strong, .pm-paginas, .pm-rodape, .pm-descarte { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.pm-resultado :is(strong, a) { color: var(--primary); }
+.pm-paginas, .pm-aviso { padding: 8px var(--pm-margem); border-top: 1px solid var(--border); font-size: 14px; }
+.pm-paginas input { flex: 1 1 140px; width: auto; }
+.pm-rodape > div { flex: 1 1 180px; font-size: 15px; line-height: 1.4; }
+.pm-rodape p { font-size: 14px; color: var(--muted-foreground); }
+.pm-registro .pm-rodape button:disabled { opacity: 1; color: var(--muted-foreground); background: var(--muted); border-color: var(--border); }
+.pm-descarte { flex-wrap: nowrap; align-items: start; padding: var(--pm-margem); }
+.pm-descarte svg { color: var(--modal-icone); flex: none; }
+@container (max-width: 810px) {
+  .pm-registro .pm-comum { grid-template-columns: minmax(164px, .8fr) minmax(160px, 1.2fr); gap: 10px; }
+  .pm-atalhos > span { display: none; }
+  .pm-rolagem { --pm-matriz: 135px; }
+}
+@container (max-width: 560px) {
+  .pm-rolagem { --pm-matriz: 112px; --pm-acoes: 88px; scroll-padding-right: 0; }
+  :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela thead .pm-matriz { padding-left: 30px; }
+  :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-numero { flex-basis: 24px; }
+  :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz > div > div { padding: 6px; }
+  :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-matriz strong { font-size: 14px; }
+  :root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela .pm-acoes { position: static; }
+  .pm-acoes button { width: 42px; height: 42px; }
+  .pm-atalhos { justify-content: center; }
+  .pm-registro .pm-comum { padding: 10px 12px; grid-template-columns: 164px minmax(0,1fr); align-items: end; }
+  .pm-registro .pm-paginas input { flex-basis: 100%; }
+}
+@container (max-width: 390px) {
+  .pm-registro .pm-comum { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 640px) {
+  .pm-registro .pm-rodape { justify-content: flex-end; gap: 8px; }
+  .pm-rodape > div { flex-basis: 100%; }
+}
+@media (max-width: 400px) {
+  :root:has(body) [data-slot="dialog-content"].pm-modal.modal-terrano > .modal-terrano-rodape .pm-rodape button[data-slot="button"] { padding-inline: 10px; }
+  .pm-rodape button svg { display: none; }
+}
+
+/* O portal ancora a alça na célula, inclusive ao rolar a tabela. */
+.pm-tabela td[data-campo] { position: relative; }
+.pm-tabela td:has(.pm-alca) { z-index: 1; }
+.pm-tabela .pm-alca {
+  position: absolute;
+  right: -10px;
+  bottom: -10px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.pm-tabela .pm-alca::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--card);
+  background: var(--primary);
+}
+.pm-tabela .pm-alca:hover::after { width: 12px; height: 12px; }
+:root .pm-registro .pm-planilha .pm-rolagem table.pm-tabela td[data-selecionada] {
+  background-color: var(--pm-ativa);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.pm-registro .pm-preenchimento, .pm-registro .pm-preenchimento button { display: flex; align-items: center; gap: 6px; }
+.pm-registro .pm-preenchimento button { padding: 6px 8px; font-weight: 600; cursor: pointer; color: var(--primary); }
+.pm-registro .pm-preenchimento button:hover { text-decoration: underline; }
+.pm-atalhos .pm-dica { color: var(--primary); font-weight: 600; }
+@container (max-width: 620px) {
+  .pm-registro .pm-atalhos { flex-wrap: wrap; gap: 2px 6px; }
+  .pm-registro .pm-preenchimento > span { display: none; }
+}
+
+
+/* No coletivo, a grade ocupa o espaço da consulta. */
+.pm-pagina.pm-registro {
+  --pm-margem: 16px;
+  --pm-linha: 60px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.pm-cabecalho { display: flex; align-items: center; gap: 12px; }
+.pm-cabecalho h2 { font-size: 18px; font-weight: 700; line-height: 1.35; }
+.pm-cabecalho p { font-size: 14px; color: var(--muted-foreground); }
+.pm-pagina fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pm-pagina :is(.pm-comum, .pm-planilha, .pm-paginas, .pm-aviso, footer) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+}
+.pm-pagina .pm-comum { font-size: 14px; font-weight: 500; }
+.pm-pagina .pm-comum > label { gap: 0; }
+.pm-pagina .pm-comum > label > span { min-height: 24px; line-height: 24px; }
+.pm-pagina .pm-comum > label input { height: 40px; }
+.pm-pagina .pm-atalhos { padding-block: 9px; }
+.pm-pagina .pm-atalhos nav { gap: 4px; }
+.pm-pagina .pm-atalhos nav > span { display: none; }
+.pm-pagina .pm-atalhos nav button { border-radius: var(--radius-btn); padding: 7px 12px; color: var(--muted-foreground); font-size: 14px; }
+.pm-pagina .pm-atalhos nav button:is([aria-current],:hover) { box-shadow: none; color: var(--primary); background: var(--pm-ativa); }
+.pm-pagina .pm-planilha { min-width: 0; overflow: hidden; }
+.pm-pagina .pm-rolagem { border-bottom: 0; max-height: max(265px, 52dvh); }
+.pm-pagina .pm-situacao {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.pm-pagina .pm-situacao::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.pm-pagina [data-estado="marcado"] .pm-situacao { color: var(--primary); }
+.pm-pagina .pm-situacao[data-pendente] { color: var(--destructive); }
+.pm-pagina > footer { padding: 12px var(--pm-margem); position: sticky; bottom: 0; z-index: 5; }
+.pm-pagina .pm-rodape strong { font-weight: 600; }
+
+@container (max-width: 560px) {
+  .pm-pagina .pm-atalhos { padding-inline: 4px; }
+  .pm-pagina .pm-atalhos nav button { padding-inline: 9px; }
+  .pm-pagina .pm-situacao::before { display: none; }
+  .pm-pagina .pm-rolagem { --pm-linha: 64px; }
+}
+@media (max-width: 640px) {
+  .pm-pagina.pm-registro { --pm-margem: 10px; gap: 10px; }
+  .pm-pagina > footer { padding: 10px; }
+  .pm-pagina .pm-rodape button[data-slot="button"] { flex: 1 1 auto; padding-inline: 8px; }
+  .pm-pagina .pm-rodape > div { font-size: 14px; }
+}
+
+.pm-manejo { container-type: inline-size; }
+.pm-manejo .pm-rolagem { --pm-acoes: 0px; scroll-padding-right: 0; }
+.pm-manejo .pm-atalhos { flex-wrap: wrap; font-size: 14px; }
+.pm-manejo .pm-obrigatoria { position: absolute; top: 4px; left: 6px; color: var(--destructive); line-height: 1; pointer-events: none; }
+.pm-manejo .pm-inativa :disabled { opacity: 1; cursor: default; }
+.pm-manejo .pm-tabela td:last-child .pm-alca { right: 0; }
+.pm-tabela tbody:last-child tr:last-child .pm-alca { bottom: 0; }

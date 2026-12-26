@@ -72,6 +72,24 @@ A tabela mostra o efeito de cada estado.
 
 Use **Salvar animal** para guardar a edição daquela vaca ou **Salvar ordenha** para guardar as demais alterações. Se outra pessoa tiver atualizado a folha, confira os dados salvos antes de refazer sua edição. Para incluir ou retirar um participante, informe o motivo.
 
+### Medições e secagem em grupo
+
+Em **Leite → Ordenhas → Controle individual**, confira o sítio, a data da folha e o turno. Marque as vacas pelo brinco ou use a caixa do cabeçalho para marcar a página. A seleção acompanha a busca e a paginação. Ao trocar o dia ou o sítio, selecione novamente. Conclua as edições individuais pendentes da folha antes de lançar em grupo.
+
+**Registrar medições** abre a planilha na página. Digite os litros do turno, incluindo zero se foi o valor medido. Para uma vaca que não passou pela ordenha, selecione **Não ordenhado**, deixe os litros em branco e explique o motivo. Justifique alterações de medições já salvas. O grupo é enviado em uma única gravação da folha.
+
+**Registrar secagem** encerra a lactação vinculada à matriz na data da folha. Preencha o motivo em cada linha desejada. Se souber o horário, informe-o para situar as ordenhas do dia. Use **Peso (kg)** somente para registrar uma nova pesagem manual dessa mesma data. Para associar uma pesagem existente, use o modal individual da ficha. O sistema confere cada lactação separadamente. Na falha de uma linha, as secagens já confirmadas permanecem salvas.
+
+Copie e cole nas células ou arraste o valor pela coluna. Clique na primeira célula e, com **Shift**, na última para delimitar a colagem. Se o bloco ultrapassar a seleção, a planilha mantém os valores anteriores. Use **Tab** para avançar de coluna. **Enter** abre as opções de uma lista ou desce uma linha em campos de texto. No horário, use as setas para ajustar hora e minuto.
+
+A coluna **Status** mostra as pendências. A seta circular limpa a edição da linha e o **×** retira a vaca da seleção. Em grupos com mais de 12 animais, a busca por nome ou brinco filtra apenas a visualização.
+
+Clique em **Revisar medições** ou **Revisar secagens**. Entram na revisão as linhas com alterações, inclusive as que estiverem fora da busca. Abra o resumo de cada matriz para conferir os dados. Com uma única matriz, o resumo já vem aberto. Use **Voltar à planilha** para ajustar os valores ou confirme a gravação.
+
+Se a resposta se perder, clique em **Tentar novamente** na mesma planilha para conferir o envio. Se o acesso expirou, restabeleça-o antes de tentar de novo. Ao sair, confira o histórico antes de repetir qualquer lançamento sem confirmação.
+
+Se outra pessoa atualizar a folha, anote os valores pendentes antes de voltar aos animais. Confira a folha atualizada e digite de novo apenas as medições que ainda precisam de ajuste.
+
 Na medição individual, grupos de medições positivas inteiras da mesma sessão podem gerar origens segregadas. Uma medição não pode entrar em duas origens nem ser fracionada arbitrariamente. Na medição geral, o controle individual não gera outra entrada.
 
 ## Histórico documental de leite

@@ -19,9 +19,11 @@ import {
   type PartoDeclarado,
 } from "./maternidade-api";
 import { IdentificarParto, referenciaParto } from "./IdentificarParto";
+import { AvisoDataParto, avisoDataParto } from "./AvisoDataParto";
 import { diferencaDiasParto } from "./previsao-parto-api";
 
 type Escolha = {
+  partosNaData?: ContextoParto["partosNaData"];
   tentativaId?: string;
   tentativa?: ContextoParto["tentativas"][number];
   previsao?: string | null;
@@ -120,6 +122,7 @@ export function RegistrarPartoConferido({
       tentativaId: semTentativa ? undefined : selecionada?.id ?? contexto.gestacao?.tentativaId ?? undefined,
       tentativa: semTentativa ? undefined : selecionada,
       previsao: contexto.gestacao?.previsaoParto,
+      partosNaData: contexto.partosNaData,
       gestacaoId: contexto?.gestacao?.id,
       semTentativa: semTentativa ? true : undefined,
       declaracao,
@@ -134,6 +137,7 @@ export function RegistrarPartoConferido({
     nome: c.cria.nome ?? undefined, animalExistenteId: c.animalId,
   })), [escolha?.declaracao]);
   const previsao = escolha && !reconferir ? escolha.previsao : contexto?.gestacao?.previsaoParto;
+  const aviso = contexto && avisoDataParto(contexto, consultaData);
   const diferenca = previsao ? diferencaDiasParto(consultaData, previsao) : null;
   const genetica = tentativa?.geneticaSnapshot;
   const material = genetica?.material;
@@ -207,6 +211,7 @@ export function RegistrarPartoConferido({
       await registrarParto({
         ...parto,
         gestacaoId: escolha.gestacaoId ?? undefined,
+        ...(escolha.partosNaData?.length ? { partosConferidosNaData: escolha.partosNaData } : {}),
         previsaoPartoConferida: escolha.previsao?.slice(0, 10) ?? null,
         tentativaConfirmadaId: escolha.tentativaId,
         semTentativa: escolha.semTentativa,
@@ -217,7 +222,7 @@ export function RegistrarPartoConferido({
           : c),
       });
     } catch (falha) {
-      if (falha instanceof RebanhoApiError && ["tentativaConfirmadaId", "gestacaoId", "declaracaoId", "previsaoPartoConferida"].includes(falha.campo ?? "")) {
+      if (falha instanceof RebanhoApiError && ["tentativaConfirmadaId", "gestacaoId", "declaracaoId", "previsaoPartoConferida", "partosConferidosNaData"].includes(falha.campo ?? "")) {
         setContexto(null);
         setDeclaracoes(null);
         setVinculoDesatualizado(true);
@@ -301,7 +306,8 @@ export function RegistrarPartoConferido({
         {contexto.gestacao && !tentativa && !tentativaEmOutroSitio && <p className="text-sm">
           Previsão de parto · {previsao ? dataBR(previsao) : "Não informada"}
         </p>}
-        {diferenca !== null && <p role="status" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+        {aviso && sitio && <AvisoDataParto aviso={aviso} propriedadeId={sitio}/>}
+        {!aviso && diferenca !== null && <p role="status" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
           {diferenca === 0 ? "Parto na data prevista." :
             `Confira a data observada: ${Math.abs(diferenca)} ${Math.abs(diferenca) === 1 ? "dia" : "dias"} ${diferenca < 0 ? "antes" : "depois"} da previsão.`}
         </p>}

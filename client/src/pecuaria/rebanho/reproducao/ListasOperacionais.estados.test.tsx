@@ -76,13 +76,33 @@ it("agenda mantém sem previsão ao final nas duas ordens e retorna com contexto
   await screen.findAllByText("20/10/2026");
   expect(screen.getAllByRole("row")[1].textContent).toContain("20/10/2026");
   expect(screen.getAllByRole("row")[2].textContent).toContain("Previsão a definir");
-  fireEvent.click(screen.getByRole("button", { name: "Data crescente" }));
+  fireEvent.click(screen.getByRole("columnheader", { name: "Data prevista" }));
   expect(screen.getAllByRole("row")[2].textContent).toContain("Previsão a definir");
   expect(new URLSearchParams(window.location.search).get("agendaOrdem")).toBe("desc");
   fireEvent.click(screen.getAllByRole("link", { name: "Ver ação" })[1]);
   expect(window.location.pathname).toBe("/pecuaria/reproducao/programacoes/p");
   const retorno=new URLSearchParams(window.location.search).get("retorno");
   expect(retorno).toContain("rotina=agenda"); expect(retorno).toContain("agendaOrdem=desc");
+});
+
+it("ordena todos os acompanhamentos da lista pelo título e preserva o período no retorno", async () => {
+  window.history.replaceState({}, "", "/pecuaria/reproducao?agendaVisao=lista&rotina=agenda&agendaInicio=2026-10-01&agendaFim=2026-10-31&agendaPagina=2");
+  vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
+    ...Array.from({ length: 10 }, (_, i) => ({ origem: "AVALIACAO", origemId: `e${i}`, animalId: `a${i}`, data: "2026-10-01", status: "PENDENTE", propriedadeId: 7 })),
+    { origem: "PREVISAO_PARTO", origemId: "g", animalId: "p", data: "2026-10-31", status: "PREVISTO", propriedadeId: 7 },
+  ] });
+  render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7}/>);
+  const tabela = within(await screen.findByRole("table", { name: "Agenda reprodutiva" }));
+  expect(tabela.getAllByRole("row")).toHaveLength(2);
+  fireEvent.click(tabela.getByRole("columnheader", { name: "Acompanhamento" }));
+  expect(tabela.getAllByRole("row")).toHaveLength(11);
+  expect(tabela.getAllByRole("row")[1].textContent).toContain("Previsão de parto");
+  expect(tabela.getByRole("columnheader", { name: "Acompanhamento" }).getAttribute("aria-sort")).toBe("ascending");
+  expect(new URLSearchParams(window.location.search).get("agendaCampo")).toBe("acao");
+  fireEvent.click(tabela.getByRole("columnheader", { name: "Acompanhamento" }));
+  expect(tabela.getAllByRole("row")[1].textContent).toContain("Retorno da avaliação");
+  expect(new URLSearchParams(window.location.search).get("agendaDirecao")).toBe("desc");
+  expect(new URLSearchParams(window.location.search).get("agendaInicio")).toBe("2026-10-01");
 });
 
 it("agenda filtra o dia exibido em São Paulo para HORA e preserva o dia civil para DIA",async()=>{

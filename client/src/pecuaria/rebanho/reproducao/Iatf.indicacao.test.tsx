@@ -1,5 +1,6 @@
 import { reqProtocolo } from "../protocolos/api";
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Iatf } from "./Iatf";
@@ -113,6 +114,7 @@ it("preserva o rascunho se a API devolver calendário sem identificação do mod
 it("mostra e foca somente o primeiro campo pendente da identificação", async () => {
  render(<Iatf paginaProgramacao solicitarProgramacao propriedadeId={7} podeLancar />);
  const avancar = await screen.findByRole("button", { name: "Ir para animais" });
+ expect(screen.getByText("0 animais")).toBeTruthy();
  const nome = screen.getByRole("textbox", { name: "Nome" });
  const modelo = screen.getByRole("button", { name: "Modelo do protocolo" });
  const inicio = screen.getByRole("textbox", { name: "Início previsto" });
@@ -308,4 +310,36 @@ it("protege o rascunho ao cancelar ou voltar pela página de programação", asy
  await screen.findByRole("dialog", {name:"Descartar programação?"});
  fireEvent.click(screen.getByRole("button", {name:"Descartar"}));
  await waitFor(() => expect(voltar).toHaveBeenCalledOnce());
+});
+
+it("destaca o grupo da consulta na primeira etapa e permite revisar na ordem recebida sem pular a identificação", async () => {
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/nova?sitio=7&acao=prepararIatf&animalIndicado=a1&animalIndicado=a0&pedidoPreparacao=grupo");
+  render(<StrictMode><Iatf paginaProgramacao solicitarProgramacao animais={[animal(0), animal(1)]} propriedadeId={7} podeLancar/></StrictMode>);
+  const etapas = within(await screen.findByRole("navigation", { name: "Etapas da programação" }));
+  const etapa = etapas.getByRole("button", { name: "Animais" });
+  expect(etapa.parentElement?.getAttribute("data-preenchido")).toBe("true");
+  expect(etapa.textContent).toContain("Animais (2)");
+  expect(etapa).toHaveProperty("disabled", true);
+  expect(window.location.search).not.toContain("animalIndicado");
+  expect(screen.getByText("2 animais")).toBeTruthy();
+  mudarCampo(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Turma" } });
+  fireEvent.click(screen.getByRole("button", { name: "Modelo do protocolo" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Protocolo publicado · versão 2" }));
+  mudarCampo(screen.getByLabelText("Início previsto"), { target: { value: "2026-10-18" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ir para animais" }));
+  const selecao = within(await screen.findByRole("region", { name: "Seleção de participantes" }));
+  expect(selecao.getAllByRole("checkbox", { name: /Marcar 10/ }).map(el => el.getAttribute("aria-label"))).toEqual(["Marcar 101", "Marcar 100"]);
+  fireEvent.click(selecao.getByRole("checkbox", { name: "Marcar 101" }));
+  expect(selecao.getByRole("button", { name: "Retirar marcados (1)" })).toBeTruthy();
+  expect(vi.mocked(reqV4).mock.calls.filter(([path, body]) => path === "/reproducao/programacoes" && body)).toHaveLength(0);
+});
+
+it("volta à lista sem confirmar descarte se apenas recebeu animais e não houve edição", async () => {
+  const voltar = vi.fn();
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/nova?sitio=7&acao=prepararIatf&animalIndicado=a1");
+  render(<Iatf paginaProgramacao solicitarProgramacao animais={[animal(1)]} propriedadeId={7} podeLancar onCancelarProgramacao={voltar} />);
+  await screen.findByText("1 animal");
+  fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+  await waitFor(() => expect(voltar).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("dialog", { name: "Descartar programação?" })).toBeNull();
 });

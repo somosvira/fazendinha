@@ -11,6 +11,9 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { PlanilhaLeite } from "./PlanilhaLeite";
+import type { AcaoLeite } from "./lancamentoColetivo";
 import { ErrorBox, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -40,8 +43,9 @@ import {
   hojeOperacional,
   lerLitros,
   resumirCelulas,
+  rotuloPendenciaLeite,
 } from "./modelo";
-import type { FolhaLeite, MedicaoInput, SalvarFolhaInput } from "./types";
+import type { AnimalFolhaLeite, FolhaLeite, MedicaoInput, SalvarFolhaInput } from "./types";
 import "./leite.css";
 interface Rascunho {
   originais?: MedicaoInput[];
@@ -104,6 +108,25 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
   );
   const [destino, setDestino] = useState(() => destinoControleIndividual(new URLSearchParams(location.search)));
   const [revisao, setRevisao] = useState(0);
+  const [marcados, setMarcados] = useState(() => new Set<string>());
+  const [acao, setAcao] = useState<AcaoLeite>();
+  const retorno = useRef<{ acao: AcaoLeite; topo: number }>();
+  const progressoColetivo = useRef<string[]>();
+  const buscaRef = useRef<HTMLInputElement>(null);
+  const botaoMedicao = useRef<HTMLButtonElement>(null);
+  const botaoSecagem = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setAcao(undefined);
+    progressoColetivo.current = undefined;
+    setMarcados(new Set());
+  }, [sitio, data, podeLancar]);
+  useEffect(() => {
+    if (acao || !retorno.current || !folha || carregando) return;
+    const origem = retorno.current.acao === "secagem" ? botaoSecagem : botaoMedicao;
+    (origem.current ?? buscaRef.current)?.focus({ preventScroll: true });
+    if (document.scrollingElement) document.scrollingElement.scrollTop = retorno.current.topo;
+    retorno.current = undefined;
+  }, [acao, carregando, folha]);
   const geracao = useRef(0);
   const tentativas = useRef<Record<string, string>>({});
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -130,6 +153,8 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
   escopo.current = `${sitio}:${data}`;
   useEffect(() => {
     const ouvir = () => {
+      setAcao(undefined);
+      if (progressoColetivo.current) finalizarColetivo(progressoColetivo.current);
       const p = new URLSearchParams(location.search);
       const d = p.get("dataOperacional");
       if (dataValida(d)) setData(d);
@@ -412,6 +437,53 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
         c.estado === "PENDENTE",
     ),
   );
+  const podeMarcar = !!(podeLancar && sitio && sitio === folha?.propriedadeId && data === folha.dataOperacional);
+  const marcadosVisiveis = visiveis.filter(a => marcados.has(a.animalId)).length;
+  const grupo = ativos.filter(a => marcados.has(a.animalId));
+  const fora = grupo.length - filtrados.filter(a => marcados.has(a.animalId)).length;
+  const pendencia = sujo || invalidos.length > 0 ? "Conclua as alterações na folha antes de lançar em grupo."
+    : data > hojeOperacional() ? "Escolha uma data até hoje para lançar em grupo." : "";
+  function marcar(animais: AnimalFolhaLeite[], incluir: boolean) {
+    setMarcados(anteriores => {
+      const ids = new Set(anteriores);
+      for (const a of animais) {
+        if (incluir) ids.add(a.animalId);
+        else ids.delete(a.animalId);
+      }
+      return ids;
+    });
+  }
+  function abrirColetivo(tipo: AcaoLeite) {
+    if (!podeMarcar || !podeEditar || pendencia || !campoDataRef.current?.querySelector("input")?.reportValidity()) return;
+    progressoColetivo.current = undefined;
+    retorno.current = { acao: tipo, topo: document.scrollingElement?.scrollTop ?? 0 };
+    setAcao(tipo);
+  }
+  function finalizarColetivo(salvos: string[]) {
+    setAcao(undefined);
+    const recarregar = progressoColetivo.current !== undefined;
+    progressoColetivo.current = undefined;
+    if (recarregar || salvos.length) {
+      setCarregando(true);
+      setRevisao(r => r + 1);
+    }
+    if (salvos.length) {
+      setMarcados(ids => new Set([...ids].filter(id => !salvos.includes(id))));
+      const unidade = retorno.current?.acao === "medicao" ? (salvos.length === 1 ? "medição" : "medições") : (salvos.length === 1 ? "secagem" : "secagens");
+      toast.success(`${salvos.length} ${unidade} ${salvos.length === 1 ? "salva" : "salvas"}`);
+    }
+  }
+  if (podeMarcar && acao && folha && selecionada) return (
+    <PlanilhaLeite acao={acao} animais={grupo} folha={folha} turno={selecionada}
+      onRetirar={id => setMarcados(ids => {
+        const restantes = new Set(ids);
+        restantes.delete(id);
+        return restantes;
+      })}
+      onProgresso={salvos => { progressoColetivo.current = [...salvos]; }}
+      onVoltar={finalizarColetivo}
+    />
+  );
   const acaoConfigurar = podeLancar ? (
 <Button className="leite-button leite-configurar"
                   disabled={salvando || sujo || carregando || !folha}
@@ -489,7 +561,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
           Você tem acesso de consulta. Os registros são exibidos sem edição.
         </p>
       )}
-      {folha && (
+      {!carregando && folha && (
         <>
           {folha.impedimentos?.length > 0 && <><div className="leite-impedimentos-faixa"><Info size={18} aria-hidden/><div><strong>{folha.impedimentos.length} animais fora da ordenha</strong></div><Button variant="outline" onClick={()=>setVerImpedimentos(true)}>Ver animais<ArrowUpRight size={14} aria-hidden/></Button></div>
           <ModalTerrano aberto={verImpedimentos} titulo="Animais fora da ordenha" icone={Milk} className="leite-consulta-dialog" onFechar={() => setVerImpedimentos(false)}><div className="leite-impedimentos-contexto"><Badge variant="outline">{folha.impedimentos.length} animais</Badge><span>Ordenha de {data.split("-").reverse().join("/")}</span></div><div className="leite-impedimentos-lista">{folha.impedimentos.map(a=><article key={a.animalId}><Milk size={18} aria-hidden/><div><strong>{a.nome||a.brinco}</strong><span>Brinco {a.brinco}</span></div><p>{a.motivo}</p><Button variant="outline" onClick={()=>void executarComGuardaNavegacao(()=>navegarPara(`/pecuaria/rebanho/animais/${encodeURIComponent(a.animalId)}?retorno=${encodeURIComponent(location.pathname+location.search)}`))}>Abrir cadastro<ArrowUpRight size={14} aria-hidden/></Button></article>)}</div></ModalTerrano></>}
@@ -540,6 +612,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                 <div className="leite-busca-campo">
                   <label htmlFor="leite-busca">Buscar animal</label>
                   <Input
+                    ref={buscaRef}
                     id="leite-busca"
                     type="search"
                     value={busca}
@@ -550,11 +623,38 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                   />
                 </div>
               </div>
+              {podeMarcar && grupo.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+                  <strong role="status" className="mr-auto">
+                    {grupo.length} {grupo.length === 1 ? "marcada" : "marcadas"}{fora ? ` · ${fora} fora do filtro` : ""}
+                  </strong>
+                  <Button variant="outline" disabled={!podeEditar} onClick={() => setMarcados(new Set())}>Desmarcar</Button>
+                  <Button variant="outline" ref={botaoSecagem}
+                    disabled={!podeEditar || !!pendencia || !grupo.some(a => a.lactacaoId)}
+                    onClick={() => abrirColetivo("secagem")}>Registrar secagem</Button>
+                  <Button ref={botaoMedicao} disabled={!podeEditar || !!pendencia}
+                    onClick={() => abrirColetivo("medicao")}>Registrar medições</Button>
+                  {(pendencia || !grupo.some(a => a.lactacaoId)) && <p className="w-full text-sm text-muted-foreground">
+                    {pendencia || "A secagem exige lactação vinculada na folha."}
+                  </p>}
+                </div>
+              )}
               <div className="leite-table-scroll">
                 <TabelaFinanceira compacta editavel rotulo="Medições por animal"
                   itens={visiveis.map((a, i) => ({ a, i, c: celulas.find((c) => c.animalId === a.animalId && c.posicaoId === posicao) })).filter((x): x is { a: (typeof visiveis)[number]; i: number; c: NonNullable<typeof x.c> } => !!x.c)}
                   chaveDe={({ a }) => a.animalId} colunas={[
-                  { chave: "numero", titulo: "#", larguraMinima: 56, resumo: true, celula: ({ i }) => <span className="leite-coluna-numero">{(Math.min(pagina, paginas) - 1) * 10 + i + 1}</span> },
+                  podeMarcar ? {
+                    chave: "marcar", titulo: "", acoes: true, larguraMinima: 48, alinhamento: "centro",
+                    cabecalho: <label className="inline-flex items-center gap-2 align-middle">
+                      <Checkbox aria-label="Marcar animais da página" className="size-6 align-middle [&_svg]:size-4"
+                        disabled={!podeEditar || !visiveis.length}
+                        checked={marcadosVisiveis && marcadosVisiveis === visiveis.length ? true : marcadosVisiveis ? "indeterminate" : false}
+                        onCheckedChange={v => marcar(visiveis, v === true)}/>
+                      <span className="text-sm [.fin-tabela_&]:hidden">Marcar animais da página</span>
+                    </label>,
+                    celula: ({ a }) => <Checkbox aria-label={`Marcar ${a.brinco}`} className="size-6 align-middle [&_svg]:size-4"
+                      checked={marcados.has(a.animalId)} disabled={!podeEditar} onCheckedChange={v => marcar([a], v === true)}/>
+                  } : { chave: "numero", titulo: "#", larguraMinima: 56, resumo: true, celula: ({ i }) => <span className="leite-coluna-numero">{(Math.min(pagina, paginas) - 1) * 10 + i + 1}</span> },
                   { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 240, celula: ({ a }) => <>
                             <div className="leite-animal">
                               <Milk size={19} />
@@ -567,15 +667,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                                 </small>
                                 {a.pendencias.map((p) => (
                                   <small className="leite-pendencia" key={p}>
-                                    {p === "LACTACAO_NAO_INFORMADA"
-                                      ? "Lactação a conciliar"
-                                      : p === "APLICACAO_TABLET_PENDENTE"
-                                        ? "Aplicação aguardando conferência"
-                                        : p === "FINALIDADE_NAO_COMPROVADA"
-                                        ? "Finalidade histórica a conciliar; litros registrados preservados"
-                                        : p
-                                          .replaceAll("_", " ")
-                                          .toLocaleLowerCase("pt-BR")}
+                                    {rotuloPendenciaLeite(p)}
                                   </small>
                                 ))}
                               </span>

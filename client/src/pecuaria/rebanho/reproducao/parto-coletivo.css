@@ -1,0 +1,129 @@
+/* A planilha coletiva ocupa a área útil da consulta de Reprodução. */
+.pm-pagina.pm-parto-coletivo {
+  --pm-linha: 52px;
+  --pm-status: 72px;
+  --pm-acoes: 82px;
+  gap: 0;
+  align-content: start;
+}
+.pm-parto-coletivo fieldset { gap: 0; }
+.pm-parto-coletivo .pm-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 0 0 12px;
+}
+.pm-parto-coletivo .pm-cabecalho { min-width: 0; gap: 10px; }
+.pm-parto-coletivo .pm-cabecalho > div { min-width: 0; }
+.pm-parto-coletivo .pm-cabecalho :is(h2,p) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-parto-coletivo .pm-cabecalho h2 { font-size: 20px; }
+.pm-parto-coletivo .pm-cabecalho p { margin-top: 2px; }
+.pm-parto-coletivo .pm-comum {
+  flex: 0 1 484px;
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.pm-parto-coletivo .pm-comum > label > span { min-height: 24px; line-height: 24px; }
+.pm-parto-coletivo .pm-comum > label input { height: 40px; }
+.pm-parto-coletivo .pm-responsavel { min-width: 0; }
+.pm-parto-coletivo .pm-responsavel:has(#parto-manejo-responsavel-externo) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pm-parto-coletivo .pm-comum:has(#parto-manejo-responsavel-externo) { flex-basis: 668px; }
+.pm-parto-coletivo .pm-aviso { margin-bottom: 8px; }
+.pm-parto-coletivo .pm-planilha { border-radius: var(--radius-btn) var(--radius-btn) 0 0; }
+.pm-parto-coletivo .pm-atalhos {
+  min-height: 50px;
+  padding: 6px 10px;
+  gap: 12px;
+}
+.pm-parto-coletivo .pm-atalhos nav { flex: none; }
+.pm-parto-coletivo .pm-atalhos nav button { padding: 6px 10px; }
+.pm-parto-coletivo .pm-atalhos > span { font-size: 13px; gap: 6px; }
+.pm-parto-coletivo .pm-paginas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.pm-parto-coletivo .pm-paginas label { position: relative; min-width: 0; }
+.pm-parto-coletivo .pm-paginas label svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+.pm-parto-coletivo .pm-paginas label input { width: min(100%, 220px); height: 36px; padding-inline-start: 32px; }
+.pm-parto-coletivo .pm-paginas span { white-space: nowrap; font-variant-numeric: tabular-nums; margin-inline: 6px; }
+.pm-parto-coletivo .pm-paginas button[data-slot="button"] { width: 34px; height: 34px; flex: none; }
+.pm-parto-coletivo > footer { border-top: 0; border-radius: 0 0 var(--radius-btn) var(--radius-btn); padding: 10px 14px; }
+.pm-parto-coletivo .pm-rodape > div { display: flex; align-items: baseline; gap: 2px 14px; flex-wrap: wrap; }
+.pm-parto-coletivo .pm-rolagem { max-height: none; }
+.pm-modal.pm-registro .pm-rolagem { --pm-acoes: 104px; }
+@media (min-width: 761px) and (min-height: 600px) {
+  .pm-pagina.pm-parto-coletivo { max-height: calc(100dvh - var(--header-h) - 24px); grid-template-rows: minmax(0, 1fr) auto; }
+  .pm-parto-coletivo form, .pm-parto-coletivo fieldset, .pm-parto-coletivo .pm-planilha {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .pm-parto-coletivo .pm-topo, .pm-parto-coletivo .pm-atalhos, .pm-parto-coletivo .pm-aviso { flex: none; }
+  .pm-parto-coletivo .pm-rolagem { min-height: 0; }
+}
+@container (max-width: 1040px) {
+  .pm-parto-coletivo .pm-atalhos:has(.pm-paginas) > span { display: none; }
+}
+@container (max-width: 870px) {
+  .pm-parto-coletivo .pm-responsavel:has(#parto-manejo-responsavel-externo) { grid-template-columns: minmax(0, 1fr); }
+  .pm-parto-coletivo .pm-comum:has(#parto-manejo-responsavel-externo) { flex-basis: 420px; }
+  .pm-parto-coletivo .pm-atalhos:has(.pm-preenchimento) { flex-wrap: wrap; }
+}
+@container (max-width: 700px) {
+  .pm-parto-coletivo .pm-topo { flex-direction: column; align-items: stretch; gap: 8px; }
+  .pm-parto-coletivo .pm-comum, .pm-parto-coletivo .pm-comum:has(#parto-manejo-responsavel-externo) {
+    flex: auto;
+    grid-template-columns: minmax(148px, .85fr) minmax(0, 1.15fr);
+    gap: 8px;
+  }
+  .pm-parto-coletivo .pm-comum:not(:has(#parto-manejo-responsavel-externo)) { align-items: end; }
+  .pm-parto-coletivo .pm-comum > label input { padding-inline: 8px 38px; font-size: 16px; }
+  .pm-parto-coletivo .pm-atalhos { flex-wrap: wrap; gap: 6px; justify-content: space-between; padding: 6px; }
+  .pm-parto-coletivo .pm-paginas { width: 100%; }
+  .pm-parto-coletivo .pm-paginas label { flex: 1; }
+  .pm-parto-coletivo .pm-paginas label input { width: 100%; }
+  .pm-parto-coletivo .pm-rolagem { --pm-acoes: 92px; --pm-status: 60px; }
+  .pm-parto-coletivo tr[data-matriz] > td:not(.pm-status, .pm-acoes) { scroll-margin-left: var(--pm-matriz); }
+  :root .pm-registro.pm-parto-coletivo .pm-rolagem table.pm-tabela .pm-status { position: static; }
+  .pm-parto-coletivo .pm-cabecalho h2 { font-size: 18px; }
+  .pm-parto-coletivo .pm-rodape > div { justify-content: space-between; }
+}
+@container (max-width: 560px) {
+  .pm-parto-coletivo tr[data-matriz] > td:not(.pm-status, .pm-acoes) { scroll-margin-right: 0; }
+  .pm-parto-coletivo .pm-paginas label input { padding-right: 4px; font-size: 14px; }
+  .pm-parto-coletivo .pm-paginas span { margin-inline: 0; }
+  .pm-parto-coletivo .pm-matriz .pm-fixo { white-space: normal; overflow-wrap: anywhere; }
+}
+@container (max-width: 390px) {
+  .pm-parto-coletivo .pm-paginas label svg { display: none; }
+  .pm-parto-coletivo .pm-paginas label input { padding-left: 8px; }
+}
+@container (max-width: 355px) {
+  .pm-parto-coletivo .pm-comum { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px), (max-height: 599px) {
+  .pm-parto-coletivo .pm-rolagem { max-height: max(260px, 56dvh); }
+}
+
+/* A revisão mantém a planilha montada, com a posição e os rascunhos intactos. */
+.pm-parto-coletivo form[hidden] { display: none; }
