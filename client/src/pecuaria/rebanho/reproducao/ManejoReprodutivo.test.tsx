@@ -10,11 +10,14 @@ import { listarAnimais, listarCategorias } from "../api";
 import type { AnimalResumo, ListarResultado } from "../types";
 import type { AcompanhamentoIndicadores } from "./IndicadoresAcompanhamento";
 import { navegarConsultaComSitio } from "./contexto-consulta";
+import { ColunasProvider } from "../../../components/colunas/ColunasProvider";
+import { listarColunas } from "../../../components/colunas/api";
 vi.mock("./elegibilidade-api", async original => ({ ...await original<typeof import("./elegibilidade-api")>(), consultarManejoAptidao: vi.fn() }));
 vi.mock("./api", () => ({ obterReproducao: vi.fn() }));
 vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Sede", apelido: null, ordem: 1, ativo: true }, { id: 8, nome: "Retiro", apelido: null, ordem: 2, ativo: true }]) }));
 vi.mock("../api", () => ({ listarAnimais: vi.fn(), listarCategorias: vi.fn() }));
 vi.mock("./indicadores-api", () => ({ consultarIndicadores: vi.fn() }));
+vi.mock("../../../components/colunas/api", () => ({ listarColunas: vi.fn(), salvarColunas: vi.fn(), restaurarColunas: vi.fn() }));
 vi.mock("./contexto-consulta", async original => ({ ...await original<typeof import("./contexto-consulta")>(), navegarConsultaComSitio: vi.fn() }));
 vi.mock("../../../lib/hoje", async original => ({ ...await original<typeof import("../../../lib/hoje")>(), getHojeISO: () => "2026-10-17" }));
 const hoje = "2026-10-17";
@@ -260,4 +263,21 @@ it("mostra reconfirmação pendente de gestante sem perder identidade ou inventa
   expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
   expect(screen.getAllByText("15/10/2026").length).toBeGreaterThan(0);
   expect(screen.getByText("2 dias desde a previsão")).toBeTruthy();
+});
+
+it("filas de manejo seguem as colunas escolhidas pela fazenda", async () => {
+  vi.mocked(listarColunas).mockResolvedValue([{ tabela: "reproducao.manejo", colunas: ["animal", "motivo"], alteradoPorNome: "Rafael", alteradoEm: "2026-12-21T13:42:00.000Z" }]);
+  render(<ColunasProvider><ManejoReprodutivo propriedadeId={7} podeLancar={false} onConsultarHistorico={vi.fn()} onRegistrarEvento={vi.fn()}/></ColunasProvider>);
+  await screen.findAllByText("V4-1");
+  await waitFor(() => expect(screen.queryByRole("columnheader", { name: "Lote" })).toBeNull());
+  expect(screen.getAllByRole("columnheader").map(th => th.textContent?.trim())).toEqual(["Animal", "Acompanhamento e pendências", "Ação"]);
+  expect(screen.getByText("Colunas definidas por Rafael · 21/12/2026")).toBeTruthy();
+});
+
+it("sem escolha salva, filas de manejo mantêm as colunas atuais", async () => {
+  vi.mocked(listarColunas).mockResolvedValue([]);
+  render(<ColunasProvider><ManejoReprodutivo propriedadeId={7} podeLancar={false} onConsultarHistorico={vi.fn()} onRegistrarEvento={vi.fn()}/></ColunasProvider>);
+  await screen.findAllByText("V4-1");
+  await waitFor(() => expect(listarColunas).toHaveBeenCalled());
+  expect(screen.getAllByRole("columnheader").map(th => th.textContent?.trim())).toEqual(["Animal", "Lote", "Data de referência", "Fila de manejo", "Situação reprodutiva", "Aptidão", "Acompanhamento e pendências", "Ação"]);
 });
