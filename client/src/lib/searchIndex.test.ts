@@ -81,6 +81,24 @@ describe("buscar()", () => {
 });
 
 describe("destinos atuais da busca", () => {
+  it("abre Modelos ou o editor sem exigir valores e preserva os históricos especializados", () => {
+    expect(buscar(COMANDOS, "relatórios")[0]).toMatchObject({
+      id: "relatorios", caminho: "/relatorios", exigeValores: false,
+    });
+    expect(ids("")).toContain("relatorios");
+    for (const termo of ["Excel", "xlsx", "PDF", "gráficos"]) expect(ids(termo)).toContain("relatorios");
+    expect(ids("")).not.toContain("fin-relatorio");
+    expect(buscar(COMANDOS, "criar relatório")[0]).toMatchObject({
+      tab: "relatorios", acao: true, caminho: "/relatorios/novo", exigeValores: false,
+    });
+    expect(buscar(COMANDOS, "relatório gerencial")[0]).toMatchObject({
+      tab: "relatorio", caminho: "/financeiro/relatorios", exigeValores: true,
+    });
+    expect(buscar(COMANDOS, "indicadores").find(c => c.id === "pec-relatorios")).toMatchObject({
+      caminho: "/pecuaria/relatorios?tipo=partos", exigeValores: false,
+    });
+  });
+
   it.each(["leite", "reproducao", "visitas", "painel administrativo", "qualidade", "tanques", "genitores", "protocolos", "categorias", "centros de custo"])("localiza %s com destino explícito", termo => {
     const encontrados = buscar(COMANDOS, termo);
     expect(encontrados.length).toBeGreaterThan(0);
@@ -150,4 +168,22 @@ it("localiza os destinos da central financeira com as permissões correspondente
 it("encontra o registro da planilha de leite na rotina de ordenhas", () => {
   expect(buscar(COMANDOS, "planilha").find(c => c.id === "leite-ordenhas")?.caminho)
     .toBe("/pecuaria/leite?leiteSecao=ordenhas");
+});
+
+it("leva às movimentações na aba Histórico da Reprodução", () => {
+  for (const termo of ["histórico reprodutivo", "movimentações reprodução"]) {
+    expect(buscar(COMANDOS, termo).find(c => c.id === "repro-historico")).toMatchObject({
+      tab: "pec-reproducao", caminho: "/pecuaria/reproducao?rotina=historico",
+    });
+  }
+});
+
+it.each([
+  ["secagem coletiva", "pec-leite", "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual"],
+  ["registrar medições", "pec-leite", "/pecuaria/leite?leiteSecao=ordenhas&leiteModo=individual"],
+  ["animais da sanidade", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
+  ["coleta coletiva", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
+  ["aplicação sanitária coletiva", "pec-sanidade", "/pecuaria/sanidade?aba=animais"],
+])("leva %s à seleção e exige permissão de lançamento", (termo, tab, caminho) => {
+  expect(buscar(COMANDOS, termo)).toContainEqual(expect.objectContaining({ tab, caminho, exigeLancamento: true }));
 });

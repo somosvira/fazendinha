@@ -70,6 +70,37 @@ describe("returnTo", () => {
   });
 });
 
+describe("Relatórios", () => {
+  it("oferece o editor a contas pessoais com ao menos uma fonte sem liberar os PDFs financeiros", () => {
+    const semArea = { ...usuarioPecuaria, areas: [] };
+    for (const u of [usuarioPecuaria, usuarioFinanceiro, { ...semArea, flags: ["gerenciarAcessos"] },
+      { ...usuarioPecuaria, flags: ["pecuariaSomenteLeitura", "restringirGestao"] }]) {
+      for (const caminho of ["/relatorios", "/relatorios/novo", "/relatorios/modelos/1004?propriedadeId=2"]) {
+        expect(podeAcessarCaminho(u, caminho)).toBe(true);
+        expect(destinoDepoisDoLogin(caminho, u)).toBe(caminho);
+      }
+      expect(podeAcessarCaminho(u, "/financeiro/relatorios")).toBe(false);
+    }
+    for (const u of [semArea, { ...usuarioPecuaria, id: 0, dono: true }, { ...usuarioFinanceiro, status: "INATIVO" }]) {
+      expect(podeAcessarTab(u, "relatorios")).toBe(false);
+      expect(podeAcessarCaminho(u, "/relatorios/novo")).toBe(false);
+    }
+  });
+  it("reserva os históricos à área de origem e a criação de PDF a quem pode exportar", () => {
+    const u = { ...usuarioFinanceiro, abas: ["relatorio"], flags: ["verValores"] };
+    expect(paginaInicialAutorizada(u)).toBe("/relatorios");
+    expect(podeAcessarCaminho(u, "/financeiro/relatorios")).toBe(true);
+    expect(podeAcessarCaminho(u, "/financeiro/relatorios/pdf-salvo")).toBe(true);
+    expect(podeAcessarCaminho({ ...u, flags: [] }, "/financeiro/relatorios")).toBe(false);
+    expect(podeAcessarCaminho({ ...u, abas: [] }, "/financeiro/relatorios/pdf-salvo")).toBe(false);
+    expect(podeAcessarCaminho(u, "/financeiro/relatorios/novo")).toBe(false);
+    expect(podeAcessarCaminho({ ...u, flags: ["verValores", "exportar"] }, "/financeiro/relatorios/novo")).toBe(true);
+    expect(podeAcessarCaminho(u, "/pecuaria/relatorios?tipo=partos")).toBe(false);
+    expect(podeAcessarCaminho(usuarioPecuaria, "/pecuaria/relatorios?tipo=partos")).toBe(true);
+    expect(destinoDepoisDoLogin("/pecuaria/relatorios?tipo=builder&fonte=iep", usuarioPecuaria)).toBe("/relatorios/novo?fonte=iep");
+  });
+});
+
 describe("aba Estoque", () => {
   const base: UsuarioSessao = { ...usuarioPecuaria, areas: [] };
   it("libera para dono e para quem tem pecuária, agricultura ou financeiro", () => {
@@ -162,11 +193,41 @@ it("restringir gestão bloqueia o painel sem tirar a visão geral financeira", (
 });
 
 it("consulta da Pecuária mantém relatórios financeiros e recusa atalhos de lançamento", () => {
-  const u = { ...usuarioFinanceiro, areas: ["financeiro", "pecuaria"], abas: ["dashboard", "lancar", "relatorio"], flags: ["restringirGestao", "lancar", "pecuariaSomenteLeitura"] };
+  const u = { ...usuarioFinanceiro, areas: ["financeiro", "pecuaria"], abas: ["dashboard", "lancar", "relatorio"], flags: ["restringirGestao", "lancar", "pecuariaSomenteLeitura", "verValores"] };
   for (const path of ["/pecuaria/rebanho", "/pecuaria/rebanho/animais", "/pecuaria/reproducao", "/pecuaria/sanidade", "/financeiro/relatorios", "/financeiro/operacoes/nova"]) {
     expect(podeAcessarCaminho(u, path), path).toBe(true);
   }
   for (const path of ["/gerencial", "/pecuaria/rebanho/animais/novo", "/pecuaria/visitas/nova", "/configuracoes/pecuaria", "/metas", "/assistente"]) {
     expect(podeAcessarCaminho(u, path), path).toBe(false);
   }
+});
+
+describe("acesso aos avisos gerenciais", () => {
+  it("permite consultar sem Gestão e preserva os eixos do perfil", () => {
+    const perfil = { ...usuarioPecuaria, flags: ["restringirGestao"] };
+    expect(podeAcessarTab(perfil, "gerencial")).toBe(false);
+    for (const rota of ["/avisos", "/pecuaria/avisos", "/estoque/avisos"]) {
+      expect(podeAcessarCaminho(perfil, rota)).toBe(true);
+    }
+    expect(podeAcessarCaminho(perfil, "/financeiro/avisos")).toBe(false);
+    expect(podeAcessarCaminho(perfil, "/avisos?filtro=financeiro")).toBe(false);
+    expect(podeAcessarCaminho(perfil, "/pecuaria/avisos?filtro=estoque")).toBe(false);
+  });
+
+  it("exige aba Compromissos e valores para os avisos financeiros", () => {
+    const perfil = { ...usuarioFinanceiro, flags: ["verValores"] };
+    expect(podeAcessarCaminho(usuarioFinanceiro, "/estoque/avisos")).toBe(true);
+    expect(podeAcessarCaminho(usuarioFinanceiro, "/financeiro/avisos")).toBe(false);
+    expect(podeAcessarCaminho({ ...perfil, abas: [] }, "/financeiro/avisos")).toBe(false);
+    expect(podeAcessarCaminho(perfil, "/financeiro/avisos")).toBe(true);
+    expect(podeAcessarCaminho(perfil, "/avisos?filtro=financeiro")).toBe(true);
+    expect(podeAcessarCaminho(perfil, "/pecuaria/avisos")).toBe(false);
+  });
+
+  it("recusa a ponte compartilhada, conta inativa e perfil sem fonte", () => {
+    for (const perfil of [{ ...usuarioPecuaria, id: 0, dono: true }, { ...usuarioPecuaria, status: "INATIVO" }, { ...usuarioPecuaria, areas: [] }]) {
+      expect(podeAcessarCaminho(perfil, "/avisos")).toBe(false);
+      expect(podeAcessarCaminho(perfil, "/estoque/avisos")).toBe(false);
+    }
+  });
 });

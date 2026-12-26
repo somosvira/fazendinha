@@ -29,6 +29,39 @@ function renderSidebar(props: Partial<ComponentProps<typeof AppSidebar>> = {}) {
 }
 
 describe("Gestão na sidebar", () => {
+  it.each(["relatorios", "pec-relatorios", "relatorio"] as const)("mantém uma entrada de Relatórios ativa em %s", current => {
+    const { onNav } = renderSidebar({
+      current, areas: ["financeiro", "pecuaria"],
+      financeiro: [{ id: "dashboard", label: "Visão geral" }, { id: "relatorio", label: "Relatórios financeiros" }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Financeiro" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Pecuária" }));
+    const relatorios = screen.getByRole("button", { name: /^Relatórios/ });
+    expect(relatorios.getAttribute("aria-current")).toBe("page");
+    expect(relatorios.querySelector("svg")?.childElementCount).toBeGreaterThan(0);
+    fireEvent.click(relatorios);
+    expect(onNav).toHaveBeenCalledWith("relatorios");
+  });
+
+  it("preserva os relatórios financeiros no app instalado sem abrir o editor de outros eixos", () => {
+    const { onNav } = renderSidebar({
+      modoApp: true, financeiro: [{ id: "dashboard", label: "Visão geral" }, { id: "relatorio", label: "Relatórios financeiros" }],
+    });
+    expect(screen.queryByRole("button", { name: "Relatórios" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios financeiros" }));
+    expect(onNav).toHaveBeenCalledWith("relatorio");
+  });
+
+  it("preserva o acesso sem Financeiro e respeita a autorização da central", () => {
+    const { rerender, ...props } = renderSidebar({ areas: ["pecuaria"], financeiro: [], podeVer: id => id === "relatorios" });
+    expect(screen.getByRole("button", { name: "Relatórios" })).toBeTruthy();
+    rerender(<AppSidebar {...props} areas={[]} podeVer={id => id === "relatorios"} />);
+    expect(screen.queryByRole("button", { name: "Estoque" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Relatórios" })).toBeTruthy();
+    rerender(<AppSidebar {...props} podeVer={() => false} />);
+    expect(screen.queryByRole("button", { name: "Relatórios" })).toBeNull();
+  });
+
   it("destaca Configurações sem os atalhos de Pessoas e ajustes da folha", () => {
     renderSidebar({
       current: "config", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Folha de pagamento" }],
@@ -223,4 +256,39 @@ it("oculta os atalhos de gestão sem retirar Financeiro e Estoque", () => {
   expect(screen.queryByText(/^(Painel administrativo|IA Terrano|Metas|Configurações)$/)).toBeNull();
   expect(screen.getByText("Financeiro")).toBeTruthy();
   expect(screen.getByText("Estoque")).toBeTruthy();
+});
+
+describe("Entradas de Avisos", () => {
+  it("mostra o geral sem Painel administrativo e usa somente contagens publicadas", () => {
+    const { onNav } = renderSidebar({
+      current: "financeiro-avisos", financeiro: [{ id: "financeiro-avisos", label: "Avisos" }],
+      podeVer: aba => aba !== "gerencial",
+    });
+    expect(screen.queryByText("Painel administrativo")).toBeNull();
+    const geral = screen.getByRole("button", { name: "Avisos gerais" });
+    const financeiro = screen.getByRole("button", { name: "Avisos" });
+    expect(financeiro.getAttribute("aria-current")).toBe("page");
+    expect(geral.textContent).toBe("Avisos gerais");
+    act(() => { window.dispatchEvent(new CustomEvent("avisos:contagens", { detail: { geral: 7, financeiro: 0 } })); });
+    expect(geral.textContent).toContain("7");
+    expect(financeiro.textContent).toContain("0");
+    act(() => { window.dispatchEvent(new CustomEvent("avisos:contagens", { detail: null })); });
+    expect(geral.textContent).toBe("Avisos gerais");
+    fireEvent.click(geral);
+    expect(onNav).toHaveBeenCalledWith("avisos");
+  });
+
+  it("preserva Alertas na Pecuária ao lado da consulta de Avisos", () => {
+    const { onNav } = renderSidebar({ current: "pec-avisos", areas: ["pecuaria"], financeiro: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Avisos" }));
+    expect(onNav).toHaveBeenCalledWith("pec-avisos");
+    fireEvent.click(screen.getByRole("button", { name: "Alertas" }));
+    expect(onNav).toHaveBeenCalledWith("pec-alertas");
+  });
+
+  it("omite os acessos negados sem ocultar a central operacional", () => {
+    renderSidebar({ current: "pec-alertas", areas: ["pecuaria"], financeiro: [], podeVer: t => !t.includes("avisos") });
+    expect(screen.queryByRole("button", { name: /Avisos/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Alertas" })).toBeTruthy();
+  });
 });

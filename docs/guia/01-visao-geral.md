@@ -50,3 +50,15 @@ Consultas vivas refletem fatos atualmente válidos, inclusive correções retroa
 ## Acesso e trabalho diário
 
 A sessão identifica a pessoa. Área e ação autorizam consulta, lançamento, exportação e gestão de acessos. Escolha o sítio onde o fato ocorreu. O acesso da sua conta determina quais valores você pode consultar. Um funcionário pode registrar um fato operacional sem receber os documentos financeiros completos relacionados a ele. A política dos custos operacionais atribuídos da Pecuária é distinta do acesso a preço, receita e documentos do Financeiro.
+
+## Consultar avisos
+
+Escolha o sítio e abra **Avisos gerais** no menu ou **Avisos** dentro de Estoque, Financeiro ou Pecuária. Use a busca e o filtro de subeixo. No aplicativo instalado, **Mais → Avisos gerais** reúne Estoque e Financeiro conforme seu acesso.
+
+O **Kanban** separa pendências anteriores, hoje, amanhã e próximos dias. **Hoje** e **Amanhã** contam só os eventos da respectiva data. Na **Agenda**, escolha a semana e o dia. Um parto previsto para 31/12 entra no quadro em 24/12 e aparece na agenda em 31/12. Se a gestação continuar aberta, a previsão ultrapassada passa para **Anteriores**.
+
+Em **Condições atuais**, confira o saldo disponível, o mínimo e os ingredientes com cobertura inferior a sete dias. Mesmo ao consultar amanhã, a posição é de hoje. Quando Estoque e Nutrição apontam o mesmo saldo, o geral conta um aviso. Cada lote com validade conhecida e saldo positivo entra no Kanban sete dias antes do vencimento e permanece enquanto houver saldo.
+
+Em **Sanidade**, confira as etapas e os horários programados. Em **Financeiro**, parcelas a pagar com baixa parcial mostram o saldo em aberto. Os avisos da folha exigem acesso aos dados salariais.
+
+Abra o cartão para consultar o motivo e a **Origem**. Registre a aplicação, o parto, o pagamento ou a movimentação na rotina indicada. Fechar o detalhe preserva o aviso. Se aparecer **Contagens parciais**, use **Tentar novamente**.

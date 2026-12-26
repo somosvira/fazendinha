@@ -6,11 +6,14 @@ import { setPropriedadeAtiva } from "./propriedadeScope";
 import { setSessao, type UsuarioSessao } from "./lib/auth";
 
 const mocks = vi.hoisted(() => ({ visitaPronta: vi.fn(), guarda: vi.fn<() => Promise<boolean>>() }));
-vi.mock("./components/AppSidebar", () => ({ AppSidebar: (props: { propAtiva: number | null; onTrocarProp: (id: number) => void; onNav: (tab: "estoque") => void }) => <div>
+vi.mock("./components/AppSidebar", () => ({ AppSidebar: (props: { propAtiva: number | null; onTrocarProp: (id: number) => void; onNav: (tab: "estoque" | "avisos" | "pec-avisos") => void }) => <div>
   <span>Sítio ativo: {props.propAtiva ?? "consolidado"}</span>
   <button onClick={() => props.onTrocarProp(2)}>Trocar para sítio 2</button>
   <button onClick={() => props.onNav("estoque")}>Abrir estoque</button>
+  <button onClick={() => props.onNav("avisos")}>Abrir avisos gerais</button>
+  <button onClick={() => props.onNav("pec-avisos")}>Abrir avisos da pecuária</button>
 </div> }));
+vi.mock("./avisos/Avisos", () => ({ Avisos: ({ eixo }: { eixo: string }) => <p>Avisos de {eixo}</p> }));
 vi.mock("./pecuaria/rebanho/reproducao/Visitas", async () => {
   const React = await import("react");
   const { registrarGuardaNavegacao } = await import("./navegacaoGuardada");
@@ -151,4 +154,33 @@ it("ação Novo animal da busca conserva o retorno filtrado do Rebanho", async (
   await waitFor(() => expect(location.pathname).toBe("/pecuaria/rebanho/animais/novo"));
   expect(new URLSearchParams(location.search).get("retorno")).toBe(retorno);
   expect(history.state.cadastroAnimalOrigem).toBe(retorno);
+});
+
+describe("navegação entre consultas de avisos", () => {
+  it("respeita a saída de uma visita em edição", async () => {
+    render(<App />);
+    await screen.findByText("Tela da visita aberta");
+    await waitFor(() => expect(mocks.visitaPronta).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Abrir avisos gerais" }));
+    await waitFor(() => expect(mocks.guarda).toHaveBeenCalledOnce());
+    expect(window.location.pathname).toBe("/pecuaria/visitas/v1");
+    expect(screen.queryByText("Avisos de geral")).toBeNull();
+  });
+
+  it("troca o eixo mantendo data, visão e sítio e recupera os filtros ao voltar", async () => {
+    const busca = "?visao=agenda&data=2026-12-24&filtro=estoque";
+    window.history.replaceState({}, "", "/avisos" + busca);
+    render(<App />);
+    await screen.findByText("Avisos de geral");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir avisos da pecuária" }));
+    await screen.findByText("Avisos de pecuaria");
+    expect(window.location.pathname + window.location.search).toBe("/pecuaria/avisos?visao=agenda&data=2026-12-24");
+    expect(screen.getByText("Sítio ativo: 1")).toBeTruthy();
+    window.history.back();
+    await screen.findByText("Avisos de geral");
+    expect(window.location.search).toBe(busca);
+    window.history.forward();
+    await screen.findByText("Avisos de pecuaria");
+    expect(window.location.search).toBe("?visao=agenda&data=2026-12-24");
+  });
 });

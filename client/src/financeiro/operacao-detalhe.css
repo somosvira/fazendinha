@@ -62,17 +62,49 @@
   .fin-ficha-resumo { flex-wrap: wrap; }
   .fin-ficha-total { flex: 1 1 100%; padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--border); text-align: left; }
 }
-@media (max-width: 639px) {
-  .fin-ficha-operacao { gap: 16px; }
-  .fin-ficha-resumo { padding: 18px; }
-  .fin-ficha-metadados { gap: 20px; }
-  .fin-ficha-metadados > div { flex-basis: 100%; }
-  .fin-ficha-metadados dt { margin-bottom: 6px; }
-  .fin-ficha-operacao .fin-ficha-grid > :is(section, div:has(> section)) { padding: 16px; }
-  .fin-ficha-grid { gap: 16px; }
-  .fin-ficha-movimento { gap: 12px; }
-  .fin-ficha-movimento-acao { width: 100%; min-height: 44px; }
-  .fin-ficha-parcela-acao { min-height: 44px; }
+@media screen and (max-width: 639px) {
+  .fin-ficha-operacao, .fin-ficha-grid { gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .fin-ficha-operacao > .fin-cabecalho-pagina { margin-bottom: 0; }
+  .fin-ficha-operacao .fin-cabecalho-identidade { text-align: center; text-wrap: balance; }
+  .fin-ficha-operacao .fin-cabecalho-contexto { margin-top: 8px; }
+  .fin-ficha-identificacao { width: 100%; justify-content: space-evenly; gap: 4px; }
+  .fin-ficha-identificacao .fin-operacao-data { margin-left: 0; }
+  .fin-ficha-operacao .fin-cabecalho-comandos:has(> .fin-cabecalho-acoes:empty) { display: none; }
+
+  .fin-ficha-resumo { padding: 12px; gap: 12px; text-align: center; }
+  .fin-ficha-metadados { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fin-ficha-metadados dt {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 2px;
+  }
+  .fin-ficha-metadados dt > svg { flex-shrink: 0; color: var(--primary); }
+  .fin-ficha-metadados dd, .fin-ficha-metadados a { justify-content: center; text-wrap: balance; }
+  .fin-ficha-metadados a { position: relative; min-width: 0; }
+  .fin-ficha-metadados .operacoes-parceiro-trigger { text-align: center; min-height: 44px; max-width: 100%; }
+  .fin-ficha-metadados a::after { content: ""; position: absolute; inset: -10px 0; }
+  .fin-ficha-total { padding-top: 12px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+  .fin-ficha-total h2 { margin-bottom: 4px; }
+  .fin-ficha-total > strong { font-size: clamp(24px, 8vw, 30px); }
+
+  .fin-ficha-operacao .fin-ficha-grid > :is(section, div:has(> section)) { padding: 12px; }
+  .fin-ficha-grid .fin-operacao-secao > h2 { gap: 8px; }
+  .fin-ficha-parcelas, .fin-ficha-movimentos, .fin-ficha-itens .fin-operacao-itens { margin-top: 10px; gap: 10px; }
+  .fin-ficha-parcela { padding: 12px; }
+  .fin-ficha-parcela-resumo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .fin-ficha-parcela-resumo > span:first-child { display: contents; }
+  .fin-ficha-parcela-tipo { margin: 0; }
+  .fin-ficha-parcela-valor { grid-column: 1 / -1; grid-row: 2; text-align: center; overflow-wrap: anywhere; }
+  .fin-ficha-parcela-campo { gap: 4px; margin-top: 10px; padding: 10px 0; }
+  .fin-ficha-vencimento { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .fin-ficha-parcela-acao { min-height: 44px; margin: 0; }
+
+  .fin-ficha-movimento { gap: 6px; padding: 10px; flex-wrap: nowrap; }
+  .fin-ficha-movimento-acao { border: 0; background: transparent; padding: 0; }
+  .fin-ficha-documentos > button { order: 1; min-height: 44px; min-width: 44px; padding: 8px; }
+  .fin-ficha-documentos > strong { margin-right: auto; color: var(--muted-foreground); }
 }
 @media print {
   .fin-ficha-operacao :is(.fin-ficha-cancelar, .fin-ficha-parcela-acao, .fin-ficha-movimento-acao) { display: none; }

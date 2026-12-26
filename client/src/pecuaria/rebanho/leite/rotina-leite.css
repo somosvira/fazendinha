@@ -93,3 +93,11 @@
 /* Página de configurações aberta: o botão mostra onde a pessoa está. */
 .leite-rotina-reformulada .leite-configuracoes-acao[aria-current="page"] { background: var(--accent); border-color: var(--primary); color: var(--primary); font-weight: 600; }
 .leite-data-consulta { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+
+/* O controle individual permanece montado para recuperar o turno, a busca e a seleção. */
+:root .app-main .leite-modulo:has(.pm-coletivo) { padding: 12px; }
+:root .app-main .leite-modulo:has(.pm-coletivo) > :is(.fin-cabecalho-pagina, .leite-navegacao),
+:root .app-main .leite-superficie:has(> .pm-coletivo) > .leite-modos { display: none; }
+@media (max-width: 639px) {
+  :root .app-main .leite-modulo:has(.pm-coletivo) { padding: 8px; }
+}

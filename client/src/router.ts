@@ -21,6 +21,10 @@ const PATH_BY_TAB: Record<Tab, string> = {
   metas: "/metas",
   assistente: "/assistente",
   gerencial: "/gerencial",
+  avisos: "/avisos",
+  "estoque-avisos": "/estoque/avisos",
+  "financeiro-avisos": "/financeiro/avisos",
+  "pec-avisos": "/pecuaria/avisos",
   dashboard: "/financeiro",
   gastos: "/financeiro/compromissos",
   lancar: "/financeiro/operacoes",
@@ -28,6 +32,7 @@ const PATH_BY_TAB: Record<Tab, string> = {
   balanco: "/financeiro/balanco",
   plano: "/financeiro/configuracoes/categorias",
   ia: "/ia",
+  relatorios: "/relatorios",
   relatorio: "/financeiro/relatorios",
   acessos: "/acessos",
   config: "/configuracoes",
@@ -55,7 +60,6 @@ const DEFAULT_TAB_BY_PATH: Record<string, Tab> = {
 
 const TAB_BY_PATH_LEGADO: Record<string, Tab> = {
   "/relatorio": "relatorio",
-  "/relatorios": "relatorio",
   "/dashboard": "dashboard",
   "/gastos": "gastos",
   "/lancar": "lancar",
@@ -72,6 +76,22 @@ export const DEFAULT_TAB: Tab = "dashboard";
 export function normalizarRotaPecuaria(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  // Links salvos do editor pecuário abrem o editor comum com a mesma consulta.
+  // As emissões e os filtros das consultas especializadas conservam a rota.
+  if (path === PATH_BY_TAB["pec-relatorios"]) {
+    if (url.searchParams.get("tipo") === "builder") {
+      url.pathname = PATH_BY_TAB.relatorios + "/novo";
+      url.searchParams.set("fonte", url.searchParams.get("fonte") || url.searchParams.get("relatorio") || "partos");
+      url.searchParams.delete("tipo");
+      url.searchParams.delete("relatorio");
+    } else if (!url.search && !url.hash) {
+      url.pathname = PATH_BY_TAB.relatorios;
+    }
+  }
+  if (url.pathname === PATH_BY_TAB.relatorios + "/novo" && url.searchParams.has("sitio")) {
+    if (!url.searchParams.has("propriedadeId")) url.searchParams.set("propriedadeId", url.searchParams.get("sitio")!);
+    url.searchParams.delete("sitio");
+  }
   if (path === PATH_BY_TAB.recorrentes && url.searchParams.get("aba") === "configuracao") {
     url.pathname = CONFIG_FOLHA;
     url.searchParams.delete("aba");
@@ -310,6 +330,7 @@ export function pathToTab(pathname: string): Tab | null {
   if (parseOperacaoFinanceiraId(path) != null) return "lancar";
   if (isNovaOperacaoFinanceira(path)) return "lancar";
   if (isNovoRelatorioFinanceiro(path) || parseRelatorioFinanceiroId(path) != null) return "relatorio";
+  if (/^\/relatorios\/(novo|modelos\/[a-z0-9_-]+)$/.test(path)) return "relatorios";
 
   const tab = DEFAULT_TAB_BY_PATH[path] ?? TAB_BY_PATH[path] ?? TAB_BY_PATH_LEGADO[path];
   if (tab) return tab;

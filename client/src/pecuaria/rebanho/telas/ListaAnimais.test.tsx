@@ -127,6 +127,9 @@ describe("ListaAnimais", () => {
       expect(screen.queryByRole("table", { name: "Animais" })).toBeNull();
       fireEvent.click(within(lista).getByRole("checkbox", { name: "Selecionar 0001" }));
       expect(screen.getByText("1 selecionado")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Movimentar 1 animal" })).toBeTruthy();
+      expect(screen.getByRole("checkbox", { name: "Selecionar todos os animais desta página" })).toHaveProperty("checked", true);
+      expect(screen.queryByRole("button", { name: /Aplicação|Coleta|Protocolo/i })).toBeNull();
       expect(abrir).not.toHaveBeenCalled();
 
       fireEvent.click(within(lista).getByRole("button", { name: /Abrir ficha.*0001.*Mimosa/ }));
@@ -146,15 +149,20 @@ describe("ListaAnimais", () => {
     expect(screen.queryByLabelText("Resumo da consulta de animais")).toBeNull();
     expect(screen.queryByText("Composição por categoria")).toBeNull();
   });
-  it("selecionar todos fica no cabeçalho da tabela e só mostra ações coletivas após seleção", async () => {
-    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+  it("mostra apenas pesagem e movimentação no Rebanho ao selecionar a página e permite limpar o grupo", async () => {
+    const itens = [criarAnimal({}), criarAnimal({ id: "a2", brinco: "0002" })];
+    vi.mocked(listarAnimais).mockResolvedValue({ itens, total: itens.length, painel: painelVazio });
     const { container } = montar();
     const checkbox = await screen.findByRole("checkbox", { name: "Selecionar todos os animais desta página" });
     expect(checkbox.closest("thead")).toBeTruthy();
     expect(container.querySelector(".animais-acoes-coletivas")).toBeNull();
     fireEvent.click(checkbox);
     expect(screen.getByRole("button", { name: "Pesagem coletiva" })).toBeTruthy();
-    expect(container.querySelector(".animais-acoes-coletivas")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Movimentar 2 animais" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Aplicação|Coleta|Protocolo/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar seleção" }));
+    expect(checkbox).toHaveProperty("checked", false);
+    expect(container.querySelector(".animais-acoes-coletivas")).toBeNull();
   });
   it.each(["aptidao=REPRODUCAO", "aptidoes=LEITE&aptidoes=REPRODUCAO"])("restaura finalidade da URL %s e renderiza Reprodução", async consulta => {
     window.history.replaceState(null, "", `/pecuaria/rebanho/animais?${consulta}`);
@@ -231,9 +239,12 @@ describe("ListaAnimais", () => {
     expect(novas[0][0]).toMatchObject({ categoriaIds: ["cat-vaca"], page: 1 });
   });
 
-  it("sem permissão de lançar não oferece Novo animal", async () => {
+  it("sem permissão de lançar não oferece cadastro, seleção ou ações coletivas no Rebanho", async () => {
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
     montar({ podeLancar: false });
-    await screen.findByText("Nenhum animal encontrado com os filtros selecionados.");
+    await screen.findAllByText("0001");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pesagem coletiva|Movimentar|Limpar seleção/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Novo animal/ })).toBeNull();
   });
 
@@ -367,6 +378,36 @@ describe("ListaAnimais", () => {
     await waitFor(() => expect(vi.mocked(listarAnimais).mock.calls.at(-1)![0]).toMatchObject({ ordenar: "nascimento", direcao: "desc" }));
   });
 
+  it("ordena pelo cabeçalho usando a consulta do servidor, preserva filtros e reinicia a paginação", async () => {
+    window.history.replaceState(null, "", "/pecuaria/rebanho/animais?busca=estrela&page=2");
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 100, painel: painelVazio });
+    comColunas();
+    montar();
+    const brinco = await screen.findByRole("columnheader", { name: "Brinco / nome" });
+    expect(brinco.getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(brinco);
+    await waitFor(() => expect(vi.mocked(listarAnimais).mock.calls.at(-1)![0]).toMatchObject({ ordenar: "brinco", direcao: "desc", busca: "estrela", page: 1 }));
+    const idade = await screen.findByRole("columnheader", { name: "Idade" });
+    fireEvent.click(idade);
+    await waitFor(() => expect(vi.mocked(listarAnimais).mock.calls.at(-1)![0]).toMatchObject({ ordenar: "nascimento", direcao: "desc", busca: "estrela", page: 1 }));
+    const idadeAtualizada = await screen.findByRole("columnheader", { name: "Idade" });
+    expect(idadeAtualizada.getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(idadeAtualizada);
+    await waitFor(() => expect(vi.mocked(listarAnimais).mock.calls.at(-1)![0]).toMatchObject({ ordenar: "nascimento", direcao: "asc" }));
+    expect((await screen.findByRole("columnheader", { name: "Idade" })).getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("não equipara idade na baixa à data de nascimento para ordenar registros baixados", async () => {
+    window.history.replaceState(null, "", "/pecuaria/rebanho/animais?situacao=BAIXADO");
+    vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({ situacao: "BAIXADO", idadeNaBaixa: true })], total: 1, painel: painelVazio });
+    comColunas();
+    montar();
+    await screen.findByRole("table", { name: "Animais" });
+    const idade = await screen.findByRole("columnheader", { name: /Idade/ });
+    expect(idade.hasAttribute("data-ordenavel")).toBe(false);
+    expect(within(idade).queryByRole("button", { name: /^Ordenar por/ })).toBeNull();
+  });
+
   it("tipo de baixa e período só aparecem com Baixados/Todas e são enviados", async () => {
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
     montar();
@@ -489,7 +530,7 @@ describe("Pesagem e manejo", () => {
     montar({ variante: "pesagem" });
     await screen.findByRole("heading", { name: "Pesagem e manejo" });
     fireEvent.click(primeiro("checkbox", "Selecionar 0001"));
-    expect(screen.queryByRole("button", { name: "Aplicação sanitária coletiva" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Aplicação" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Novo animal" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pesagem coletiva" }));
     const painel = await screen.findByRole("dialog");
@@ -632,4 +673,47 @@ describe("colunas escolhidas pela fazenda", () => {
     await screen.findByRole("columnheader", { name: "Idade" });
     expect(salvarColunas).toHaveBeenCalledWith("rebanho.animais", ["brinco", "categoria", "lote", "situacao", "idade"]);
   });
+});
+
+it("na Sanidade mostra só as três ações sanitárias após selecionar e abre a planilha na ordem da lista", async () => {
+  const itens = [criarAnimal({}), criarAnimal({ id: "a2", brinco: "0002" })];
+  vi.mocked(listarAnimais).mockResolvedValue({ itens, total: itens.length, painel: painelVazio });
+  montar({ variante: "sanidade" });
+  await screen.findAllByText("0001");
+  expect(screen.queryByRole("button", { name: "Coleta" })).toBeNull();
+  fireEvent.click(primeiro("checkbox", "Selecionar 0002"));
+  fireEvent.click(primeiro("checkbox", "Selecionar 0001"));
+  expect(screen.queryByRole("button", { name: "Pesagem coletiva" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Movimentar/ })).toBeNull();
+  expect(screen.getByText("2 selecionados")).toBeTruthy();
+  expect(screen.queryByText("2 animais")).toBeNull();
+  expect(screen.getByRole("button", { name: "Coleta" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Aplicação" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const tabela = screen.getByRole("table", { name: "Participantes do ciclo" });
+  expect([...tabela.querySelectorAll("tbody")].map(t => t.getAttribute("aria-label"))).toEqual(["0001", "0002"]);
+  fireEvent.click(screen.getByRole("button", { name: "Voltar aos animais" }));
+  expect(await screen.findByText("2 selecionados")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retirar 0001 da seleção" }));
+  expect(screen.queryByRole("rowgroup", { name: "0001" })).toBeNull();
+  expect(screen.getByRole("rowgroup", { name: "0002" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar aos animais" }));
+  await screen.findAllByText("0002");
+  expect(primeiro("checkbox", "Selecionar 0001")).toHaveProperty("checked", false);
+  expect(primeiro("checkbox", "Selecionar 0002")).toHaveProperty("checked", true);
+});
+
+it("abre os protocolos em Sanidade e conserva a busca de animais na volta", async () => {
+  vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+  window.history.replaceState(null, "", "/pecuaria/sanidade?aba=animais&busca=0001");
+  montar({ variante: "sanidade" });
+  await screen.findAllByText("0001");
+  fireEvent.click(primeiro("checkbox", "Selecionar 0001"));
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("table", { name: "Participantes do ciclo" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar aos animais" }));
+  expect(await screen.findByLabelText("Buscar por brinco ou nome")).toHaveProperty("value", "0001");
 });

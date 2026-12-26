@@ -32,7 +32,7 @@ export const ABAS: Aba[] = [
   { id: "cadastros", label: "Configurações financeiras", desc: "Contas, caixas, clientes e fornecedores" },
   // "plano" (Categorias) e "ia" (IA financeira) ocultos até terem backend real —
   // as telas ainda usam dados mock. Reversível: reinserir aqui religa a aba.
-  { id: "relatorio", label: "Relatórios", desc: "Central de relatórios de toda a fazenda" },
+  { id: "relatorio", label: "Relatórios financeiros", desc: "Consultar relatórios de Financeiro, Pessoas e Folha conforme as permissões de valores" },
 ];
 
 export const AREAS: Area[] = [
@@ -50,7 +50,7 @@ export const FLAGS: Flag[] = [
   { id: "verValores", label: "Ver valores em R$", desc: "Sem isso, vê estrutura e categorias mas com valores ocultos" },
   { id: "verSalarios", label: "Análises financeiras com salários", desc: "Permite incluir dados salariais no painel gerencial, em metas e no assistente" },
   { id: "lancar", label: "Registrar operações", desc: "Criar compras, vendas, serviços e seus efeitos financeiros" },
-  { id: "exportar", label: "Exportar / baixar", desc: "Gerar PDF, CSV e relatórios" },
+  { id: "exportar", label: "Exportar / baixar", desc: "Gerar relatórios e baixar Excel, PDF e CSV" },
   { id: "gerenciarAcessos", label: "Gerenciar acessos", desc: "Convidar pessoas e definir permissões (admin)" },
 ];
 

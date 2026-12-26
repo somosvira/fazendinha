@@ -11,9 +11,10 @@
  * shadcn `Sheet` (Radix Dialog) — overlay, foco-trap e Escape de graça. */
 
 import "./sidebar-clara.css";
+import { useContagensAvisos } from "../avisos/useContagensAvisos";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
+import { PanelsTopLeft, Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, ChartColumn, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -34,7 +35,6 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
   lancar: <><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></>,
   caixinha: <><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M4 12h16M12 12v3"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></>,
   plano: <><path d="M4 6h16M4 12h16M4 18h10"/></>,
-  relatorio: <><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></>,
   ia: <path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>,
   acessos: <><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></>,
   cadastros: <><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
@@ -44,9 +44,11 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
 
 type IconeNavegacao = ComponentType<SVGProps<SVGSVGElement>>;
 
-const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { pessoas: Users, recorrentes: Files, gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
+const ICON_GERAL: Partial<Record<Tab, IconeNavegacao>> = { avisos: PanelsTopLeft, gerencial: LayoutDashboard, assistente: Sparkles, metas: Target, relatorios: ChartColumn };
 
-const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk };
+const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { "financeiro-avisos": PanelsTopLeft, pessoas: Users, recorrentes: Files, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings };
+
+const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-avisos": PanelsTopLeft, "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-leite": Milk };
 
 type AreaTrabalhoId = "pecuaria";
 type NavItem = { id: Tab; label: string };
@@ -69,6 +71,7 @@ const AREAS_TRABALHO: AreaTrabalho[] = [
     permissao: "pecuaria",
     principais: [
       { id: "pec-rebanho", label: "Rebanho" },
+      { id: "pec-avisos", label: "Avisos" },
       { id: "pec-alertas", label: "Alertas" },
       { id: "pec-bezerreiro", label: "Bezerreiro" },
       { id: "pec-sanidade", label: "Sanidade" },
@@ -76,7 +79,6 @@ const AREAS_TRABALHO: AreaTrabalho[] = [
       { id: "pec-leite", label: "Leite" },
       { id: "pec-reproducao", label: "Reprodução" },
       { id: "pec-visitas", label: "Visitas veterinárias" },
-      { id: "pec-relatorios", label: "Relatórios" },
     ],
   },
 
@@ -102,17 +104,19 @@ const RAIL_HIDE = "sidebar-trilho-extra";
  *  itens que abrem uma página/sub-página. `activeWhen` acende o item também
  *  quando a aba atual é uma das sub-abas dobradas nele (ex.: "Gastos" fica ativo
  *  em `caixinha`; "Configurações" em `cadastros`/`plano`/`acessos`). */
-function Item({ id, label, current, onNav, nested, chevron, activeWhen }: {
+function Item({ id, label, current, onNav, nested, chevron, activeWhen, contagem }: {
+  contagem?: number;
   id: Tab; label: string; current: Tab | null; onNav: (t: Tab) => void; nested?: boolean; chevron?: boolean; activeWhen?: Tab[];
 }) {
   const isOn = current != null && (current === id || (activeWhen?.includes(current) ?? false));
-  const Icone = id === "assistente" ? Sparkles : id === "metas" ? Target : ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
+  const Icone = ICON_GERAL[id] ?? ICON_PECUARIA[id] ?? ICON_FINANCEIRO[id];
   return (
     <Button variant="ghost"
       type="button"
       onClick={() => onNav(id)}
       title={label}
       aria-label={label}
+      aria-description={contagem != null ? `${contagem} ${contagem === 1 ? "aviso" : "avisos"}` : undefined}
       aria-current={isOn ? "page" : undefined}
       className={cn(
         "relative flex w-full cursor-pointer items-center gap-3 rounded-[7px] bg-transparent px-2.5 py-[9px] text-left font-sans text-[13.5px] text-[var(--mast-ink)]",
@@ -126,6 +130,7 @@ function Item({ id, label, current, onNav, nested, chevron, activeWhen }: {
     >
       {Icone ? <Icone strokeWidth={1.7} aria-hidden /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden>{ICON[id]}</svg>}
       <span className={cn("min-w-0 flex-1 text-left", RAIL_LABEL)}>{label}</span>
+      {contagem != null && <span className={cn("rounded-full bg-black/5 px-2 text-xs tabular-nums", RAIL_HIDE)}>{contagem}</span>}
       {chevron && (
         <span className={cn("flex-none text-[11px] text-[var(--side-mute,#8B8672)]", RAIL_HIDE)} aria-hidden>›</span>
       )}
@@ -278,7 +283,10 @@ export function AppSidebar({
   /** App do celular: só Financeiro e Estoque (sem painel, IA, metas e configurações gerais). */
   modoApp?: boolean;
 }) {
+  const contagem = useContagensAvisos(current);
   const areasEfetivas = areas ?? ["pecuaria"];
+  const mostraEstoque = temAcessoEstoque(areasEfetivas);
+  const mostraRelatorios = !modoApp && podeVer("relatorios");
   const areasVisiveis = AREAS_TRABALHO.filter(
     (area) => temAcessoArea(areasEfetivas, area.permissao as "pecuaria"),
   );
@@ -331,9 +339,11 @@ export function AppSidebar({
     return () => mq.removeEventListener("change", onChange);
   }, [mobileOpen, onMobileToggle]);
 
-  // IDs antigos de caixinha/categorias continuam aceitos por links históricos,
-  // mas não aparecem como áreas financeiras independentes.
+  // A aba financeira de relatórios ainda controla os PDFs e rascunhos.
+  // A entrada de navegação é compartilhada por todos os eixos.
   const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
+  // O aplicativo instalado conserva a consulta financeira própria.
+  if (mostraRelatorios) DOBRADAS.add("relatorio");
   // Perfis sem a central de configurações mantêm os atalhos já autorizados.
   const central = !modoApp && podeVer("config");
   const naCentral = central && (current === "config" || current === "pessoas" || current === "cadastros" || current === "plano");
@@ -385,6 +395,7 @@ export function AppSidebar({
   const navBody = (
     <div className="sidebar-navegacao flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3.5 pb-2 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[901px]:max-[1101px]:px-2 min-[901px]:max-[1101px]:pt-2.5 [.side-collapsed_&]:px-2 [.side-collapsed_&]:pt-2.5">
       {!modoApp && podeVer("gerencial") && (temAcessoArea(areasEfetivas,"pecuaria") || (temAcessoArea(areasEfetivas,"financeiro") && financeiro.some(t=>t.id==="dashboard"))) && <div className="mb-3"><Item id="gerencial" label="Painel administrativo" current={current} onNav={nav}/></div>}
+      {podeVer("avisos") && <div className="mb-3"><Item id="avisos" label="Avisos gerais" current={current} onNav={nav} contagem={contagem("avisos")} /></div>}
       {(trabalhoAtivo?.resumo || trabalhoAtivoRelatorio) && (
         <section role="group" aria-label="Trabalhos ativos" className="mb-3 border-b border-dashed border-[rgba(232,220,196,0.16)] pb-3">
           <h2 className={cn("mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-[rgba(232,220,196,0.62)]", RAIL_LABEL)}>Trabalhos ativos</h2>
@@ -403,6 +414,7 @@ export function AppSidebar({
                 <Item
                   key={t.id}
                   id={t.id}
+                  contagem={contagem(t.id)}
                   label={t.id === "dashboard" ? "Visão geral" : t.id === "lancar" ? "Operações" : t.id === "gastos" ? "Compromissos" : t.id === "caixinha" ? "Contas e extratos" : t.id === "cadastros" ? "Configurações financeiras" : t.label}
                   current={current}
                   onNav={nav}
@@ -424,8 +436,8 @@ export function AppSidebar({
             <GroupToggle id={area.id} label={area.label} isOpen={groupOpen} onToggle={() => toggleGroup(area.id)} />
             {groupOpen && (
               <div className="ml-[19px] mt-1 flex flex-col gap-px border-l border-[rgba(232,220,196,0.14)] pl-1 min-[901px]:max-[1101px]:ml-0 min-[901px]:max-[1101px]:border-l-0 min-[901px]:max-[1101px]:pl-0 [.side-collapsed_&]:ml-0 [.side-collapsed_&]:border-l-0 [.side-collapsed_&]:pl-0">
-                {area.principais.map((item) => (
-                  <Item key={item.id} id={item.id} label={item.label} current={current} onNav={nav} nested />
+                {area.principais.filter(item => podeVer(item.id)).map((item) => (
+                  <Item key={item.id} id={item.id} label={item.label} current={current} onNav={nav} nested contagem={contagem(item.id)} />
                 ))}
                 {!!area.extras?.length && <>
                 <MoreToggle
@@ -447,9 +459,10 @@ export function AppSidebar({
         );
       })}
 
-      {temAcessoEstoque(areasEfetivas) && (
+      {(mostraEstoque || mostraRelatorios) && (
         <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
-          <Item id="estoque" label="Estoque" current={current} onNav={nav} />
+          {mostraEstoque && <Item id="estoque" label="Estoque" current={current} onNav={nav} activeWhen={["estoque-avisos"]} />}
+          {mostraRelatorios && <Item id="relatorios" label="Relatórios" current={current} onNav={nav} activeWhen={["relatorio", "pec-relatorios"]} />}
         </div>
       )}
 

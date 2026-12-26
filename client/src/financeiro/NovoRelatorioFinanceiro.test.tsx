@@ -9,6 +9,7 @@ import { NovoRelatorioFinanceiro } from "./NovoRelatorioFinanceiro";
 import { descartarRascunhoRelatorioFinanceiro, gerarRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type ConfiguracoesFinanceiras, type RascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import { clearSessao, setSessao } from "../lib/auth";
+import { setPropriedadeAtiva } from "../propriedadeScope";
 
 vi.mock("../api/propriedades", () => ({ usePropriedades: () => ({ data: [], loading: false, recarregar: vi.fn() }) }));
 vi.mock("./novo-api", () => ({
@@ -51,6 +52,15 @@ function selecionar(filtro: string, opcao: string) {
 }
 
 describe("novo relatório financeiro", () => {
+  it("acomoda o nome em duas linhas no celular sem gravar quebras de linha", () => {
+    vi.stubGlobal("innerWidth", 320);
+    renderizar();
+    const nome = screen.getByLabelText<HTMLTextAreaElement>("Nome do relatório");
+    expect(nome.rows).toBe(2);
+    fireEvent.change(nome, { target: { value: "Relatório financeiro\nagosto" } });
+    expect(nome.value).toBe("Relatório financeiro agosto");
+  });
+
   it("só abrir a tela não cria rascunho, nem com os efeitos repetidos do StrictMode", async () => {
     render(<StrictMode><NovoRelatorioFinanceiro cadastros={cadastros} rascunho={null} onVoltar={vi.fn()} onGerado={vi.fn()} /></StrictMode>);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 900)); });
@@ -194,6 +204,38 @@ describe("novo relatório financeiro", () => {
     await waitFor(() => expect(descartarRascunhoRelatorioFinanceiro).toHaveBeenCalled());
     expect(screen.getByLabelText<HTMLInputElement>("Nome do relatório").value).toMatch(/^Relatório financeiro — /);
     expect(screen.queryByRole("button", { name: "Limpar rascunho" })).toBeNull();
+  });
+
+  it.each(["Limpar rascunho", "Gerar relatório"])("impede que a ação %s use outro sítio após aguardar a fila", async (acao) => {
+    setPropriedadeAtiva(1);
+    try {
+      const { onGerado } = renderizar();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: acao }));
+        setPropriedadeAtiva(2);
+      });
+      expect(screen.getByText(/O sítio ou a sessão mudou/)).toBeTruthy();
+      expect(descartarRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+      expect(gerarRelatorioFinanceiro).not.toHaveBeenCalled();
+      expect(onGerado).not.toHaveBeenCalled();
+    } finally { setPropriedadeAtiva(null); }
+  });
+
+  it("ignora a emissão anterior se o sítio mudar antes do download", async () => {
+    setPropriedadeAtiva(1);
+    try {
+      let concluir!: (r: RelatorioFinanceiro) => void;
+      vi.mocked(gerarRelatorioFinanceiro).mockImplementationOnce(() => new Promise(resolve => { concluir = resolve; }));
+      const { onGerado } = renderizar();
+      fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+      await waitFor(() => expect(gerarRelatorioFinanceiro).toHaveBeenCalled());
+      setPropriedadeAtiva(2);
+      prepararPublicacaoRascunhoRelatorio("escrita")(rascunho);
+      await act(async () => { concluir(relatorio); });
+      expect(estadoRascunhoRelatorioAtivo().rascunho).toBe(rascunho);
+      expect(salvarPdfRelatorioFinanceiro).not.toHaveBeenCalled();
+      expect(onGerado).not.toHaveBeenCalled();
+    } finally { setPropriedadeAtiva(null); }
   });
 
   it("gera, inicia o download e volta ao histórico", async () => {

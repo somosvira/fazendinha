@@ -9,7 +9,7 @@ export type ParticipanteRodada = { id: string; animalId: string; inicio: string;
 export type EtapaRodada = { id: string; ordem: number; diaRelativo: number; tipo: "APLICACAO" | "EXAME"; parametros?: ParametrosTarefa; contagens: ContagensRodada; contagensFiltradas?: ContagensRodada };
 export type ItemEntradaRodada = { animalId: string; inicio?: string; justificativaInicio?: string; confirmarSobreposicao?: boolean; justificativaSobreposicao?: string };
 export type CriarRodadaInput = { chave: string; propriedadeId: number; nome: string; protocoloId: string; inicioReferencia: string; itens: ItemEntradaRodada[] };
-export type PreviaRodada = { itens: Array<{ animalId: string; inicio: string; tarefas: Array<{ etapaId: string; previstaPara: string; parametros: ParametrosTarefa }>; avisos?: string[] }>; avisos?: string[] };
+export type PreviaRodada = { itens: Array<{ animalId: string; inicio: string; tarefas: Array<{ etapaId: string; previstaPara: string; parametros: Omit<ParametrosTarefa, "tipo"> & { tipo: ParametrosTarefa["tipo"] | "MANEJO" | "RETIRADA" } }>; avisos?: string[] }>; avisos?: string[] };
 export function consultaRodadas(filtros: Record<string, string | number | undefined> = {}) {
   const p = new URLSearchParams();
   Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== "") p.set(k, String(v)); });

@@ -13,6 +13,7 @@ import "./styles/forms.css";
 import "./styles/acessos.css";
 import "./styles/auth.css";
 import "./styles/terrano-intro.css";
+import "./financeiro/celular.css";
 import "./styles/typescale.css"; // override de escala tipográfica — carregado por último (legibilidade 60+)
 
 // Antes do App ler a URL: a entrada /app do celular vira /financeiro em modo app.

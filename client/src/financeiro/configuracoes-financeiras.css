@@ -23,3 +23,34 @@
 .financeiro-configuracoes .acoes-produto { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: center; width: 100%; gap: 4px; }
 .financeiro-configuracoes .acoes-produto > div { display: contents; }
 .financeiro-configuracoes .acoes-produto :is(button, a) { justify-self: center; }
+
+@media screen and (max-width: 639px) {
+  .financeiro-configuracoes .pec-config-caminho { margin-bottom: 8px; }
+  .financeiro-configuracoes .fin-cabecalho-identidade > .h1 { text-wrap: balance; hyphens: none; }
+  .fin-cabecalho-identidade:has(> .fin-voltar-cadastro) {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    text-align: center;
+    --fin-titulo-pagina-movel: clamp(18px, 5.25vw, 21px);
+  }
+  .fin-cabecalho-identidade:has(> .fin-voltar-cadastro) > .h1 {
+    grid-area: 1 / 2;
+    text-wrap: balance;
+    hyphens: none;
+  }
+  .fin-voltar-cadastro {
+    grid-area: 1 / 1;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--primary);
+  }
+  .fin-tabela-cabecalho:has(.pessoa-editar-vinculo) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px;
+    overflow-wrap: anywhere;
+  }
+}

@@ -163,7 +163,17 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
         {podeCriar && config && <Button onClick={() => setNova(true)}><Plus aria-hidden />Nova transação avulsa</Button>}
       </BarraConsulta>
       {erro ? <div className="p-4"><ErrorBox erro={erro} /><Button variant="outline" onClick={recarregar}>Tentar novamente</Button></div> : carregando ? <p className="p-4" role="status">Carregando transações avulsas…</p> : <>
-        <TabelaFinanceira rotulo="Pagamentos e recebimentos avulsos" itens={resultado.itens} chaveDe={item => item.id} onAbrir={item => abrir(item.id)} colunas={[
+        <TabelaFinanceira rotulo="Pagamentos e recebimentos avulsos" itens={resultado.itens} chaveDe={item => item.id} onAbrir={item => abrir(item.id)}
+          movel={{
+            titulo: item => item.descricao?.trim() || `${TIPOS_TRANSACAO[item.tipo] ?? item.tipo} #${item.seq}`,
+            detalhe: item => dataBR(item.data),
+            valor: item => brl(item.valorTotal),
+            estado: item => {
+              const tipo = item.descricao?.trim() && (TIPOS_TRANSACAO[item.tipo] ?? item.tipo);
+              return item.status === "CONFIRMADA" ? tipo : <>{tipo}<StatusPill status={item.status} /></>;
+            },
+          }}
+          colunas={[
           { chave: "descricao", titulo: "Transação", principal: true, larguraMinima: 190, larguraFlexivel: true, celula: item => <><strong>{item.descricao ?? TIPOS_TRANSACAO[item.tipo]}</strong><p className="text-xs text-ink-3">{TIPOS_TRANSACAO[item.tipo] ?? item.tipo} #{item.seq}</p></> },
           { chave: "data", titulo: "Data", larguraMinima: 108, celula: item => dataBR(item.data) },
           { chave: "banco", titulo: "Banco de referência", larguraMinima: 146, celula: item => (mostraBanco(item, resultado.revisaoModo) ? item.bancoReferencia : null) ?? "—" },

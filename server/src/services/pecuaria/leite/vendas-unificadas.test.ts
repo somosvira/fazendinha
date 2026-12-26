@@ -13,6 +13,11 @@ beforeEach(() => {
   db.versaoComercialVendaLeite.findMany.mockResolvedValue([avulsa("v1", 1, "v2"), avulsa("v2", 2)]);
   db.retiradaOperacaoLeite.findMany.mockResolvedValue([{ comercialId: "aberta", movimento: { quantidade: D(10) } }, { comercialId: "aberta", movimento: { quantidade: D(15) } }]);
 });
+it("entrega todas as linhas ao relatório sem liberar valores financeiros", async () => {
+  const r = await consultarVendasUnificadasLeiteTx(tx, 3, { porPagina: 1 }, false, "relatorio");
+  expect(r.itens).toHaveLength(3);
+  expect(r.itens.every(i => i.valorTotal === null)).toBe(true);
+});
 it("unifica modalidades e versões vigentes com resumo sobre todas as páginas", async () => {
   const r = await consultarVendasUnificadasLeiteTx(tx, 3, { porPagina: 1 }, true);
   expect(r.total).toBe(3); expect(r.itens).toHaveLength(1);

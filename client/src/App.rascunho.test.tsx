@@ -2,7 +2,7 @@ import { preferirTabelas } from "@/lib/visualizacao.fixture";
 import { alterarControle } from "@/lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
 import { setSessao, type UsuarioSessao } from "./lib/auth";
 import { setPropriedadeAtiva } from "./propriedadeScope";
@@ -203,12 +203,22 @@ it.each([false, true])("Voltar preserva uma alteração isolada de tipo até con
   if (indexado) {
     // Prepara uma entrada à frente sem trocar a tela aberta pelo React.
     history.pushState(null, "", proximaPagina);
-    history.back();
-    await waitFor(() => expect(location.pathname).toBe(formulario));
+    await act(async () => {
+      const voltou = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
+      history.back();
+      await voltou;
+    });
+    expect(location.pathname + location.search).toBe(formulario);
   }
   await alterarControle(tipo, { target: { value: "SERVICO" } });
   history.back();
-  fireEvent.click(await screen.findByRole("button", { name: "Continuar preenchendo" }));
+  const dialogo = await screen.findByRole("dialog", {
+    name: "Sair sem registrar?",
+    description: /Este formulário não salva rascunho. Os dados preenchidos serão perdidos ao sair/,
+  });
+  const continuar = within(dialogo).getByRole("button", { name: "Continuar preenchendo" });
+  await waitFor(() => expect(document.activeElement).toBe(continuar));
+  fireEvent.click(continuar);
   expect(location.pathname).toBe(formulario);
   expect(screen.getByRole("combobox", { name: "Tipo de operação" }).textContent).toContain("Serviço");
 

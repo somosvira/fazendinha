@@ -4,6 +4,7 @@ import { ReferenciaCatalogoPorEndereco, SeletorCatalogoProduto } from "./Catalog
 // Abas antigas dos cadastros auxiliares (fabricantes, classificações, princípios ativos) abrem o Catálogo.
 const emEstoque = (s: SaldoDTO) => s.saldo !== 0 || !!s.abaixoMinimo;
 const ABAS_CATALOGO = new Set(["catalogo", "fabricantes", "classificacoes-tecnicas", "principios-ativos"]);
+import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { useColunaSitio } from "../components/colunaSitio";
 import { getUsuario } from "../lib/auth";
 import { usePropriedades } from "@/api/propriedades";
@@ -13,7 +14,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button as Botao } from "@/components/ui/button";
 import { BuscaLista } from "@/components/BuscaLista";
-import { navegarPara } from "../router";
+import { navegarPara, tabToPath } from "../router";
 import { podeVerValoresFinanceiros } from "@/financeiro/permissoes";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
@@ -21,12 +22,12 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
+import { ArrowLeft, PanelsTopLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
 import { rotuloUnidade } from "../lib/unidades";
-import { embalagemDoItem } from "./embalagem";
+import { embalagemDoItem, unidadeDeContagem } from "./embalagem";
 import { UnidadeContagem } from "./EquivalenciaSaldo";
 import { iconeDoProduto } from "./iconeProduto";
 import { fmtMoneyExact } from "@/components/charts";
@@ -86,6 +87,13 @@ export function motivosForaDoDisponivel(s: SaldoDTO): string[] {
   ].filter((m): m is string => !!m);
 }
 
+// Uma única referência abaixo do nome diferencia apresentações do mesmo produto.
+function identificacaoProduto(s: SaldoDTO) {
+  const opcoes = [s.apresentacao, unidadeDeContagem(embalagemDoItem(s, s.unidade)), s.categoria?.nome];
+  const nome = s.nome.toLocaleLowerCase("pt-BR");
+  return opcoes.find(texto => texto?.trim() && !nome.includes(texto.trim().toLocaleLowerCase("pt-BR")))?.trim();
+}
+
 function irSemRecarregar(evento: React.MouseEvent<HTMLAnchorElement>) {
   if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
   evento.preventDefault();
@@ -122,7 +130,8 @@ function useMovimentos(f: FiltroMovimentos, habilitada = true) {
   return { data, total, loading, erro, recarregar };
 }
 
-export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
+export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, podeVerAvisos = false }: { podeVerAvisos?: boolean; centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
+  const celular = useTelaPequena(639);
   const { data: propriedades, loading: carregandoPropriedades } = usePropriedades({ incluirInativos: true });
   const { dados: configuracao, carregando: carregandoModo, erro: erroModo, recarregar: recarregarModo } = useConfiguracaoEstoque();
   const estoqueUnico = configuracao?.modo === "UNICO";
@@ -165,6 +174,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const aba = catalogo ?? (abaPedida === "reposicao" ? "reposicao" : abaPedida === "produtos" ? "produtos" : abaPedida === "movimentacoes" || movimentoId ? "movimentacoes" : "produtos");
   const naReposicao = aba === "reposicao";
   const mudarAba = (valor: string) => {
+    if (valor === "avisos" && podeVerAvisos) {
+      navegarPara(tabToPath("estoque-avisos"));
+      return;
+    }
     if (valor !== "produtos" && valor !== "movimentacoes" && valor !== "catalogo" && valor !== "reposicao") return;
     if (valor === "reposicao") {
       navegarPara(hrefReposicaoEstoque());
@@ -324,6 +337,21 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const recarregarTudo = () => { saldos.recarregar(); movimentos.recarregar(); entradas.recarregar(); };
 
   const colunaSitio = useColunaSitio();
+  const valorSaldo = (s: SaldoDTO) => <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>;
+  const avisoSaldo = (s: SaldoDTO) => {
+    const detalhes = [
+      ...motivosForaDoDisponivel(s),
+      ...(celular && colunaSitio.mostrar && s.porSitio
+          ? s.porSitio.map(p => `${colunaSitio.nome(p.propriedadeId)} · ${quantidadePrincipal(s, p.saldo)}`)
+          : []),
+      ...(s.consumoVirtual ? [`Estimado: ${qtd(s.saldoProjetado ?? s.saldo)} · ${qtd(s.consumoVirtual)} em consumo virtual`] : []),
+      ...(s.minimoEstoque != null && (s.abaixoMinimo || detalhesExtras(s)) ? [`${s.abaixoMinimo ? "Abaixo do mínimo · " : ""}Mínimo ${quantidadePrincipal(s, s.minimoEstoque)}`] : []),
+    ];
+    const alerta = s.abaixoMinimo || s.saldo < 0;
+    return detalhes.length ? <Dica rotulo={`Detalhes do saldo de ${s.nome}`} className="rounded" conteudo={<ul className="grid gap-0.5 text-left">{detalhes.map(d => <li key={d}>{d}</li>)}</ul>}>
+      {alerta ? <IconeAbaixoMinimo size={15} /> : <Info size={15} aria-hidden="true" />}
+    </Dica> : null;
+  };
   const colunasSaldos: ColunaTabela<SaldoDTO>[] = [
     { chave: "produto", titulo: "Produto", principal: true, larguraFlexivel: true, celula: (s) => (
       <div className="grid min-w-0 gap-0.5 leading-tight">
@@ -333,21 +361,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     ) },
     { chave: "categoria", titulo: "Categoria", larguraMinima: 170, celula: (s) => s.categoria?.nome ?? <span className="text-ink-3">Sem categoria</span> },
     { chave: "centro", titulo: "Centro de custo", larguraMinima: 140, celula: (s) => s.centrosCusto.map((c) => c.nome).join(", ") || <span className="text-ink-3">Sem centro</span> },
-    { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => {
-      // Só o número na célula; o porquê (vencido, mínimo, consumo virtual) fica na dica do ícone.
-      const detalhes = [
-        ...motivosForaDoDisponivel(s),
-        ...(s.consumoVirtual ? [`Estimado: ${qtd(s.saldoProjetado ?? s.saldo)} · ${qtd(s.consumoVirtual)} em consumo virtual`] : []),
-        ...(s.minimoEstoque != null && (s.abaixoMinimo || detalhesExtras(s)) ? [`${s.abaixoMinimo ? "Abaixo do mínimo · " : ""}Mínimo ${quantidadePrincipal(s, s.minimoEstoque)}`] : []),
-      ];
-      const alerta = s.abaixoMinimo || s.saldo < 0;
-      return <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-        <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>
-        {detalhes.length > 0 && <Dica rotulo={`Detalhes do saldo de ${s.nome}`} className="rounded" conteudo={<ul className="grid gap-0.5 text-left">{detalhes.map(d => <li key={d}>{d}</li>)}</ul>}>
-          {alerta ? <IconeAbaixoMinimo size={15} /> : <Info size={15} aria-hidden="true" />}
-        </Dica>}
-      </span>;
-    } },
+    { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: s =>
+      <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">{valorSaldo(s)}{avisoSaldo(s)}</span> },
     { chave: "unidade", titulo: "Unidade", larguraMinima: 100, celula: (s) => usaEmbalagemPrincipal(s) ? nomeEmbalagem(s) : <UnidadeContagem saldo={s.saldo} unidade={s.unidade} embalagem={embalagemDoItem(s, s.unidade)} /> },
     ...(colunaSitio.mostrar && (saldos.data ?? []).some((s) => s.porSitio) ? [
       { chave: "sitios", titulo: "Por sítio", larguraMinima: 240, celula: (s: SaldoDTO) => s.porSitio?.length
@@ -371,7 +386,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
             <MoreHorizontal size={18} aria-hidden="true" />
           </Botao>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onClick={evento => evento.stopPropagation()}>
+        <DropdownMenuContent align="end" className="estoque-menu-produto" onClick={evento => evento.stopPropagation()}>
           {baixaDisponivel && <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome, unidade: s.unidade, conteudoEmbalagem: s.conteudoEmbalagem, rotuloEmbalagem: s.rotuloEmbalagem, embalagem: s.embalagem } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>}
           {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque(s.produtoId)}><SlidersHorizontal size={16} aria-hidden="true" />Ajustar quantidade</DropdownMenuItem>}
         </DropdownMenuContent>
@@ -427,7 +442,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
       {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}
     </DropdownMenuContent></DropdownMenu>}
-    {podeCadastrarProduto && <Button onClick={() => setCadastrandoProduto(true)}><Plus size={16} /> Cadastrar produto</Button>}
+    {podeCadastrarProduto && <Button aria-label="Cadastrar produto" onClick={() => setCadastrandoProduto(true)}><Plus size={16} aria-hidden />{celular ? "Produto" : "Cadastrar produto"}</Button>}
   </div>;
 
   const edicaoSaldos = useRascunhoConsulta({ centro: centroFiltro, ordem, abaixo: soAbaixoMin, negativos: soNegativos }, { centro: "", ordem: "nome" as Ordem, abaixo: false, negativos: false }, v => { setCentroFiltro(v.centro); setOrdem(v.ordem); setSoAbaixoMin(v.abaixo); setSoNegativos(v.negativos); setPaginaSaldos(1); });
@@ -445,9 +460,11 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   }
   if (conferindo) {
     const produtoConferido = urlEstoque.get("produto");
-    const voltar = produtoConferido
-      ? <Botao variant="outline" onClick={() => navegarPara(`/estoque/produtos/${encodeURIComponent(produtoConferido)}`)}>Voltar ao produto</Botao>
-      : <Botao variant="outline" onClick={() => navegarPara(hrefSemConferencia)}>Voltar ao Estoque</Botao>;
+    const rotuloVoltar = produtoConferido ? "Voltar ao produto" : "Voltar ao Estoque";
+    const voltar = <Botao variant="outline" className="conferencia-voltar" aria-label={rotuloVoltar}
+      onClick={() => navegarPara(produtoConferido ? `/estoque/produtos/${encodeURIComponent(produtoConferido)}` : hrefSemConferencia)}>
+      {celular ? <ArrowLeft aria-hidden size={18} /> : rotuloVoltar}
+    </Botao>;
     const precisaSitio = !estoqueUnico && configuracao != null && !sitioEfetivo;
     return <PaginaFinanceira>
       <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
@@ -458,6 +475,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
             produtoIds={produtoConferido ? [produtoConferido] : undefined} />}
     </PaginaFinanceira>;
   }
+  const valorEmEstoque = saldos.loading ? "…" : saldos.erro || (valoresPendentes > 0 && valoresConhecidos === 0) ? "Indisponível" : brl(valorTotal);
+  const valorParcial = valoresPendentes > 0 && valoresConhecidos > 0;
+  const produtosNaAba = saldosEmEstoque.length ? `Produtos (${saldosEmEstoque.length})` : "Produtos";
+  const catalogoNaAba = saldos.data.length ? `Catálogo (${saldos.data.length})` : "Catálogo";
   return <PaginaFinanceira>
     <PageHeader eyebrow="" titulo={titulo ?? "Estoque"} acao={acao} />
     {avisoFiltro && <p className="mt-4 text-sm text-amber-800">{avisoFiltro}</p>}
@@ -470,20 +491,26 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span><button type="button" className={LINK_MODAL} onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId, unidade: baixaSalva.unidade })}>Ver baixa registrada</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    <div className="dashboard-indicadores estoque-indicadores">
-      <IndicadorFinanceiro label="Produtos em estoque" icon={Package}
-        valorFormatado={saldos.loading ? "…" : String(nEmEstoque)}
-        detalhe={saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
-      <IndicadorFinanceiro label={valoresPendentes > 0 && valoresConhecidos > 0 ? "Valor conhecido (parcial)" : "Valor em estoque"} icon={Wallet} tom="neutro"
-        valorFormatado={saldos.loading ? "…" : saldos.erro || (valoresPendentes > 0 && valoresConhecidos === 0) ? "Indisponível" : brl(valorTotal)}
-        detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : "Saldo valorizado dos produtos"} />
-      <IndicadorFinanceiro label="Abaixo do mínimo" icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
+    <div className="dashboard-indicadores estoque-indicadores" data-detalhado={prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
+      <IndicadorFinanceiro label={celular ? "Em estoque" : "Produtos em estoque"} icon={Package}
+        valorFormatado={saldos.loading ? "…" : celular ? `${nEmEstoque} de ${saldos.data.length}` : String(nEmEstoque)}
+        detalhe={celular ? undefined : saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
+      <IndicadorFinanceiro label={valorParcial ? "Valor conhecido (parcial)" : celular ? "Valor" : "Valor em estoque"} icon={Wallet} tom="neutro"
+        valorFormatado={valorEmEstoque}
+        detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : celular ? undefined : "Saldo valorizado dos produtos"} />
+      <IndicadorFinanceiro label={celular && !prioridadeReposicao ? "Abaixo mín." : "Abaixo do mínimo"} icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
         valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
         onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
-        detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${quantidadePrincipal(prioridadeReposicao, Math.max(0, prioridadeReposicao.minimoEstoque - (prioridadeReposicao.saldoDisponivel ?? prioridadeReposicao.saldo)))}` : ` · saldo ${quantidadePrincipal(prioridadeReposicao, prioridadeReposicao.saldo)}`}` : "Nenhum produto no limite"} />
+        detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${quantidadePrincipal(prioridadeReposicao, Math.max(0, prioridadeReposicao.minimoEstoque - (prioridadeReposicao.saldoDisponivel ?? prioridadeReposicao.saldo)))}` : ` · saldo ${quantidadePrincipal(prioridadeReposicao, prioridadeReposicao.saldo)}`}` : celular ? undefined : "Nenhum produto no limite"} />
     </div>
     <Tabs className="estoque-consulta-abas" value={aba} onValueChange={mudarAba}>
-      <TabsList aria-label="Consultas de estoque"><TabsTrigger value="produtos"><Package aria-hidden="true" />Produtos{saldosEmEstoque.length > 0 ? ` (${saldosEmEstoque.length})` : ""}</TabsTrigger><TabsTrigger value="movimentacoes"><History aria-hidden="true" />Movimentações</TabsTrigger><TabsTrigger value="catalogo"><BookOpen aria-hidden="true" />Catálogo{saldos.data.length > 0 ? ` (${saldos.data.length})` : ""}</TabsTrigger><TabsTrigger value="reposicao"><ShoppingBasket aria-hidden="true" />Reposição</TabsTrigger></TabsList>
+      <TabsList aria-label="Consultas de estoque">
+        <TabsTrigger value="produtos" aria-label={produtosNaAba}><Package aria-hidden="true" />{celular ? "Produtos" : produtosNaAba}</TabsTrigger>
+        {podeVerAvisos && <TabsTrigger value="avisos" onFocus={evento => evento.preventDefault()}><PanelsTopLeft aria-hidden="true" />Avisos</TabsTrigger>}
+        <TabsTrigger value="movimentacoes"><History aria-hidden="true" />{celular ? "Histórico" : "Movimentações"}</TabsTrigger>
+        <TabsTrigger value="catalogo" aria-label={catalogoNaAba}><BookOpen aria-hidden="true" />{celular ? "Catálogo" : catalogoNaAba}</TabsTrigger>
+        <TabsTrigger value="reposicao"><ShoppingBasket aria-hidden="true" />Reposição</TabsTrigger>
+      </TabsList>
       <TabsContent value="reposicao">
         <ReposicaoEstoque linhas={reposicao} filtro={baseReposicao.filtro} pagina={recorteReposicao.pagina ?? 1}
           escopo={escopoReposicao} produto={produtoRecortado} carregando={carregandoReposicao} erro={erroReposicao}
@@ -505,7 +532,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
 <SeletorCatalogoProduto tipo="classificacoes-tecnicas" rotulo="Filtrar por classificação técnica" valor={filtroClassificacao} onChange={id => mudarFiltroCatalogo('classificacaoTecnicaId', id)} />
 <SeletorCatalogoProduto tipo="principios-ativos" rotulo="Filtrar por princípio ativo" valor={filtroPrincipio} onChange={id => mudarFiltroCatalogo('principioAtivoId', id)} />
 </>} criterios={[...consultaSaldos.criterios, ...([['principioAtivoId', filtroPrincipio, 'Princípio ativo'], ['fabricanteId', filtroFabricante, 'Fabricante'], ['classificacaoTecnicaId', filtroClassificacao, 'Classificação técnica']] as const).filter(([, valor]) => !!valor).map(([chave,, rotulo]) => ({ id: chave, rotulo, limpar: () => mudarFiltroCatalogo(chave, '') })), ...(soAbaixoMin ? [{id:"abaixo",rotulo:"Só abaixo do mínimo",limpar:()=>setSoAbaixoMin(false)}] : []), ...(soNegativos ? [{id:"negativos",rotulo:"Saldo negativo",limpar:()=>setSoNegativos(false)}] : []), ...(centroFiltro ? [{id:"centro",rotulo:`Centro: ${centros.find(c=>c.id===centroFiltro)?.nome ?? "Sem centro"}`,limpar:()=>setCentroFiltro("")}] : []), ...(ordem !== "nome" ? [{id:"ordem",rotulo:`Ordenação: ${ordem === "valor" ? "Maior valor" : "Categoria"}`,limpar:()=>setOrdem("nome")}] : [])]} onLimpar={()=>{consultaSaldos.limpar();limparFiltrosCatalogo();setBusca("");setCentroFiltro("");setOrdem("nome");setSoAbaixoMin(false);setSoNegativos(false);}}>
-        <BuscaLista rotulo="Buscar produto" placeholder="Buscar por produto ou categoria" valor={busca} onChange={setBusca} />
+        <BuscaLista rotulo="Buscar produto" placeholder={celular ? "Produto" : "Buscar por produto ou categoria"} valor={busca} onChange={setBusca} />
 
 
       </BarraConsulta>
@@ -517,7 +544,18 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
           : semSaldoNaBusca.length > 0 ? <Empty acao={<Button secondary onClick={() => mudarAba("catalogo")}>Ver no Catálogo</Button>}>{semSaldoNaBusca.length === 1 ? `${semSaldoNaBusca[0].nome} está no Catálogo, sem estoque.` : `${semSaldoNaBusca.length} produtos da busca estão no Catálogo, sem estoque.`}</Empty>
           : saldosVisiveis.length === 0 ? <Empty>{filtrosAtivos ? "Nenhum produto bate com a busca." : "Nenhum produto para exibir."}</Empty>
           : <>
-              {<TabelaFinanceira iconeDe={iconeDoProduto} ordenacao={ordenacaoSaldos.controle} compacta filtrosColunas={filtrosDasColunas(camposSaldos, edicaoCompletaSaldos, consultaSaldos.erro)} rotulo="Saldos de estoque" itens={saldosDaPagina} colunas={colunasSaldos} chaveDe={(s) => s.produtoId} destinoDe={(s) => `/estoque/produtos/${s.produtoId}`} classeLinha={s => s.saldo < 0 ? "bg-[color:var(--fin-danger-bg)]/40" : s.abaixoMinimo ? "bg-amber-50/40" : ""} />}
+              {<TabelaFinanceira iconeDe={iconeDoProduto} ordenacao={ordenacaoSaldos.controle} compacta filtrosColunas={filtrosDasColunas(camposSaldos, edicaoCompletaSaldos, consultaSaldos.erro)} rotulo="Saldos de estoque" itens={saldosDaPagina} colunas={colunasSaldos}
+                movel={{
+                  titulo: s => <span className="text-primary">{s.nome}</span>,
+                  detalhe: identificacaoProduto,
+                  indicador: s => {
+                    const Icone = iconeDoProduto(s);
+                    return avisoSaldo(s) ?? <Icone size={18} aria-hidden />;
+                  },
+                  valor: valorSaldo,
+                  acao: s => s.materialGeneticoId && <LinkInterno href={hrefMaterialGenetico(s.materialGeneticoId)} area="pecuaria">Identidade genética</LinkInterno>,
+                }}
+                chaveDe={(s) => s.produtoId} destinoDe={(s) => `/estoque/produtos/${s.produtoId}`} classeLinha={s => s.saldo < 0 ? "bg-[color:var(--fin-danger-bg)]/40" : s.abaixoMinimo ? "bg-amber-50/40" : ""} />}
               <Paginacao pagina={paginaSaldosAtual} totalPaginas={totalPaginasSaldos} total={saldosVisiveis.length} porPagina={porPaginaSaldos} onPorPagina={valor => { setPorPaginaSaldos(valor); setPaginaSaldos(1); }} rotulo="Paginação de saldos" substantivo={saldosVisiveis.length === 1 ? "produto" : "produtos"} idSelect="pagina-saldos" onPagina={setPaginaSaldos} />
             </>}
       </div>
@@ -532,7 +570,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       {movimentoId && <p className="mt-2 rounded-lg border border-border bg-surface p-3 text-sm">Movimento selecionado · <a href="/estoque?aba=movimentacoes" onClick={irSemRecarregar} className="underline">Voltar ao histórico completo</a></p>}
       <BarraConsulta campos={camposHistorico} edicaoFiltros={edicaoHistorico} adicionais={<><label>Centro de custo<SelectFiltro rotulo="Filtrar histórico por centro de custo" valor={edicaoHistorico.rascunho.centro} onChange={v => edicaoHistorico.editar("centro", v)} opcoes={[{ valor: "", texto: "Todos os centros" }, { valor: SEM_VINCULO, texto: "Sem centro" }, ...centros.map((c) => ({ valor: c.id, texto: c.nome }))]} className="min-w-0 flex-[1_1_160px]" /></label>
 </>} criterios={centroMov ? [{id:"centro",rotulo:`Centro: ${centros.find(c=>c.id===centroMov)?.nome ?? "Sem centro"}`,limpar:()=>{setCentroMov("");setPaginaMov(1);}}] : []} onLimpar={()=>{setCentroMov("");setOrigemMov("");setBuscaMov("");setPaginaMov(1);}}>
-        <label className="relative w-full min-w-0 flex-[2_1_260px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" aria-hidden="true" /><input type="search" aria-label="Buscar movimento" value={buscaMov} onChange={(e) => setBuscaMov(e.target.value)} placeholder="Buscar por produto, operação ou fornecedor…" className={`${CAMPO} w-full pl-9`} /></label>
+        <label className="relative w-full min-w-0 flex-[2_1_260px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" aria-hidden="true" /><input type="search" aria-label="Buscar movimento" value={buscaMov} onChange={(e) => setBuscaMov(e.target.value)} placeholder={celular ? "Buscar movimento" : "Buscar por produto, operação ou fornecedor…"} className={`${CAMPO} w-full pl-9`} /></label>
 
 
         <PeriodoFinanceiroControl inicio={periodoMov.inicio} fim={periodoMov.fim} allowAll label="Período do histórico" onChange={(periodo) => { setPeriodoMov(periodo); setPaginaMov(1); }} />

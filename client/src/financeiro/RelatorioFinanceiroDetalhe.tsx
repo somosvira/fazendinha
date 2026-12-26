@@ -8,8 +8,7 @@ import { Button as Botao } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChartNoAxesColumn, Download, FileText, Info, Layers, List, Maximize, Minus, Plus, X } from "lucide-react";
 import { RelatorioGerencialDocumento } from "../components/relatorio-gerencial/RelatorioGerencialDocumento";
-import { rotuloSaldoContas } from "../components/relatorio-gerencial/export";
-import { templatePadrao } from "../components/relatorio-gerencial/template";
+import { rotuloSaldoContas } from "../components/relatorio-gerencial/rotulos";
 import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type LinhaComposicaoRelatorio, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
 import { brl, Button, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, StatusPill, Paginacao, TabelaFinanceira, TIPO_OPERACAO, type ColunaTabela, Empty } from "./financeiro-ui";
 import { dataCurta, REGIMES_RELATORIO } from "./lib/relatorios";
@@ -114,7 +113,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
   const leitura = snapshot ? REGIMES_RELATORIO.find(r => r.id === snapshot.configuracao.regime)?.rotulo ?? snapshot.configuracao.regime : "";
   return <PaginaFinanceira colorida>
     <nav className="fin-breadcrumb" aria-label="Caminho da página"><ol className="flex flex-wrap items-center gap-2"><li><a href="/financeiro" onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); navegarPara("/financeiro"); } }}>Financeiro</a></li><li className="flex items-center gap-2"><span aria-hidden="true">/</span><a href="/financeiro/relatorios" onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); onVoltar(); } }}>Relatórios</a></li><li className="flex min-w-0 items-center gap-2" aria-current="page"><span aria-hidden="true">/</span>{dados.nome}</li></ol></nav>
-    <PageHeader eyebrow="" titulo={dados.nome} descricao={<span className="relatorio-metadados"><span>{dados.propriedade} · {periodo}</span><span className="relatorio-data-emissao">Emitido em {dataHora(dados.geradoEm)}</span><StatusPill status={dados.status} /><InformacaoRelatorio titulo="Informações do relatório">
+    <PageHeader eyebrow="" titulo={dados.nome} descricao={<span className="relatorio-metadados"><span>{dados.propriedade} · {periodo}</span><span className="relatorio-data-emissao"><span className="max-[400px]:sr-only">Emitido em </span>{dataHora(dados.geradoEm)}</span><StatusPill status={dados.status} /><InformacaoRelatorio titulo="Informações do relatório">
       <dl className="relatorio-criterios"><div><dt>Gerado por</dt><dd>{dados.autor}</dd></div><div><dt>Emissão</dt><dd>{dataHora(dados.geradoEm)}</dd></div>{dados.concluidoEm && <div><dt>Conclusão</dt><dd>{dataHora(dados.concluidoEm)}</dd></div>}{snapshot && <div><dt>Leitura</dt><dd>{leitura}</dd></div>}</dl>
       {criterios.length > 0 && <section className="relatorio-info-filtros"><h3>Filtros utilizados</h3><dl className="relatorio-criterios">{criterios.map(([rotulo, valores]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{valores.join(", ")}</dd></div>)}</dl></section>}
     </InformacaoRelatorio></span>} acao={acao} />
@@ -189,7 +188,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
         </TabsContent>
         <TabsContent value="documento">
       <PreviaDocumento>
-        <RelatorioGerencialDocumento dto={snapshot.gerencial} template={{ ...templatePadrao(), titulo: dados.nome }} />
+        <RelatorioGerencialDocumento dto={snapshot.gerencial} titulo={dados.nome} />
       </PreviaDocumento>
         </TabsContent>
       </Tabs>

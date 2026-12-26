@@ -1,3 +1,4 @@
+import { eixoAvisos } from "./avisos/navegacao";
 import { ACESSO_IA_METAS_ATIVO } from "./featureFlags";
 import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
@@ -53,7 +54,15 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const dono = !!usuario.dono;
   // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
-  if ((tab === "recorrentes" || tab === "pessoas") && (usuario.id <= 0 || usuario.status !== "ATIVO")) return false;
+  const eixo = eixoAvisos(tab);
+  if (eixo) {
+    if (usuario.id < 1 || usuario.status !== "ATIVO") return false;
+    if (eixo === "geral") return podeAcessarTab(usuario, "estoque-avisos") || podeAcessarTab(usuario, "financeiro-avisos") || podeAcessarTab(usuario, "pec-avisos");
+    if (eixo === "estoque") return podeAcessarTab(usuario, "estoque");
+    if (eixo === "pecuaria") return podeAcessarTab(usuario, "pec-rebanho");
+    return dono || (podeAcessarTab(usuario, "gastos") && usuario.flags.includes("verValores"));
+  }
+  if ((tab === "recorrentes" || tab === "pessoas" || tab === "relatorios") && (usuario.id <= 0 || usuario.status !== "ATIVO")) return false;
   const admin = dono || usuario.flags.includes("gerenciarAcessos");
   const gestao = admin || !usuario.flags.includes("restringirGestao");
   if (tab === "assistente" || tab === "metas") return ACESSO_IA_METAS_ATIVO && gestao && usuario.id > 0 && usuario.status === "ATIVO";
@@ -65,11 +74,15 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
     (temAcessoArea(usuario.areas, "financeiro", dono) && (dono || usuario.abas.includes("dashboard")))
   );
   if (tab === "estoque") return temAcessoEstoque(usuario.areas, dono);
+  // A central exibe somente as fontes autorizadas pelo servidor. Estoque é
+  // compartilhado e Administração também atende quem não tem área operacional.
+  if (tab === "relatorios") return admin || temAcessoEstoque(usuario.areas, dono);
 
   const area = areaDaTab(tab);
   if (area && !temAcessoArea(usuario.areas, area, dono)) return false;
   if (area === "financeiro") {
     if (tab === "recorrentes" || tab === "pessoas") return true;
+    if (tab === "relatorio") return dono || (usuario.abas.includes("relatorio") && usuario.flags.includes("verValores"));
     if (tab === "balanco") return dono || (usuario.abas.includes("caixinha") && usuario.flags.includes("verValores"));
     const abasFinanceiras = new Set(ABAS.map((aba) => aba.id));
     if (tab === "caixinha" && usuario.abas.includes("cadastros")) return true;
@@ -81,6 +94,11 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
 export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boolean {
   const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
+  if (tab && eixoAvisos(tab) && url.searchParams.has("filtro")) {
+    const filtro = url.searchParams.get("filtro");
+    const local = filtro === "pecuaria" ? "pec-avisos" : filtro === "financeiro" ? "financeiro-avisos" : filtro === "estoque" ? "estoque-avisos" : null;
+    if (!local || (tab !== "avisos" && tab !== local) || !podeAcessarTab(usuario, local)) return false;
+  }
   const tablet = /^\/pecuaria\/sanidade\/tablet(?:\/(aprovacao|templates))?\/?$/.exec(url.pathname);
   if (pecuariaSomenteLeitura(usuario) && (tablet || isNovoAnimalRebanho(url.pathname) || /^\/pecuaria\/visitas\/nova\/?$/.test(url.pathname))) return false;
   if (tablet) {
@@ -91,6 +109,7 @@ export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boo
     || somenteConsulta() || (!usuario.dono && (!usuario.flags.includes("verValores") || !usuario.flags.includes("lancar"))))) return false;
   // O app do celular é só de consulta: os formulários de criação não abrem nem por link.
   if (somenteConsulta() && (isNovaOperacaoFinanceira(url.pathname) || isNovoRelatorioFinanceiro(url.pathname))) return false;
+  if (isNovoRelatorioFinanceiro(url.pathname) && !usuario.dono && !usuario.flags.includes("exportar")) return false;
   return !!tab && podeAcessarTab(usuario, tab)
     && (!url.pathname.startsWith("/configuracoes/pecuaria") || podeAcessarTab(usuario, "pec-rebanho"));
 }
@@ -98,7 +117,7 @@ export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boo
 export function paginaInicialAutorizada(usuario: UsuarioSessao): string {
   for (const aba of ABAS) {
     const tab = aba.id as Tab;
-    if (podeAcessarTab(usuario, tab)) return tabToPath(tab);
+    if (podeAcessarTab(usuario, tab)) return tabToPath(tab === "relatorio" && podeAcessarTab(usuario, "relatorios") ? "relatorios" : tab);
   }
   if (podeAcessarTab(usuario, "pessoas")) return tabToPath("pessoas");
   if (temAcessoArea(usuario.areas, "pecuaria", !!usuario.dono)) return tabToPath("pec-rebanho");

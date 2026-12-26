@@ -32,7 +32,7 @@ export function CalendarioCompromissos({ itens, mes, onChangeMes, onLiquidar, co
     };
   });
   return <>
-    <AgendaMensal mes={mes} onChangeMes={valor => { setSelecionadoId(null); onChangeMes(valor); }} eventos={eventos} legenda={LEGENDA}
+    <AgendaMensal className="agenda-compromissos" abreviarMesNoCelular mes={mes} onChangeMes={valor => { setSelecionadoId(null); onChangeMes(valor); }} eventos={eventos} legenda={LEGENDA}
       variante={resumo ? "resumo" : compacto ? "compacta" : "completa"} substantivo={["compromisso", "compromissos"]} vazio="Nenhum compromisso neste mês."
       onAbrir={evento => setSelecionadoId(evento.id)} />
     {selecionado && <CompromissoDetalheDialog compromisso={selecionado} onClose={() => setSelecionadoId(null)} onLiquidar={onLiquidar} />}

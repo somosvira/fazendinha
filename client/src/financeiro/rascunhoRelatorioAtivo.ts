@@ -36,6 +36,20 @@ export function prepararPublicacaoRascunhoRelatorio(tipo: "leitura" | "escrita")
   };
 }
 
+// Na entrada pela URL, a sidebar e a lista podem pedir o mesmo rascunho
+// ao mesmo tempo. Compartilhar apenas a leitura em curso no mesmo contexto.
+type Leitura = Promise<RascunhoRelatorioFinanceiro | null>;
+let leitura: { contexto: string; geracao: number; pedido: Leitura } | undefined;
+export function consultarRascunhoRelatorio(buscar: () => Leitura): Leitura {
+  const contexto = contextoAtual();
+  if (leitura?.contexto === contexto && leitura.geracao === geracao) return leitura.pedido;
+  const pedido = buscar().then(prepararPublicacaoRascunhoRelatorio("leitura")).finally(() => {
+    if (leitura?.pedido === pedido) leitura = undefined;
+  });
+  leitura = { contexto, geracao, pedido };
+  return pedido;
+}
+
 export function limparRascunhoRelatorioAtivo() {
   atualizar({ rascunho: null, conhecido: false, recuperacao: null });
 }

@@ -17,6 +17,40 @@ const argumentos = {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Pessoas", () => {
+  it("abre a ficha pelo resumo móvel sem repetir o botão ou reservar um valor vazio", async () => {
+    vi.stubGlobal("innerWidth", 320);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({
+      itens: [pessoa], pagina: 1, porPagina: 25, total: 1, podeVerSalarios: true, podeLancar: true,
+    }))));
+    const abrir = vi.fn();
+    render(<PessoasPage {...argumentos} propriedadeId={null} onAbrirPessoa={abrir} />);
+    const lista = within(await screen.findByRole("list", { name: "Pessoas" }));
+    const linha = lista.getByRole("button", { name: /Maria Exemplo/ });
+    expect(linha.textContent).toContain("Ordenha · Sítio A");
+    expect(linha.closest("li")?.textContent).toContain("Fora da folha");
+    expect(lista.queryByText(/Ver ficha|—|R\$/)).toBeNull();
+    fireEvent.click(linha);
+    expect(abrir).toHaveBeenCalledWith(pessoa.id);
+  });
+
+  it.each([
+    { podeVerSalarios: true, podeVerFolha: true, autorizadoNaLista: true, exibe: true },
+    { podeVerSalarios: false, podeVerFolha: true, autorizadoNaLista: true, exibe: false },
+    { podeVerSalarios: true, podeVerFolha: false, autorizadoNaLista: true, exibe: false },
+    { podeVerSalarios: true, podeVerFolha: true, autorizadoNaLista: false, exibe: false },
+  ])("respeita as permissões do líquido mensal no celular %o", async ({ podeVerSalarios, podeVerFolha, autorizadoNaLista, exibe }) => {
+    vi.stubGlobal("innerWidth", 360);
+    const vinculo = { ...pessoa.vinculos[0], recorrenciaFolhaAtual: { habilitada: true, valorLiquido: "2450.00" } };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({
+      itens: [{ ...pessoa, vinculos: [vinculo] }], pagina: 1, porPagina: 25, total: 1, podeVerSalarios: autorizadoNaLista,
+    }))));
+    render(<PessoasPage {...argumentos} podeVerSalarios={podeVerSalarios} podeVerFolha={podeVerFolha} />);
+    const lista = within(await screen.findByRole("list", { name: "Pessoas" }));
+    expect(lista.queryByText("R$ 2.450,00") !== null).toBe(exibe);
+    expect(lista.queryByText("Na folha") !== null).toBe(exibe);
+    expect(lista.queryByText(/Sítio A|2\.700,00/)).toBeNull();
+  });
+
   it("faz a prévia multipart e preserva a identidade e o token aceitos pelo usuário", async () => {
     const sugestao = { funcionarioId: pessoa.id, parceiroId: "parceiro-1", nome: pessoa.nome, admissao: "2024-02-03", valor: "2700.00" };
     const linha = { id: "Dados:5", token: "a".repeat(64), aba: "Dados", linha: 5, nome: pessoa.nome, admissao: "2024-02-03", valor: "2850.00" };

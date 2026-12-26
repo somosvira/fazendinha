@@ -1,0 +1,152 @@
+:is(.pm-parto-coletivo,.pm-manejo) .pm-rolagem {
+  --pm-espaco-barra: 18px;
+  scroll-padding-inline: 0;
+  scroll-padding-bottom: var(--pm-espaco-barra);
+}
+/* A barra sobreposta ocupa cerca de 10px da faixa no fundo da grade. */
+:is(.pm-parto-coletivo,.pm-manejo) .pm-rolagem::after {
+  content: "";
+  display: block;
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  height: var(--pm-espaco-barra);
+  z-index: 3;
+  background: var(--card);
+  border-top: 1px solid var(--pm-grade);
+}
+/* Reservar as colunas fixas apenas ao focar campos da grade. Focar uma
+   ação fixa não deve deslocar a planilha para o lado. */
+:is(.pm-parto-coletivo,.pm-manejo) tr[data-matriz] > td:not(.pm-status, .pm-acoes) {
+  scroll-margin-left: calc(var(--pm-matriz) + var(--pm-status));
+  scroll-margin-right: var(--pm-acoes);
+}
+:root .pm-registro:is(.pm-parto-coletivo,.pm-manejo) .pm-rolagem table.pm-tabela .pm-status {
+  position: sticky;
+  left: var(--pm-matriz);
+  z-index: 2;
+  padding: 0;
+  text-align: center;
+  box-shadow: 1px 0 var(--pm-grade);
+}
+:is(.pm-parto-coletivo,.pm-manejo) tbody .pm-status { background: var(--card); }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status > svg { margin: auto; }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status button {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  cursor: help;
+  border-radius: var(--radius-btn);
+}
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status button:is(:hover,:focus-visible,[data-state="open"]) { background: var(--muted); }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status .pm-vazio { color: var(--muted-foreground); }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status .pm-pronto { color: var(--primary); }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status .pm-alerta-data { color: var(--warn); }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status .pm-alerta-erro { color: var(--destructive); }
+:is(.pm-parto-coletivo,.pm-manejo) .pm-status button:focus-visible,
+.pm-registro .pm-acoes button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.pm-registro .pm-acoes button { vertical-align: middle; }
+.pm-registro .pm-acoes .pm-outra-cria, .pm-registro .pm-acoes .pm-retirar {
+  width: auto;
+  min-width: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 5px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.pm-registro .pm-acoes .pm-retirar { color: var(--muted-foreground); }
+.pm-registro .pm-acoes .pm-retirar:is(:hover,:focus-visible) { background: var(--muted); color: var(--foreground); }
+/* A faixa inclui as colunas fixas e todas as linhas de um mesmo animal. */
+:is(.pm-parto-coletivo,.pm-manejo) .pm-tabela > tbody:nth-of-type(even) > tr > :is(th, td) {
+  background-color: color-mix(in srgb, var(--primary) 4.5%, var(--card));
+}
+.pm-pagina.pm-registro.pm-coletivo {
+  align-content: start;
+  gap: 0;
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.pm-coletivo .pm-edicao:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.pm-coletivo .pm-cabecalho h2 { font-size: 20px; }
+.pm-coletivo .pm-cabecalho p { margin-top: 2px; overflow-wrap: anywhere; }
+.pm-coletivo .pm-cabecalho > button { flex-shrink: 0; }
+.pm-coletivo .pm-revisao .pm-topo { padding-bottom: 12px; }
+.pm-coletivo > footer {
+  padding: 10px 14px;
+  border-radius: 0 0 var(--radius-btn) var(--radius-btn);
+  border-top: 0;
+}
+.pm-coletivo .pm-rodape { justify-content: end; }
+.pm-coletivo .pm-rodape > :is([role="status"], [role="alert"]) { flex: 1 1 220px; overflow-wrap: anywhere; font-size: 14px; }
+.pm-coletivo .pm-rodape > div[role="status"] { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; }
+.pm-coletivo .pm-rodape [role="alert"] { color: var(--destructive); }
+.pm-coletivo .pm-planilha { border-radius: var(--radius-btn) var(--radius-btn) 0 0; }
+.pm-pagina.pm-registro.pm-manejo { --pm-linha: 52px; --pm-status: 72px; }
+.pm-manejo[data-acoes] .pm-rolagem { --pm-acoes: 82px; }
+.pm-manejo .pm-rolagem:not([data-horizontal])::after { display: none; }
+.pm-manejo .pm-rolagem { max-height: max(265px, 58dvh); }
+/* O select auxiliar do Radix não deve somar a altura de um controle sob a última linha. */
+.pm-manejo td[data-lista="manejo"] > select[aria-hidden="true"] { display: none; }
+.pm-manejo .pm-atalhos { min-height: 50px; padding: 6px 12px; }
+.pm-manejo .pm-atalhos:has(nav), .pm-manejo .pm-atalhos nav { flex-wrap: wrap; }
+.pm-manejo .pm-atalhos nav button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@container (max-width: 1040px) {
+  .pm-manejo .pm-atalhos:has(nav):has(.pm-busca-grupo) > span { display: none; }
+}
+.pm-manejo .pm-atalhos > strong { font-size: 14px; font-weight: 600; color: var(--foreground); }
+.pm-manejo .pm-busca-grupo, .pm-manejo .pm-sem-resultado {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  position: relative;
+  font-size: 14px;
+}
+.pm-manejo .pm-busca-grupo input { min-width: 0; width: min(210px, 100%); height: 36px; padding-left: 32px; }
+.pm-manejo .pm-busca-grupo svg { position: absolute; left: 10px; }
+.pm-manejo .pm-busca-grupo span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pm-manejo .pm-escopo-busca { font-size: 14px; }
+.pm-manejo .pm-sem-resultado { padding: 14px; flex-wrap: wrap; }
+.pm-manejo .pm-sem-resultado button { color: var(--primary); }
+@container (max-width: 700px) {
+  .pm-manejo[data-acoes] .pm-rolagem { --pm-acoes: 92px; }
+  .pm-manejo .pm-rolagem { --pm-status: 60px; }
+  .pm-manejo tr[data-matriz] > td:not(.pm-status, .pm-acoes) { scroll-margin-left: var(--pm-matriz); }
+  :root .pm-registro.pm-manejo .pm-rolagem table.pm-tabela .pm-status { position: static; }
+  .pm-manejo .pm-atalhos > span { display: none; }
+  .pm-manejo .pm-atalhos { justify-content: flex-start; }
+}
+@container (max-width: 560px) {
+  .pm-manejo tr[data-matriz] > td:not(.pm-status, .pm-acoes) { scroll-margin-right: 0; }
+  .pm-manejo .pm-busca-grupo { width: 100%; }
+  .pm-manejo .pm-busca-grupo input { flex: 1; }
+}
+@media (min-width: 761px) and (min-height: 600px) {
+  .pm-coletivo.pm-pagina:has(> .pm-revisao) {
+    max-height: calc(100dvh - var(--header-h) - 24px);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 640px) {
+  .pm-coletivo .pm-cabecalho h2 { font-size: 18px; }
+  .pm-coletivo .pm-rodape > [role="status"] { flex-basis: 100%; }
+  .pm-coletivo > footer { padding: 10px; }
+}
+.pm-coletivo .pm-edicao > .pm-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+.pm-coletivo .pm-edicao > .pm-topo > label { max-width: 100%; }
+@media (max-width: 640px) {
+  .pm-coletivo .pm-edicao > .pm-topo > label { width: 100%; }
+}

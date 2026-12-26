@@ -35,6 +35,27 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ContasFinanceiras — cadastros ativos", () => {
+  it("no celular resume a conta, preserva os avisos e abre o extrato ao tocar no saldo", async () => {
+    vi.stubGlobal("innerWidth", 320);
+    try {
+      const config = await obterConfiguracoesFinanceiras();
+      config.contas[0] = { ...config.contas[0], saldoAtual: "-125.50", incluirNoSaldoGeral: false };
+      vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(config);
+      render(<ContasFinanceiras onNav={vi.fn()} />);
+      const lista = within(await screen.findByRole("list", { name: "Contas financeiras" }));
+      const banco = within(lista.getByRole("button", { name: /Banco principal/ }).closest("li")!);
+      expect(banco.getByText("Banco A")).toBeTruthy();
+      expect(banco.getByText("Fora do saldo geral")).toBeTruthy();
+      expect(lista.getByText("Inativa")).toBeTruthy();
+      expect(lista.queryByText("Sem movimentações")).toBeNull();
+      fireEvent.click(banco.getByText(/-R\$\s*125,50/));
+      await waitFor(() => expect(obterExtratoConta).toHaveBeenLastCalledWith(uid(1)));
+      expect(window.location.pathname).toBe(`/financeiro/contas/${uid(1)}`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("não oferece conta inativa na transferência", async () => {
     render(<ContasFinanceiras onNav={vi.fn()} />);
 

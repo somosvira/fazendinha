@@ -7,10 +7,15 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { Leite } from "./Leite";
+import { reqV4 } from "../reproducao/api";
+import { RebanhoApiError } from "../api";
+import { prepararMedicao, prepararSecagem } from "./lancamentoColetivo";
+vi.mock("../reproducao/api", () => ({ reqV4: vi.fn() }));
 import { obterCandidatos, obterFolha, salvarFolha } from "./api";
-import type { FolhaLeite } from "./types";
+import type { FolhaLeite, SalvarFolhaInput } from "./types";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 vi.mock("./api", () => ({
   obterAvisosAplicacoes: vi.fn(async () => []),
@@ -325,6 +330,7 @@ describe("Folha de ordenha", () => {
     render(<Leite podeLancar={false} />);
     await screen.findByLabelText("Litros de Aurora, brinco 123");
     expect(screen.queryByRole("button", { name: "Salvar ordenha" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Configurar ordenhas" }),
     ).toBeNull();
@@ -491,4 +497,502 @@ it("um atalho de outro sítio não seleciona um brinco parecido na folha atual",
   await screen.findByText(/O animal da ficha não está na ordenha/);
   expect(screen.queryByLabelText("Litros de Aurora, brinco 123")).toBeNull();
   expect(obterFolha).toHaveBeenCalledWith("2026-10-19", 1);
+});
+
+describe("Planilhas coletivas de produção", () => {
+  function grupo() {
+    const f = folha(3);
+    f.animais[0].lactacaoId = "la";
+    f.animais.push({ ...f.animais[0], animalId: "b", brinco: "456", nome: "Jasmim", lactacaoId: "lb" });
+    f.animais.push({ ...f.animais[0], animalId: "c", brinco: "789", nome: "Lua", lactacaoId: null });
+    vi.mocked(obterFolha).mockResolvedValue(f);
+    return f;
+  }
+  function reciboFolha(f: FolhaLeite) {
+    return async (pedido: SalvarFolhaInput) => ({
+      ...f, versao: pedido.versaoEsperada + 1,
+      animais: f.animais.map(a => ({ ...a, medicoes: a.medicoes.map(m => ({
+        ...m, ...pedido.medicoes.find(item => item.animalId === a.animalId && item.posicaoId === m.posicaoId), id: "m-" + a.animalId,
+      })) })),
+    });
+  }
+  const reciboSecagem = (animalId: string, motivo = "Secagem planejada", horario: string | null = null, pesoKg?: number) => ({
+    id: "l" + animalId, animalId, encerramentoPropriedadeId: 1, encerradaEm: "2026-10-19T00:00:00.000Z",
+    motivoEncerramento: motivo, encerramentoHorario: horario,
+    vinculosPesagemSecagem: pesoKg === undefined ? [] : [{
+      id: "v-" + animalId, lactacaoId: "l" + animalId, propriedadeId: 1, revogadoEm: null,
+      pesagem: { id: "p-" + animalId, animalId, propriedadeId: 1, data: "2026-10-19", pesoKg,
+        origem: "MANUAL", precisao: "NAO_INFORMADO", tipo: "SECAGEM" },
+    }],
+  });
+  const botao = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+  const campo = (animal: string, nome: string) => within(screen.getByRole("rowgroup", { name: animal })).getByLabelText(nome);
+  const alterar = (animal: string, nome: string, value: string) => fireEvent.change(campo(animal, nome), { target: { value } });
+  const detalhe = (animal: string) => screen.getByLabelText(animal, { selector: "summary" }).closest("details")!;
+  function revisar(acao: "medições" | "secagens", quantidade: string) {
+    const envios = () => [vi.mocked(salvarFolha).mock.calls.length, vi.mocked(reqV4).mock.calls.length];
+    const antes = envios();
+    expect(screen.queryByRole("button", { name: /^Salvar / })).toBeNull();
+    fireEvent.click(botao("Revisar " + acao));
+    expect(screen.getByRole("heading", { name: "Revisar " + acao })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(envios()).toEqual(antes);
+    return botao("Salvar " + quantidade);
+  }
+  async function abrir(acao: string) {
+    render(<Leite podeLancar />);
+    fireEvent.click(await screen.findByLabelText("Marcar animais da página"));
+    fireEvent.click(botao(acao));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: acao })).toBeTruthy();
+  }
+
+  it("só oferece ações após seleção e preserva o grupo e a busca ao voltar", async () => {
+    grupo();
+    render(<Leite podeLancar />);
+    const primeira = await screen.findByLabelText("Marcar 123");
+    expect(screen.queryByText("Registrar medições")).toBeNull();
+    fireEvent.click(primeira);
+    fireEvent.change(screen.getByLabelText("Buscar animal"), { target: { value: "Lua" } });
+    fireEvent.click(screen.getByLabelText("Marcar 789"));
+    expect(screen.getByText("2 marcadas · 1 fora do filtro")).toBeTruthy();
+    fireEvent.click(botao("Registrar secagem"));
+    expect(screen.getByText("Sem lactação na folha")).toBeTruthy();
+    expect(screen.queryByText("Jasmim")).toBeNull();
+    fireEvent.click(botao("Voltar aos animais"));
+    expect((screen.getByLabelText("Buscar animal") as HTMLInputElement).value).toBe("Lua");
+    expect(screen.getByLabelText("Marcar 789").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(botao("Desmarcar"));
+    expect(screen.queryByText("Registrar secagem")).toBeNull();
+  });
+
+  it("distingue zero, linha em branco e não ordenhado na gravação da folha", async () => {
+    const f = grupo();
+    vi.mocked(salvarFolha).mockImplementationOnce(reciboFolha(f));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "0");
+    alterar("456", "Situação", "NAO_ORDENHADO");
+    expect(botao("Revisar medições").disabled).toBe(true);
+    alterar("456", "Motivo", "Descanso");
+    const salvar = revisar("medições", "2 medições");
+    const aurora = detalhe("123 · Aurora");
+    expect(aurora.open).toBe(false);
+    fireEvent.click(within(aurora).getByLabelText("123 · Aurora"));
+    expect(aurora.open).toBe(true);
+    expect(aurora.textContent).toContain("0 L");
+    expect(detalhe("456 · Jasmim").open).toBe(false);
+    expect(detalhe("456 · Jasmim").textContent).toContain("Descanso");
+    expect(screen.queryByLabelText("789 · Lua")).toBeNull();
+    expect(screen.getByText("1 linha sem alteração.")).toBeTruthy();
+    fireEvent.click(salvar);
+    await waitFor(() => expect(salvarFolha).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(salvarFolha).mock.calls[0][0]).toMatchObject({
+      propriedadeId: 1, versaoEsperada: 3, dataOperacional: f.dataOperacional,
+      animaisAdicionar: [], animaisExcluir: [], motivoCorrecao: null,
+      medicoes: [
+        { animalId: "a", posicaoId: "p", litros: 0, estado: "MEDIDO" },
+        { animalId: "b", posicaoId: "p", litros: null, estado: "NAO_ORDENHADO", motivo: "Descanso" },
+      ],
+    });
+    expect((await screen.findByLabelText("Marcar 789")).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByLabelText("Marcar 123").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("mostra o motivo comum também na medição nova que acompanha uma correção", async () => {
+    const f = grupo();
+    f.animais[0].medicoes[0] = { ...f.animais[0].medicoes[0], estado: "MEDIDO", litros: 8 };
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "9");
+    alterar("456", "Litros (L)", "5");
+    fireEvent.change(screen.getByLabelText(/Motivo da correção/), { target: { value: "Conferência da folha" } });
+    revisar("medições", "2 medições");
+    expect(detalhe("123 · Aurora").textContent).toContain("Conferência da folha");
+    expect(detalhe("456 · Jasmim").textContent).toContain("Conferência da folha");
+  });
+
+  it("preserva a chave na resposta perdida e pede o motivo de correção", async () => {
+    const f = grupo();
+    f.animais[0].medicoes[0] = { ...f.animais[0].medicoes[0], estado: "MEDIDO", litros: 8 };
+    vi.mocked(salvarFolha).mockRejectedValueOnce(new Error("Sem rede")).mockImplementationOnce(reciboFolha(f));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "9,1");
+    fireEvent.click(botao("Revisar medições"));
+    expect(salvarFolha).not.toHaveBeenCalled();
+    expect(screen.getByText(/Informe um motivo da correção/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Motivo da correção/), { target: { value: "Revisão do caderno" } });
+    const salvar = revisar("medições", "1 medição");
+    const aurora = detalhe("123 · Aurora");
+    expect(aurora.open).toBe(true);
+    expect(aurora.textContent).toContain("8 L");
+    expect(aurora.textContent).toContain("9,1 L");
+    expect(aurora.textContent).toContain("Revisão do caderno");
+    fireEvent.click(salvar);
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(salvarFolha).toHaveBeenCalledTimes(2));
+    const [primeira, segunda] = vi.mocked(salvarFolha).mock.calls;
+    expect(segunda).toEqual(primeira);
+    expect(primeira[0]).toMatchObject({ motivoCorrecao: "Revisão do caderno", medicoes: [{ litros: 9.1 }] });
+  });
+
+  it("sinaliza a conciliação na revisão e ignora a medição idêntica à anterior", async () => {
+    const f = grupo();
+    f.animais[0].medicoes = [{ ...f.animais[0].medicoes[0], estado: "MEDIDO", litros: 8 }];
+    f.animais[1].finalidade = { ...f.animais[1].finalidade, estado: "PENDENTE_CONCILIACAO", finalidadeId: null, aptidao: null, regra: null };
+    f.animais[1].pendencias = ["FINALIDADE_NAO_COMPROVADA"];
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "8,00");
+    expect(botao("Revisar medições").disabled).toBe(true);
+    alterar("456", "Litros (L)", "7");
+    fireEvent.change(screen.getByLabelText(/Motivo da correção/), { target: { value: "Conferência da folha" } });
+    revisar("medições", "1 medição");
+    expect(screen.queryByLabelText("123 · Aurora")).toBeNull();
+    const jasmim = detalhe("456 · Jasmim");
+    expect(jasmim.textContent).toContain("Conciliação");
+    expect(jasmim.textContent).toContain("Finalidade histórica a conciliar");
+    expect(jasmim.textContent).toContain("Conferência da folha");
+    expect(salvarFolha).not.toHaveBeenCalled();
+  });
+
+  it("permite corrigir só a secagem recusada sem repetir a bem-sucedida", async () => {
+    grupo();
+    vi.mocked(reqV4).mockResolvedValueOnce(reciboSecagem("a", "Secagem de rotina", null, 421.5))
+      .mockRejectedValueOnce(new RebanhoApiError("Confira o horário", 409)).mockResolvedValueOnce(reciboSecagem("b", "Secagem de rotina", "15:00"));
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem de rotina");
+    alterar("123", "Peso (kg)", "421,5");
+    alterar("456", "Motivo da secagem", "Secagem de rotina");
+    const salvar = revisar("secagens", "2 secagens");
+    expect(detalhe("123 · Aurora").textContent).toContain("421,5 kg · 19/10/2026");
+    expect(detalhe("456 · Jasmim").textContent).toContain("Sem nova pesagem");
+    expect(screen.queryByLabelText("789 · Lua")).toBeNull();
+    fireEvent.click(salvar);
+    await screen.findByText(/1 de 2 secagens salvas/);
+    expect(vi.mocked(reqV4).mock.calls[0]).toEqual([
+      "/reproducao/lactacoes/la/encerramento",
+      expect.objectContaining({ propriedadeId: 1, data: "2026-10-19", motivo: "Secagem de rotina",
+        pesoSecagem: expect.objectContaining({ acao: "REGISTRAR", pesoKg: 421.5, data: "2026-10-19" }) }),
+      "POST", 1,
+    ]);
+    alterar("456", "Horário", "15:00");
+    const corrigir = revisar("secagens", "1 secagem");
+    expect(detalhe("456 · Jasmim").textContent).toContain("15:00");
+    expect(screen.queryByLabelText("123 · Aurora")).toBeNull();
+    fireEvent.click(corrigir);
+    await waitFor(() => expect(reqV4).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(reqV4).mock.calls[2][0]).toBe("/reproducao/lactacoes/lb/encerramento");
+    expect(vi.mocked(reqV4).mock.calls[2][1]).toMatchObject({ horario: "15:00", pesoSecagem: { acao: "NAO_INFORMAR" } });
+    expect(salvarFolha).not.toHaveBeenCalled();
+  });
+
+  it("bloqueia grupo sobre uma edição da folha e data inválida", async () => {
+    grupo();
+    render(<Leite podeLancar />);
+    fireEvent.click(await screen.findByLabelText("Marcar 123"));
+    fireEvent.change(screen.getByLabelText("Data operacional"), { target: { value: "31/02/2026" } });
+    fireEvent.click(botao("Registrar medições"));
+    expect(screen.queryByRole("heading", { name: "Registrar medições" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Litros de Aurora, brinco 123"), { target: { value: "12" } });
+    expect(botao("Registrar medições").disabled).toBe(true);
+    expect(botao("Registrar secagem").disabled).toBe(true);
+  });
+
+  it("volta da revisão sem perder as células e salva apenas os valores revisados por último", async () => {
+    const f = grupo();
+    vi.mocked(salvarFolha).mockImplementationOnce(reciboFolha(f));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "8,5");
+    alterar("456", "Litros (L)", "4");
+    revisar("medições", "2 medições");
+    fireEvent.click(botao("Voltar à planilha"));
+    expect((campo("123", "Litros (L)") as HTMLInputElement).value).toBe("8,5");
+    expect((campo("456", "Litros (L)") as HTMLInputElement).value).toBe("4");
+    fireEvent.click(botao("Limpar 456"));
+    expect((campo("456", "Litros (L)") as HTMLInputElement).value).toBe("");
+    alterar("123", "Litros (L)", "9,5");
+    const salvar = revisar("medições", "1 medição");
+    expect(detalhe("123 · Aurora").textContent).toContain("9,5 L");
+    expect(screen.queryByLabelText("456 · Jasmim")).toBeNull();
+    fireEvent.click(salvar);
+    await screen.findByLabelText("Marcar 123");
+    expect(vi.mocked(salvarFolha).mock.calls[0][0].medicoes).toEqual([expect.objectContaining({ animalId: "a", litros: 9.5 })]);
+  });
+
+  it("retira da seleção inclusive a matriz sem lactação e confirma se a linha estiver iniciada", async () => {
+    grupo();
+    await abrir("Registrar secagem");
+    fireEvent.click(botao("Retirar 789 da seleção"));
+    expect(screen.queryByRole("rowgroup", { name: "789" })).toBeNull();
+    alterar("456", "Motivo da secagem", "Secagem de rotina");
+    fireEvent.click(botao("Retirar 456 da seleção"));
+    fireEvent.click(await screen.findByRole("button", { name: "Retirar animal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("rowgroup", { name: "456" })).toBeNull();
+    expect(botao("Revisar secagens").disabled).toBe(true);
+    fireEvent.click(botao("Voltar aos animais"));
+    expect((await screen.findByLabelText("Marcar 123")).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByLabelText("Marcar 456").getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByLabelText("Marcar 789").getAttribute("aria-checked")).toBe("false");
+    expect(reqV4).not.toHaveBeenCalled();
+  });
+
+  it("mantém os dados e a chave quando a resposta não comprova todas as medições", async () => {
+    const f = grupo();
+    vi.mocked(salvarFolha).mockResolvedValueOnce({ ...f, versao: 4, animais: [] }).mockImplementationOnce(reciboFolha(f));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "11");
+    fireEvent.click(revisar("medições", "1 medição"));
+    await screen.findByText(/não confirmou todas as medições/);
+    expect((campo("123", "Litros (L)") as HTMLInputElement).value).toBe("11");
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByLabelText("Marcar 123");
+    expect(vi.mocked(salvarFolha).mock.calls[1]).toEqual(vi.mocked(salvarFolha).mock.calls[0]);
+  });
+
+  it("não envia a próxima matriz antes de confirmar a secagem incerta", async () => {
+    grupo();
+    vi.mocked(reqV4).mockResolvedValueOnce({ id: "la" }).mockResolvedValueOnce(reciboSecagem("a")).mockResolvedValueOnce(reciboSecagem("b"));
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem planejada");
+    alterar("456", "Motivo da secagem", "Secagem planejada");
+    fireEvent.click(revisar("secagens", "2 secagens"));
+    await screen.findByText(/Envio sem confirmação/);
+    expect(reqV4).toHaveBeenCalledTimes(1);
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByLabelText("Marcar 123");
+    const [primeiro, repetido, segundo] = vi.mocked(reqV4).mock.calls;
+    expect(repetido).toEqual(primeiro);
+    expect(segundo[0]).toBe("/reproducao/lactacoes/lb/encerramento");
+  });
+
+  it("repete só o envio incerto e mantém a recusa anterior para revisar novamente", async () => {
+    grupo();
+    vi.mocked(reqV4).mockRejectedValueOnce(new RebanhoApiError("Confira o horário", 409))
+      .mockRejectedValueOnce(new Error("Sem rede")).mockResolvedValueOnce(reciboSecagem("b")).mockResolvedValueOnce(reciboSecagem("a", "Secagem planejada", "17:00"));
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem planejada");
+    alterar("456", "Motivo da secagem", "Secagem planejada");
+    fireEvent.click(revisar("secagens", "2 secagens"));
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await screen.findByText(/1 de 2 secagens salvas/);
+    expect(reqV4).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(reqV4).mock.calls[2]).toEqual(vi.mocked(reqV4).mock.calls[1]);
+    expect(screen.queryByRole("button", { name: "Retirar 456 da seleção" })).toBeNull();
+    alterar("123", "Horário", "17:00");
+    fireEvent.click(revisar("secagens", "1 secagem"));
+    await screen.findByLabelText("Marcar 123");
+    expect(vi.mocked(reqV4).mock.calls[3][0]).toBe("/reproducao/lactacoes/la/encerramento");
+  });
+
+  it("cola litros em bloco e desfaz inclusive a situação derivada", async () => {
+    grupo();
+    await abrir("Registrar medições");
+    const colar = (texto: string) => fireEvent.paste(campo("123", "Litros (L)"), { clipboardData: { getData: () => texto } });
+    colar("4,5\n-1");
+    expect((campo("123", "Litros (L)") as HTMLInputElement).value).toBe("");
+    colar("4,5\n3");
+    expect((campo("456", "Situação") as HTMLSelectElement).value).toBe("MEDIDO");
+    expect(botao("Revisar medições").disabled).toBe(false);
+    fireEvent.click(botao("Desfazer"));
+    expect((campo("123", "Litros (L)") as HTMLInputElement).value).toBe("");
+    expect((campo("456", "Situação") as HTMLSelectElement).value).toBe("");
+    expect(botao("Revisar medições").disabled).toBe(true);
+  });
+
+  it("protege a edição ao voltar e descarta só após confirmar", async () => {
+    grupo();
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem planejada");
+    fireEvent.click(botao("Voltar aos animais"));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect((campo("123", "Motivo da secagem") as HTMLInputElement).value).toBe("Secagem planejada");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(botao("Voltar aos animais"));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect((await screen.findByLabelText("Marcar 123")).getAttribute("aria-checked")).toBe("true");
+    expect(reqV4).not.toHaveBeenCalled();
+  });
+
+  it("reconsulta a folha ao descartar uma medição com envio incerto", async () => {
+    const f = grupo();
+    const atualizada = await reciboFolha(f)({ propriedadeId: 1, dataOperacional: f.dataOperacional,
+      chave: "chave", versaoEsperada: 3, animaisAdicionar: [], animaisExcluir: [],
+      medicoes: [{ animalId: "a", posicaoId: "p", litros: 11, estado: "MEDIDO", motivo: null }] });
+    vi.mocked(salvarFolha).mockRejectedValueOnce(new Error("Sem rede"));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "11");
+    fireEvent.click(revisar("medições", "1 medição"));
+    await screen.findByText(/Envio sem confirmação/);
+    vi.mocked(obterFolha).mockResolvedValue(atualizada);
+    fireEvent.click(botao("Voltar aos animais"));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await screen.findByLabelText("Marcar 123");
+    expect(obterFolha).toHaveBeenCalledTimes(2);
+    expect((screen.getByLabelText("Litros de Aurora, brinco 123") as HTMLInputElement).value).toBe("11");
+    expect(salvarFolha).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserva a medição confirmada sem resposta quando outra tela envia a versão antiga e recarrega", async ({ onTestFinished }) => {
+    onTestFinished(() => { vi.mocked(salvarFolha).mockReset(); });
+    let atual = grupo();
+    const recibos = new Map<string, FolhaLeite>();
+    vi.mocked(obterFolha).mockImplementation(async () => atual);
+    vi.mocked(salvarFolha).mockImplementation(async pedido => {
+      const salvo = recibos.get(pedido.chave);
+      if (salvo) return salvo;
+      if (pedido.versaoEsperada !== atual.versao)
+        throw new RebanhoApiError("A folha mudou", 409, "CONFLITO", "versaoEsperada");
+      atual = await reciboFolha(atual)(pedido);
+      recibos.set(pedido.chave, atual);
+      if (recibos.size === 1) throw new TypeError("Resposta perdida após a gravação");
+      return atual;
+    });
+
+    async function iniciarOperador(brinco: string, litros: string) {
+      const tela = render(<Leite podeLancar />);
+      const ui = within(tela.container);
+      fireEvent.click(await ui.findByLabelText("Marcar animais da página"));
+      fireEvent.click(ui.getByText("Registrar medições", { selector: "button" }));
+      const campo = within(ui.getByRole("rowgroup", { name: brinco })).getByLabelText("Litros (L)");
+      fireEvent.change(campo, { target: { value: litros } });
+      fireEvent.click(ui.getByText("Revisar medições", { selector: "button" }));
+      return { ui, campo, salvar: ui.getByText("Salvar 1 medição", { selector: "button" }), fechar: tela.unmount };
+    }
+    const primeira = await iniciarOperador("123", "11");
+    const segunda = await iniciarOperador("456", "0");
+    fireEvent.click(primeira.salvar);
+    await primeira.ui.findByText(/Envio sem confirmação/);
+    fireEvent.click(segunda.salvar);
+    await segunda.ui.findByText(/Volte aos animais para consultar a folha atualizada/);
+    expect((segunda.campo as HTMLInputElement).value).toBe("0");
+    expect((segunda.campo as HTMLInputElement).disabled).toBe(true);
+    expect((segunda.ui.getByText("Revisar medições", { selector: "button" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(segunda.ui.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    fireEvent.click(primeira.ui.getByText("Tentar novamente", { selector: "button" }));
+    await primeira.ui.findByLabelText("Marcar 123");
+    primeira.fechar();
+    expect(recibos.size).toBe(1);
+
+    fireEvent.click(botao("Voltar aos animais"));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(atual.animais.map(a => a.medicoes[0].litros)).toEqual([11, null, null]);
+    const litrosAurora = await screen.findByLabelText("Litros de Aurora, brinco 123");
+    expect((litrosAurora as HTMLInputElement).value).toBe("11");
+    expect((screen.getByLabelText("Litros de Jasmim, brinco 456") as HTMLInputElement).value).toBe("");
+    fireEvent.click(botao("Registrar medições"));
+    alterar("456", "Litros (L)", "0");
+    fireEvent.click(revisar("medições", "1 medição"));
+    await screen.findByLabelText("Marcar 123");
+
+    const pedidos = vi.mocked(salvarFolha).mock.calls.map(([pedido]) => pedido);
+    expect(pedidos.map(p => p.versaoEsperada)).toEqual([3, 3, 3, 4]);
+    expect(pedidos[2]).toEqual(pedidos[0]);
+    expect(pedidos[3].chave).not.toBe(pedidos[1].chave);
+    expect(pedidos[3].medicoes).toEqual([expect.objectContaining({ animalId: "b", litros: 0 })]);
+    expect(recibos.size).toBe(2);
+    expect(atual.animais.map(a => a.medicoes[0].litros)).toEqual([11, 0, null]);
+  }, 15_000);
+
+  it.each([408, 429])("mantém a chave e o corpo diante de HTTP %i", async status => {
+    const f = grupo();
+    vi.mocked(salvarFolha).mockRejectedValueOnce(new RebanhoApiError("Tente novamente", status))
+      .mockImplementationOnce(reciboFolha(f));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "11");
+    fireEvent.click(revisar("medições", "1 medição"));
+    await screen.findByText(/Envio sem confirmação/);
+    expect((campo("123", "Litros (L)") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByLabelText("Marcar 123");
+    expect(vi.mocked(salvarFolha).mock.calls[1]).toEqual(vi.mocked(salvarFolha).mock.calls[0]);
+  });
+
+  it.each([401, 403])("preserva o envio incerto de medição após HTTP %i no reenvio", async status => {
+    const f = grupo();
+    vi.mocked(salvarFolha).mockRejectedValueOnce(new Error("Sem rede"))
+      .mockRejectedValueOnce(new RebanhoApiError("Acesso indisponível", status))
+      .mockImplementationOnce(reciboFolha(f));
+    await abrir("Registrar medições");
+    alterar("123", "Litros (L)", "11");
+    fireEvent.click(revisar("medições", "1 medição"));
+    await screen.findByText(/Envio sem confirmação/);
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByText("Acesso indisponível");
+    expect(screen.getByText(/Envio sem confirmação/)).toBeTruthy();
+    expect((campo("123", "Litros (L)") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Revisar medições" })).toBeNull();
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByLabelText("Marcar 123");
+    const chamadas = vi.mocked(salvarFolha).mock.calls;
+    expect(chamadas).toHaveLength(3);
+    expect(chamadas[1]).toEqual(chamadas[0]);
+    expect(chamadas[2]).toEqual(chamadas[0]);
+  });
+
+  it.each([401, 403])("preserva a secagem incerta e aguarda para enviar a próxima após HTTP %i no reenvio", async status => {
+    grupo();
+    vi.mocked(reqV4).mockRejectedValueOnce(new Error("Sem rede"))
+      .mockRejectedValueOnce(new RebanhoApiError("Acesso indisponível", status))
+      .mockResolvedValueOnce(reciboSecagem("a")).mockResolvedValueOnce(reciboSecagem("b"));
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem planejada");
+    alterar("456", "Motivo da secagem", "Secagem planejada");
+    fireEvent.click(revisar("secagens", "2 secagens"));
+    await screen.findByText(/Envio sem confirmação/);
+    fireEvent.click(botao("Tentar novamente"));
+    await waitFor(() => expect(reqV4).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(botao("Tentar novamente").disabled).toBe(false));
+    expect(screen.getByText(/Envio sem confirmação/)).toBeTruthy();
+    expect((campo("123", "Motivo da secagem") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Revisar secagens" })).toBeNull();
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByLabelText("Marcar 123");
+    const chamadas = vi.mocked(reqV4).mock.calls;
+    expect(chamadas).toHaveLength(4);
+    expect(chamadas[1]).toEqual(chamadas[0]);
+    expect(chamadas[2]).toEqual(chamadas[0]);
+    expect(chamadas[3][0]).toBe("/reproducao/lactacoes/lb/encerramento");
+  });
+
+  it("atualiza a folha e desmarca as secagens confirmadas ao sair pelo histórico", async () => {
+    grupo();
+    vi.mocked(reqV4).mockResolvedValueOnce(reciboSecagem("a"))
+      .mockRejectedValueOnce(new RebanhoApiError("Confira o horário", 409));
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem planejada");
+    alterar("456", "Motivo da secagem", "Secagem planejada");
+    fireEvent.click(revisar("secagens", "2 secagens"));
+    await screen.findByText(/1 de 2 secagens salvas/);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect((await screen.findByLabelText("Marcar 123")).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByLabelText("Marcar 456").getAttribute("aria-checked")).toBe("true");
+    expect(obterFolha).toHaveBeenCalledTimes(2);
+    expect(reqV4).toHaveBeenCalledTimes(2);
+  });
+
+  it("repete a secagem com a mesma chave se o recibo omitir o peso solicitado", async () => {
+    grupo();
+    vi.mocked(reqV4).mockResolvedValueOnce(reciboSecagem("a"))
+      .mockResolvedValueOnce(reciboSecagem("a", "Secagem planejada", null, 425));
+    await abrir("Registrar secagem");
+    alterar("123", "Motivo da secagem", "Secagem planejada");
+    alterar("123", "Peso (kg)", "425");
+    fireEvent.click(revisar("secagens", "1 secagem"));
+    await screen.findByText(/Não foi possível confirmar a pesagem vinculada/);
+    expect(reqV4).toHaveBeenCalledTimes(1);
+    fireEvent.click(botao("Tentar novamente"));
+    await screen.findByLabelText("Marcar 123");
+    expect(vi.mocked(reqV4).mock.calls[1]).toEqual(vi.mocked(reqV4).mock.calls[0]);
+  });
+
+  it("rejeita estados contraditórios, litros inválidos e secagem sem lactação", () => {
+    const f = grupo();
+    const [a, , c] = f.animais;
+    expect(() => prepararMedicao(a, "p", { litros: "0", estado: "NAO_ORDENHADO" })).toThrow(/litros/);
+    expect(() => prepararMedicao(a, "p", { litros: "-2" })).toThrow(/litros/);
+    expect(() => prepararMedicao(a, "p", { estado: "MEDIDO" })).toThrow(/litros/);
+    expect(() => prepararSecagem(c, 1, f.dataOperacional, { motivo: "Secagem" })).toThrow(/lactação/);
+    expect(() => prepararSecagem(a, 1, f.dataOperacional, { motivo: "Secagem", pesoKg: "0" })).toThrow(/peso/);
+    expect(() => prepararSecagem(a, 1, f.dataOperacional, { motivo: "Secagem", horario: "24:00" })).toThrow(/horário/);
+  });
 });

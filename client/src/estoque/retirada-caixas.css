@@ -116,3 +116,26 @@
 
   .estoque-ficha-saldo-titulo > .h2 { overflow-wrap: anywhere; }
 }
+
+@media screen and (max-width: 639px) {
+  .produto-ficha.estoque-content > .fin-cabecalho-pagina { flex-wrap: wrap; text-align: center; }
+  .produto-ficha.estoque-content > .fin-cabecalho-pagina .fin-cabecalho-comandos,
+  .produto-ficha.estoque-content .fin-cabecalho-acoes { flex: 1 1 100%; }
+  .produto-ficha.estoque-content .fin-cabecalho-acoes > .produto-ficha-acoes {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .produto-ficha.estoque-content .produto-ficha-acoes :is(button, a, [aria-disabled="true"]) {
+    min-width: 0;
+    inline-size: 100%;
+    justify-content: center;
+    gap: 4px;
+  }
+  .produto-ficha-acoes:not(:has(> :nth-child(4))) .produto-ficha-acao-curta { display: inline; }
+  .estoque-retirada-contador { width: 100%; grid-template-columns: 1fr 2fr 1fr; }
+  .estoque-retirada-saldos { text-align: center; overflow-wrap: anywhere; }
+  .modal-terrano-corpo div:has(> .estoque-retirada-contador) > label { text-align: center; }
+  .modal-terrano-corpo div:has(> .estoque-retirada-contador) > [role="group"] > button { flex: 1 1 0; min-width: 0; }
+}

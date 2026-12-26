@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from "react";
-import { ArrowDownUp, Check, ChevronDown, RotateCcw, X } from "lucide-react";
+import { useEffect, useId, useState, type ComponentProps, type ElementType, type ReactNode } from "react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Check, ChevronDown, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import "./ordenar-consulta.css";
@@ -9,6 +9,36 @@ export type CampoOrdenacao = { chave: string; rotulo: string; tipo: "numero" | "
 export type EstadoOrdenacao = { campo: string; direcao: DirecaoOrdenacao };
 export type ControleOrdenacao = EstadoOrdenacao & { campos: CampoOrdenacao[]; mudar: (v: EstadoOrdenacao) => void; restaurar: () => void };
 export type DefinicaoOrdenacao<T> = CampoOrdenacao & { obter: (item: T) => string | number | null | undefined };
+export type OrdenacaoCabecalho = EstadoOrdenacao & Partial<Pick<ControleOrdenacao, "campos" | "mudar">>;
+
+export function campoOrdenavel(controle: OrdenacaoCabecalho | undefined, campo: string) {
+  return controle?.mudar ? controle.campos?.find(c => c.chave === campo) : undefined;
+}
+
+/** A consulta de origem determina os campos e aplica a ordem a todo o recorte. */
+export function CabecalhoColunaOrdenavel({ campo, controle, children, acoes, as: Celula = "th", ...props }: ComponentProps<"th"> & {
+  campo: string;
+  controle?: OrdenacaoCabecalho;
+  acoes?: ReactNode;
+  as?: ElementType<ComponentProps<"th">>;
+}) {
+  const definicao = campoOrdenavel(controle, campo);
+  const direcao = controle?.campo === campo ? controle.direcao : undefined;
+  const proxima = direcao === "asc" ? "desc" : "asc";
+  const ordenar = () => controle?.mudar?.({ campo, direcao: proxima });
+  const seta = direcao === "asc" ? <ArrowUp size={14} aria-hidden /> : direcao === "desc" ? <ArrowDown size={14} aria-hidden /> : <ArrowDownUp size={14} aria-hidden />;
+  return <Celula scope="col" {...props} aria-label={props["aria-label"] ?? (definicao ? (typeof children === "string" ? children : definicao.rotulo) : undefined)} aria-sort={direcao === "asc" ? "ascending" : direcao === "desc" ? "descending" : undefined}
+    data-ordenavel={!!definicao || undefined}
+    onClick={definicao ? e => {
+      if (e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button, a, input, select, textarea, label, [role='button'], [data-cabecalho-acoes]")) ordenar();
+    } : props.onClick}>
+    <span className="fin-cabecalho-ordem">
+      {definicao ? <button type="button" className="fin-ordenar-coluna" aria-label={`Ordenar por ${definicao.rotulo}: ${rotuloDirecao(definicao.tipo, proxima).toLocaleLowerCase("pt-BR")}`} onClick={e => { e.stopPropagation(); ordenar(); }}>{children}{seta}</button> : <>{children}{direcao && seta}</>}
+      {acoes != null && <span data-cabecalho-acoes>{acoes}</span>}
+    </span>
+  </Celula>;
+}
+
 export function rotuloDirecao(tipo: CampoOrdenacao["tipo"], direcao: DirecaoOrdenacao) {
   return tipo === "texto" ? direcao === "asc" ? "A–Z" : "Z–A" : tipo === "data" ? direcao === "asc" ? "Mais antiga" : "Mais recente" : direcao === "asc" ? "Menor primeiro" : "Maior primeiro";
 }
@@ -18,7 +48,7 @@ export function OrdenarConsulta({ controle }: { controle: ControleOrdenacao }) {
   if (!controle.campos.length) return null;
   const atual = controle.campos.find(c => c.chave === controle.campo);
   const texto = atual ? `${atual.rotulo} · ${rotuloDirecao(atual.tipo, controle.direcao).toLocaleLowerCase("pt-BR")}` : "Ordenar";
-  return <Popover open={aberto} onOpenChange={setAberto}><PopoverTrigger asChild><Button type="button" variant="outline" className="consulta-ordenar" aria-label={`Ordenar: ${texto}`}><ArrowDownUp size={16} aria-hidden />{texto}<ChevronDown size={14} aria-hidden /></Button></PopoverTrigger>
+  return <Popover open={aberto} onOpenChange={setAberto}><PopoverTrigger asChild><Button type="button" variant="outline" className="consulta-ordenar" data-ordenado={atual ? "" : undefined} aria-label={`Ordenar: ${texto}`}><ArrowDownUp size={16} aria-hidden /><span className="consulta-rotulo">{texto}</span><ChevronDown size={14} aria-hidden /></Button></PopoverTrigger>
     <PopoverContent align="end" className="financeiro-colorido ordenar-popover" aria-label="Ordenação da tabela"><div className="ordenar-cabecalho"><h2>Ordenar por</h2><Button variant="ghost" size="icon" aria-label="Fechar ordenação" onClick={() => setAberto(false)}><X size={16} /></Button></div>
       <fieldset className="ordenar-opcoes"><legend className="sr-only">Campo da ordenação</legend>{controle.campos.map(c => <label key={c.chave} data-selecionado={c.chave === controle.campo || undefined}><input type="radio" name={`ordenar-${id}`} value={c.chave} checked={c.chave === controle.campo} onChange={() => controle.mudar({ campo: c.chave, direcao: controle.direcao })} /><span>{c.rotulo}</span>{c.chave === controle.campo && <Check size={16} aria-hidden />}</label>)}</fieldset>
       <fieldset className="ordenar-direcao"><legend>Direção</legend><div>{(["asc", "desc"] as const).map(d => <Button type="button" variant={controle.direcao === d ? "default" : "outline"} aria-pressed={controle.direcao === d} key={d} onClick={() => controle.mudar({ campo: atual?.chave ?? controle.campos[0].chave, direcao: d })}>{rotuloDirecao(atual?.tipo ?? "numero", d)}</Button>)}</div></fieldset>

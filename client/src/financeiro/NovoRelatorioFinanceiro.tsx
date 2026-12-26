@@ -5,6 +5,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { PaginaFinanceira } from "./financeiro-ui";
 import { SecaoFinanceira } from "./SecaoFinanceira";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useTelaPequena } from "./useTelaPequena";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileText, Trash2 } from "lucide-react";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
@@ -116,13 +118,18 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
     cancelarTimer();
     if (pendenteRef.current) void enfileirar();
     await filaRef.current;
-    onVoltar();
+    if (mesmoContexto()) onVoltar();
+  };
+  const descartarNoContexto = () => {
+    if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
+    return descartarRascunhoRelatorioFinanceiro();
   };
   const limpar = async () => {
     setErro(null); cancelarTimer(); pausadoRef.current = true;
     try {
       await filaRef.current;
-      await enfileirarSalvamentoRascunhoRelatorio(descartarRascunhoRelatorioFinanceiro);
+      await enfileirarSalvamentoRascunhoRelatorio(descartarNoContexto);
+      if (!mesmoContexto()) return;
       limparRascunhoRelatorioAtivo();
       const padrao = configuracaoPadrao();
       versaoRef.current = undefined; pendenteRef.current = false; baseRef.current = JSON.stringify(padrao);
@@ -135,10 +142,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
     if (gerando || pausadoRef.current) throw new Error("Aguarde o processamento do relatório antes de excluir o rascunho.");
     cancelarTimer(); pausadoRef.current = true;
     try {
-      await enfileirarSalvamentoRascunhoRelatorio(() => {
-        if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
-        return descartarRascunhoRelatorioFinanceiro();
-      });
+      await enfileirarSalvamentoRascunhoRelatorio(descartarNoContexto);
       pendenteRef.current = false;
     } catch (falha) {
       pausadoRef.current = false;
@@ -159,17 +163,19 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
       // Salva antes de pausar o autosave e só então congela o formulário.
       if (pendenteRef.current) await enfileirar();
       await filaRef.current;
+      if (!mesmoContexto()) throw new Error("O sítio ou a sessão mudou. Reabra o relatório no contexto original.");
       pausadoRef.current = true;
       const relatorio = await gerarRelatorioFinanceiro(configRef.current, versaoRef.current);
+      if (!mesmoContexto()) return;
       limparRascunhoRelatorioAtivo();
       let aviso: string | null = null;
       try { await salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)); }
       catch { aviso = `O relatório “${relatorio.nome}” foi gerado, mas o download não começou. Use “Baixar PDF” no histórico.`; }
-      onGerado(relatorio, aviso);
+      if (mesmoContexto()) onGerado(relatorio, aviso);
     } catch (falha) {
       // A falha não consome o rascunho: volta a salvar o que está na tela.
       pausadoRef.current = false; setGerando(false); setErro(mensagem(falha));
-      if (pendenteRef.current) void enfileirar();
+      if (pendenteRef.current && mesmoContexto()) void enfileirar();
     }
   };
 
@@ -185,6 +191,8 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
   const parceiros = useMemo<OpcaoValor[]>(() => [[SEM_VINCULO, "Sem parceiro"], ...cadastros.parceiros.map((p): OpcaoValor => [p.id, `${p.nome}${p.ativo ? "" : " (inativo)"}`])], [cadastros.parceiros]);
   const resumo = resumoConfiguracao(config, { grupos: gruposCadastrados ?? [], categorias: cadastros.categorias, centrosCusto: cadastros.centrosCusto, parceiros: cadastros.parceiros,
     tipos: filtroIndisponivel ? { ...TIPO_OPERACAO, FOLHA_SALARIAL: "Filtro indisponível" } : TIPO_OPERACAO });
+  const telaEstreita = useTelaPequena(385);
+  const quantidadeFiltros = config.tipos.length + config.status.length + config.centroCustoIds.length + config.parceiroIds.length + config.categoriaIds.length + config.grupoIds.length;
   const bloqueio = filtroIndisponivel ? "Remova o filtro indisponível para gerar o relatório." : !config.nome.trim() ? "Informe um nome para o relatório." : problemaPeriodo;
   // Fazenda de um sítio não vê a camada; na visão consolidada o servidor emite para a principal.
   const ativas = propriedades.filter((p) => p.ativo);
@@ -201,7 +209,12 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
         <ErrorBox erro={erroRascunho} />
         <section className="grid gap-3">
           <h3 className={TITULO_SECAO}>Identificação</h3>
-          <label className="block text-sm font-medium">Nome do relatório *<Input aria-label="Nome do relatório" maxLength={120} className={CAMPO} value={config.nome} onChange={(e) => alterar("nome", e.target.value)} /></label>
+          <label className="block text-sm font-medium">Nome do relatório *
+            {telaEstreita
+              ? <Textarea aria-label="Nome do relatório" rows={2} maxLength={120} className={CAMPO} value={config.nome}
+                  onChange={e => alterar("nome", e.target.value.replace(/[\r\n]+/g, " "))} />
+              : <Input aria-label="Nome do relatório" maxLength={120} className={CAMPO} value={config.nome} onChange={e => alterar("nome", e.target.value)} />}
+          </label>
         </section>
 
         <section className="grid gap-3 border-t border-border pt-4">
@@ -220,7 +233,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
           </label>)}</RadioGroup>
         </fieldset>
 
-        <SecaoFinanceira titulo="Filtros avançados" detalhe={`${config.tipos.length + config.status.length + config.centroCustoIds.length + config.parceiroIds.length + config.categoriaIds.length + config.grupoIds.length} selecionados`}>
+        <SecaoFinanceira titulo="Filtros avançados" detalhe={`${quantidadeFiltros} ${quantidadeFiltros === 1 ? "selecionado" : "selecionados"}`}>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <MultiSelect label="Tipos de operação" placeholder="Todos os tipos" options={opcoesMultiSelect(tipos)} value={tiposVisiveis}
@@ -228,7 +241,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
             {filtroIndisponivel && <Button secondary onClick={() => alterar("tipos", tiposVisiveis)}>Remover filtro indisponível</Button>}
           </div>
           <MultiSelect label="Situação da operação" placeholder="Todas as situações" ajuda="O filtro vale para operações e itens; o caixa inclui todo movimento." options={opcoesMultiSelect(STATUS_RELATORIO)} value={config.status} onValueChange={(value) => alterar("status", value)} />
-          <MultiSelect label="Centro de custo" placeholder="Todos os centros de custo" options={opcoesMultiSelect(centros)} value={config.centroCustoIds} onValueChange={(value) => alterar("centroCustoIds", value)} />
+          <MultiSelect label="Centro de custo" placeholder={telaEstreita ? "Todos os centros" : "Todos os centros de custo"} options={opcoesMultiSelect(centros)} value={config.centroCustoIds} onValueChange={(value) => alterar("centroCustoIds", value)} />
           <MultiSelect label="Parceiro" placeholder="Todos os parceiros" options={opcoesMultiSelect(parceiros)} value={config.parceiroIds} onValueChange={(value) => alterar("parceiroIds", value)} />
           <MultiSelect label="Categoria dos itens" placeholder="Todas as categorias" ajuda="Sem seleção, inclui todas as categorias. Categoria e grupo de categorias valem por item: numa compra com itens de categorias diferentes, entra só a parte de cada item que corresponde ao filtro." options={opcoesMultiSelect(categorias)} value={config.categoriaIds} onValueChange={(value) => alterar("categoriaIds", value)} />
           <MultiSelect label="Grupos de categorias" placeholder="Todos os grupos" options={opcoesMultiSelect(grupos)} value={config.grupoIds} onValueChange={(value) => alterar("grupoIds", value)} />

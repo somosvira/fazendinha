@@ -7,7 +7,7 @@ import { TabelaFinanceira } from "./financeiro-ui";
 import type { Operacao, ParceiroBase } from "./novo-api";
 import * as permissoes from "./permissoes";
 vi.mock("./permissoes", () => ({ bloquearAlteracaoAnimal: () => false, podeVerValoresFinanceiros: vi.fn().mockReturnValue(true) }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const parceiro: ParceiroBase = { id: "parceiro-1", nome: "Cooperativa", tipo: "FORNECEDOR", documento: "11222333000181", telefone: "(31) 99999-9999", email: "contato@example.test", ativo: true };
 const operacao: Operacao = {
   id: "operacao-1", numero: 1, tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", data: "2026-10-01", descricao: "Compra de ração", valorTotal: "200.00", parceiro,
@@ -26,6 +26,17 @@ function montar() {
   return abrir;
 }
 describe("contexto da operação", () => {
+  it("no celular mostra o parceiro sem prender o cadastro ao espaço da linha", () => {
+    vi.stubGlobal("innerWidth", 320);
+    const abrir = montar();
+    fireEvent.click(screen.getByRole("button", { name: "Informações de Cooperativa" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Cooperativa" }));
+    expect(dialogo.getByRole("link", { name: "Ver cadastro do parceiro" }).getAttribute("href")).toContain("parceiro=parceiro-1");
+    fireEvent.click(dialogo.getByRole("button", { name: /Fechar/i }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(abrir).not.toHaveBeenCalled();
+  });
+
   it("abre o parceiro sem abrir a linha e aponta para o cadastro exato", () => {
     const abrir = montar();
     fireEvent.click(screen.getAllByRole("button", { name: "Informações de Cooperativa" })[0]);

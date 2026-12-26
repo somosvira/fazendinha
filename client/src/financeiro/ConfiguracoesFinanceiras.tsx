@@ -42,6 +42,15 @@ type Confirmacao =
   | { tipo: "centro"; item: CentroCusto }
   | null;
 
+const novosCadastros: Record<Exclude<Aba, "modo">, { entidade: EntidadePainel; rotulo: string }> = {
+  contas: { entidade: "conta", rotulo: "Nova conta" },
+  parceiros: { entidade: "parceiro", rotulo: "Novo parceiro" },
+  produtos: { entidade: "produto", rotulo: "Novo produto" },
+  categorias: { entidade: "categoria", rotulo: "Nova categoria" },
+  grupos: { entidade: "grupo", rotulo: "Novo grupo" },
+  centros: { entidade: "centro", rotulo: "Novo centro de custo" },
+};
+
 const colunasContas = (editar: (c: Conta) => void, alternar: (c: Conta) => void): ColunaTabela<Conta>[] => [
   { chave: "conta", titulo: "Conta", larguraMinima: 210, principal: true, celula: (c) => <strong className="break-words">{c.nome}</strong> },
   { chave: "tipo", titulo: "Tipo", larguraMinima: 110, celula: (c) => <span className="whitespace-nowrap">{TIPO_CONTA[c.tipo] ?? c.tipo}</span> },
@@ -243,17 +252,17 @@ export function ConfiguracoesFinanceiras({ centralFinanceira = true, abaInicial 
     const categoriaOk = !filtroCategoriaProduto || (produto.categoriaId ?? produto.categoria?.id) === filtroCategoriaProduto;
     return fornecedorOk && centroOk && usoOk && categoriaOk;
   });
-  const acao = aba === "modo" ? undefined : aba === "categorias"
-    ? <Button disabled={processando} onClick={() => abrirNovo("categoria")}><Plus size={16} /> Nova categoria</Button>
-    : aba === "grupos" ? <Button disabled={processando} onClick={() => abrirNovo("grupo")}><Plus size={16} /> Novo grupo</Button>
-    : <Button disabled={processando} onClick={() => abrirNovo(aba === "contas" ? "conta" : aba === "parceiros" ? "parceiro" : aba === "produtos" ? "produto" : "centro")}><Plus size={16} /> {aba === "contas" ? "Nova conta" : aba === "parceiros" ? "Novo parceiro" : aba === "produtos" ? "Novo produto" : "Novo centro de custo"}</Button>;
+  const cadastro = aba === "modo" ? null : novosCadastros[aba];
+  const acao = cadastro && <Button className="fin-acao-criar" aria-label={cadastro.rotulo} disabled={processando} onClick={() => abrirNovo(cadastro.entidade)}>
+    <Plus size={16} aria-hidden /><span className="max-sm:hidden">{cadastro.rotulo}</span>
+  </Button>;
 
   const exibirConfirmacao = !!confirmando && (confirmando.tipo !== "conta" || config.contas.some(conta => conta.id === confirmando.item.id));
   return <PaginaFinanceira colorida><div className="financeiro-configuracoes">
     <nav className="pec-config-caminho" aria-label="Configurações financeiras">
       {centralFinanceira && <><LinkCadastro href="/configuracoes">Configurações</LinkCadastro><ChevronRight size={14} aria-hidden /></>}
       <LinkCadastro href={centralFinanceira ? CONFIG_FINANCEIRO : "/financeiro/configuracoes"}>Financeiro</LinkCadastro>
-      <ChevronRight size={14} aria-hidden /><span>{paginasConfiguracao[aba]}</span>
+      <ChevronRight size={14} aria-hidden className="max-sm:hidden" /><span className="max-sm:hidden">{paginasConfiguracao[aba]}</span>
     </nav>
     <PageHeader titulo={paginasConfiguracao[aba]} acao={podeEditar ? acao : undefined} />
     <ErrorBox erro={erro} />

@@ -125,3 +125,65 @@
 .dashboard-financeiro .dashboard-calendario .agenda-mensal-grade th { font-size: 12px; padding: 6px; }
 .dashboard-financeiro .dashboard-calendario time { font-size: 12px; }
 .dashboard-financeiro .dashboard-calendario .agenda-mensal-grade td { height: 56px; padding: 4px; }
+
+@media screen and (max-width: 767px) {
+  .agenda-compromissos .agenda-mensal-cabecalho {
+    display: grid;
+    grid-template-columns: 44px 44px minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 4px 10px 8px;
+  }
+  .agenda-compromissos .agenda-mensal-cabecalho h3 {
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    font-size: clamp(15px,4.6vw,18px);
+  }
+  .agenda-compromissos .agenda-mensal-cabecalho button { min-height: 44px; min-width: 44px; padding-inline: 8px; }
+  .agenda-compromissos .agenda-mensal-legenda { justify-content: space-evenly; padding-block: 8px; }
+  .dashboard-calendario .agenda-compromissos .agenda-mensal-lista { max-height: none; }
+  .agenda-compromissos .agenda-mensal-lista .agenda-mensal-evento { align-items: baseline; }
+  .dashboard-calendario .agenda-compromissos .agenda-mensal-lista .agenda-mensal-evento { padding: 7px 8px; font-size: 14px; min-height: 44px; }
+}
+@media screen and (max-width: 639px) {
+  .dashboard-financeiro { --espaco-secoes: 10px; }
+  :root .dashboard-financeiro .dashboard-indicadores { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .dashboard-financeiro .dashboard-indicador { padding: 9px 5px; gap: 4px; text-align: center; }
+  .dashboard-financeiro .dashboard-indicador > div { justify-content: center; gap: 4px; }
+  .dashboard-financeiro .dashboard-indicadores button .dashboard-indicador > div { padding-inline: 0; }
+  .dashboard-financeiro .dashboard-indicador > div > svg:last-child { display: none; }
+  .dashboard-financeiro .dashboard-indicador > strong { white-space: normal; overflow-wrap: anywhere; }
+  .dashboard-financeiro .dashboard-indicador > p { line-height: 1.2; overflow-wrap: anywhere; }
+  .dashboard-financeiro .dashboard-secoes > [role="tablist"] [role="tab"] { min-height: 44px; }
+  .dashboard-compromissos > h2 { justify-content: center; padding: 10px 10px 0; }
+  .dashboard-agenda .fin-cabecalho { padding: 8px 10px 0; gap: 6px; }
+  .dashboard-agenda .dashboard-prazos { gap: 4px; }
+  :root .app-main .dashboard-prazos [role="tablist"].abas-pasta {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0,1fr);
+    gap: 2px;
+    mask-image: none;
+    padding: 0;
+    height: auto;
+  }
+  :root .app-main .dashboard-prazos [role="tablist"].abas-pasta > [role="tab"][aria-selected] {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 2px;
+    justify-content: center;
+    font-size: 14px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .dashboard-agenda .dashboard-ver-todos, .dashboard-calendario .fin-cabecalho button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--primary);
+  }
+  .dashboard-agenda .dashboard-ver-todos svg { display: block; width: 20px; height: 20px; }
+  .dashboard-agenda .dashboard-ver-todos span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .dashboard-agenda ul[aria-label] { max-height: none; overflow: visible; }
+  .dashboard-calendario .fin-cabecalho { padding: 4px 10px 0; }
+}
