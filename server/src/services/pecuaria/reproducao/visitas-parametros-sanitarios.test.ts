@@ -96,10 +96,10 @@ it("agenda expõe identidade explícita da etapa e programação sem inferir agr
   mocks.tx.programacaoIatf.findMany.mockResolvedValueOnce([{id:programacaoId,protocoloId:uid(34),propriedadeId:2,nome:"Turma novembro"}]);
   mocks.tx.participanteIatf.findMany.mockResolvedValueOnce([{id:participacaoId,programacaoId,animalId}]);
   mocks.tx.tarefaIatf.findMany.mockResolvedValueOnce([{id:tarefaId,participanteId:participacaoId,previstaEm:new Date("2026-02-01"),precisaoTemporal:"DIA",previsaoPendente:false}]);
-  mocks.tx.tarefaProtocolo.findMany.mockResolvedValueOnce([tarefa()]).mockResolvedValueOnce([{id:tarefaId,etapaId,execucaoId:participacaoId,etapa:{nome:"Aplicação",ordem:1,protocoloId:uid(34),momento:{id:momentoId,nome:"D0"}}}]);
+  mocks.tx.tarefaProtocolo.findMany.mockResolvedValueOnce([tarefa()]).mockResolvedValueOnce([{id:tarefaId,etapaId,execucaoId:participacaoId,etapa:{nome:"Aplicação",ordem:1,protocoloId:uid(34),protocolo:{nome:"J-Synch"},diaRelativo:0,unidadeIntervalo:"DIAS",momento:{id:momentoId,nome:"D0"}}}]);
   mocks.tx.etapaProtocolo.groupBy.mockResolvedValueOnce([{protocoloId:uid(34),_min:{ordem:1},_max:{ordem:3}}]);
   const r=await sugestoesVisita(2,"2026-02-01");
-  expect(r.retornos.find(r=>r.origem==="TAREFA_IATF")).toMatchObject({origemId:tarefaId,animalId,programacaoId,programacaoNome:"Turma novembro",etapaId,etapaNome:"Aplicação",etapaPosicao:"INICIO",momentoId,momentoNome:"D0",participacaoId});
+  expect(r.retornos.find(r=>r.origem==="TAREFA_IATF")).toMatchObject({origemId:tarefaId,animalId,programacaoId,programacaoNome:"Turma novembro",etapaId,etapaNome:"Aplicação",protocoloNome:"J-Synch",diaRelativo:0,unidadeIntervalo:"DIAS",etapaPosicao:"INICIO",momentoId,momentoNome:"D0",participacaoId});
   expect(mocks.tx.tarefaProtocolo.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:{id:{in:[tarefaId]}}}));
 });
 
@@ -109,8 +109,8 @@ it("agenda marca a última etapa do protocolo como fim e as do meio como meio", 
   mocks.tx.participanteIatf.findMany.mockResolvedValueOnce([{id:participacaoId,programacaoId,animalId}]);
   mocks.tx.tarefaIatf.findMany.mockResolvedValueOnce([{id:tarefaId,participanteId:participacaoId,previstaEm:new Date("2026-02-05"),precisaoTemporal:"DIA",previsaoPendente:false},{id:outraTarefa,participanteId:participacaoId,previstaEm:new Date("2026-02-09"),precisaoTemporal:"DIA",previsaoPendente:false}]);
   mocks.tx.tarefaProtocolo.findMany.mockResolvedValueOnce([tarefa()]).mockResolvedValueOnce([
-    {id:tarefaId,etapaId:uid(42),execucaoId:participacaoId,etapa:{nome:"D7 · Prostaglandina",ordem:2,protocoloId,momento:null}},
-    {id:outraTarefa,etapaId:uid(43),execucaoId:participacaoId,etapa:{nome:"D9 · IATF",ordem:3,protocoloId,momento:null}},
+    {id:tarefaId,etapaId:uid(42),execucaoId:participacaoId,etapa:{nome:"D7 · Prostaglandina",ordem:2,protocoloId,protocolo:{nome:"J-Synch"},diaRelativo:7,unidadeIntervalo:"DIAS",momento:null}},
+    {id:outraTarefa,etapaId:uid(43),execucaoId:participacaoId,etapa:{nome:"D9 · IATF",ordem:3,protocoloId,protocolo:{nome:"J-Synch"},diaRelativo:9,unidadeIntervalo:"DIAS",momento:null}},
   ]);
   mocks.tx.etapaProtocolo.groupBy.mockResolvedValueOnce([{protocoloId,_min:{ordem:1},_max:{ordem:3}}]);
   const r=await sugestoesVisita(2,"2026-02-01");

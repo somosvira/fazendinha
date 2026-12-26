@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { abrirFiltrosConsulta } from "../../../lib/controles.fixture";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PartosPosParto } from "./PartosPosParto";
 import { reqV4 } from "./api";
@@ -68,4 +68,41 @@ it("distingue busca vazia de período sem partos e conserva datas ao limpar", as
   expect(screen.getAllByText("Recente")[0]).toBeTruthy();
   expect(window.location.search).not.toContain("partosBusca");
   expect(vi.mocked(reqV4).mock.calls.every(([,body])=>body===undefined)).toBe(true);
+});
+
+it("ordena todas as linhas filtradas antes da paginação, reinicia a página e conserva o padrão", async () => {
+  window.history.replaceState(null, "", "/pecuaria/reproducao?rotina=partos&partosPagina=2");
+  const partos = Array.from({ length: 22 }, (_, i) => ({
+    ...parto(`M${i + 1}`, `2026-09-${String(i + 1).padStart(2, "0")}`),
+    sitio: i < 2 ? "Sítio A" : "Sítio B",
+    desfecho: i === 0 ? "ABORTO" : "NASCIMENTO",
+    retencaoPlacenta: i === 0 ? true : i === 1 ? false : null,
+  }));
+  vi.mocked(reqV4).mockResolvedValue({ ...snapshot, propriedadeId: null, partos, totalPartos: partos.length });
+  render(<PartosPosParto propriedadeId={null}/>);
+  const tabela = within(await screen.findByRole("table", { name: "Partos realizados" }));
+  const linhas = () => tabela.getAllByRole("row").slice(1).map(l => within(l).getByRole("link", { name: /M\d+/ }).textContent);
+  expect(linhas()).toEqual(["M2", "M1"]);
+  expect(tabela.getByRole("columnheader", { name: "Data do parto" }).getAttribute("aria-sort")).toBe("descending");
+
+  fireEvent.click(tabela.getByRole("button", { name: /^Ordenar por Matriz/ }));
+  expect(linhas()).toEqual(Array.from({ length: 20 }, (_, i) => `M${i + 1}`));
+  expect(new URLSearchParams(window.location.search).get("partosPagina")).toBeNull();
+  expect(new URLSearchParams(window.location.search).get("partosOrdemCampo")).toBe("matriz");
+  fireEvent.click(tabela.getByRole("button", { name: /^Ordenar por Matriz/ }));
+  expect(linhas()[0]).toBe("M22");
+
+  for (const campo of ["Sítio", "Desfecho", "Crias", "Retenção de placenta"]) {
+    expect(tabela.getByRole("button", { name: new RegExp(`^Ordenar por ${campo}`) })).toBeTruthy();
+  }
+  fireEvent.click(tabela.getByRole("button", { name: /^Ordenar por Retenção de placenta/ }));
+  expect(linhas().slice(0, 2)).toEqual(["M2", "M1"]);
+  fireEvent.click(tabela.getByRole("button", { name: /^Ordenar por Retenção de placenta/ }));
+  expect(linhas().slice(0, 2)).toEqual(["M1", "M2"]);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Ordenar: / }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar padrão" }));
+  expect(linhas()[0]).toBe("M22");
+  expect(tabela.getByRole("columnheader", { name: "Data do parto" }).getAttribute("aria-sort")).toBe("descending");
+  expect(new URLSearchParams(window.location.search).get("partosOrdemCampo")).toBeNull();
 });

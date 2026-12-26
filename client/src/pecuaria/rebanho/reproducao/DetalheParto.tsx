@@ -13,6 +13,8 @@ import { DatePicker } from "../../../components/DatePicker";
 import { Input } from "../../../components/ui/input";
 import { nomeExame } from "../sanidade/nomeExame";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
+import { OrdenarConsulta, ordenarColecao, type ControleOrdenacao, type DefinicaoOrdenacao, type EstadoOrdenacao } from "@/financeiro/OrdenarConsulta";
+import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { Button } from "../../../components/ui/button";
 import { IdentificacaoReproducao, LinkReproducao } from "./ConsultaReproducaoUI";
 import { useEffect, useRef, useState } from "react";
@@ -140,20 +142,29 @@ function Lista<T extends { id: string }>({
   itens,
   colunas,
   rotulo,
+  camposOrdenacao,
 }: {
   itens: T[];
   colunas: ColunaTabela<T>[];
   rotulo: string;
+  camposOrdenacao: DefinicaoOrdenacao<T>[];
 }) {
   const [pagina, setPagina] = useState(1);
+  const [ordem, setOrdem] = useState<EstadoOrdenacao>({ campo: "", direcao: "asc" });
+  const mudar = (v: EstadoOrdenacao) => { setOrdem(v); setPagina(1); };
+  const controle: ControleOrdenacao = { ...ordem, campos: camposOrdenacao, mudar, restaurar: () => mudar({ campo: "", direcao: "asc" }) };
+  const ordenados = ordenarColecao(itens, camposOrdenacao, ordem);
+  const telaPequena = useTelaPequena(639);
   const total = Math.max(1, Math.ceil(itens.length / 10)),
     atual = Math.min(pagina, total);
   return (
     <>
+      {telaPequena && itens.length > 1 && <div className="mb-2"><OrdenarConsulta controle={controle} /></div>}
       <ConsultaOperacional
         icone={ICONES_TABELA.cria}
         rotulo={rotulo}
-        itens={itens.slice((atual - 1) * 10, atual * 10)}
+        ordenacao={controle}
+        itens={ordenados.slice((atual - 1) * 10, atual * 10)}
         chaveDe={(x) => x.id}
         colunas={colunas}
       />
@@ -360,6 +371,11 @@ export function DetalheParto({
         <Lista
           rotulo="Pesos do parto"
           itens={pesos}
+          camposOrdenacao={[
+            { chave: "sujeito", rotulo: "Animal", tipo: "texto", obter: w => w.sujeito },
+            { chave: "data", rotulo: "Data", tipo: "data", obter: w => w.data },
+            { chave: "peso", rotulo: "Peso", tipo: "numero", obter: w => w.pesoKg },
+          ]}
           colunas={[
             {
               chave: "sujeito",
@@ -384,6 +400,11 @@ export function DetalheParto({
         <Lista
           rotulo="Escores da matriz"
           itens={escores}
+          camposOrdenacao={[
+            { chave: "data", rotulo: "Data", tipo: "data", obter: e => e.data },
+            { chave: "campo", rotulo: "Informação", tipo: "texto", obter: e => e.campo },
+            { chave: "responsavel", rotulo: "Responsável", tipo: "texto", obter: e => e.responsavel },
+          ]}
           colunas={[
             {
               chave: "data",
@@ -408,6 +429,11 @@ export function DetalheParto({
         <Lista
           rotulo="Fornecimentos de colostro"
           itens={colostro}
+          camposOrdenacao={[
+            { chave: "cria", rotulo: "Cria", tipo: "texto", obter: f => f.cria },
+            { chave: "quantidade", rotulo: "Quantidade", tipo: "numero", obter: f => f.quantidadeLitros },
+            { chave: "forma", rotulo: "Forma", tipo: "texto", obter: f => f.forma == null ? null : texto(f.forma) },
+          ]}
           colunas={[
             {
               chave: "cria",
@@ -482,6 +508,12 @@ export function DetalheParto({
         <Lista
           rotulo="Avaliações vinculadas ao parto"
           itens={p.acompanhamentos ?? []}
+          camposOrdenacao={[
+            { chave: "data", rotulo: "Data", tipo: "data", obter: e => e.data },
+            { chave: "tipo", rotulo: "Avaliação", tipo: "texto", obter: e => nomeExame(e.tipoExameId, e.tipo) },
+            { chave: "realizacao", rotulo: "Realização", tipo: "texto", obter: e => texto(e.realizacao) },
+            { chave: "status", rotulo: "Situação", tipo: "texto", obter: e => texto(e.status) },
+          ]}
           colunas={[
             {
               chave: "data",
@@ -512,6 +544,10 @@ export function DetalheParto({
         <Lista
           rotulo="Ocorrências pós-parto"
           itens={p.ocorrenciasRetencaoPlacenta}
+          camposOrdenacao={[
+            { chave: "inicio", rotulo: "Início", tipo: "data", obter: o => o.inicio },
+            { chave: "fim", rotulo: "Fim", tipo: "data", obter: o => o.fim },
+          ]}
           colunas={[
             {
               chave: "inicio",

@@ -16,7 +16,7 @@ vi.mock("../components/SeletorAnimais", () => ({ SeletorAnimais: (props: PropsSe
   seletor.props = props;
   return <button onClick={() => props.onConfirmar([{ id: "a", brinco: "A01", propriedade: { id: 1, nome: "Sítio A" } }, { id: "b", brinco: "A02", propriedade: { id: 1, nome: "Sítio A" } }] as AnimalResumo[])}>Usar animais</button>;
 } }));
-vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, ...props }: { value: string; onChange: (v: string) => void }) => <input {...props} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
+vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, popoverClassName: _popoverClassName, abrirNoCampo: _abrirNoCampo, ...props }: { popoverClassName?: string; abrirNoCampo?: boolean; value: string; onChange: (v: string) => void }) => <input {...props} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
 import { FormRodada } from "./FormRodada";
 import { AgendaRodadas } from "./AgendaRodadas";
 import type { RodadaSanitaria } from "./rodadas-api";

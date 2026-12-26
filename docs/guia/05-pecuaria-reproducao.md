@@ -84,6 +84,52 @@ Ao confirmar um DG positivo com IA vinculada, o sistema soma **283 dias à data 
 
 Na **ficha do animal → Reprodução**, consulte a previsão em **Fase atual** ou em **Gestação**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
 
+### Histórico de movimentações
+
+Em **Reprodução → Histórico**, consulte os eventos mais recentes pela data em que ocorreram. Em um mesmo dia, os lançamentos mais recentes aparecem primeiro. A busca por brinco, nome, evento ou registro vale para todas as páginas do histórico. Em **Filtros**, selecione o período e o tipo de evento. A busca e os filtros da lista de matrizes ficam separados.
+
+Clique no evento para consultar o registro. Quando houver um link no brinco, ele abre a ficha. Após uma transferência, o sítio de origem conserva a identificação da matriz nos eventos que pode consultar. O histórico reúne tentativas, avaliações, partos, situações iniciais, restrições e eventos de gestação. Quando há vínculo comprovado, a confirmação aparece junto do diagnóstico e o encerramento pelo parto aparece junto do parto. Para consultar os ciclos e os atalhos de lançamento, expanda **Ciclos e registros por animal** abaixo das movimentações.
+
+### Parto individual e coletivo
+
+Em **Reprodução → Animais e acompanhamentos**, escolha o sítio e busque por brinco ou nome. Abra **Filtros** para escolher lote, situação reprodutiva e situação produtiva. Ao aplicar, cada critério aparece abaixo da busca. Remova um pelo **×** ou use **Limpar filtros** para retirar todos e manter a busca e a ordenação. A lista inclui animais sem previsão. A coluna **Em protocolo** indica participação em uma programação reprodutiva aberta, inclusive antes do início previsto. Para registrar um único parto, use **Lançar parto** na coluna **Ação**. Para atender várias matrizes, marque os animais e clique em **Parto** na barra que aparece acima da tabela. O cabeçalho marca a página visível. As marcações continuam ao trocar de filtro ou página. Use **Ver grupo** para conferir a seleção. Desmarque a caixa ao lado de uma matriz para retirá-la do grupo.
+
+Para programar o grupo, clique em **Começar protocolo**. A etapa **Animais** aparece destacada com a quantidade selecionada. Preencha a identificação, o modelo e o início previsto. Em **Ir para animais**, confira a lista e ajuste os participantes antes de seguir para os insumos. O botão **Programar protocolo** no topo da página abre uma programação sem seleção inicial.
+
+Clique no cabeçalho **Parto previsto** para ordenar da data mais antiga à mais recente. Clique novamente para inverter a ordem. As matrizes sem previsão ficam no fim nos dois sentidos. A ordenação considera todas as páginas da consulta e mantém a seleção. A planilha segue a ordem exibida em **Ver grupo**, independentemente da ordem em que você marcou as matrizes.
+
+O botão **Parto** da seleção abre a planilha coletiva no lugar da lista, mesmo se você marcar uma única matriz. A seta **Voltar aos animais**, no alto da planilha, preserva a busca, os filtros e as marcações. Se houver alterações, escolha **Continuar editando** ou **Descartar**. Os partos já confirmados permanecem registrados. O atalho **Lançar parto** na linha e a ação de parto na ficha do animal abrem o registro individual em uma janela.
+
+No coletivo, informe a **Data comum**. Para lançar uma exceção, edite a coluna **Data** da matriz. Clique na célula ou pressione **Enter** para abrir o calendário. A coluna **Matriz** permanece fixa ao rolar para o lado. Os atalhos **Crias**, **Parto** e **Pós-parto** levam às respectivas colunas da planilha. Grupos com mais de 12 matrizes têm busca por nome ou brinco e paginação.
+
+Na coluna **Status**, passe o ponteiro sobre o símbolo, toque nele ou use o teclado para ler os detalhes. O traço indica uma linha ainda sem lançamento. O círculo vermelho indica uma pendência a corrigir e a marca verde indica que a linha está pronta.
+
+O triângulo amarelo avisa se já houver parto na data, se houver parto nos 30 dias anteriores, se a data estiver mais de 30 dias antes ou depois da previsão ou se faltar confirmação de gestação. Você pode continuar o lançamento. Se já houver parto no dia, use **Ver parto** para conferir o anterior. Salvar cria um registro separado e mantém a lactação iniciada pelo parto anterior daquele dia.
+
+Para desmarcar uma matriz e tirá-la da planilha, use **Retirar** (×) em **Ações** ou abra a pendência vermelha em **Status** e escolha **Retirar da seleção**. Se já tiver digitado dados nessa linha, confirme a retirada. As demais linhas permanecem como estavam. Registros salvos ou com envio pendente ficam protegidos.
+
+Clique em uma célula para digitar ou escolher uma opção. Use **Tab** para avançar de coluna. Em uma lista, **Enter** abre as opções. Use as setas e confirme com **Enter**. Em um campo de texto, **Enter** desce na mesma coluna. Escolha em **Desfecho do parto** o sexo e a condição da cria ou a opção **Aborto**. Uma cria viva sem brinco recebe identificação provisória.
+
+Na planilha, escolha a quantidade na coluna **Crias**. O valor inicial **1** não inicia um registro. Para gêmeos, escolha **2** e preencha o desfecho na segunda linha que aparece logo abaixo da matriz. As duas crias fazem parte do mesmo parto. É possível informar até 10 crias. Para reduzir a quantidade, confirme a retirada das crias já preenchidas. Em caso de aborto, a quantidade fica desativada. No registro individual, use **+ Cria** para incluir outra cria.
+
+Para copiar e colar, use **Ctrl+C** e **Ctrl+V** ou **⌘C** e **⌘V** no Mac. Para selecionar um bloco, clique na primeira célula, segure **Shift** e clique na última. Ao colar do Excel, comece na célula superior esquerda e use a mesma ordem das colunas da planilha. Escreva as opções como aparecem na lista, por exemplo **Fêmea viva**. Posições vazias no bloco preservam os valores digitados. Os vínculos individuais, como a tentativa e a declaração, continuam associados à matriz.
+
+Se o bloco copiado for maior que a seleção feita com **Shift**, a planilha mantém todas as células como estavam. Amplie a seleção ou clique apenas na primeira célula para colar o bloco inteiro.
+
+Para repetir um valor, selecione a célula preenchida e arraste o quadrado verde do canto inferior direito até a última linha desejada. A área destacada indica os destinos dentro da página atual. Para partos com mais de uma cria, o arraste considera a mesma posição da cria. Confira as pendências de cada matriz antes de salvar. **Desfazer** ou **Ctrl+Z** (**⌘Z** no Mac) restaura a última colagem ou arraste antes da próxima edição, inclusive a troca do responsável comum.
+
+Cada linha iniciada precisa de desfecho e de uma tentativa conferida ou da confirmação **Sem tentativa**, quando disponível. Peso, escore e retenção de placenta podem ficar em branco. Ao informar uma nova pesagem da matriz, preencha também sua data real. Em caso de aborto, explique o ocorrido e informe se inicia lactação.
+
+Confira o vínculo com a gestação ou tentativa e, se houver declaração anterior, concilie as crias já identificadas. Se a data mudar, confira novamente o vínculo. Deixe em branco quem não foi atendida. Use a seta circular **Limpar** para desfazer um desfecho marcado por engano.
+
+Se a lactação anterior ainda estiver aberta, informe a secagem real somente quando souber a data e o motivo. Se não houve período seco, confirme essa condição e informe o motivo. Se a data for desconhecida, deixe o encerramento para conferência. A previsão de secagem não comprova que ela ocorreu.
+
+Clique em **Revisar partos** para conferir as matrizes preenchidas em todas as páginas. As linhas em branco ficam fora do envio. Resolva as pendências indicadas em **Status** e confira os impactos nos protocolos, se houver. A revisão ainda não grava os partos.
+
+Na revisão, clique na identificação de cada matriz para expandir ou recolher os detalhes do parto, das crias e do pós-parto. Em transferência de embrião, confira a receptora, os pais genéticos e o material quando disponíveis. Se houver apenas uma matriz para revisar, os detalhes já aparecem abertos. Para corrigir um dado, use a seta **Voltar à planilha**. Os valores digitados são mantidos.
+
+Confira o total e clique em **Salvar** para confirmar os partos. O parto e a secagem anterior informada são gravados juntos para a mesma matriz. Se houver falha em parte do grupo, os registros confirmados permanecem salvos. **Tentar novamente** repete somente os envios sem confirmação. Corrija os registros recusados e revise-os novamente.
+
 Na lista **Partos previstos** ou na aba **Partos e crias** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
 
 Perda precisa de explicação e pode ter causa desconhecida, suspeita ou confirmada. A autoria do lançamento não significa responsabilidade pela perda. Um negativo depois de positivo exige tratar a perda ou corrigir o diagnóstico; não pode apagar silenciosamente a gestação.

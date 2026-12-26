@@ -1,4 +1,4 @@
-import { conferirPartoDeclaradoDaCompraTx, aplicarLactacaoPartoTx, revisarLactacaoPartoTx, conferirHorasLactacao, conferirIntervaloLactacaoTx, validarAberturaManualTx, lactacaoNoEscopo } from "./lactacao-parto.js";
+import { conferirPartoDeclaradoDaCompraTx, aplicarLactacaoPartoTx, revisarLactacaoPartoTx, conferirHorasLactacao, conferirIntervaloLactacaoTx, validarAberturaManualTx, lactacaoNoEscopo, horarioDaFazenda } from "./lactacao-parto.js";
 import { reconciliarAvisoSecagemAnimalTx } from "./alertas/produtor.js";
 export { conferirIntervaloLactacaoTx } from "./lactacao-parto.js";
 import { idadeEmbriaoValida } from "./previsao-parto.calc.js";
@@ -752,13 +752,45 @@ export function consultarVinculoParto(animalId: string, propriedadeId: number, d
   return transacaoPecuaria(tx => consultarVinculoPartoTx(tx, animalId, propriedadeId, dataIso));
 }
 
+// A consulta e a escrita usam a mesma fotografia do dia. Um novo parto intencional
+// é diferente de um reenvio ou de outro registro que chegou após a consulta.
+async function contextoDaDataPartoTx(tx: Prisma.TransactionClient, animalId: string, propriedadeId: number, data: Date) {
+  const existentes = await tx.partoAnimal.findMany({
+    where: { animalId, data, status: "VALIDO" },
+    select: { id: true, versao: true, propriedadeId: true, gestacaoId: true, LactacaoAnimal: { select: { inicio: true } } },
+    orderBy: [{ criadoEm: "desc" }, { id: "asc" }],
+  });
+  if (existentes.some(p => p.propriedadeId !== propriedadeId))
+    erro("Confira o sítio da matriz na data do parto.", "propriedadeId");
+  if (
+    await tx.tentativaReprodutiva.count({
+      where: { animalId, status: "VALIDO", data: { gt: data } },
+    })
+  )
+    erro(
+      "Parto anterior a tentativa já registrada: revise os ciclos antes",
+      "data",
+    );
+  const partosNaData = existentes.map(p => ({
+    id: p.id, versao: p.versao, comLactacao: p.LactacaoAnimal?.inicio.getTime() === data.getTime(),
+  }));
+  const gestacoesEncerradas = existentes.flatMap(p => p.gestacaoId ? [p.gestacaoId] : []);
+  return { partosNaData, gestacoesEncerradas, manterLactacao: partosNaData.some(p => p.comLactacao) };
+}
+
 export async function consultarVinculoPartoTx(tx: Prisma.TransactionClient, animalId: string, propriedadeId: number, dataIso: string) {
   const data = dia(dataIso);
   await conferirMatrizTx(tx, animalId, propriedadeId, data);
+  const { partosNaData, gestacoesEncerradas, manterLactacao } = await contextoDaDataPartoTx(tx, animalId, propriedadeId, data);
   const contexto = (await obterContextosAnimaisNaDataTx(tx, [animalId], data)).get(animalId);
-  const gestacao = await gestacaoParaPartoTx(tx, animalId, data);
+  const gestacao = await gestacaoParaPartoTx(tx, animalId, data, gestacoesEncerradas);
   const candidatas = await tentativasCompativeisPartoTx(tx, animalId, propriedadeId, data, gestacao);
+  const lactacao = manterLactacao ? null : await tx.lactacaoAnimal.findFirst({ where: { animalId, encerradaEm: null },
+    select: { id: true, versao: true, inicio: true, inicioHorario: true } });
   return {
+    partosNaData,
+    ultimoPartoEm: contexto?.ultimoParto?.propriedadeId === propriedadeId ? contexto.ultimoParto.data : null,
+    lactacaoAnterior: lactacao && { ...lactacao, inicio: lactacao.inicio.toISOString().slice(0, 10) },
     situacao: contexto?.situacaoReprodutiva ?? "DESCONHECIDA",
     gestacao: gestacao && { id: gestacao.id, tentativaId: gestacao.tentativaId,
       previsaoParto: previsaoNaData(gestacao, dataIso) },
@@ -767,11 +799,13 @@ export async function consultarVinculoPartoTx(tx: Prisma.TransactionClient, anim
   };
 }
 
-async function gestacaoParaPartoTx(tx: Prisma.TransactionClient, animalId: string, data: Date) {
+async function gestacaoParaPartoTx(tx: Prisma.TransactionClient, animalId: string, data: Date, gestacoesEncerradas: string[]) {
   const gestacao = await tx.gestacaoAnimal.findFirst({
     where: { animalId, status: "VALIDO", confirmadaEm: { lte: data }, OR: [{ encerradaEm: null }, { encerradaEm: { gte: data } }] },
     select: { id: true, tentativaId: true, confirmadaEm: true, previsaoParto: true, encerradaEm: true, HistoricoPrevisaoParto: historicoTemporal },
   });
+  // A gestação encerrada por um dos partos já vistos não pode ser vinculada de novo.
+  if (gestacao?.encerradaEm?.getTime() === data.getTime() && gestacoesEncerradas.includes(gestacao.id)) return null;
   if (gestacao?.encerradaEm)
     erro("A gestação dessa data já tem encerramento registrado. Confira o histórico antes de registrar o parto.", "data");
   return gestacao;
@@ -820,22 +854,15 @@ export async function criarPartoTx(
     );
   if (["NORMAL", "DISTOCICO", "NASCIMENTO"].includes(detalhes.tipo) && !input.crias.length)
     erro("Informe as crias deste parto", "crias");
-  if (
-    await tx.partoAnimal.count({
-      where: { animalId: input.animalId, data, status: "VALIDO" },
-    })
-  )
-    erro("Já existe parto válido nesta data", "data");
-  if (
-    await tx.tentativaReprodutiva.count({
-      where: { animalId: input.animalId, status: "VALIDO", data: { gt: data } },
-    })
-  )
-    erro(
-      "Parto anterior a tentativa já registrada: revise os ciclos antes",
-      "data",
-    );
-  const gestacao = await gestacaoParaPartoTx(tx, input.animalId, data);
+  const { partosNaData, gestacoesEncerradas, manterLactacao } =
+    await contextoDaDataPartoTx(tx, input.animalId, input.propriedadeId, data);
+  const conferidos = input.partosConferidosNaData ?? [];
+  if (conferidos.length !== partosNaData.length || partosNaData.some((p, i) =>
+    p.id !== conferidos[i].id || p.versao !== conferidos[i].versao || p.comLactacao !== conferidos[i].comLactacao))
+    throw new RebanhoError("CONFLITO", "Os partos desta data mudaram. Confira a matriz antes de salvar novamente.", "partosConferidosNaData");
+  if (manterLactacao && input.lactacaoAnterior)
+    erro("Já há uma lactação vinculada ao parto desta data. Registre a secagem separadamente.", "lactacaoAnterior");
+  const gestacao = await gestacaoParaPartoTx(tx, input.animalId, data, gestacoesEncerradas);
   if (input.previsaoPartoConferida !== undefined) {
     const vigente = gestacao && previsaoNaData(gestacao, input.data);
     if ((vigente?.toISOString().slice(0, 10) ?? null) !== input.previsaoPartoConferida)
@@ -944,6 +971,25 @@ export async function criarPartoTx(
       })
     )
       erro("Brinco de cria já está em uso neste sítio", "crias");
+  // O parto e a decisão sobre a lactação anterior compartilham a trava e a transação.
+  const lactacaoAnterior = input.lactacaoAnterior;
+  if (!manterLactacao && lactacaoAnterior === null && await tx.lactacaoAnimal.count({ where: { animalId: input.animalId, encerradaEm: null } }))
+    throw new RebanhoError("CONFLITO", "Uma lactação foi aberta desde a conferência; atualize os dados", "lactacaoAnterior");
+  if (lactacaoAnterior) {
+    const atual = await tx.lactacaoAnimal.findFirst({ where: { id: lactacaoAnterior.id, animalId: input.animalId, encerradaEm: null },
+      select: { versao: true, inicio: true } });
+    if (!atual || atual.versao !== lactacaoAnterior.versaoEsperada)
+      throw new RebanhoError("CONFLITO", "A lactação anterior mudou ou não pertence à matriz; confira novamente", "lactacaoAnterior");
+    if (atual.inicio > data) erro("A lactação anterior começa depois da data do parto", "lactacaoAnterior");
+    if (lactacaoAnterior.decisao === "SECAGEM_REAL") {
+      const horaParto = horarioDaFazenda(detalhes.ocorridoEm);
+      if (lactacaoAnterior.data > input.data || (lactacaoAnterior.data === input.data &&
+        (!lactacaoAnterior.horario || !horaParto || lactacaoAnterior.horario >= horaParto)))
+        erro("A secagem deve anteceder o parto. Na mesma data, informe os dois horários em ordem cronológica", "lactacaoAnterior.data");
+      await encerrarLactacaoTx(tx, lactacaoAnterior.id, lactacaoAnterior.propriedadeId ?? input.propriedadeId,
+        lactacaoAnterior.data, lactacaoAnterior.motivo, usuarioId, { horario: lactacaoAnterior.horario });
+    }
+  }
   // O adaptador pg serializa o instante UTC sem sufixo de fuso. Garanta que o
   // PostgreSQL o interprete em UTC, inclusive perto da meia-noite da fazenda.
   if (detalhes.ocorridoEm) await tx.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
@@ -1094,7 +1140,10 @@ export async function criarPartoTx(
       where: { id: gestacao.id },
       data: { encerradaEm: data, tipoEncerramento: "PARTO", motivoEncerramento: `PARTO_${detalhes.tipo}` },
     });
-  await aplicarLactacaoPartoTx(tx, parto, input.propriedadeId, input.iniciarLactacao, usuarioId);
+  if (!manterLactacao) {
+    await aplicarLactacaoPartoTx(tx, parto, input.propriedadeId, input.iniciarLactacao, usuarioId,
+      lactacaoAnterior?.decisao === "SEM_PERIODO_SECO" ? lactacaoAnterior.motivo : undefined);
+  }
   await aplicarRetencaoPartoTx(tx, parto, input, usuarioId);
   await aplicarPesoPartoTx(tx, parto, input.pesoMatriz, usuarioId);
   await aplicarEscorePartoTx(tx, parto, input.escoreMatriz?.acao === "REGISTRAR" && input.escoreMatriz.escalaMin === undefined ? { ...input.escoreMatriz, data: parto.data.toISOString().slice(0, 10) } : input.escoreMatriz, usuarioId);
@@ -1106,7 +1155,8 @@ export async function criarPartoTx(
     propriedadeId: input.propriedadeId,
     acao: "REGISTRO",
     usuarioId,
-    depois: { parto, crias },
+    depois: { parto, crias, ...(lactacaoAnterior ? { lactacaoAnterior } : {}),
+      ...(partosNaData.length ? { partosConferidosNaData: partosNaData } : {}) },
   });
   return lerPartoTx(tx, parto.id);
 }
@@ -1579,11 +1629,20 @@ export async function painelReproducao(
       orderBy: { inicio: "desc" },
     }),
   ]);
-  const identidadesGestacoes = await prisma.animal.findMany({
-    where: { id: { in: [...new Set(gestacoes.map((g) => g.animalId))] } },
+  // A matriz transferida continua identificável pelo fato do sítio de origem.
+  // Não ampliar a população atual nem consultar sua localização de destino.
+  const identidadePorAnimal = new Map(animais.map(({ id, brinco, nome }) => [id, { id, brinco, nome }]));
+  const idsHistoricos = new Set<string>();
+  for (const eventos of [tentativas, avaliacoes, partos, restricoes, gestacoes, situacoesIniciais]) {
+    for (const evento of eventos) {
+      if (!identidadePorAnimal.has(evento.animalId)) idsHistoricos.add(evento.animalId);
+    }
+  }
+  const identidadesHistoricas = idsHistoricos.size ? await prisma.animal.findMany({
+    where: { id: { in: [...idsHistoricos] } },
     select: { id: true, brinco: true, nome: true },
-  });
-  const identidadeGestacaoPorAnimal = new Map(identidadesGestacoes.map((a) => [a.id, a]));
+  }) : [];
+  for (const identidade of identidadesHistoricas) identidadePorAnimal.set(identidade.id, identidade);
   const tentativasNoEscopo = new Set(tentativas.map(t => t.id));
   const tentativaPorGestacao = new Map(gestacoes.map(g => [g.id, g.tentativaId]));
   const contagensDeclaradas = animais.length ? await prisma.partoDeclarado.groupBy({
@@ -1676,6 +1735,7 @@ export async function painelReproducao(
 
   return {
     marcos,
+    identidadesHistoricas,
     animais: animais.map((a) => {
       const estado = estados.get(a.id)!;
       const declarados = declaradosPorAnimal.get(a.id);
@@ -1722,7 +1782,7 @@ export async function painelReproducao(
       gestacoes.filter(g => g.status === "ANULADO").map(g => g.id)) : [],
     gestacoes: gestacoes.map((g) => ({
       ...g,
-      animal: identidadeGestacaoPorAnimal.get(g.animalId),
+      animal: identidadePorAnimal.get(g.animalId),
       historicoPrevisao: historicosPrevisao.filter(
         (h) => h.gestacaoId === g.id,
       ),

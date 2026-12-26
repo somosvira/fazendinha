@@ -350,6 +350,12 @@
   text-align: left;
 }
 .programacao-passo:disabled { color: var(--muted-foreground); }
+.programacao-passos [data-preenchido] .programacao-passo { color: var(--primary); font-weight: 600; }
+.programacao-passos [data-preenchido] span {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+}
 .programacao-passo:not(:disabled):hover { color: var(--primary); }
 .programacao-passo:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: .25rem; }
 .programacao-passos [data-concluido="true"] span { border-color: var(--primary); color: var(--primary); }
@@ -401,6 +407,11 @@
   .programacao-revisao-corpo { overflow: visible; padding: 1rem; }
   .programacao-moldura .programacao-revisao .programacao-acoes { display: flex; flex-direction: row; flex-wrap: wrap; padding: .75rem; }
   .programacao-moldura .programacao-acoes button { flex: 1; min-width: 0; }
+}
+@media (max-width: 410px) {
+  .programacao-moldura .programacao-passos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .programacao-passo { flex-direction: row; justify-content: flex-start; gap: .5rem; text-align: left; }
+  .programacao-passos li span { flex-shrink: 0; }
 }
 .programacao-aptidao { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
 .programacao-avisos-grupo { display: grid; gap: .875rem; }

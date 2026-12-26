@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     etapaProtocolo: { findFirst: vi.fn() },
     tipoExame: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     exameAnimal: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() },
     auditoriaPecuaria: { findMany: vi.fn(), count: vi.fn() },
     $executeRaw: vi.fn(),
   }, auditar: vi.fn(), travar: vi.fn(), conferir: vi.fn(),
@@ -19,10 +20,11 @@ vi.mock("../../../db.js", () => ({ prisma: { ...mocks.tx, $transaction: async (o
 vi.mock("../rebanho/regras.js", async (original) => ({ ...await original<typeof import("../rebanho/regras.js")>(), auditar: mocks.auditar, travarAnimais: mocks.travar }));
 vi.mock("../fatos.js", () => ({ conferirAnimalNoFato: mocks.conferir }));
 
-import { corrigirExame, editarTipoExame, listarTiposExame, obterHistoricoExame, registrarExame } from "./exames.js";
+import { corrigirExame, editarTipoExame, listarTiposExame, obterHistoricoExame, registrarExame, registrarExameColetivo } from "./exames.js";
 import { ocultarCustosDetalhe } from "./detalhes.js";
+import { hashFormatoExame } from "../exames/formato-snapshot.js";
 
-const tipo = { id: "tipo", nome: "Exame", tipoResultado: "NUMERO", unidade: "mg", opcoes: null, ativo: true };
+const tipo = { id: "tipo", nome: "Exame", tipoResultado: "NUMERO", unidade: "mg", opcoes: null, campos: null, versaoFormato: 1, ativo: true };
 const coleta = { animalId: "animal", propriedadeId: 2, tipoExameId: tipo.id, data: "2026-09-01" };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -88,6 +90,46 @@ describe("integridade de exames", () => {
     const travas = mocks.tx.$executeRaw.mock.calls.filter(([sql]) => sql.join("").includes("pg_advisory_xact_lock"));
     expect(travas).toHaveLength(2);
     expect(travas[0]).toEqual(travas[1]);
+  });
+
+  it.each([10000000000, -10000000000, 0.00001, -1.23456, Infinity, NaN])("recusa NUMERO simples %s fora de Decimal(14,4) na coleta e correção", async valor => {
+    await expect(registrarExame({ ...coleta, resultadoNumero: valor }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "resultadoNumero" });
+    const anterior = { id: "e", animalId: "animal", resultadoNumero: 1, formatoSnapshot: { tipoResultado: "NUMERO" } };
+    mocks.tx.exameAnimal.findFirst.mockResolvedValueOnce({ animalId: "animal" }).mockResolvedValueOnce(anterior);
+    await expect(corrigirExame("e", 2, { motivo: "Correção de laboratório", resultadoNumero: valor }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "resultadoNumero" });
+    expect(mocks.tx.exameAnimal.create).not.toHaveBeenCalled();
+    expect(mocks.tx.exameAnimal.update).not.toHaveBeenCalled();
+  });
+
+  it.each([9999999999.9999, -9999999999.9999, -0.0001])("preserva NUMERO simples representável %s na coleta e correção", async valor => {
+    mocks.tx.exameAnimal.create.mockImplementation(async ({ data }) => ({ id: "e", ...data }));
+    expect(await registrarExame({ ...coleta, resultadoNumero: valor }, 7)).toMatchObject({ resultadoNumero: valor });
+    const anterior = { id: "e", animalId: "animal", resultadoNumero: 1, formatoSnapshot: { tipoResultado: "NUMERO" } };
+    mocks.tx.exameAnimal.findFirst.mockResolvedValueOnce({ animalId: "animal" }).mockResolvedValueOnce(anterior);
+    mocks.tx.exameAnimal.update.mockResolvedValue({ ...anterior, resultadoNumero: valor });
+    await corrigirExame("e", 2, { motivo: "Correção de laboratório", resultadoNumero: valor }, 7);
+    expect(mocks.tx.exameAnimal.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ resultadoNumero: valor }) }));
+  });
+
+  it("conserva NUMERO estruturado acima da precisão do resultado simples em MULTIPLO", async () => {
+    mocks.tx.tipoExame.findFirst.mockResolvedValue({ ...tipo, tipoResultado: "MULTIPLO",
+      campos: [{ codigo: "DADO", tipo: "NUMERO", obrigatorio: true }] });
+    mocks.tx.exameAnimal.create.mockImplementation(async ({ data }) => ({ id: "e", ...data }));
+    await registrarExame({ ...coleta, resultados: [{ campo: "DADO", valor: "10000000000.00001" }] }, 7);
+    expect(mocks.tx.exameAnimal.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      resultadoNumero: null, resultados: { create: [{ campo: "DADO", valor: "10000000000.00001", unidade: null, criadoPorId: 7 }] },
+    }) });
+  });
+
+  it("valida o hash do formato após a trava ao registrar exame coletivo", async () => {
+    mocks.tx.exameAnimal.create.mockImplementation(async ({ data }) => ({ id: "e", ...data }));
+    mocks.tx.requisicaoPecuaria.findUnique.mockResolvedValue(null);
+    const grupo = { chave: "chave", propriedadeId: 2, itens: [{ ...coleta, formatoExameHash: "f".repeat(64), resultadoNumero: 0 }] };
+    await expect(registrarExameColetivo(grupo, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "itens.0.tipoExameId" });
+    expect(mocks.tx.exameAnimal.create).not.toHaveBeenCalled();
+    expect(mocks.tx.requisicaoPecuaria.create).not.toHaveBeenCalled();
+    await expect(registrarExameColetivo({ ...grupo, itens: [{ ...grupo.itens[0], formatoExameHash: hashFormatoExame(tipo) }] }, 7))
+      .resolves.toEqual({ resultados: [{ id: "e", animalId: "animal" }] });
   });
 
   it("relê o fato após trava e recusa corrigir exame anulado durante espera", async () => {

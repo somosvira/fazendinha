@@ -323,8 +323,8 @@ describe("percurso livre independente",()=>{
     });
     render(<Livre/>);fireEvent.click(await screen.findByRole("button",{name:"Revisar 1 animais"}));await screen.findByRole("table");
     fireEvent.click(screen.getByRole("checkbox",{name:"Incluir 2"}));
-    fireEvent.click(screen.getByRole("button",{name:"Ordenar por Animal"}));
-    await waitFor(()=>expect(screen.getByRole("button",{name:"Ordenar por Animal"}).textContent).toContain("↓"));
+    fireEvent.click(screen.getByRole("button",{name:/^Ordenar por Animal:/}));
+    await waitFor(()=>expect(screen.getByRole("columnheader",{name:"Animal"}).getAttribute("aria-sort")).toBe("descending"));
     expect((screen.getByRole("checkbox",{name:"Incluir 2"}) as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole("button",{name:"Definir atividade e visita"}));await screen.findByRole("heading",{name:"O que será feito neste grupo?"});
     fireEvent.click(screen.getByRole("button",{name:"Incluir grupo na visita"}));
@@ -342,7 +342,7 @@ describe("percurso livre independente",()=>{
     vi.mocked(carregarPreviaCompleta).mockImplementation((...args)=>args[2].origem==="LIVRE"&&args[2].criterios.ordenacao[0]?.direcao==="DESC"?new Promise(resolve=>{concluir=resolve;}):original(...args));
     render(<Livre/>);
     fireEvent.click(await screen.findByRole("button",{name:"Revisar 1 animais"}));await screen.findByRole("table");
-    fireEvent.click(screen.getByRole("button",{name:"Ordenar por Animal"}));
+    fireEvent.click(screen.getByRole("button",{name:/^Ordenar por Animal:/}));
     await waitFor(()=>expect(concluir).toBeTypeOf("function"));
     fireEvent.click(screen.getByRole("button",{name:"Ajustar filtros"}));
     fireEvent.click(screen.getByRole("button",{name:"Usar filtros salvos"}));

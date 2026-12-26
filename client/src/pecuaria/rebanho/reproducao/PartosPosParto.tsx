@@ -5,6 +5,7 @@ import { navegarConsultaComSitio } from "./contexto-consulta";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
+import { useOrdenacaoTabela } from "@/financeiro/OrdenarConsulta";
 import { useEffect, useState } from "react";
 import { DateRangePicker } from "../../../components/DateRangePicker";
 import { Button, ErrorBox, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
@@ -58,7 +59,20 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
     {chave:"desfecho",rotulo:"Desfecho",tipo:"opcoes",obter:p=>p.desfecho,opcoes:[{valor:"NASCIMENTO",texto:"Nascimento"},{valor:"ABORTO",texto:"Aborto"}]},
     {chave:"rp",rotulo:"Retenção de placenta",tipo:"opcoes",obter:p=>p.retencaoPlacenta===null?"NAO_INFORMADO":p.retencaoPlacenta?"SIM":"NAO",opcoes:[{valor:"SIM",texto:"Sim"},{valor:"NAO",texto:"Não"},{valor:"NAO_INFORMADO",texto:"Não informado"}]},
   ],()=>setPagina(1));
-  const partos = consulta.filtrar(visivel?.partos ?? []).filter(p=>`${p.matriz.brinco} ${p.matriz.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"))).sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
+  type LinhaParto = SnapshotRelatorioPartos["partos"][number];
+  const ordem = useOrdenacaoTabela<LinhaParto>([
+    { chave: "data", rotulo: "Data do parto", tipo: "data", obter: p => p.data },
+    { chave: "matriz", rotulo: "Matriz", tipo: "texto", obter: p => `${p.matriz.brinco} ${p.matriz.nome ?? ""}` },
+    ...(propriedadeId == null ? [{ chave: "sitio", rotulo: "Sítio", tipo: "texto" as const, obter: (p: LinhaParto) => p.sitio }] : []),
+    { chave: "desfecho", rotulo: "Desfecho", tipo: "texto", obter: p => p.desfecho === "ABORTO" ? "Aborto" : p.desfecho === "NASCIMENTO" ? "Nascimento" : null },
+    { chave: "crias", rotulo: "Crias", tipo: "numero", obter: p => p.crias.length },
+    { chave: "rp", rotulo: "Retenção de placenta", tipo: "texto", obter: p => p.retencaoPlacenta == null ? null : p.retencaoPlacenta ? "Sim" : "Não" },
+  ], "partosOrdem", () => setPagina(1));
+  const controle = ordem.controle.campos.some(c => c.chave === ordem.controle.campo)
+    ? ordem.controle : { ...ordem.controle, campo: "data", direcao: "desc" as const };
+  const partos = ordem.ordenar(consulta.filtrar(visivel?.partos ?? [])
+    .filter(p => `${p.matriz.brinco} ${p.matriz.nome ?? ""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR")))
+    .sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id)));
   const paginas=Math.max(1,Math.ceil(partos.length/20)),atual=Math.min(pagina,paginas);
   return <div className="space-y-5">
     {propriedadeId != null && <PartosPrevistos key={`${propriedadeId}:${revisao}`} propriedadeId={propriedadeId}
@@ -67,9 +81,9 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
       {podeLancar && propriedadeId != null && <Button disabled={abrindo} onClick={() => void abrirRegistro()}>{abrindo ? "Consultando matrizes…" : "Registrar parto"}</Button>}
     </div>
     <ErrorBox erro={erroRegistro} />
-    {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido propriedadeId={registro.sitio} painel={registro.painel} animalInicial={registro.animalId}
+    {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido modalMatriz propriedadeId={registro.sitio} painel={registro.painel} animalInicial={registro.animalId}
       onFechar={() => setRegistro(undefined)} onSalvo={() => { setRegistro(undefined); setRevisao(v => v + 1); }} />}
-    <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios} resumo={visivel && partos.length ? <span>{partos.length < visivel.totalPartos ? `${partos.length} de ${visivel.totalPartos}` : partos.length} {visivel.totalPartos === 1 ? "parto" : "partos"}</span> : undefined}>
+    <BarraConsulta ordenacao={controle} campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios} resumo={visivel && partos.length ? <span>{partos.length < visivel.totalPartos ? `${partos.length} de ${visivel.totalPartos}` : partos.length} {visivel.totalPartos === 1 ? "parto" : "partos"}</span> : undefined}>
 
       <BuscaLista rotulo="Buscar matriz" placeholder="Brinco ou nome da matriz" valor={busca} onChange={buscar}/>
       <DateRangePicker value={periodo.range} onChange={r=>{setPagina(1);periodo.alterar(r);}}/>
@@ -80,7 +94,7 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
     {carregando && <EsqueletoTabela label="Carregando partos" />}
     {!carregando && !erro && visivel && <Panel>
 
-      {!partos.length ? <div className="space-y-3 p-5"><p>{visivel.partos.length ? "Nenhum parto corresponde à busca ou aos filtros." : "Nenhum parto neste período."}</p>{visivel.partos.length ? <Button secondary onClick={() => { buscar(""); consulta.edicao.limpar(); consulta.limpar(); }}>Limpar busca e filtros</Button> : null}</div> : <TabelaFinanceira icone={ICONES_TABELA.parto} filtrosColunas={consulta.colunas}
+      {!partos.length ? <div className="space-y-3 p-5"><p>{visivel.partos.length ? "Nenhum parto corresponde à busca ou aos filtros." : "Nenhum parto neste período."}</p>{visivel.partos.length ? <Button secondary onClick={() => { buscar(""); consulta.edicao.limpar(); consulta.limpar(); }}>Limpar busca e filtros</Button> : null}</div> : <TabelaFinanceira icone={ICONES_TABELA.parto} filtrosColunas={consulta.colunas} ordenacao={controle}
         rotulo="Partos realizados" itens={partos.slice((atual-1)*20,atual*20)} chaveDe={p => p.id} onAbrir={p => navegarConsultaComSitio(`/pecuaria/reproducao/partos/${p.id}?retorno=${encodeURIComponent(window.location.pathname+window.location.search)}`, p.propriedadeId ?? propriedadeId ?? undefined)} colunas={[
           { chave: "data", titulo: "Data do parto", larguraMinima: 110, celula: p => formatBRDateISO(p.data) },
           { chave: "matriz", titulo: "Matriz", principal: true, larguraFlexivel: true, larguraMinima: 160, celula: p => <IdentificacaoReproducao id={p.matriz.id} brinco={p.matriz.brinco} nome={p.matriz.nome} sitio={p.propriedadeId ?? propriedadeId ?? undefined}/> },

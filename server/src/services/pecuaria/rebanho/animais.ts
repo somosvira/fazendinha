@@ -9,6 +9,7 @@ import { completarContextoCartoes } from "./contexto-cartao.js";
 import { reconciliarAvisoSecagemAnimalTx } from "../reproducao/alertas/produtor.js";
 import { reavaliarContinuidadeAnimalTx } from "../sanidade/alertas/continuidade.js";
 import { ordenarPorPeso } from "./ordenacao-peso.calc.js";
+import { idsOrdenadosPorAcompanhamento } from "./ordenacao-acompanhamento.js";
 import { obterContextosAnimaisNaDataTx } from "../reproducao/contexto-animal.js";
 import { papelReprodutivoNaDataTx, registrarPapelReprodutivoTx, desfazerPapelDoDestinoTx, idsComPapelReprodutivo } from "./papeis.js";
 import { resolverPapelReprodutivo } from "./papel-reprodutivo.calc.js";
@@ -1195,7 +1196,7 @@ async function whereIdade(situacao: ListarFiltrosInput["situacao"], hoje: Date, 
 const CAMPO_ORDEM = { brinco: "brinco", nascimento: "dataNascimento", entrada: "dataEntrada" } as const;
 
 /** Ordem da lista: o campo escolhido e, para desempate estável entre páginas, brinco e id. */
-export function ordemListagem(ordenar: Exclude<ListarFiltrosInput["ordenar"], "ultimoPeso" | "gmd">, direcao: ListarFiltrosInput["direcao"]): Prisma.AnimalOrderByWithRelationInput[] {
+export function ordemListagem(ordenar: keyof typeof CAMPO_ORDEM, direcao: ListarFiltrosInput["direcao"]): Prisma.AnimalOrderByWithRelationInput[] {
   const campo = CAMPO_ORDEM[ordenar];
   return [
     { [campo]: direcao },
@@ -1296,15 +1297,23 @@ export async function listar(filtros: ListarEntrada, propriedadeEscopo: number |
 
   async function consultarPagina() {
     const ordenar = filtros.ordenar ?? "brinco";
+    const direcao = filtros.direcao ?? "asc";
+    if (ordenar === "brinco" || ordenar === "nascimento" || ordenar === "entrada") {
+      return prisma.animal.findMany({ where, include: INCLUDE_RESUMO, orderBy: ordemListagem(ordenar, direcao), skip: (filtros.page - 1) * filtros.pageSize, take: filtros.pageSize });
+    }
+    let idsOrdenados: string[];
     if (ordenar === "ultimoPeso" || ordenar === "gmd") {
       const bases = await prisma.animal.findMany({ where, select: { id: true, brinco: true, pesagens: { where: { precisao: { notIn: ["ESTIMADO", "INFORMADO"] }, contextoHistorico: { not: "EXTERNO" } }, orderBy: { data: "desc" }, take: 2, select: { data: true, pesoKg: true } } } });
-      const ids = ordenarPorPeso(bases, ordenar, filtros.direcao ?? "asc").slice((filtros.page - 1) * filtros.pageSize, filtros.page * filtros.pageSize).map(a => a.id);
-      if (!ids.length) return [];
-      const detalhes = await prisma.animal.findMany({ where: { AND: [where, { id: { in: ids } }] }, include: INCLUDE_RESUMO });
-      const posicao = new Map(ids.map((id, i) => [id, i]));
-      return detalhes.sort((a, b) => posicao.get(a.id)! - posicao.get(b.id)!);
+      idsOrdenados = ordenarPorPeso(bases, ordenar, direcao).map(a => a.id);
+    } else {
+      idsOrdenados = await idsOrdenadosPorAcompanhamento(prisma, where, ordenar, direcao, hoje, propriedadeEscopo);
     }
-    return prisma.animal.findMany({ where, include: INCLUDE_RESUMO, orderBy: ordemListagem(ordenar, filtros.direcao ?? "asc"), skip: (filtros.page - 1) * filtros.pageSize, take: filtros.pageSize });
+    // Os campos calculados são ordenados sobre o conjunto autorizado, antes de buscar os detalhes da página.
+    const ids = idsOrdenados.slice((filtros.page - 1) * filtros.pageSize, filtros.page * filtros.pageSize);
+    if (!ids.length) return [];
+    const detalhes = await prisma.animal.findMany({ where: { AND: [where, { id: { in: ids } }] }, include: INCLUDE_RESUMO });
+    const posicao = new Map(ids.map((id, i) => [id, i]));
+    return detalhes.sort((a, b) => posicao.get(a.id)! - posicao.get(b.id)!);
   }
   const [total, pagina, paraPainel] = await Promise.all([
     prisma.animal.count({ where }),

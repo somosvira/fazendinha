@@ -71,6 +71,23 @@ describe("produção vinculada ao parto da matriz", () => {
     expect(auditoriaPecuaria.create).toHaveBeenCalledTimes(2);
     expect(auditoriaPecuaria.create.mock.calls[0][0].data.antes).toMatchObject({ propriedadeId: null, partoId: null });
   });
+  it("confirma ausência de período seco no encerramento da virada e não registra uma secagem", async () => {
+    const { tx, lactacaoAnimal, auditoriaPecuaria } = banco();
+    lactacaoAnimal.findFirst.mockResolvedValue(anterior);
+    const motivo = "Matriz continuou em produção";
+    await aplicarLactacaoPartoTx(tx, parto, 2, false, 4, motivo);
+    expect(lactacaoAnimal.update).toHaveBeenCalledWith({ where: { id: "l1", versao: 1, encerradaEm: null },
+      data: expect.objectContaining({ encerramentoPorPartoId: null, encerradaEm: data, motivoEncerramento: motivo }) });
+    expect(auditoriaPecuaria.create.mock.calls[0][0].data.acao).toBe("CONFIRMACAO_SEM_PERIODO_SECO");
+  });
+  it("não descarta a decisão informada de ausência de período seco sem abertura de lactação", async () => {
+    const { tx, lactacaoAnimal, finalidadeAnimal } = banco();
+    await expect(aplicarLactacaoPartoTx(tx, { ...parto, tipo: "ABORTO" }, 2, false, 4, "Sem secagem")).rejects.toMatchObject({ campo: "lactacaoAnterior" });
+    finalidadeAnimal.findMany.mockResolvedValue([{ ...finalidade, aptidao: "CORTE" }]);
+    await expect(aplicarLactacaoPartoTx(tx, parto, 2, false, 4, "Sem secagem")).rejects.toMatchObject({ code: "VALIDACAO" });
+    expect(lactacaoAnimal.update).not.toHaveBeenCalled();
+    expect(lactacaoAnimal.create).not.toHaveBeenCalled();
+  });
   it("não grava a virada sobre leite já medido ou início posterior", async () => {
     const { tx, lactacaoAnimal } = banco();
     lactacaoAnimal.findFirst.mockResolvedValueOnce(anterior).mockResolvedValueOnce({ ...anterior, inicio: data });

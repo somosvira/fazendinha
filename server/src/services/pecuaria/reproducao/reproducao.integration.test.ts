@@ -409,12 +409,29 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     expect(await prisma.auditoriaPecuaria.count({ where: { animalId, acao: "ANULACAO" } })).toBe(0);
   }, 30000);
 
-  it("reenvia o mesmo parto e impede duas confirmações concorrentes para a gestação", async () => {
+  it("reverte a secagem se o parto falhar e reenvia uma única virada concorrente da gestação", async () => {
     const matriz = await animal();
+    const anterior = await criarParto({ ...base(matriz, "2026-01-05"), tipo: "NATIMORTO", semTentativa: true, iniciarLactacao: false, crias: [] }, null);
+    const lactacao = await prisma.lactacaoAnimal.findUniqueOrThrow({ where: { partoId: anterior.id } });
     const dg = await criarAvaliacao({ ...base(matriz, "2026-03-10"), resultado: "POSITIVO", previsaoParto: "2026-10-02",
       motivoVinculoDesconhecido: "Gestação confirmada pela veterinária sem tentativa conhecida" }, null);
     const primeiro = { ...base(matriz, "2026-10-01"), gestacaoId: dg.gestacaoId, tipo: "NATIMORTO" as const,
-      previsaoPartoConferida: "2026-10-02", semTentativa: true as const, iniciarLactacao: false, crias: [] };
+      previsaoPartoConferida: "2026-10-02", semTentativa: true as const, iniciarLactacao: false, crias: [],
+      lactacaoAnterior: { id: lactacao.id, versaoEsperada: lactacao.versao, decisao: "SECAGEM_REAL" as const,
+        data: "2026-08-01", motivo: "Secagem feita e conferida" } };
+    const auditar = regras.auditar;
+    const falha = vi.spyOn(regras, "auditar").mockImplementation(async (tx, dados) => {
+      if (dados.entidade === "PartoAnimal" && dados.acao === "REGISTRO") throw new Error("Falha simulada na auditoria do parto");
+      return auditar(tx, dados);
+    });
+    try {
+      await expect(criarParto(primeiro, null)).rejects.toThrow(/Falha simulada/);
+    } finally {
+      falha.mockRestore();
+    }
+    expect(await prisma.lactacaoAnimal.findUniqueOrThrow({ where: { id: lactacao.id } })).toMatchObject({ encerradaEm: null, versao: lactacao.versao });
+    expect(await prisma.partoAnimal.count({ where: { animalId: matriz, status: "VALIDO" } })).toBe(1);
+    expect(await prisma.auditoriaPecuaria.count({ where: { entidadeId: lactacao.id, acao: "ENCERRAMENTO" } })).toBe(0);
     const segundo = { ...primeiro, chave: crypto.randomUUID() };
     const entradas = [primeiro, segundo];
     const resultados = await Promise.allSettled(entradas.map(entrada => criarParto(entrada, null)));
@@ -422,7 +439,11 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     const vencedora = resultados.findIndex(r => r.status === "fulfilled");
     const repetido = await criarParto(entradas[vencedora], null);
     expect(repetido.gestacaoId).toBe(dg.gestacaoId);
-    expect(await prisma.partoAnimal.count({ where: { animalId: matriz, status: "VALIDO" } })).toBe(1);
+    expect(repetido.lactacaoAberta).toMatchObject({ inicio: "2026-10-01" });
+    expect(await prisma.partoAnimal.count({ where: { animalId: matriz, status: "VALIDO" } })).toBe(2);
+    expect(await prisma.lactacaoAnimal.count({ where: { animalId: matriz } })).toBe(2);
+    expect(await prisma.auditoriaPecuaria.count({ where: { entidadeId: lactacao.id, acao: "ENCERRAMENTO" } })).toBe(1);
+    await expect(criarParto({ ...entradas[vencedora], lactacaoAnterior: { ...primeiro.lactacaoAnterior, motivo: "Alteração no reenvio" } }, null)).rejects.toThrow(/outros dados/);
   }, 30000);
   it("IA concorrente mesma chave consome uma vez; chaves diferentes disputam saldo", async () => {
     const a = await animal(),

@@ -25,9 +25,9 @@ O inventário inclui os consumidores de `BuscaAnimal`, `SeletorAnimais`, `Dialog
 
 | Tela / componente | Avaliação |
 | --- | --- |
-| Rebanho → Animais (`ListaAnimais`) | A lista pesquisa, filtra, ordena e mantém seleção para movimentação, pesagem e sanidade. Manter os filtros aplicados, a URL e a seleção da própria página. A incorporação futura de novos critérios exige contrato de paginação e seleção coletiva. |
+| Rebanho → Animais (`ListaAnimais`) | A lista pesquisa, filtra, ordena e mantém a seleção para movimentação e pesagem coletiva. Preservar os filtros aplicados, a URL e a seleção da própria página. |
 | Ficha do lote → aba de animais ativos/baixados | Preservar o recorte da ficha e suas ações. A ação de trazer de outro lote já usa o compartilhado. |
-| Pesagem coletiva; aplicações, exames e protocolos coletivos acionados em Animais | O grupo vem da seleção explicitamente aplicada na lista. A pesagem e os formulários trabalham com esses IDs. A busca de rebanho é pertinente na escolha inicial do grupo. |
+| Sanidade → Animais (`ListaAnimais`, variante `sanidade`) | A aba exige permissão de lançamento. Depois da seleção, **Aplicação**, **Coleta** e **Iniciar protocolo** usam os IDs marcados na lista. Cada lançamento admite até 100 animais ativos do mesmo sítio. |
 | Sanidade → ocorrência, exame ou protocolo individual (`FormFatoSanitario`) e aplicação individual (`FormAplicacaoAnimal`) | Candidatos a uma opção avançada de seleção única, com a data do fato e o sítio histórico compatíveis e preservação do animal fixo. Atualmente a busca simples seleciona um animal e a ficha confere seu contexto. |
 | Sanidade → Tarefas, Rodadas, Cuidados, Ocorrências, Exames, Protocolos e Carências (`Sanidade`, `AgendaCuidados`, `AgendaRodadas`) | A busca filtra fatos e ciclos, podendo envolver localizações históricas. Os endpoints e a seleção de contexto são próprios da Sanidade. |
 | Sanidade → procedimentos de serviço (`GerenciarProcedimentosServico`); aplicação de serviço | A consulta localiza registros e animais vinculados ao serviço. Preservar elegibilidade e vínculos; a identificação de animais já selecionados segue no formulário de aplicação. |

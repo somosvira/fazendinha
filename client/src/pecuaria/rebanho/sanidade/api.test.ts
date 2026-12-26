@@ -51,6 +51,6 @@ describe("erros da API sanitária", () => {
   });
   it("mantém erro legível quando a resposta não traz JSON", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => { throw new SyntaxError("resposta vazia"); } }));
-    await expect(reqSanidade("/aplicacoes/coletivas")).rejects.toMatchObject({ message: "Erro HTTP 503", code: undefined, campo: undefined });
+    await expect(reqSanidade("/aplicacoes/coletivas")).rejects.toMatchObject({ message: "Erro HTTP 503", status: 503, code: undefined, campo: undefined });
   });
 });

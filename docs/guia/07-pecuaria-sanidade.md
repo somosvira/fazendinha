@@ -17,6 +17,34 @@ Não existe um diagnóstico global de “saudável” por ausência de ocorrênc
 
 Datas de aplicação são diferentes da data do lançamento. Perfil atual de um produto não substitui o registro usado numa aplicação passada. Alteração retroativa precisa considerar leite produzido/vendido e demais fatos afetados.
 
+## Lançamentos coletivos por animal
+
+Em **Sanidade**, abra a aba **Animais**, ao lado de **Agenda**. A aba está disponível para quem tem permissão de lançamento. Marque até 100 animais ativos do mesmo sítio e escolha **Aplicação**, **Coleta** ou **Iniciar protocolo**. A seleção permanece ao buscar outro animal ou mudar de página. Para um registro individual, você também pode abrir a ficha do animal.
+
+A ação escolhida abre uma planilha na própria página. Confira o brinco de cada linha. Copie e cole células ou arraste o quadrado da célula para repetir o valor na coluna. **Desfazer** reverte o último preenchimento em bloco. Use **Tab** para avançar de coluna. **Enter** abre as opções de uma lista ou desce uma linha em campos de texto.
+
+Para delimitar uma colagem, clique na primeira célula e, com **Shift**, na última. Se o bloco for maior que a seleção, a planilha preserva os dados anteriores. Em campos de horário, ajuste hora e minuto com as setas.
+
+Em **Aplicação**, preencha no topo os dados que se repetem. A quantidade comum é a de cada animal. Ao selecionar um medicamento, a planilha usa a unidade, a via e os prazos de carência cadastrados e sugere o tipo de aplicação. Informe a quantidade aplicada. Um prazo de zero horas indica ausência de carência. Deixe como **Não informada** uma carência desconhecida.
+
+Na planilha, ajuste as exceções por animal. Use os atalhos **Aplicação**, **Origem** e **Carências** para chegar às colunas desejadas. Se um animal recebeu outro medicamento, escolha-o na própria linha e informe a quantidade desse produto. Confira a unidade, a via e os prazos do novo medicamento. Se ele tiver rastreio, selecione o lote. As outras linhas mantêm seus dados.
+
+Clique em **Revisar aplicações** e abra cada animal para conferir os dados que serão gravados. Confira também os impactos que o sistema apresentar antes de confirmar.
+
+Em **Coleta**, escolha o tipo de exame do grupo. Ajuste a data e os resultados em cada linha. Uma linha sem resultado registra somente a coleta. Ao preencher parte de um resultado composto, complete os campos obrigatórios daquele exame. Em **Revisar coletas**, confira quem já tem resultado e quem ainda aguarda.
+
+Um resultado numérico simples aceita até 10 dígitos inteiros e 4 casas decimais. Se o formato ou a unidade mudar durante a revisão, confira os dados com o novo cadastro antes de confirmar.
+
+Em **Iniciar protocolo**, escolha uma versão publicada para o grupo selecionado. Justifique as datas diferentes e confirme eventuais sobreposições por animal. Clique em **Revisar ciclo** para conferir datas, etapas e avisos por animal.
+
+Para definir o ciclo primeiro, use **Agenda → Iniciar protocolo**. Em **Selecionar animais**, escolha o **Lote** ou abra **Filtros avançados → Brinco**. Na condição **Lista de identificações**, cole os brincos separados por vírgula, espaço ou quebra de linha. As datas de cada participante aparecem na mesma planilha. Se a agenda estiver filtrada por um animal, **Iniciar protocolo** atende esse animal e **Novo ciclo** abre o lançamento coletivo.
+
+Confira as pendências em **Status**. A seta circular desfaz os ajustes da linha e o **×** retira o animal do grupo. Em grupos com mais de 12 animais, a busca por nome ou brinco filtra apenas a visualização. A revisão inclui todos os animais mantidos no grupo.
+
+Na revisão, abra o resumo de cada animal para conferir os dados. Com um único animal, o resumo já vem aberto. Use **Voltar à planilha** para editar sem perder os dados. A seta da planilha retorna aos animais ou à agenda. Descartar as alterações elimina os dados digitados. Ao confirmar o lançamento, o conjunto é salvo de uma vez e a seleção é limpa. Confira os registros nas abas **Aplicações**, **Exames** ou **Agenda → Ciclos**.
+
+Se o sistema não confirmar o recebimento, mantenha a revisão aberta e use **Tentar novamente**. Se necessário, restabeleça o acesso antes de repetir. Se já fechou a tela, confira os registros na aba correspondente antes de iniciar outro lançamento.
+
 ## Origens e custos
 
 Estoque exige saldo/partida e gera saída vinculada. Compra direta destina material comprovado sem criar outro estoque nem despesa. Origem documentada e reconciliação preservam evidência e compatibilidade de unidade/produto. Equivalência de produto exige a confirmação prevista no fluxo, sem troca silenciosa.

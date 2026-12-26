@@ -2,11 +2,60 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { FiltroColunaConsulta } from "./FiltroColunaConsulta";
+import type { CampoOrdenacao, EstadoOrdenacao } from "./OrdenarConsulta";
 import { brl, emDias, hoje, mesAtual, Paginacao, TabelaFinanceira } from "./financeiro-ui";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("tabela paginada compartilhada", () => {
+  it("ordena pelo título e pela área da célula, alterna a direção e mantém os demais controles independentes", () => {
+    const mudar = vi.fn();
+    const iniciar = vi.fn();
+    const campos: CampoOrdenacao[] = [{ chave: "nome", rotulo: "Nome", tipo: "texto" }, { chave: "valor", rotulo: "Valor", tipo: "numero" }];
+    const filtro = <FiltroColunaConsulta titulo="Valor" ativo={false} iniciar={iniciar} aplicar={vi.fn()} limpar={vi.fn()} erro={null}>Filtro</FiltroColunaConsulta>;
+    function Consulta() {
+      const [estado, setEstado] = useState<EstadoOrdenacao>({ campo: "", direcao: "asc" });
+      return <TabelaFinanceira rotulo="Registros" itens={[{ id: "1" }]} chaveDe={i => i.id}
+        ordenacao={{ ...estado, campos, mudar: v => { mudar(v); setEstado(v); } }} colunas={[
+          { chave: "nome", titulo: "Nome", celula: () => "Produto" },
+          { chave: "valor", titulo: "Valor", celula: () => "10", cabecalho: filtro },
+          { chave: "situacao", titulo: "Situação", celula: () => "Ativo" },
+          { chave: "acao", titulo: "Selecionar", acoes: true, celula: () => null, cabecalho: <input type="checkbox" aria-label="Selecionar todos" /> },
+        ]} />;
+    }
+    render(<Consulta />);
+    const nome = screen.getByRole("columnheader", { name: "Nome" });
+    const valor = screen.getByRole("columnheader", { name: "Valor" });
+    const botaoNome = screen.getByRole("button", { name: "Ordenar por Nome: a–z" });
+    expect(botaoNome.querySelector("svg")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Situação" }).hasAttribute("data-ordenavel")).toBe(false);
+    botaoNome.focus();
+    expect(document.activeElement).toBe(botaoNome);
+    fireEvent.click(botaoNome);
+    expect(nome.getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(nome);
+    expect(nome.getAttribute("aria-sort")).toBe("descending");
+    fireEvent.click(valor);
+    expect(valor.getAttribute("aria-sort")).toBe("ascending");
+    expect(nome.hasAttribute("aria-sort")).toBe(false);
+    expect(mudar.mock.calls).toEqual([[{ campo: "nome", direcao: "asc" }], [{ campo: "nome", direcao: "desc" }], [{ campo: "valor", direcao: "asc" }]]);
+    fireEvent.click(screen.getByRole("button", { name: "Filtrar por valor" }));
+    expect(iniciar).toHaveBeenCalledTimes(1);
+    expect(mudar).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar filtro da coluna" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar todos" }));
+    fireEvent.click(screen.getByRole("columnheader", { name: "Situação" }));
+    expect(mudar).toHaveBeenCalledTimes(3);
+  });
+
+  it("preserva a indicação quando o chamador fornece apenas o estado da ordenação", () => {
+    render(<TabelaFinanceira rotulo="Registros" itens={[{ id: "1" }]} chaveDe={i => i.id} ordenacao={{ campo: "nome", direcao: "desc" }} colunas={[{ chave: "nome", titulo: "Nome", celula: () => "Produto" }]} />);
+    const nome = screen.getByRole("columnheader", { name: "Nome" });
+    expect(nome.getAttribute("aria-sort")).toBe("descending");
+    expect(nome.querySelector("button")).toBeNull();
+  });
+
   it("não insere setas nem rolagem vertical interna e mantém abertura por teclado", () => {
     const abrir = vi.fn();
     const { container } = render(<TabelaFinanceira compacta rotulo="Cadastros" itens={[{ id: "1", nome: "Cooperativa" }]} chaveDe={item => item.id} onAbrir={abrir} colunas={[{ chave: "nome", titulo: "Nome", principal: true, celula: item => item.nome }]} />);

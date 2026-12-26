@@ -14,6 +14,7 @@ vi.mock("./ResumoPoliticaReprodutiva", () => ({ ResumoPoliticaReprodutiva: () =>
 vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Escola" }, { id: 8, nome: "Destino" }]) }));
 vi.mock("./ElegibilidadeAnimal", () => ({ ElegibilidadeAnimal: vi.fn(({ propriedadeId }: { propriedadeId: number }) => <p>Elegibilidade no sítio {propriedadeId}</p>) }));
 vi.mock("./api", () => ({obterReproducao:vi.fn(),reqV4:vi.fn().mockImplementation(async (path: string) => path.startsWith("/reproducao/acompanhamento?") ? { itens: [], total: 0, pagina: 1, porPagina: 10, resumo: { total: 0, pendentes: 0, resolvidas: 0, encerradas: 0, semData: 0 } } : [])}));
+vi.mock("./ListaManejoReprodutivo", () => ({ ListaManejoReprodutivo: ({ propriedadeId }: { propriedadeId: number }) => <p>Animais e acompanhamentos do sítio {propriedadeId}</p> }));
 vi.mock("./VisaoGeralReprodutiva",()=>({VisaoGeralReprodutiva:({propriedadeId}:{propriedadeId:number})=><p>Visão geral operacional do sítio {propriedadeId}</p>}));
 vi.mock("./Iatf", () => ({Iatf:vi.fn(()=>null)}));
 vi.mock("./Exposicoes", () => ({Exposicoes:()=>null}));
@@ -36,7 +37,7 @@ it("popstate entre consultas da mesma página troca animal, origem e abre parto"
   expect(obterReproducao).toHaveBeenLastCalledWith("b");
   window.history.pushState(null,"","/pecuaria/reproducao?animalId=c&acao=parto");
   fireEvent(window,new PopStateEvent("popstate"));
-  await screen.findByRole("dialog", { name: "Confirmar tentativa" });
+  await screen.findByRole("dialog", { name: "Registrar parto" });
   expect(screen.queryByText("Formulário parto c")).toBeNull();
   await waitFor(()=>expect(obterReproducao).toHaveBeenLastCalledWith("c"));
 });
@@ -102,7 +103,7 @@ it("link direto da programação recebe painel e animais para adicionar e execut
  expect(obterReproducao).toHaveBeenCalledWith(undefined,7);
 });
 
-it("visão geral é a entrada padrão e conserva todas as rotinas e os aliases históricos", async () => {
+it("animais e acompanhamentos é a entrada padrão e conserva todas as rotinas e os aliases históricos", async () => {
   vi.mocked(obterReproducao).mockResolvedValue({
     animais: [],
     tentativas: [],
@@ -114,17 +115,18 @@ it("visão geral é a entrada padrão e conserva todas as rotinas e os aliases h
   window.history.replaceState(null, "", "/pecuaria/reproducao");
   render(<Reproducao podeLancar={false} />);
   expect(
-    await screen.findByText("Visão geral operacional do sítio 7"),
+    await screen.findByText("Animais e acompanhamentos do sítio 7"),
   ).toBeTruthy();
   for (const nome of [
     "Visão geral",
+    "Animais e acompanhamentos",
     "Agenda",
     "Protocolos",
     "Partos e pós-parto",
+    "Histórico",
   ])
     expect(screen.getByRole("tab", { name: nome })).toBeTruthy();
   expect(screen.queryByRole("tab", { name: "Indicadores" })).toBeNull();
-  expect(screen.queryByRole("tab", { name: "Animais e acompanhamentos" })).toBeNull();
   expect(obterReproducao).not.toHaveBeenCalled();
   window.history.pushState(
     null,
@@ -194,4 +196,45 @@ it("abre a programação do sítio indicado pela participação na ficha", async
   render(<Reproducao podeLancar={false} />);
   await waitFor(() => expect(vi.mocked(Iatf).mock.calls.at(-1)?.[0]).toMatchObject({ programacaoId: "programacao", propriedadeId: 8, podeLancar: false }));
   expect(obterReproducao).toHaveBeenCalledWith(undefined, 8);
+});
+
+it("abre Histórico como aba e volta aos animais sem arrastar o destino de uma tentativa", async () => {
+  setPropriedadeAtiva(7);
+  const url = "/pecuaria/reproducao?rotina=ciclos&visao=historico&animalId=a&tentativaId=t&sitio=7&lote=l1&ordem=situacao";
+  window.history.replaceState(null, "", url);
+  vi.mocked(obterReproducao).mockResolvedValue({
+    animais: [], avaliacoes: [], partos: [], restricoes: [],
+    tentativas: [{ id: "t", animalId: "a", data: "2026-12-05", tipo: "IA" }],
+  });
+  render(<Reproducao podeLancar={false} />);
+  await screen.findByText("Origem t");
+  expect(screen.getByRole("tab", { name: "Histórico" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("tab", { name: "Animais e acompanhamentos" }));
+  await screen.findByText("Animais e acompanhamentos do sítio 7");
+  const parametros = new URLSearchParams(location.search);
+  for (const k of ["visao", "animalId", "tentativaId"]) expect(parametros.has(k)).toBe(false);
+  expect(parametros.get("lote")).toBe("l1");
+  expect(parametros.get("ordem")).toBe("situacao");
+  fireEvent.click(screen.getByRole("tab", { name: "Histórico" }));
+  await screen.findByRole("table", { name: "Histórico reprodutivo" });
+  expect(new URLSearchParams(location.search).get("rotina")).toBe("historico");
+  expect(obterReproducao).toHaveBeenLastCalledWith(undefined, 7);
+  expect(screen.queryByText("Origem t")).toBeNull();
+});
+
+it("não mistura os animais indicados com outro sítio ativo ao iniciar a programação", async () => {
+  setPropriedadeAtiva(7);
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/nova?sitio=8&acao=prepararIatf&animalIndicado=abc");
+  render(<Reproducao podeLancar />);
+  expect(await screen.findByText(/Escolha no seletor de sítio/)).toBeTruthy();
+  expect(Iatf).not.toHaveBeenCalled();
+});
+
+it("mantém o acesso direto à programação fechado para quem só consulta", async () => {
+  setPropriedadeAtiva(7);
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/nova?sitio=7&acao=prepararIatf&animalIndicado=abc");
+  render(<Reproducao podeLancar={false} />);
+  expect(await screen.findByText(/não tem permissão para programar/)).toBeTruthy();
+  expect(Iatf).not.toHaveBeenCalled();
+  expect(obterReproducao).not.toHaveBeenCalled();
 });

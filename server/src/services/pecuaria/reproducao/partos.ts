@@ -36,11 +36,13 @@ export function normalizarDetalhesParto(input: DetalhesParto, data: string, ante
 
 export async function lerPartoTx(tx: Prisma.TransactionClient, id: string) {
   const parto = await tx.partoAnimal.findUniqueOrThrow({ where: { id }, include: {
+    LactacaoAnimal: { select: { id: true, inicio: true } },
     ocorrenciasRetencaoPlacenta: { include: { doenca: { select: { id: true, nome: true } } }, orderBy: { inicio: "asc" } },
     examesPosParto: { include: { resultados: { where: { vigente: true } } }, orderBy: { data: "asc" } },
     vinculosPesagem: { include: { pesagem: true }, orderBy: { criadoEm: "asc" } },
   } });
-  return { ...parto, crias: await tx.criaParto.findMany({ where: { partoId: id }, include: { fornecimentosColostro: { where: { propriedadeId: parto.propriedadeId ?? -1 }, orderBy: [{ data: "asc" }, { criadoEm: "asc" }] } }, orderBy: { ordem: "asc" } }) };
+  const { LactacaoAnimal, ...dadosParto } = parto;
+  return { ...dadosParto, lactacaoAberta: LactacaoAnimal && { id: LactacaoAnimal.id, inicio: LactacaoAnimal.inicio.toISOString().slice(0, 10) }, crias: await tx.criaParto.findMany({ where: { partoId: id }, include: { fornecimentosColostro: { where: { propriedadeId: parto.propriedadeId ?? -1 }, orderBy: [{ data: "asc" }, { criadoEm: "asc" }] } }, orderBy: { ordem: "asc" } }) };
 }
 
 /** A transação já deve ter travado matriz/crias. Desvínculos nunca apagam os fatos clínicos. */

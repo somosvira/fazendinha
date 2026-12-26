@@ -9,6 +9,7 @@ import{BuscaLista}from'@/components/BuscaLista';
 import{Tabs,TabsList,TabsTrigger,TabsContent}from'@/components/ui/tabs';
 import type{PartoRelatorio,SnapshotRelatorioPartos}from'../rebanho/reproducao/RelatorioPartos';
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
+import { OrdenarConsulta, ordenarColecao, type ControleOrdenacao, type DefinicaoOrdenacao, type EstadoOrdenacao } from "@/financeiro/OrdenarConsulta";
 import{formatarCelula}from'./catalogo';
 import{rotuloRelatorio}from'./fontes';
 import{formatBRDateISO}from'@/lib/hoje';
@@ -16,12 +17,21 @@ import{textoPreservado,registro}from'../rebanho/reproducao/folha-regras';
 export function PartosVisual({snapshot:s}:{snapshot:SnapshotRelatorioPartos}){
  const [porPagina, setPorPagina] = useState(8);
  const [busca,setBusca]=useState(''),[selecionado,setSelecionado]=useState<PartoRelatorio|null>(null),[pagina,setPagina]=useState(1);
- const filtrados=[...s.partos].reverse().filter(p=>`${p.matriz.brinco} ${p.matriz.nome??''}`.toLowerCase().includes(busca.toLowerCase()));
+ const [ordem,setOrdem] = useState<EstadoOrdenacao>({campo:"data",direcao:"desc"});
+ const camposOrdenacao: DefinicaoOrdenacao<PartoRelatorio>[] = [
+   { chave: "matriz", rotulo: "Matriz", tipo: "texto", obter: p => `${p.matriz.brinco} ${p.matriz.nome ?? ""}` },
+   { chave: "data", rotulo: "Data do parto", tipo: "data", obter: p => p.data },
+   { chave: "desfecho", rotulo: "Desfecho", tipo: "texto", obter: p => rotuloRelatorio(p.desfecho) },
+   { chave: "crias", rotulo: "Crias", tipo: "numero", obter: p => p.crias.length },
+ ];
+ const mudar = (v: EstadoOrdenacao) => { setOrdem(v); setPagina(1); };
+ const controle: ControleOrdenacao = {...ordem, campos: camposOrdenacao, mudar, restaurar: () => mudar({campo:"data",direcao:"desc"})};
+ const filtrados = ordenarColecao([...s.partos].reverse().filter(p => `${p.matriz.brinco} ${p.matriz.nome ?? ""}`.toLowerCase().includes(busca.toLowerCase())), camposOrdenacao, ordem);
  const atual=Math.min(pagina,Math.max(1,Math.ceil(filtrados.length/porPagina))),itens=filtrados.slice((atual-1)*porPagina,atual*porPagina);
  const vivas=s.partos.reduce((n,p)=>n+p.crias.filter(c=>c.viva).length,0),semVida=s.partos.reduce((n,p)=>n+p.crias.filter(c=>!c.viva).length,0);
  const animal=(p:PartoRelatorio)=>`${p.matriz.brinco}${p.matriz.nome?` · ${p.matriz.nome}`:''}`;
- return <><div className="rel-resumo"><div><span>Partos no período</span><strong>{s.totalPartos}</strong></div><div><span>Crias vivas</span><strong>{vivas}</strong></div><div><span>Crias sem vida</span><strong>{semVida}</strong></div><div><span>Abortos</span><strong>{s.partos.filter(p=>p.desfecho==='ABORTO').length}</strong></div></div><div className="rel-leitura"><BuscaLista rotulo="Buscar matriz" placeholder="Buscar matriz ou brinco" valor={busca} onChange={v=>{setBusca(v);setPagina(1)}}/></div>
- {!filtrados.length?<p className="p-5">{s.partos.length?'Nenhuma matriz corresponde à busca.':'Nenhum parto válido neste período.'}</p>:<TabelaFinanceira compacta rotulo="Partos do período" itens={itens} chaveDe={p=>p.id} colunas={[{chave:'matriz',titulo:'Matriz',principal:true,larguraMinima:180,celula:p=>animal(p)},{chave:'data',titulo:'Data do parto',resumo:true,celula:p=>formatBRDateISO(p.data)},{chave:'desfecho',titulo:'Desfecho',celula:p=>rotuloRelatorio(p.desfecho)??'Não informado'},{chave:'crias',titulo:'Crias',alinhamento:'direita',valor:false,celula:p=>p.crias.length},{chave:'consulta',titulo:'Consulta',acoes:true,celula:p=><Button size="sm" variant="outline" onClick={()=>setSelecionado(p)}>Ver detalhes</Button>}]} />}
+ return <><div className="rel-resumo"><div><span>Partos no período</span><strong>{s.totalPartos}</strong></div><div><span>Crias vivas</span><strong>{vivas}</strong></div><div><span>Crias sem vida</span><strong>{semVida}</strong></div><div><span>Abortos</span><strong>{s.partos.filter(p=>p.desfecho==='ABORTO').length}</strong></div></div><div className="rel-leitura"><BuscaLista rotulo="Buscar matriz" placeholder="Buscar matriz ou brinco" valor={busca} onChange={v=>{setBusca(v);setPagina(1)}}/><OrdenarConsulta controle={controle}/></div>
+ {!filtrados.length?<p className="p-5">{s.partos.length?'Nenhuma matriz corresponde à busca.':'Nenhum parto válido neste período.'}</p>:<TabelaFinanceira compacta ordenacao={controle} rotulo="Partos do período" itens={itens} chaveDe={p=>p.id} colunas={[{chave:'matriz',titulo:'Matriz',principal:true,larguraMinima:180,celula:p=>animal(p)},{chave:'data',titulo:'Data do parto',resumo:true,celula:p=>formatBRDateISO(p.data)},{chave:'desfecho',titulo:'Desfecho',celula:p=>rotuloRelatorio(p.desfecho)??'Não informado'},{chave:'crias',titulo:'Crias',alinhamento:'direita',valor:false,celula:p=>p.crias.length},{chave:'consulta',titulo:'Consulta',acoes:true,celula:p=><Button size="sm" variant="outline" onClick={()=>setSelecionado(p)}>Ver detalhes</Button>}]} />}
  <footer className="rel-rodape"><PaginacaoTerrano pagina={atual} totalPaginas={Math.ceil(filtrados.length / porPagina)} total={filtrados.length} porPagina={porPagina} rotulo="Paginação dos partos do relatório" substantivo="partos" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></footer>
  <ModalTerrano aberto={!!selecionado} titulo={selecionado&&animal(selecionado)} icone={Baby} largura="ampla" className="rel-detalhe-dialog rel-parto-detalhe" alturaFixa onFechar={()=>setSelecionado(null)}><div className="rel-detalhe-corpo">{selecionado&&<DetalheParto p={selecionado}/>}</div></ModalTerrano></>;
 }

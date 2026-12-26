@@ -2,7 +2,7 @@ import { PrevisaoPartoModal } from "./PrevisaoPartoModal";
 import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
 import { DadoReprodutivo, GradeReprodutiva, RodapeReprodutivo } from "./GradeReprodutiva";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
+import { ModalPartoManejo } from "./ModalPartoManejo";
 import { DeclararPartoModal, DetalhePartoDeclarado } from "./PartosDeclarados";
 import { listarPartosDeclarados, type PartoDeclarado } from "./maternidade-api";
 import { abrirPreparacaoIatf } from "./preparar-iatf";
@@ -698,7 +698,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         onFechar={fecharFato} onMudou={() => { fecharFato(); void atualizar(); }}/>}
     </ContextoModalHistoria.Provider>}
     {declarando && sitioPartos && <DeclararPartoModal identificacaoAnimal={identificacaoAnimal ?? animal?.brinco} sitio={sitioPartos} animalId={animalId} fechar={() => setDeclarando(false)} aoSalvar={() => { setDeclarando(false); void atualizar(); }} />}
-    {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido modalMatriz painel={painel} animalInicial={animalId} propriedadeId={sitioPartos} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }} />}
+    {acao === "parto" && animal && sitioPartos && podeLancar && <ModalPartoManejo key={sitioPartos} animais={[animal]} propriedadeId={sitioPartos} onFechar={fechar} onSalvo={() => { void atualizar(); }} />}
     {acao && acao !== "parto" && painel && podeLancar && <FormReproducao modalMatriz onRetornoRegistrado={id => { retornoDoRegistro.current = id; }} retornoFoco={retornoAoHistorico.current} onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined} acao={acao} painel={painel} animalInicial={animalId} propriedadeId={propriedadeId ?? undefined} demandaInicial={demanda ?? undefined} finalidadeInicial={demanda?.finalidade} tipoExameInicial={demanda?.regraSnapshot.tipoExameId ?? undefined} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }}/>}
   </div>;
 }

@@ -1,6 +1,7 @@
 import { rotuloLactacao } from "../lib/lactacao";
 import type { ReactNode } from "react";
 import type { ColunaTabela } from "@/financeiro/financeiro-ui";
+import { CabecalhoColunaOrdenavel, type OrdenacaoCabecalho } from "@/financeiro/OrdenarConsulta";
 
 /** Campos opcionais presentes nas prévias do planner e em snapshots de visita. */
 export type ContextoTabelaVisitaProps = {
@@ -72,16 +73,36 @@ function rp(c: ContextoTabelaVisitaProps): string {
   return "Não informado";
 }
 
-export function CabecalhoContextoVisita({ onOrdenar, ordem, desc }: { onOrdenar?: (campo: "BRINCO" | "DEL" | "DIAS_TENTATIVA") => void; ordem?: string; desc?: boolean } = {}) {
-  const coluna = (titulo: string, campo: "BRINCO" | "DEL" | "DIAS_TENTATIVA") => onOrdenar ? <button className="visita-ordenar h-auto" onClick={()=>onOrdenar(campo)} aria-label={`Ordenar por ${titulo}`}>{titulo}{ordem === campo ? desc ? " ↓" : " ↑" : ""}</button> : titulo;
+type OrdemContexto = "BRINCO" | "DEL" | "DIAS_TENTATIVA";
+const camposOrdenacaoContexto = [
+  { chave: "animal", rotulo: "Animal", tipo: "texto", dominio: "BRINCO" },
+  { chave: "del", rotulo: "DEL", tipo: "numero", dominio: "DEL" },
+  { chave: "diasTentativa", rotulo: "Dias desde tentativa", tipo: "numero", dominio: "DIAS_TENTATIVA" },
+] as const;
+
+function controleContextoVisita(onOrdenar?: (campo: OrdemContexto) => void, ordem?: string, desc?: boolean): OrdenacaoCabecalho | undefined {
+  if (!onOrdenar) return undefined;
+  return {
+    campo: camposOrdenacaoContexto.find(c => c.dominio === ordem)?.chave ?? "",
+    direcao: desc ? "desc" : "asc",
+    campos: camposOrdenacaoContexto.map(({ chave, rotulo, tipo }) => ({ chave, rotulo, tipo })),
+    mudar: ({ campo }) => {
+      const escolhido = camposOrdenacaoContexto.find(c => c.chave === campo);
+      if (escolhido) onOrdenar(escolhido.dominio);
+    },
+  };
+}
+
+export function CabecalhoContextoVisita({ onOrdenar, ordem, desc }: { onOrdenar?: (campo: OrdemContexto) => void; ordem?: string; desc?: boolean } = {}) {
+  const controle = controleContextoVisita(onOrdenar, ordem, desc);
   return <>
-    <th scope="col" className="contexto-visita-animal">{coluna("Animal", "BRINCO")}</th>
+    <CabecalhoColunaOrdenavel campo="animal" controle={controle} className="contexto-visita-animal">Animal</CabecalhoColunaOrdenavel>
     <th scope="col">Lote</th>
     <th scope="col">Categoria</th>
     <th scope="col">Situação</th>
-    <th scope="col" className="text-right tabular-nums">{coluna("DEL", "DEL")}</th>
+    <CabecalhoColunaOrdenavel campo="del" controle={controle} className="text-right tabular-nums">DEL</CabecalhoColunaOrdenavel>
     <th scope="col" className="text-right tabular-nums">Tentativas</th>
-    <th scope="col" className="text-right tabular-nums">{coluna("Dias desde tentativa", "DIAS_TENTATIVA")}</th>
+    <CabecalhoColunaOrdenavel campo="diasTentativa" controle={controle} className="text-right tabular-nums">Dias desde tentativa</CabecalhoColunaOrdenavel>
     <th scope="col" className="text-right tabular-nums">Partos</th>
     <th scope="col">RP</th>
   </>;
@@ -121,23 +142,22 @@ export function ContextoInlineVisita({ contexto: c, dataReferencia }: { contexto
   </dl>;
 }
 
-type OrdemContexto = "BRINCO" | "DEL" | "DIAS_TENTATIVA";
 /** As mesmas nove colunas de contexto, para a tabela padrão (`TabelaFinanceira`). */
 export function colunasContextoVisita<T>(ler: (item: T) => ContextoTabelaVisitaProps, { dataReferencia, compacto = false, onOrdenar, ordem, desc, animalPrincipal = true }: {
   dataReferencia?: string | ((item: T) => string | undefined); compacto?: boolean;
   onOrdenar?: (campo: OrdemContexto) => void; ordem?: string; desc?: boolean; animalPrincipal?: boolean;
 } = {}): ColunaTabela<T>[] {
   const ref = (item: T) => typeof dataReferencia === "function" ? dataReferencia(item) : dataReferencia;
-  const cabecalho = (titulo: string, campo: OrdemContexto) => onOrdenar ? <button type="button" className="visita-ordenar h-auto" onClick={() => onOrdenar(campo)} aria-label={`Ordenar por ${titulo}`}>{titulo}{ordem === campo ? desc ? " ↓" : " ↑" : ""}</button> : undefined;
+  const ordenacao = controleContextoVisita(onOrdenar, ordem, desc);
   const dias = (item: T) => { const c = ler(item); return c.diasTentativa ?? diasEntreDatas(ref(item), c.tentativa?.data); };
   return [
-    { chave: "animal", titulo: "Animal", cabecalho: cabecalho("Animal", "BRINCO"), principal: animalPrincipal, larguraMinima: 160, celula: item => { const c = ler(item); const nome = [conhecido(c.brinco), c.nome].filter(Boolean).join(" · ") || "—"; return compacto ? <span className="contexto-visita-animal" title={nome}><strong>{conhecido(c.brinco)}</strong>{c.nome && <span>{c.nome}</span>}</span> : <span title={nome}>{nome}</span>; } },
+    { chave: "animal", titulo: "Animal", ordenacao, principal: animalPrincipal, larguraMinima: 160, celula: item => { const c = ler(item); const nome = [conhecido(c.brinco), c.nome].filter(Boolean).join(" · ") || "—"; return compacto ? <span className="contexto-visita-animal" title={nome}><strong>{conhecido(c.brinco)}</strong>{c.nome && <span>{c.nome}</span>}</span> : <span title={nome}>{nome}</span>; } },
     { chave: "lote", titulo: "Lote", larguraMinima: 120, resumo: true, celula: item => { const c = ler(item); return <span className="contexto-visita-lote" title={c.lote?.nome ?? undefined}>{conhecido(c.lote?.nome)}</span>; } },
     { chave: "categoria", titulo: "Categoria", larguraMinima: 110, resumo: true, celula: item => conhecido(ler(item).categoria?.nome) },
     { chave: "situacao", titulo: "Situação", larguraMinima: 120, noTitulo: compacto, celula: item => { const c = ler(item); return compacto ? <span className={`visita-badge ${c.situacao === "GESTANTE" ? "verde" : c.situacao === "VAZIA" ? "" : "azul"}`}>{situacao(c)}</span> : situacao(c); } },
-    { chave: "del", titulo: "DEL", cabecalho: cabecalho("DEL", "DEL"), alinhamento: "direita", valor: false, larguraMinima: 72, celula: item => delPreservado(ler(item)) },
+    { chave: "del", titulo: "DEL", ordenacao, alinhamento: "direita", valor: false, larguraMinima: 72, celula: item => delPreservado(ler(item)) },
     { chave: "tentativas", titulo: "Tentativas", alinhamento: "direita", valor: false, larguraMinima: 90, celula: item => conhecido(ler(item).tentativasCiclo) },
-    { chave: "diasTentativa", titulo: "Dias desde tentativa", cabecalho: cabecalho("Dias desde tentativa", "DIAS_TENTATIVA"), alinhamento: "direita", valor: false, larguraMinima: 110, celula: item => {
+    { chave: "diasTentativa", titulo: "Dias desde tentativa", ordenacao, alinhamento: "direita", valor: false, larguraMinima: 110, celula: item => {
       const c = ler(item); const d = dias(item); const tipo = tipoTentativa(c.tentativa?.tipo);
       const detalhe = c.diasTentativa != null ? "Intervalo preservado" : d != null ? "Calculado entre datas preservadas" : "Sem intervalo informado";
       return <span title={detalhe} aria-label={`${tipo ? `Dias desde ${tipo}` : "Dias desde tentativa"}: ${conhecido(d)}${tipo ? ` (${tipo})` : ""}`}>{conhecido(d)}</span>;

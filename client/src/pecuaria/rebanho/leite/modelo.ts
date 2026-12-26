@@ -1,4 +1,10 @@
 import type { AnimalFolhaLeite, MedicaoInput, ResumoLeite } from "./types";
+export function rotuloPendenciaLeite(codigo: string) {
+  if (codigo === "LACTACAO_NAO_INFORMADA") return "Lactação a conciliar";
+  if (codigo === "APLICACAO_TABLET_PENDENTE") return "Aplicação aguardando conferência";
+  if (codigo === "FINALIDADE_NAO_COMPROVADA") return "Finalidade histórica a conciliar; litros registrados preservados";
+  return codigo.replaceAll("_", " ").toLocaleLowerCase("pt-BR");
+}
 export const formatarLitros = (n: number | null) =>
   n === null
     ? "Não informado"

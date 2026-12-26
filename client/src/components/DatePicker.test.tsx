@@ -28,6 +28,45 @@ function Controlado({ inicial = "", onChange }: { inicial?: string; onChange: (v
 }
 
 describe("DatePicker", () => {
+  it("preserva a abertura só pelo ícone nos formulários comuns", () => {
+    render(<Controlado inicial="2025-05-01" onChange={vi.fn()} />);
+    const campo = screen.getByLabelText("Nascimento");
+    fireEvent.click(campo);
+    expect(fireEvent.keyDown(campo, { key: "Enter" })).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("abre no clique sem perder a digitação e Enter permite escolher o dia da secagem", async () => {
+    const alterar = vi.fn();
+    render(<DatePicker abrirNoCampo aria-label="Data real da secagem" onChange={alterar}
+      value="2025-05-15" min="2025-05-14" max="2025-05-16"/>);
+    const campo = screen.getByLabelText("Data real da secagem");
+    fireEvent.click(campo);
+    const dia = await screen.findByRole("button", { name: "15 de maio de 2025" });
+    expect(document.activeElement).toBe(campo);
+    expect(fireEvent.keyDown(campo, { key: "Enter" })).toBe(false);
+    expect(document.activeElement).toBe(dia);
+    fireEvent.keyDown(dia, { key: "ArrowRight" });
+    const seguinte = screen.getByRole("button", { name: "16 de maio de 2025" });
+    expect(document.activeElement).toBe(seguinte);
+    expect(screen.getByRole("button", { name: "17 de maio de 2025" })).toHaveProperty("disabled", true);
+    fireEvent.click(seguinte);
+    expect(alterar).toHaveBeenCalledWith("2025-05-16");
+    expect(document.activeElement).toBe(campo);
+  });
+
+  it("digita sem trocar o foco e fecha o calendário ao começar a editar", () => {
+    const alterar = vi.fn();
+    render(<DatePicker abrirNoCampo aria-label="Data do parto" onChange={alterar} value=""/>);
+    const campo = screen.getByLabelText("Data do parto");
+    fireEvent.click(campo);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.change(campo, { target: { value: "14052025" } });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(alterar).toHaveBeenCalledWith("2025-05-14");
+    expect(document.activeElement).toBe(campo);
+  });
+
   it("insere as barras ao digitar e só emite quando a data está completa", () => {
     const onChange = vi.fn();
     render(<Controlado onChange={onChange} />);

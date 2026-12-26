@@ -95,28 +95,37 @@ export function camposEncerramentoPorParto(parto: Parto, propriedadeId: number) 
 /** Dentro da transação do parto, após a trava da matriz. A virada não constitui prova de secagem. */
 export async function aplicarLactacaoPartoTx(
   tx: Tx, parto: Parto, propriedadeId: number, escolhaManual: boolean, usuarioId: number | null,
+  motivoSemPeriodoSeco?: string,
 ) {
   const aborto = parto.tipo === "ABORTO";
-  if (aborto && !escolhaManual) return;
+  if (aborto && !escolhaManual) {
+    if (motivoSemPeriodoSeco) throw new RebanhoError("VALIDACAO", "A ausência de período seco exige virada de lactação", "lactacaoAnterior");
+    return;
+  }
   const { animalId, data: inicio } = parto;
   const finalidade = await finalidadeNaData(tx, animalId, inicio);
   if (!finalidade.elegivel) {
-    if (escolhaManual || finalidade.codigo === "FINALIDADE_CONFLITANTE" || finalidade.codigo === "FINALIDADE_AUSENTE")
+    if (escolhaManual || motivoSemPeriodoSeco || finalidade.codigo === "FINALIDADE_CONFLITANTE" || finalidade.codigo === "FINALIDADE_AUSENTE")
       throw new RebanhoError("VALIDACAO", "Confira a finalidade Leite na data do parto antes de abrir a lactação", "iniciarLactacao");
     return;
   }
   const anterior = await tx.lactacaoAnimal.findFirst({ where: { animalId, encerradaEm: null } });
+  if (motivoSemPeriodoSeco && !anterior)
+    throw new RebanhoError("CONFLITO", "A lactação anterior deixou de estar aberta; confira novamente", "lactacaoAnterior");
   if (anterior) {
     if (aborto || anterior.inicio >= inicio)
       throw new RebanhoError("VALIDACAO", "A abertura se sobrepõe à lactação existente. Confira o histórico da matriz", "iniciarLactacao");
     const campos = camposEncerramentoPorParto(parto, propriedadeId);
+    const encerramento = motivoSemPeriodoSeco ? {
+      ...campos, encerramentoPorPartoId: null, motivoEncerramento: motivoSemPeriodoSeco,
+    } : campos;
     await conferirLactacaoComProducaoTx(tx, animalId, anterior.id, anterior.inicio, inicio, campos.encerramentoHorario, anterior.inicioHorario);
     const encerrada = await tx.lactacaoAnimal.update({
       where: { id: anterior.id, versao: anterior.versao, encerradaEm: null },
-      data: { ...campos, versao: { increment: 1 } },
+      data: { ...encerramento, versao: { increment: 1 } },
     });
     await auditar(tx, { entidade: "LactacaoAnimal", entidadeId: anterior.id, animalId, propriedadeId,
-      acao: "ENCERRAMENTO_POR_PARTO", usuarioId, antes: lactacaoNoEscopo(anterior, propriedadeId), depois: lactacaoNoEscopo(encerrada, propriedadeId) });
+      acao: motivoSemPeriodoSeco ? "CONFIRMACAO_SEM_PERIODO_SECO" : "ENCERRAMENTO_POR_PARTO", usuarioId, antes: lactacaoNoEscopo(anterior, propriedadeId), depois: lactacaoNoEscopo(encerrada, propriedadeId) });
   }
   await conferirIntervaloLactacaoTx(tx, animalId, inicio, null, undefined, horarioDaFazenda(parto.ocorridoEm));
   const nova = await tx.lactacaoAnimal.create({ data: {

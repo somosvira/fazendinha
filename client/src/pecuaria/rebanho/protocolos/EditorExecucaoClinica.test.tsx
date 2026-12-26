@@ -36,6 +36,25 @@ it("registra somente coleta com DIA sem inventar resultado nem horário", async 
   expect(entrada.itens[0]).toMatchObject({ tipo: "EXAME", data: "2026-10-21", realizadaEm: "2026-10-21", tipoExameId: "exame", formatoExameHash: formato.formatoExameHash });
   expect(entrada.itens[0]).not.toHaveProperty("resultadoNumero");
 });
+it("permite voltar da prévia coletiva para justificar o desvio sem submeter de novo", async () => {
+  render(<EditorExecucaoClinica tarefas={tarefas.slice(0, 2)} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByText(/tipo de exame: CCS/);
+  mudarCampo(screen.getByLabelText("Data da coleta"), { target: { value: "2026-10-20" } });
+  fireEvent.click(screen.getByRole("button", { name: "Conferir execução" }));
+  const editar = await screen.findByRole("button", { name: "Editar atendimento" });
+  await act(async () => { fireEvent.click(editar); });
+  expect(reqProtocolo).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Conferir execução" })).not.toBe(editar);
+  fireEvent.click(screen.getByRole("button", { name: "Registro individual · Brinco 2" }));
+  fireEvent.click(screen.getByText("Exceções e motivo do desvio · Brinco 2"));
+  mudarCampo(screen.getByLabelText("Motivo do desvio"), { target: { value: "Avaliação antecipada" } });
+  fireEvent.click(screen.getByRole("button", { name: "Concluir edição individual" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conferir execução" }));
+  await screen.findByRole("button", { name: "Confirmar conjunto" });
+  expect(reqProtocolo).toHaveBeenCalledTimes(2);
+  const entrada = vi.mocked(reqProtocolo).mock.calls[1][2] as EntradaClinica;
+  expect(entrada.itens[1]).toMatchObject({ data: "2026-10-20", desvio: { motivo: "Avaliação antecipada" } });
+});
 it("preserva resultado e observação da primeira página ao editar o11ºanimal", async () => {
   render(<EditorExecucaoClinica tarefas={tarefas} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()} />);
   await waitFor(() => expect(screen.getByText(/tipo de exame: CCS/)).toBeTruthy());

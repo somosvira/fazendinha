@@ -328,8 +328,10 @@ describe("OperacoesFinanceiras — filtros das colunas e painel completo", () =>
     vi.mocked(listarOperacoes).mockResolvedValue(operacoesConsulta as never);
     render(<OperacoesFinanceiras />);
     const tabela = await screen.findByRole("table", {name:"Operações do período"});
-    expect(within(tabela).getByRole("columnheader",{name:"Data"}).querySelector("button")).toBeNull();
-    expect(within(tabela).getByRole("columnheader",{name:"Operação"}).querySelector("button")).toBeNull();
+    expect(within(tabela).queryByRole("button",{name:"Filtrar por data"})).toBeNull();
+    expect(within(tabela).queryByRole("button",{name:"Filtrar por operação"})).toBeNull();
+    expect(within(tabela).getByRole("button",{name:/^Ordenar por Data:/})).toBeTruthy();
+    expect(within(tabela).getByRole("button",{name:/^Ordenar por Número da operação:/})).toBeTruthy();
     expect(within(tabela).getByRole("button",{name:"Filtrar por tipo de operação"})).toBeTruthy();
   });
 

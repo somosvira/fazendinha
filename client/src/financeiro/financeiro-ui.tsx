@@ -1,5 +1,6 @@
 import { AjudaCampo, Dica } from "@/components/Dica";
 import { FiltroColunaConsulta, type FiltrosColunas } from "./FiltroColunaConsulta";
+import { CabecalhoColunaOrdenavel, campoOrdenavel, type OrdenacaoCabecalho } from "./OrdenarConsulta";
 import "./barra-consulta.css";
 import "./tabela-movel.css";
 import { useTelaPequena } from "./useTelaPequena";
@@ -12,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption, TableFooter } from "@/components/ui/table";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
 import "./cores-financeiro.css";
-import { Fragment, forwardRef, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Fragment, cloneElement, isValidElement, forwardRef, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon, LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
@@ -207,6 +208,8 @@ export type ColunaTabela<T> = {
   titulo: string;
   /** Controle opcional no cabeçalho; o título textual continua nos cartões. */
   cabecalho?: React.ReactNode;
+  /** Permite que um conjunto reutilizável de colunas receba seu controle de ordenação. */
+  ordenacao?: OrdenacaoCabecalho;
   /** governa <th>, <td> e o valor no cartão — não repetir alinhamento na célula */
   alinhamento?: "esquerda" | "centro" | "direita";
   celula: (item: T) => React.ReactNode;
@@ -482,7 +485,7 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
   /** Mesmo ícone do cartão do item, exibido antes da coluna principal. */
   icone?: IconeItem;
   iconeDe?: (item: T) => IconeItem | undefined;
-  ordenacao?: { campo: string; direcao: "asc" | "desc" };
+  ordenacao?: OrdenacaoCabecalho;
   filtrosColunas?: FiltrosColunas;
   /** Totais já calculados pelo chamador, associados às chaves das colunas. */
   rodape?: Partial<Record<string, React.ReactNode>>;
@@ -596,7 +599,17 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
         <TableCaption className="sr-only">{rotulo}</TableCaption>
         <colgroup>{colunas.map((coluna) => <col key={coluna.chave} style={{ "--fin-coluna-largura": coluna === (flexivel ?? principal) ? undefined : `${coluna.larguraMinima ?? 120}px`, "--fin-coluna-proporcao": flexivel ? undefined : `${(coluna.larguraMinima ?? 120) / larguraMinima * 100}%` } as CSSProperties} />)}</colgroup>
         <TableHeader className="sticky top-0 z-[1] bg-muted text-[11px] uppercase tracking-[.08em] text-ink-3">
-          <TableRow>{colunas.map((coluna) => <TableHead key={coluna.chave} data-fin-coluna={coluna.chave} scope="col" aria-sort={ordenacao?.campo === coluna.chave ? ordenacao.direcao === "asc" ? "ascending" : "descending" : undefined} className={`${densa ? "px-3 py-2" : "p-4"} font-semibold ${alinhaCelula(coluna.alinhamento ?? (coluna.acoes ? "direita" : undefined))}`}><span className="fin-cabecalho-ordem">{coluna.cabecalho ?? (filtrosColunas?.[coluna.chave] ? <FiltroColunaConsulta titulo={coluna.titulo} {...filtrosColunas[coluna.chave]} /> : coluna.titulo)}{ordenacao?.campo === coluna.chave && (ordenacao.direcao === "asc" ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />)}</span></TableHead>)}</TableRow>
+          <TableRow>{colunas.map(coluna => {
+            const controle = documento || coluna.acoes ? undefined : coluna.ordenacao ?? ordenacao;
+            const ordenavel = !!campoOrdenavel(controle, coluna.chave);
+            const filtro = filtrosColunas?.[coluna.chave];
+            const cabecalho = coluna.cabecalho ?? (filtro ? <FiltroColunaConsulta titulo={coluna.titulo} {...filtro} /> : undefined);
+            const filtroCustomizado = isValidElement<Parameters<typeof FiltroColunaConsulta>[0]>(cabecalho) && cabecalho.type === FiltroColunaConsulta;
+            const acoes = ordenavel && cabecalho != null ? filtroCustomizado ? cloneElement(cabecalho, { somenteIcone: true }) : cabecalho : undefined;
+            return <CabecalhoColunaOrdenavel as={TableHead} key={coluna.chave} campo={coluna.chave} controle={controle} data-fin-coluna={coluna.chave} acoes={acoes} className={`${densa ? "px-3 py-2" : "p-4"} font-semibold ${alinhaCelula(coluna.alinhamento ?? (coluna.acoes ? "direita" : undefined))}`}>
+              {ordenavel ? coluna.titulo : cabecalho ?? coluna.titulo}
+            </CabecalhoColunaOrdenavel>;
+          })}</TableRow>
         </TableHeader>
         {itens.length === 0 && vazio != null
           ? <TableBody><TableRow className="fin-tabela-vazia"><TableCell colSpan={colunas.length} className="whitespace-normal p-0"><MensagemVazia vazio={vazio} /></TableCell></TableRow></TableBody>

@@ -2,11 +2,11 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../../lib/uid.fixture.js";
 
-const mocks = vi.hoisted(() => ({ leitura: vi.fn(), escrita: vi.fn(), listar: vi.fn(), paginar: vi.fn(), detalhe: vi.fn(), reconciliar: vi.fn(), criar: vi.fn(), historico: vi.fn(), ocorrencias: vi.fn(), exames: vi.fn() }));
+const mocks = vi.hoisted(() => ({ leitura: vi.fn(), escrita: vi.fn(), listar: vi.fn(), paginar: vi.fn(), detalhe: vi.fn(), reconciliar: vi.fn(), criar: vi.fn(), historico: vi.fn(), ocorrencias: vi.fn(), exames: vi.fn(), registrarExame: vi.fn(), registrarExameColetivo: vi.fn() }));
 vi.mock("../../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
 vi.mock("../../services/pecuaria/sanidade/aplicacoes.js", async (original) => ({ ...await original<typeof import("../../services/pecuaria/sanidade/aplicacoes.js")>(), listarAplicacoes: mocks.listar, listarAplicacoesPaginadas: mocks.paginar, reconciliarOrigem: mocks.reconciliar, criarAplicacao: mocks.criar }));
 vi.mock("../../services/pecuaria/sanidade/detalhes.js", async (original) => ({ ...await original<typeof import("../../services/pecuaria/sanidade/detalhes.js")>(), obterAplicacao: mocks.detalhe }));
-vi.mock("../../services/pecuaria/sanidade/exames.js", async (original) => ({ ...await original<typeof import("../../services/pecuaria/sanidade/exames.js")>(), obterHistoricoExame: mocks.historico, listarExames: mocks.exames }));
+vi.mock("../../services/pecuaria/sanidade/exames.js", async (original) => ({ ...await original<typeof import("../../services/pecuaria/sanidade/exames.js")>(), obterHistoricoExame: mocks.historico, listarExames: mocks.exames, registrarExame: mocks.registrarExame, registrarExameColetivo: mocks.registrarExameColetivo }));
 vi.mock("../../services/pecuaria/sanidade/ocorrencias.js", async (original) => ({ ...await original<typeof import("../../services/pecuaria/sanidade/ocorrencias.js")>(), listarOcorrencias: mocks.ocorrencias }));
 
 import { sanidadeRouter } from "./sanidade.js";
@@ -112,5 +112,33 @@ describe("contratos sanitários de rastreabilidade", () => {
     expect(indevida.status).toBe(422);
     expect(await indevida.json()).toMatchObject({ error: "Confira os campos informados para a aplicação", code: "VALIDACAO" });
     expect(mocks.criar).toHaveBeenCalledOnce();
+  });
+});
+
+describe("contrato de formato do exame na coleta", () => {
+  const item = { animalId: uid(2), propriedadeId: 2, tipoExameId: uid(3), data: "2026-09-01", resultadoNumero: 0 };
+  const coletivo = { chave: uid(4), propriedadeId: 2, itens: [item] };
+  const post = (body: unknown) => ({ method: "POST", headers: json, body: JSON.stringify(body) });
+
+  it("encaminha hash opcional na coleta coletiva e preserva a coleta sem hash", async () => {
+    mocks.registrarExameColetivo.mockResolvedValue({ resultados: [{ id: uid(1), animalId: uid(2) }] });
+    const informado = { ...coletivo, itens: [{ ...item, formatoExameHash: "a".repeat(64) }] };
+    expect((await app().request("/exames/coletivos", post(informado))).status).toBe(201);
+    expect(mocks.registrarExameColetivo).toHaveBeenCalledWith(informado, 7);
+    expect((await app().request("/exames/coletivos", post(coletivo))).status).toBe(201);
+    expect(mocks.registrarExameColetivo).toHaveBeenLastCalledWith(coletivo, 7);
+  });
+
+  it("recusa hash malformado antes do executor coletivo", async () => {
+    const resposta = await app().request("/exames/coletivos", post({ ...coletivo, itens: [{ ...item, formatoExameHash: "incorreto" }] }));
+    expect(resposta.status).toBe(422);
+    expect(mocks.registrarExameColetivo).not.toHaveBeenCalled();
+  });
+
+  it("encaminha hash na coleta individual", async () => {
+    mocks.registrarExame.mockResolvedValue({ id: uid(1) });
+    const comHash = { ...item, formatoExameHash: "a".repeat(64) };
+    expect((await app().request("/exames", post(comHash))).status).toBe(201);
+    expect(mocks.registrarExame).toHaveBeenCalledWith(comHash, 7);
   });
 });

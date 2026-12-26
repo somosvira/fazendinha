@@ -39,6 +39,10 @@ function marcoReversao(g: NonNullable<PainelReprodutivo["gestacoes"]>[number], r
 }
 
 export function fatosDoAnimal(painel: PainelReprodutivo, animalId: string): FatoHistorico[] {
+  return fatosDoPainel(painel).filter(f => f.animalId === animalId);
+}
+
+export function fatosDoPainel(painel: PainelReprodutivo): FatoHistorico[] {
   const reversoes = new Map(painel.reversoes?.map(r => [r.gestacaoId, r]));
   return [
     ...painel.tentativas.map(f => ({ ...f, grupo: "Tentativa" })),
@@ -51,7 +55,7 @@ export function fatosDoAnimal(painel: PainelReprodutivo, animalId: string): Fato
       ...(g.confirmadaEm ? [{ ...g, animalId: g.animalId, data: g.confirmadaEm, tipo: "GESTANTE", grupo: "Gestação", chaveHistorico: `gestacao:confirmacao:${g.id}` }] : []),
       ...(g.encerradaEm ? [{ ...g, animalId: g.animalId, data: g.encerradaEm, tipo: g.tipoEncerramento ?? "ENCERRADA", motivo: g.motivoEncerramento, grupo: "Gestação", chaveHistorico: `gestacao:encerramento:${g.id}` }] : []),
     ] : []),
-  ].filter(f => f.animalId === animalId);
+  ];
 }
 
 export function nomeAvaliacao(f: FatoHistorico) {

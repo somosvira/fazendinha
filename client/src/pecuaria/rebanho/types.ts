@@ -317,7 +317,7 @@ export type ListarFiltros = {
   tipoBaixa?: TipoBaixa;
   baixaDe?: string;
   baixaAte?: string;
-  ordenar?: "brinco" | "nascimento" | "entrada" | "ultimoPeso" | "gmd";
+  ordenar?: "brinco" | "nascimento" | "entrada" | "ultimoPeso" | "gmd" | "propriedade" | "lote" | "situacaoReprodutiva" | "emProtocolo" | "ultimaTentativa" | "previsaoParto";
   direcao?: "asc" | "desc";
   page?: number;
   pageSize?: number;

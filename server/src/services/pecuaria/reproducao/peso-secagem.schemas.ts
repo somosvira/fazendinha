@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { horarioLactacaoSchema } from "./horario-lactacao.schema.js";
 import { pesagemSchema, dataNaoFutura } from "../rebanho/schemas.js";
 const uuid = z.string().uuid();
 const motivo = z.string().trim().min(5).max(1000);
@@ -16,7 +17,7 @@ export const pesoSecagemSchema = z.discriminatedUnion("acao", [
   const p = v.acao === "REGISTRAR" || v.acao === "CORRIGIR" ? v : v.acao === "SUBSTITUIR" && v.pesagem.acao === "REGISTRAR" ? v.pesagem : null;
   if (p?.origem === "BALANCA" && ["ESTIMADO", "INFORMADO"].includes(p.precisao ?? "")) ctx.addIssue({ code: "custom", path: ["precisao"], message: "Estimativa ou peso informado não é aferição por balança" });
 });
-export const horarioLactacaoSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use o horário da fazenda em HH:mm");
+export { horarioLactacaoSchema };
 export const encerramentoLactacaoSchema = z.object({
   horario: horarioLactacaoSchema.nullish(),
   propriedadeId: z.number().int().positive(), data: dataNaoFutura, motivo, chave: uuid.optional(),
