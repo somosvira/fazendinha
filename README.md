@@ -6,6 +6,7 @@ O deploy usa exclusivamente **Cloudflare Workers**, servindo interface e API no 
 
 ## Funcionalidades atuais
 
+- A página **[Avisos gerais](docs/guia/01-visao-geral.md#consultar-avisos)** reúne, em modo de consulta, os avisos autorizados de Estoque, Financeiro e Pecuária. Cada área tem sua própria página de avisos.
 - **Financeiro:** operações e rascunhos, compromissos, liquidações, contas/extratos, transferências, estornos, documentos, relatórios e cadastros gerenciais.
 - **Estoque:** produtos, usos genético/sanitário/nutricional, saldos por sítio, lotes do produto com validade, ajustes, transferências, perdas e rastreabilidade.
 - **Pecuária — Rebanho, Reprodução, Sanidade e Nutrição:** animais e lotes, movimentações, categorias, baixas, genética, pesagens/manejos, sanidade, nutrição, reprodução, visitas veterinárias e IATF.

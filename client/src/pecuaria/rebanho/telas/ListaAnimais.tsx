@@ -496,18 +496,19 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
   // Em Todos os sítios, o sítio de cada animal entra nas colunas principais.
   const comSitio = sitioGlobal == null && (catalogos?.propriedades.length ?? 0) >= 2 ? ["sitio"] : [];
   const principais = pesagem ? ["selecionar", "brinco", ...comSitio, "lote", "categoria", "situacao"] : ["selecionar", "brinco", "categoria", ...comSitio, "lote", "situacao", "acoes"];
+  const colunasVisiveis = mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave));
   const exibirSituacao = mostrarColunasAdicionais || situacao !== "ATIVO" || multiplos.situacoes.some(s => s !== "ATIVO") || itens.some(item => item.situacao !== "ATIVO");
+  const colunasContexto = colunasVisiveis.filter(c => (!sanidade || c.chave !== "acoes") && (c.chave !== "situacao" || exibirSituacao));
   const semAcoes = (colunas: ColunaTabela<AnimalResumo>[]) => podeLancar ? colunas : colunas.filter((c) => c.chave !== "selecionar" && c.chave !== "acoes");
-  // Rebanho: a fazenda escolhe as colunas (botão Colunas). Pesagem e manejo mantém as colunas próprias.
+  // Rebanho: a fazenda escolhe as colunas (botão Colunas). Pesagem e Sanidade mantêm as colunas próprias.
   // Sítio só faz sentido em Todos os sítios: aí ele entra sozinho logo após o brinco.
+  const rebanho = variante === "rebanho";
   const catalogoColunas = useMemo(() => catalogoColunasAnimais(), []);
-  const configuradas = useColunasConfiguradas(catalogoColunas, semAcoes(COLUNAS_TODAS).filter(c => (!sanidade || c.chave !== "acoes") && (c.chave !== "sitio" || comSitio.length > 0)));
+  const configuradas = useColunasConfiguradas(catalogoColunas, semAcoes(COLUNAS_TODAS).filter(c => c.chave !== "sitio" || comSitio.length > 0));
   // Sem escolha salva, Situação segue aparecendo só quando há animais fora de Ativos, como antes.
   const colunasRebanho = configuradas.autoria ? configuradas.colunas : configuradas.colunas.filter(c => c.chave !== "situacao" || exibirSituacao);
-  const colunasPesagem = (mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave))).filter(c => c.chave !== "situacao" || exibirSituacao);
-  const COLUNAS = pesagem ? semAcoes(colunasPesagem) : colunasRebanho;
+  const COLUNAS = rebanho ? colunasRebanho : semAcoes(colunasContexto);
   // Lista do celular: depois do brinco, as colunas escolhidas em texto corrido.
-  const chavesCompactas = configuradas.colunas.map(c => c.chave).filter(chave => chave !== "brinco" && chave !== "selecionar" && chave !== "acoes");
   const resumoCompacto = (item: AnimalResumo, chave: string): ReactNode => {
     switch (chave) {
       case "categoria": return item.categoria?.nome ?? "Sem categoria";
@@ -527,6 +528,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
       default: return null;
     }
   };
+  const chavesCompactas = rebanho ? configuradas.colunas.map(c => c.chave).filter(chave => chave !== "brinco" && chave !== "selecionar" && chave !== "acoes") : ["categoria", "lote", "situacao"];
 
 
   if (sanidade && podeLancar && coletivoSanitario) {
@@ -563,7 +565,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
         <label className="relative w-full min-w-0 flex-[1_1_240px] sm:w-auto"><Search size={16} className="absolute left-3 top-3 text-ink-3" /><input aria-label="Buscar por brinco ou nome" value={textoBusca} onChange={(e) => setTextoBusca(e.target.value)} placeholder="Buscar por brinco ou nome" className="h-[42px] w-full rounded-lg border border-border bg-card py-2.5 pl-9 pr-3 text-sm" /></label>
         <Button secondary className="consulta-mais-filtros" onClick={abrirFiltros}><Settings2 size={16} /> Filtros</Button>
         <OrdenarConsulta controle={controleOrdenacao} />
-        {!pesagem && configuradas.botao}
+        {rebanho && configuradas.botao}
       </BarraConsulta>
       <div className="flex flex-wrap gap-2 px-4 py-4" aria-label="Filtros selecionados">{(Object.keys(FAMILIAS) as Familia[]).flatMap(f => multiplos[f].map(v => {
         const nomes: Record<Familia,string> = { propriedadeIds:"Sítio",loteIds:"Lote",categoriaIds:"Categoria",aptidoes:"Finalidade",papeisReprodutivos:"Papel",situacoes:"Situação",sexos:"Sexo",origens:"Origem",racaIds:"Raça" };
@@ -576,7 +578,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
         : "consulta-visual-barra"}>
         {temSelecao
           ? <strong role="status" className="mr-auto">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</strong>
-          : !pesagem && <span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}{configuradas.autoria && <span className="animais-autoria-colunas">{configuradas.autoria}</span>}</span>}
+          : !pesagem && <span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}{rebanho && configuradas.autoria && <span className="animais-autoria-colunas">{configuradas.autoria}</span>}</span>}
         {mostrarSelecaoPagina && <label className="animais-selecionar-todos">
           {selecionarTodos} {listaCompacta && temSelecao ? "Todos" : "Selecionar todos"}
         </label>}
@@ -645,7 +647,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
           </SelectCampo>
         </label>
         <div className="filtros-rodape-opcoes">
-          {pesagem && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rascunho.mostrarColunasAdicionais} onChange={(e) => editarFiltro("mostrarColunasAdicionais", e.target.checked)} /> Mostrar todas as colunas</label>}
+          {!rebanho && !listaCompacta && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rascunho.mostrarColunasAdicionais} onChange={(e) => editarFiltro("mostrarColunasAdicionais", e.target.checked)} /> Mostrar todas as colunas</label>}
           <Button secondary onClick={() => navegarPara("/configuracoes/pecuaria/rebanho/categorias")}>Gerenciar categorias</Button>
         </div>
       </div>

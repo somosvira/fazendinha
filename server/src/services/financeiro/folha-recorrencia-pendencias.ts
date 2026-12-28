@@ -9,7 +9,7 @@ type PendenciaFolhaAgrupada = {
   quantidade: number;
 };
 
-export function listarPendenciasRecorrenciaFolha(propriedadeId: number | null, dia: string) {
+export function listarPendenciasRecorrenciaFolha(propriedadeId: number | null, dia: string, limite: number | null = 20) {
   return prisma.$queryRaw<PendenciaFolhaAgrupada[]>(Prisma.sql`
     SELECT p.id "propriedadeId", p.nome "propriedadeNome", pend.competencia,
            MIN(pend.vencimento) vencimento, COUNT(*)::int quantidade
@@ -30,7 +30,7 @@ export function listarPendenciasRecorrenciaFolha(propriedadeId: number | null, d
     ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND p.id = ${propriedadeId}`}
     GROUP BY p.id, pend.competencia
     ORDER BY MIN(pend.vencimento), pend.competencia, p.id
-    LIMIT 20
+    ${limite === null ? Prisma.empty : Prisma.sql`LIMIT ${limite}`}
   `);
 }
 

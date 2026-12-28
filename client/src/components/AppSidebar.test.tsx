@@ -257,3 +257,38 @@ it("oculta os atalhos de gestão sem retirar Financeiro e Estoque", () => {
   expect(screen.getByText("Financeiro")).toBeTruthy();
   expect(screen.getByText("Estoque")).toBeTruthy();
 });
+
+describe("Entradas de Avisos", () => {
+  it("mostra o geral sem Painel administrativo e usa somente contagens publicadas", () => {
+    const { onNav } = renderSidebar({
+      current: "financeiro-avisos", financeiro: [{ id: "financeiro-avisos", label: "Avisos" }],
+      podeVer: aba => aba !== "gerencial",
+    });
+    expect(screen.queryByText("Painel administrativo")).toBeNull();
+    const geral = screen.getByRole("button", { name: "Avisos gerais" });
+    const financeiro = screen.getByRole("button", { name: "Avisos" });
+    expect(financeiro.getAttribute("aria-current")).toBe("page");
+    expect(geral.textContent).toBe("Avisos gerais");
+    act(() => { window.dispatchEvent(new CustomEvent("avisos:contagens", { detail: { geral: 7, financeiro: 0 } })); });
+    expect(geral.textContent).toContain("7");
+    expect(financeiro.textContent).toContain("0");
+    act(() => { window.dispatchEvent(new CustomEvent("avisos:contagens", { detail: null })); });
+    expect(geral.textContent).toBe("Avisos gerais");
+    fireEvent.click(geral);
+    expect(onNav).toHaveBeenCalledWith("avisos");
+  });
+
+  it("preserva Alertas na Pecuária ao lado da consulta de Avisos", () => {
+    const { onNav } = renderSidebar({ current: "pec-avisos", areas: ["pecuaria"], financeiro: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Avisos" }));
+    expect(onNav).toHaveBeenCalledWith("pec-avisos");
+    fireEvent.click(screen.getByRole("button", { name: "Alertas" }));
+    expect(onNav).toHaveBeenCalledWith("pec-alertas");
+  });
+
+  it("omite os acessos negados sem ocultar a central operacional", () => {
+    renderSidebar({ current: "pec-alertas", areas: ["pecuaria"], financeiro: [], podeVer: t => !t.includes("avisos") });
+    expect(screen.queryByRole("button", { name: /Avisos/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Alertas" })).toBeTruthy();
+  });
+});

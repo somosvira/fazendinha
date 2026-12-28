@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button as Botao } from "@/components/ui/button";
 import { BuscaLista } from "@/components/BuscaLista";
-import { navegarPara } from "../router";
+import { navegarPara, tabToPath } from "../router";
 import { podeVerValoresFinanceiros } from "@/financeiro/permissoes";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
@@ -24,7 +24,7 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { type ReactNode, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
+import { ArrowLeft, PanelsTopLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
@@ -156,7 +156,7 @@ function useMovimentos(f: FiltroMovimentos, habilitada = true) {
   return { ...consulta, data: data.itens, total: data.total };
 }
 
-export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
+export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, podeVerAvisos = false }: { podeVerAvisos?: boolean; centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
   const celular = useTelaPequena(639);
   const { data: propriedades, loading: carregandoPropriedades } = usePropriedades({ incluirInativos: true });
   const { dados: configuracao, carregando: carregandoModo, erro: erroModo, recarregar: recarregarModo } = useConfiguracaoEstoque();
@@ -207,6 +207,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const noHistorico = aba === "movimentacoes" && !conferindo && !ajustando;
   const naReposicao = aba === "reposicao";
   const mudarAba = (valor: string) => {
+    if (valor === "avisos" && podeVerAvisos) {
+      navegarPara(tabToPath("estoque-avisos"));
+      return;
+    }
     if (valor !== "produtos" && valor !== "movimentacoes" && valor !== "catalogo" && valor !== "reposicao") return;
     if (valor === "reposicao") {
       navegarPara(hrefReposicaoEstoque());
@@ -539,6 +543,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     <Tabs className="estoque-consulta-abas" value={aba} onValueChange={mudarAba}>
       <TabsList aria-label="Consultas de estoque">
         <TabsTrigger value="produtos" aria-label={produtosNaAba}><Package aria-hidden="true" />{celular ? "Produtos" : produtosNaAba}</TabsTrigger>
+        {podeVerAvisos && <TabsTrigger value="avisos" onFocus={evento => evento.preventDefault()}><PanelsTopLeft aria-hidden="true" />Avisos</TabsTrigger>}
         <TabsTrigger value="movimentacoes"><History aria-hidden="true" />{celular ? "Histórico" : "Movimentações"}</TabsTrigger>
         <TabsTrigger value="catalogo" aria-label={catalogoNaAba}><BookOpen aria-hidden="true" />{celular ? "Catálogo" : catalogoNaAba}</TabsTrigger>
         <TabsTrigger value="reposicao"><ShoppingBasket aria-hidden="true" />Reposição</TabsTrigger>

@@ -6,7 +6,7 @@ Abra [index.html](index.html) diretamente no navegador. O arquivo contém os cap
 
 | Grupo | Capítulo |
 |---|---|
-| Introdução | [Visão geral](01-visao-geral.md) |
+| Introdução | [Visão geral](01-visao-geral.md) · [Consultar avisos](01-visao-geral.md#consultar-avisos) |
 | Financeiro | [Operações](02-financeiro-operacoes.md) · [Estoque](03-financeiro-estoque.md) |
 | Pecuária | [Rebanho](04-pecuaria-rebanho.md) · [Reprodução](05-pecuaria-reproducao.md) · [Produção](06-pecuaria-producao.md) · [Sanidade](07-pecuaria-sanidade.md) · [Nutrição](08-pecuaria-nutricao.md) |
 | Integração | [Conectar e avaliar](09-integracao-e-lacunas.md) |

@@ -717,14 +717,17 @@ describe("colunas escolhidas pela fazenda", () => {
     expect(screen.queryByRole("checkbox", { name: /Selecionar/ })).toBeNull();
   });
 
-  it("Pesagem e manejo ignora a escolha da fazenda", async () => {
+  it.each(["pesagem", "sanidade"] as const)("%s usa colunas próprias, mesmo para o dono da fazenda", async (variante) => {
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
+    sessao({ dono: true });
     comColunas(["brinco", "idade"]);
-    montar({ variante: "pesagem" });
+    montar({ variante });
     await screen.findAllByText("0001");
     await waitFor(() => expect(listarColunas).toHaveBeenCalled());
+    expect(screen.getByRole("columnheader", { name: "Categoria" })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Idade" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Colunas" })).toBeNull();
+    expect(screen.queryByText(/Colunas definidas por/)).toBeNull();
   });
 
   it("quem não gerencia acessos não vê o botão Colunas; o dono vê e salva", async () => {
