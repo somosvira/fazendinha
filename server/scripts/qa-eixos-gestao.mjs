@@ -241,7 +241,12 @@ export async function executar({ page, verificar, base, sitio, prisma, token, us
       await vizinha.goto(base + "/estoque", { waitUntil: "networkidle" });
       await vizinha.locator("#main-content").waitFor();
       await acao("Menu da conta");
-      await page.getByRole("menuitem", { name: "Sair" }).click();
+      const [revogacao] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === "POST" && r.url() === base + "/api/auth/logout"),
+        page.getByRole("menuitem", { name: "Sair" }).click(),
+      ]);
+      assert.equal(revogacao.status(), 200);
+      assert.equal((await revogacao.json()).ok, true);
       await page.locator("#login-email").waitFor();
       await vizinha.locator("#login-email").waitFor();
       assert.equal(await vizinha.locator("#main-content").count(), 0);

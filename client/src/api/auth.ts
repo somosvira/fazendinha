@@ -17,7 +17,8 @@ export async function login(email: string, senha: string) {
 }
 
 export async function logout(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST", headers: comPropriedade() }).catch(() => {});
+  // A sessão local sai imediatamente. Preserve o pedido de revogação se a aba for fechada ou recarregada.
+  await fetch("/api/auth/logout", { method: "POST", headers: comPropriedade(), keepalive: true }).catch(() => {});
 }
 
 export async function fetchMe(): Promise<UsuarioSessao | null> {
