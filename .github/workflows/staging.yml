@@ -30,20 +30,6 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: build + test
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: fazendinha_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d fazendinha_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/fazendinha_test
       DIRECT_URL: postgresql://ci:ci@localhost:5432/fazendinha_test
@@ -55,6 +41,8 @@ jobs:
         with:
           # histórico completo: `vitest --changed` compara com a base do PR ou com o push anterior
           fetch-depth: 0
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci fazendinha_test
       - uses: pnpm/action-setup@v6 # lê packageManager (pnpm@10.7.1) do package.json
       - uses: actions/setup-node@v7
         with:
@@ -137,20 +125,6 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: financeiro (bateria de invariantes, banco real)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: fazendinha
-          POSTGRES_PASSWORD: fazendinha
-          POSTGRES_DB: fazendinha_local
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U fazendinha -d fazendinha_local"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       # scripts/qa-financeiro.mjs exige esse nome de banco e host local — ele
       # cria um banco temporário por execução (isolado do fazendinha_local "de
@@ -159,6 +133,8 @@ jobs:
       DIRECT_URL: postgresql://fazendinha:fazendinha@localhost:5432/fazendinha_local
     steps:
       - uses: actions/checkout@v7
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 17 fazendinha fazendinha_local
       - uses: pnpm/action-setup@v6 # lê packageManager (pnpm@10.7.1) do package.json
       - uses: actions/setup-node@v7
         with:
@@ -177,24 +153,12 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: equivalência da baseline e upgrade
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci postgres
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -210,20 +174,6 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: baseline + seed unificada (retomada e idempotência)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: fazendinha_seedatev3
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d fazendinha_seedatev3"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/fazendinha_seedatev3
       DIRECT_URL: postgresql://ci:ci@localhost:5432/fazendinha_seedatev3
@@ -235,6 +185,8 @@ jobs:
       STORAGE_NAMESPACE: test
     steps:
       - uses: actions/checkout@v7
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci fazendinha_seedatev3
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -277,20 +229,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 35
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: fazendinha_seedatev3
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d fazendinha_seedatev3"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/fazendinha_seedatev3
       DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/fazendinha_seedatev3
@@ -302,6 +240,8 @@ jobs:
       STORAGE_NAMESPACE: test
     steps:
       - uses: actions/checkout@v7
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci fazendinha_seedatev3
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
