@@ -78,6 +78,16 @@ async function abrir(page, base, rota, amostras) {
   const destino = new URL(page.url());
   const esperado = new URL(redirecionamentos.get(rota) ?? rota, base);
   assert.equal(destino.pathname, esperado.pathname);
+  if (esperado.pathname.endsWith("/avisos")) {
+    await main.locator(".av-quadro").waitFor();
+    assert.equal(await main.locator(".av-erro").count(), 0, "Fonte indisponível em " + rota);
+    assert.equal(await main.locator(".av-coluna").count(), 4);
+    if (esperado.pathname === "/avisos") {
+      const eixos = await main.locator('select[aria-label="Eixo"] option').evaluateAll(lista => lista.map(opcao => opcao.value));
+      const app = await page.evaluate(() => sessionStorage.getItem("terrano:modo-app") === "1");
+      assert.deepEqual(eixos.sort(), app ? ["", "estoque", "financeiro"] : ["", "estoque", "financeiro", "pecuaria"]);
+    }
+  }
   if (esperado.searchParams.has("aba") && esperado.pathname === "/financeiro/configuracoes") {
     assert.equal(destino.searchParams.get("aba"), esperado.searchParams.get("aba"));
   }
@@ -141,7 +151,8 @@ export async function executar({ contexto, acompanhar, base }) {
         await page.goto(base + "/app");
         await page.waitForURL(url => url.pathname === "/financeiro");
         for (const rota of ["/financeiro", "/financeiro/contas", "/financeiro/compromissos", "/financeiro/operacoes",
-          "/financeiro/gastos-recorrentes", "/gestao/pessoas", "/financeiro/relatorios", "/estoque"]) {
+          "/financeiro/gastos-recorrentes", "/gestao/pessoas", "/financeiro/relatorios", "/estoque",
+          "/avisos", "/financeiro/avisos", "/estoque/avisos"]) {
           await verificar("App " + width + " " + rota, async () => {
             await abrir(page, base, rota, amostras);
             assert.equal(await page.evaluate(() => sessionStorage.getItem("terrano:modo-app")), "1");

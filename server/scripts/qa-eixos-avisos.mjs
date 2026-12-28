@@ -5,6 +5,7 @@ import { PAPEIS } from "../src/services/auth/papeis.ts";
 
 // Mesmo contrato do app instalado. Não há dispositivo externo ou envio push.
 export async function executar({ contexto, acompanhar, base, prisma, usuario, token, sitio }) {
+  await conferirPainel(contexto, acompanhar, base);
   const app = await contexto.browser().newPage({
     storageState: await contexto.storageState(), locale: "pt-BR", timezoneId: "America/Sao_Paulo",
     viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true,
@@ -128,5 +129,74 @@ export async function executar({ contexto, acompanhar, base, prisma, usuario, to
     await tela.close();
     await revogarSessao(acesso);
     await prisma.notificacaoUsuario.deleteMany({ where: { usuarioId: gestor.id } });
+  }
+}
+
+// Exercita a consulta gerencial do #555 separadamente da caixa de notificações.
+async function conferirPainel(contexto, acompanhar, base) {
+  const pagina = await contexto.newPage();
+  pagina.setDefaultTimeout(15000);
+  const verificar = acompanhar(pagina);
+  const painel = pagina.locator(".av-pagina");
+  const navegacao = painel.getByRole("navigation", { name: "Visualização dos avisos" });
+  const requisicoes = [];
+  pagina.on("request", r => {
+    if (new URL(r.url()).pathname.startsWith("/api/avisos")) requisicoes.push(r);
+  });
+  try {
+    await verificar("Avisos gerenciais · recuperar consulta, abrir cartão e fechar o detalhe", async () => {
+      await pagina.route("**/api/avisos?*", rota => rota.abort(), { times: 1 });
+      await pagina.goto(base + "/avisos");
+      await painel.getByRole("button", { name: "Atualizar e limpar filtros" }).click();
+      await painel.locator(".av-quadro").waitFor();
+      assert.equal(await painel.getByRole("alert").count(), 0);
+      const item = painel.locator(".av-item").first();
+      const titulo = await item.locator(".av-assunto strong").innerText();
+      await item.click();
+      const ficha = pagina.getByRole("dialog", { name: "Detalhes do aviso" });
+      await ficha.getByText("Origem", { exact: true }).waitFor();
+      assert.equal(await ficha.locator("div > h2").filter({ hasText: titulo }).count(), 1);
+      await pagina.keyboard.press("Escape");
+      await ficha.waitFor({ state: "hidden" });
+    }, true);
+
+    await verificar("Avisos gerenciais · filtro, busca sem resultado e retorno à agenda", async () => {
+      await pagina.goto(base + "/avisos");
+      await painel.locator(".av-quadro").waitFor();
+      await painel.getByLabel("Eixo", { exact: true }).selectOption("estoque");
+      await pagina.waitForURL(u => u.searchParams.get("filtro") === "estoque");
+      const termo = "sem-correspondência-" + randomUUID();
+      const busca = painel.getByRole("searchbox", { name: "Buscar nos avisos" });
+      const consulta = pagina.waitForResponse(r => r.request().headers()["x-busca-avisos"] === encodeURIComponent(termo));
+      await busca.fill(termo);
+      const resposta = await consulta;
+      assert.ok(resposta.ok());
+      assert.equal(new URL(resposta.url()).searchParams.get("filtro"), "estoque");
+      assert.ok(!resposta.url().includes(encodeURIComponent(termo)));
+      await painel.locator(".av-quadro").waitFor();
+      assert.equal(await painel.locator(".av-item").count(), 0);
+      const limpar = pagina.waitForResponse(r => new URL(r.url()).pathname === "/api/avisos" && !r.request().headers()["x-busca-avisos"]);
+      await busca.fill("");
+      assert.ok((await limpar).ok());
+      await painel.locator(".av-quadro").waitFor();
+      await navegacao.getByRole("button", { name: /^Amanhã/ }).click();
+      await painel.locator(".av-amanha").waitFor();
+      await navegacao.getByRole("button", { name: "Agenda" }).click();
+      const semana = painel.getByRole("region", { name: "Semana" });
+      await semana.waitFor();
+      const anterior = new URL(pagina.url()).searchParams.get("data");
+      assert.ok(anterior);
+      await semana.getByRole("button", { name: "Próxima semana" }).click();
+      const proxima = new Date(Date.parse(anterior) + 7 * 86400000).toISOString().slice(0, 10);
+      await pagina.waitForURL(u => u.searchParams.get("data") === proxima);
+      await semana.waitFor();
+      await pagina.goBack();
+      await pagina.waitForURL(u => u.searchParams.get("data") === anterior);
+      await semana.locator('button[aria-pressed="true"]').waitFor();
+      assert.equal(await painel.getByRole("alert").count(), 0);
+      assert.ok(requisicoes.length > 0 && requisicoes.every(r => r.method() === "GET"));
+    }, true);
+  } finally {
+    await pagina.close();
   }
 }
