@@ -775,7 +775,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
     await conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token });
     await verificar("Financeiro · retomar rascunho, conciliar compras e reabrir PDF com storage em memória",
       () => conferirFinanceiro({ page, prisma, base, sitio, usuario, token }));
-    await conferirFluxos({ page, prisma, verificar, base, sitio, usuario });
+    await conferirFluxos({ page, prisma, verificar, base, sitio, usuario, token });
     const celular = await contexto.browser().newPage({
       storageState: await contexto.storageState(),
       viewport: { width: 360, height: 780 },
@@ -795,7 +795,7 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   }
 }
 
-async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario }) {
+async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario, token }) {
   const marca = randomUUID().slice(0, 7);
   const titulo = "Centros QA " + marca;
   const tituloGrafico = "Centros por situação " + marca;
