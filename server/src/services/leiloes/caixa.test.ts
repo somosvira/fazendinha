@@ -214,6 +214,23 @@ describe("listar e detalhar", () => {
     expect(detalhe.documentos[0].erroLeitura).toBe(publica);
   });
 
+  it("protege a falha antiga mesmo após registrar manualmente uma proposta ilegível", async () => {
+    const { propostaId } = await enviar(PDF, async () => { throw new Error(); });
+    banco.estado.propostas[0].motivo = "A leitura automática falhou: resposta privada do provedor";
+    await vincularPropostaTx(banco.db as never, { propostaId, propriedadeId: 3, arremateId: "arr", operacaoId: "op", usuarioId: 7 });
+    const esperado = { situacao: "REGISTRADA", motivo: "A leitura automática falhou." };
+    expect((await listarPropostas(3, "todas", false))[0]).toMatchObject(esperado);
+    expect(await detalheProposta(propostaId, 3, true)).toMatchObject(esperado);
+  });
+
+  it("preserva a justificativa escrita pelo usuário ao descartar", async () => {
+    const { propostaId } = await enviar();
+    const motivo = "A leitura automática falhou: digitalização cortada, substituída pela nota correta.";
+    await descartarProposta(propostaId, 3, motivo, 7);
+    expect((await listarPropostas(3, "todas", false))[0].motivo).toBe(motivo);
+    expect((await detalheProposta(propostaId, 3, true)).motivo).toBe(motivo);
+  });
+
   it("proposta de outro sítio não é encontrada", async () => {
     const { propostaId } = await enviar();
     await expect(detalheProposta(propostaId, 4, true)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });

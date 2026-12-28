@@ -2,7 +2,7 @@
 // compra, animal ou condomínio: isso só acontece quando o usuário confere e clica em "Registrar arremate",
 // e então `vincularPropostaTx` marca a proposta e anexa os documentos à compra, na mesma transação.
 import crypto from "node:crypto";
-import type { Prisma, TipoDocumentoFinanceiro } from "@prisma/client";
+import type { Prisma, PropostaArremate, TipoDocumentoFinanceiro } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
 import { getStorage } from "../../lib/storage.js";
@@ -133,6 +133,11 @@ const pendencias = (campos: CamposProposta) => Object.values(campos.origens ?? {
 // Versões anteriores gravavam a resposta bruta do provedor junto do motivo de falha.
 const erroDeLeituraPublico = (texto: string | null) => texto?.startsWith("A leitura automática falhou:") ? "A leitura automática falhou." : texto;
 
+// O registro manual mantém a falha antiga. Só o descarte substitui o motivo por texto do operador.
+function motivoPublico({ situacao, motivo }: Pick<PropostaArremate, "situacao" | "motivo">) {
+  return situacao === "DESCARTADA" ? motivo : erroDeLeituraPublico(motivo);
+}
+
 /** Oculta lance e comissão nos campos e nos avisos, inclusive quando a comissão é percentual. */
 function camposVisiveis(campos: CamposProposta, veValores: boolean): CamposProposta {
   if (veValores) return campos;
@@ -155,7 +160,7 @@ export async function listarPropostas(propriedadeId: number | null, situacao: "a
   return propostas.map((p) => {
     const campos = camposVisiveis(p.campos as unknown as CamposProposta, veValores);
     return {
-      id: p.id, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.situacao === "ILEGIVEL" ? erroDeLeituraPublico(p.motivo) : p.motivo, arremateId: p.arremateId,
+      id: p.id, situacao: p.situacao, criadoEm: p.criadoEm, motivo: motivoPublico(p), arremateId: p.arremateId,
       leilao: { nome: campos.leilao.nome, data: campos.leilao.data, lote: campos.leilao.lote, leiloeiraNome: campos.leilao.leiloeiraNome },
       animal: { nome: campos.animal.nome, registro: campos.animal.registro },
       valores: veValores ? campos.valores : null,
@@ -180,7 +185,7 @@ export async function detalheProposta(id: string, propriedadeId: number | null, 
   });
   if (!p) throw new LeiloesError("NAO_ENCONTRADO", "Proposta não encontrada");
   return {
-    id: p.id, propriedadeId: p.propriedadeId, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.situacao === "ILEGIVEL" ? erroDeLeituraPublico(p.motivo) : p.motivo, arremateId: p.arremateId,
+    id: p.id, propriedadeId: p.propriedadeId, situacao: p.situacao, criadoEm: p.criadoEm, motivo: motivoPublico(p), arremateId: p.arremateId,
     campos: camposVisiveis(p.campos as unknown as CamposProposta, veValores),
     documentos: p.documentos.map((d) => ({ id: d.id, nome: d.nome, mimeType: d.mimeType, tipo: d.tipoDetectado, origem: d.origem, erroLeitura: erroDeLeituraPublico(d.erroLeitura), criadoEm: d.criadoEm })),
   };
