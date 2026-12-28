@@ -656,6 +656,9 @@ export function App() {
     // Troca a URL junto com a aba: só a aba deixava a tela presa no aviso de acesso
     // quando a aba de destino já era a atual.
     const destino = paginaInicialAutorizada(usuario);
+    // No app, um perfil exclusivo de Leilões pode não ter nenhuma aba liberada.
+    // Nesse caso, mantenha o aviso de acesso sem repetir o redirecionamento.
+    if (!podeAcessarCaminho(usuario, destino)) return;
     window.history.replaceState(null, "", destino);
     setDeepLinkFiltros(null);
     setTab(pathToTab(destino) ?? DEFAULT_TAB);

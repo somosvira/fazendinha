@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "./App";
+import { definirModoAppParaTeste } from "./lib/modoApp";
 
 beforeEach(() => {
   localStorage.clear();
@@ -170,4 +171,23 @@ it("fecha a tela antiga quando outra aba muda a conta, sem revogar a nova sessã
   await screen.findByRole("heading", { name: "Entrar" });
   expect(document.getElementById("main-content")).toBeNull();
   expect(localStorage.getItem("rionovo:auth-token")).toBe("nova");
+});
+
+it("mantém o aviso de acesso sem repetir a navegação no app com perfil exclusivo de Leilões", async () => {
+  const usuario = { ...proprietaria, dono: false, papel: "personalizado", areas: ["leiloes"], flags: [], abas: [] };
+  localStorage.setItem("rionovo:auth-token", "teste");
+  localStorage.setItem("rionovo:usuario", JSON.stringify(usuario));
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  history.replaceState(null, "", "/avisos");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  definirModoAppParaTeste(true);
+  try {
+    render(<App />);
+    expect(await screen.findByText("Ana não tem acesso a esta área")).toBeTruthy();
+    expect(location.pathname).toBe("/avisos");
+    expect(screen.queryByRole("button", { name: "Estoque" })).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/api/avisos"))).toBe(false);
+  } finally {
+    definirModoAppParaTeste(null);
+  }
 });
