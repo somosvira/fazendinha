@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { ModalTerrano } from "./components/ModalTerrano";
 import { ColunasProvider } from "./components/colunas/ColunasProvider";
 import { caminhoEntreAvisos, eixoAvisos } from "./avisos/navegacao";
-import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/busca-contrato";
+import { UsuarioBuscaContexto } from "./pecuaria/rebanho/components/UsuarioBuscaContexto";
 import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";

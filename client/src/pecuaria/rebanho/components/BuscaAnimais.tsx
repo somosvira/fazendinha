@@ -1,4 +1,5 @@
 import { ModalTerrano } from "@/components/ModalTerrano";
+import { UsuarioBuscaContexto } from "./UsuarioBuscaContexto";
 import { BuscaAnimaisAvancada } from "./BuscaAnimaisAvancada";
 import { FiltroRapido } from "./BuscaAnimaisFiltros";
 import { PreferenciasBusca } from "./BuscaAnimaisPreferencias";
@@ -16,7 +17,6 @@ import {
   basicos,
   campos,
   buscarAnimais,
-  UsuarioBuscaContexto,
   type FiltrosBusca,
   type FiltroBusca,
   type ItemBusca,

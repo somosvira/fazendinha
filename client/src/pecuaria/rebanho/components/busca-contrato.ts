@@ -1,4 +1,3 @@
-import { createContext } from "react";
 import type { AnimalResumo, ListarResultado } from "../types";
 import { consultarBusca } from "../api";
 
@@ -48,8 +47,6 @@ export type SelecaoBusca = {
 };
 export const buscarAnimais = (consulta: ConsultaBusca, signal?: AbortSignal) =>
   consultarBusca<ResultadoBusca>({ ...consulta, versao: 1 }, signal);
-
-export const UsuarioBuscaContexto = createContext<number | null>(null);
 
 // Opções de cadastros homônimos conservam o ID ao salvar, inclusive após renomear um lote.
 export const rotuloOpcao = (s: string) => s.split("\u001f")[0];
