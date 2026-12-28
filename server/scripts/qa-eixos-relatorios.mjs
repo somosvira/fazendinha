@@ -1007,7 +1007,11 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
     const confirmar = botao(form, "Registrar arremate");
     assert.ok(await confirmar.isDisabled(), "Ainda falta conferir o registro da matriz");
     await main.getByRole("checkbox", { name: "Revisei: Registro (ABCZ)" }).check();
-    const recibo = await gravar(page, "/api/leiloes/arremates", () => confirmar.click());
+    const caminho = "/api/leiloes/arremates";
+    const [pedido, recibo] = await Promise.all([
+      page.waitForRequest(r => r.method() === "POST" && new URL(r.url()).pathname === caminho),
+      gravar(page, caminho, () => confirmar.click()),
+    ]);
     await main.getByRole("heading", { name: animal }).waitFor();
     const gravada = await prisma.propostaArremate.findUniqueOrThrow({
       where: { id: proposta.id }, include: { arremate: { include: { operacao: true } } },
@@ -1055,6 +1059,21 @@ async function conferirFluxos({ page, prisma, verificar, base, sitio, usuario })
         await conferirLargura(page);
       }
     });
+    // Após a transferência, o reenvio da compra ainda precisa reconhecer as cotas originais.
+    const original = pedido.postDataJSON();
+    assert.ok(original.chave);
+    const headers = { Authorization: "Bearer " + token, "X-Propriedade-Id": String(sitio.id) };
+    const repetido = await page.request.post(base + caminho, { headers, data: original });
+    assert.equal(repetido.status(), 201);
+    assert.deepEqual(await repetido.json(), recibo);
+    await repetido.dispose();
+    const divergente = await page.request.post(base + caminho, {
+      headers, data: { ...original, leilao: { ...original.leilao, numeroNota: "000143" } },
+    });
+    assert.equal(divergente.status(), 409);
+    assert.equal((await divergente.json()).code, "CONFLITO");
+    await divergente.dispose();
+    assert.equal(await prisma.arremateLeilao.count({ where: { operacaoId: recibo.operacaoId } }), 1);
     const versoes = await prisma.composicaoCondominio.findMany({ where: { condominioId: recibo.condominioId }, include: { cotas: true } });
     assert.equal(versoes.length, 2);
     const vigentes = versoes.filter(v => !v.vigenteAte);

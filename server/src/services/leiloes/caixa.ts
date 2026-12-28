@@ -9,8 +9,8 @@ import { getStorage } from "../../lib/storage.js";
 import { papeisDoParceiro, parceiroComercial } from "../financeiro/papeis.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
 import { transacaoPecuaria } from "../pecuaria/transacao.js";
-import { extrairDocumento, type ArquivoLeitura } from "./leitura.js";
-import { consolidarProposta, extracaoSchema, somenteDigitos, type CamposProposta, type ExtracaoDocumento, type ParceiroRef } from "./leitura.calc.js";
+import { extrairDocumento, LeituraFalhouError, LeituraIndisponivelError, type ArquivoLeitura } from "./leitura.js";
+import { avisoSemValores, consolidarProposta, extracaoSchema, somenteDigitos, type CamposProposta, type ExtracaoDocumento, type ParceiroRef } from "./leitura.calc.js";
 import { LeiloesError } from "./schemas.js";
 
 export const MAX_DOCUMENTO_ARREMATE_BYTES = 10 * 1024 * 1024;
@@ -74,7 +74,7 @@ export async function receberDocumento(
   let extracao: ExtracaoDocumento | null = null;
   let erroLeitura: string | null = null;
   try { extracao = await ler({ buffer: input.buffer, mimeType: formato.mimeType, nome }); }
-  catch (erro) { erroLeitura = erro instanceof Error ? erro.message : "A leitura automática falhou."; }
+  catch (erro) { erroLeitura = erro instanceof LeituraFalhouError || erro instanceof LeituraIndisponivelError ? erro.message : "A leitura automática falhou."; }
 
   try {
     return await transacaoPecuaria(async (tx) => {
@@ -130,10 +130,13 @@ export async function receberDocumento(
 
 const pendencias = (campos: CamposProposta) => Object.values(campos.origens ?? {}).filter((o) => o !== "lido").length;
 
-/** Sem verValores: some com valores em R$ (lance, comissão) e com avisos que os citam. */
+// Versões anteriores gravavam a resposta bruta do provedor junto do motivo de falha.
+const erroDeLeituraPublico = (texto: string | null) => texto?.startsWith("A leitura automática falhou:") ? "A leitura automática falhou." : texto;
+
+/** Oculta lance e comissão nos campos e nos avisos, inclusive quando a comissão é percentual. */
 function camposVisiveis(campos: CamposProposta, veValores: boolean): CamposProposta {
   if (veValores) return campos;
-  return { ...campos, valores: { lanceParcela: null, parcelas: campos.valores.parcelas, comissaoPct: null }, avisos: campos.avisos.filter((a) => !a.includes("R$")) };
+  return { ...campos, valores: { lanceParcela: null, parcelas: campos.valores.parcelas, comissaoPct: null }, avisos: campos.avisos.filter(avisoSemValores) };
 }
 
 const ABERTAS = ["PARA_CONFERIR", "ILEGIVEL"] as const;
@@ -152,7 +155,7 @@ export async function listarPropostas(propriedadeId: number | null, situacao: "a
   return propostas.map((p) => {
     const campos = camposVisiveis(p.campos as unknown as CamposProposta, veValores);
     return {
-      id: p.id, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.motivo, arremateId: p.arremateId,
+      id: p.id, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.situacao === "ILEGIVEL" ? erroDeLeituraPublico(p.motivo) : p.motivo, arremateId: p.arremateId,
       leilao: { nome: campos.leilao.nome, data: campos.leilao.data, lote: campos.leilao.lote, leiloeiraNome: campos.leilao.leiloeiraNome },
       animal: { nome: campos.animal.nome, registro: campos.animal.registro },
       valores: veValores ? campos.valores : null,
@@ -177,9 +180,9 @@ export async function detalheProposta(id: string, propriedadeId: number | null, 
   });
   if (!p) throw new LeiloesError("NAO_ENCONTRADO", "Proposta não encontrada");
   return {
-    id: p.id, propriedadeId: p.propriedadeId, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.motivo, arremateId: p.arremateId,
+    id: p.id, propriedadeId: p.propriedadeId, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.situacao === "ILEGIVEL" ? erroDeLeituraPublico(p.motivo) : p.motivo, arremateId: p.arremateId,
     campos: camposVisiveis(p.campos as unknown as CamposProposta, veValores),
-    documentos: p.documentos.map((d) => ({ id: d.id, nome: d.nome, mimeType: d.mimeType, tipo: d.tipoDetectado, origem: d.origem, erroLeitura: d.erroLeitura, criadoEm: d.criadoEm })),
+    documentos: p.documentos.map((d) => ({ id: d.id, nome: d.nome, mimeType: d.mimeType, tipo: d.tipoDetectado, origem: d.origem, erroLeitura: erroDeLeituraPublico(d.erroLeitura), criadoEm: d.criadoEm })),
   };
 }
 

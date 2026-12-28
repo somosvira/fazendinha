@@ -122,11 +122,13 @@ describe("montarCondominioDTO", () => {
     });
   });
 
-  it("sem verValores não entrega nenhum valor em R$, mas mantém os percentuais", () => {
+  it("sem verValores oculta a comissão e os valores em R$, preservando a participação dos sócios", () => {
     const dto = montarCondominioDTO(registro(), false) as Record<string, unknown>;
     for (const chave of ["investido", "aPagar", "proximasParcelas"]) expect(dto).not.toHaveProperty(chave);
     expect(dto.origem).not.toHaveProperty("notaCheia");
     expect(dto.origem).not.toHaveProperty("lanceParcela");
+    expect(dto.origem).not.toHaveProperty("comissaoPct");
+    expect(montarCondominioDTO(registro(), true).origem).toHaveProperty("comissaoPct", "0");
     expect(dto).toMatchObject({ nossaParte: "50", pagas: 1, totalParcelas: 3 });
   });
 });

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const deps = vi.hoisted(() => ({
@@ -9,6 +10,7 @@ vi.mock("./caixa.js", () => ({ vincularPropostaTx: deps.vincularPropostaTx }));
 vi.mock("../financeiro/operacoes.js", () => ({ confirmarRascunhoOperacao: deps.confirmarRascunhoOperacao }));
 vi.mock("../pecuaria/rebanho/genitores.js", () => ({ criarGenitorTx: deps.criarGenitorTx }));
 
+import { conferirReenvioOperacaoTx, hashConfirmacao } from "../financeiro/idempotencia.js";
 import { planejarArremate, registrarArremateTx } from "./arremates.js";
 import { dividirIgualmente } from "./rateio.calc.js";
 import { registrarArremateSchema, type RegistrarArremateInput } from "./schemas.js";
@@ -126,17 +128,18 @@ describe("registrarArremateSchema", () => {
 // ---------- gravação na transação ----------
 function txFalso(genitor: { id: string; codigo: string | null } | null = null) {
   const criados: Record<string, unknown[]> = { arremate: [], condominio: [], composicao: [], cotas: [], auditoria: [], itensAtualizados: [] };
+  const buscarArremate = vi.fn();
   const tx = {
     parceiro: { findMany: vi.fn(async () => [{ id: JOAO }, { id: SERRA }]) },
     genitorExterno: { findFirst: vi.fn(async () => genitor) },
-    arremateLeilao: { create: vi.fn(async (a: { data: unknown }) => { criados.arremate.push(a.data); return { id: "arr-1" }; }) },
+    arremateLeilao: { findUnique: buscarArremate, create: vi.fn(async (a: { data: unknown }) => { criados.arremate.push(a.data); return { id: "arr-1" }; }) },
     condominioAnimal: { create: vi.fn(async (a: { data: unknown }) => { criados.condominio.push(a.data); return { id: "cond-1" }; }) },
     composicaoCondominio: { create: vi.fn(async (a: { data: unknown }) => { criados.composicao.push(a.data); return { id: "comp-1" }; }) },
     cotaCondominio: { createMany: vi.fn(async (a: { data: unknown[] }) => { criados.cotas.push(...a.data); return { count: a.data.length }; }) },
     itemOperacao: { updateMany: vi.fn(async (a: unknown) => { criados.itensAtualizados.push(a); return { count: 1 }; }) },
     auditoriaPecuaria: { create: vi.fn(async (a: { data: unknown }) => { criados.auditoria.push(a.data); return {}; }) },
   };
-  return { tx: tx as never, criados };
+  return { tx: tx as unknown as Prisma.TransactionClient, criados, buscarArremate };
 }
 
 beforeEach(() => {
@@ -259,5 +262,96 @@ describe("registrarArremateTx", () => {
     (tx as unknown as { parceiro: { findMany: ReturnType<typeof vi.fn> } }).parceiro.findMany.mockResolvedValue([{ id: JOAO }]);
     await expect(registrarArremateTx(tx, { ...base(), propriedadeId: 1 }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "cotas" });
     expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+  });
+});
+
+describe("reenvio de arremate", () => {
+  const chave = "00000000-0000-4000-8000-0000000000d1";
+  const propostaId = "00000000-0000-4000-8000-0000000000d2";
+  const animal = { destino: "FORA", custodianteId: JOAO, nome: "Aurora", sexo: "F", registro: "ims2290" } as const;
+  const entrada = base({
+    chave, propostaId, animal, leilao: { ...base().leilao, vendedorId: SERRA, numeroNota: "NF-10" },
+    cotas: [{ propria: true, percentual: "50,00" }, { parceiroId: JOAO, percentual: "50.0" }],
+  });
+  function compraAnterior() {
+    const contexto = txFalso({ id: "gen-1", codigo: "IMS 2290" });
+    contexto.buscarArremate.mockResolvedValue({
+      id: "arr-1", leilao: entrada.leilao.nome, lote: "12", vendedorId: SERRA, numeroNota: "NF-10", proposta: { id: propostaId },
+      lanceParcela: new Prisma.Decimal("32000"), parcelas: 30, comissaoPct: new Prisma.Decimal("5"),
+      condominios: [{ id: "cond-1", genitorExternoId: "gen-1", custodianteId: JOAO, composicoes: [{ cotas: [
+        { propria: true, parceiroId: null, percentual: new Prisma.Decimal("50") },
+        { propria: false, parceiroId: JOAO, percentual: new Prisma.Decimal("50") },
+      ] }] }],
+    });
+    return contexto;
+  }
+
+  it("aceita o recibo financeiro anterior e compara as cotas originais, sem repetir a compra ou os anexos", async () => {
+    const { tx, buscarArremate, criados } = compraAnterior();
+    const operacaoAnterior = {
+      tipo: "COMPRA_ANIMAIS", data: new Date("2026-11-28"), descricao: "Leilão Elite Genética Vale do Cedro · lote 12",
+      parceiroId: LEILOEIRA, centroCustoId: CENTRO, propriedadeId: 1, usuarioId: 7, chave,
+      itens: [
+        { descricao: "Cota de Aurora (nossa parte de 50%)", valorUnitario: 480000, valorTotal: 480000 },
+        { descricao: "Comissão do leiloeiro (5%) (nossa parte de 50%)", valorUnitario: 24000, valorTotal: 24000 },
+      ].map((item) => ({ ...item, quantidade: 1, unidade: "cab", estocavel: false, categoriaId: null })),
+      financeiro: { condicao: "A_PRAZO", parcelas: planejarArremate(entrada).parcelas.map((p) => ({ valor: p.centavos / 100, dataVencimento: new Date(p.dataVencimento) })) },
+    };
+    Object.assign(tx, {
+      $executeRaw: vi.fn(),
+      auditoriaFinanceira: { findFirst: vi.fn(async () => ({
+        entidadeId: "op-1", usuarioId: 7, estadoPosterior: { chave, propriedadeId: 1, hash: hashConfirmacao(operacaoAnterior) },
+      })) },
+      operacao: { findUniqueOrThrow: vi.fn(async () => ({ id: "op-1" })) },
+    });
+    deps.confirmarRascunhoOperacao.mockImplementationOnce(conferirReenvioOperacaoTx);
+    const resultado = await registrarArremateTx(tx, { ...entrada, propriedadeId: 1 }, 7);
+    expect(resultado).toEqual({ arremateId: "arr-1", operacaoId: "op-1", condominioId: "cond-1" });
+    expect(buscarArremate.mock.calls[0][0].select.condominios.select.composicoes.where).toEqual({ origem: "COMPRA_LEILAO", operacaoId: "op-1" });
+    expect(Object.values(criados).flat()).toHaveLength(0);
+    expect(deps.vincularPropostaTx).not.toHaveBeenCalled();
+    expect(deps.criarGenitorTx).not.toHaveBeenCalled();
+  });
+
+  it("aceita reenvio sem condomínio e sem nota, mas não deixa anexar uma nova proposta", async () => {
+    const { tx, criados, buscarArremate } = txFalso();
+    const compra = { ...base({ chave, cotas: null }), propriedadeId: 1 };
+    const primeira = await registrarArremateTx(tx, compra, 7);
+    buscarArremate.mockResolvedValue({
+      id: primeira.arremateId, leilao: compra.leilao.nome, lote: "12", vendedorId: null, numeroNota: null, proposta: null,
+      lanceParcela: new Prisma.Decimal("32000"), parcelas: 30, comissaoPct: new Prisma.Decimal("5"), condominios: [],
+    });
+    const repetido = { ...compra, leilao: { ...compra.leilao, numeroNota: "", vendedorId: null } };
+    await expect(registrarArremateTx(tx, repetido, 7)).resolves.toEqual(primeira);
+    await expect(registrarArremateTx(tx, { ...repetido, propostaId }, 7)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(criados.arremate).toHaveLength(1);
+    expect(criados.condominio).toHaveLength(0);
+    expect(deps.vincularPropostaTx).not.toHaveBeenCalled();
+  });
+
+  const alteracoes: [string, Partial<RegistrarArremateInput>][] = [
+    ["vendedor", { leilao: { ...entrada.leilao, vendedorId: JOAO } }],
+    ["nota", { leilao: { ...entrada.leilao, numeroNota: "NF-11" } }],
+    ["proposta", { propostaId: chave }],
+    ["retirada da proposta", { propostaId: undefined }],
+    ["custodiante", { animal: { ...animal, custodianteId: SERRA } }],
+    ["sócio com a mesma cota", { cotas: [{ propria: true, percentual: "50" }, { parceiroId: SERRA, percentual: "50" }] }],
+    ["fração além das quatro casas exibidas", { cotas: [{ propria: true, percentual: "50,0000000001" }, { parceiroId: JOAO, percentual: "49.9999999999" }] }],
+  ];
+  it.each(alteracoes)("recusa a troca de %s com a mesma chave antes de gravar qualquer vínculo", async (_, mudanca) => {
+    const { tx, criados } = compraAnterior();
+    await expect(registrarArremateTx(tx, { ...entrada, ...mudanca, propriedadeId: 1 }, 7)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(Object.values(criados).flat()).toHaveLength(0);
+    expect(deps.vincularPropostaTx).not.toHaveBeenCalled();
+    expect(deps.criarGenitorTx).not.toHaveBeenCalled();
+  });
+
+  it("não cria outro genitor quando o reenvio troca o sexo do animal de fora", async () => {
+    const { tx, criados } = compraAnterior();
+    vi.mocked(tx.genitorExterno.findFirst).mockResolvedValueOnce(null);
+    await expect(registrarArremateTx(tx, { ...entrada, animal: { ...animal, sexo: "M" }, propriedadeId: 1 }, 7))
+      .rejects.toMatchObject({ code: "CONFLITO" });
+    expect(deps.criarGenitorTx).not.toHaveBeenCalled();
+    expect(Object.values(criados).flat()).toHaveLength(0);
   });
 });

@@ -113,9 +113,9 @@ export function montarCondominioDTO(c: CondominioCompleto, verValores: boolean, 
     origem: c.arremate ? {
       leilao: c.arremate.leilao, data: iso(c.arremate.data), lote: c.arremate.lote, numeroNota: c.arremate.numeroNota,
       leiloeira: c.arremate.leiloeira.nome, vendedor: c.arremate.vendedor?.nome ?? null,
-      parcelas: c.arremate.parcelas, comissaoPct: c.arremate.comissaoPct.toString(),
+      parcelas: c.arremate.parcelas,
       operacao: { id: c.arremate.operacao.id, numero: c.arremate.operacao.numero, status: c.arremate.operacao.status },
-      ...(verValores ? { notaCheia: c.arremate.notaCheia.toFixed(2), lanceParcela: c.arremate.lanceParcela.toFixed(2) } : {}),
+      ...(verValores ? { comissaoPct: c.arremate.comissaoPct.toString(), notaCheia: c.arremate.notaCheia.toFixed(2), lanceParcela: c.arremate.lanceParcela.toFixed(2) } : {}),
     } : null,
     historico: c.composicoes.map((k) => ({
       id: k.id, origem: k.origem, vigenteDesde: iso(k.vigenteDesde), vigenteAte: k.vigenteAte ? iso(k.vigenteAte) : null, motivo: k.motivo,

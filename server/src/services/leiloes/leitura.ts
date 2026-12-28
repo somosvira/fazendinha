@@ -61,8 +61,9 @@ export async function extrairDocumento(arquivo: ArquivoLeitura, cliente: Cliente
       text: { format: { type: "json_schema", name: "extracao_arremate", schema: SCHEMA_EXTRACAO, strict: true } },
       max_output_tokens: 2500,
     });
-  } catch (erro) {
-    throw new LeituraFalhouError(`A leitura automática falhou: ${erro instanceof Error ? erro.message : "erro desconhecido"}`);
+  } catch {
+    // A mensagem do provedor pode incluir dados do documento ou da conta.
+    throw new LeituraFalhouError("A leitura automática falhou.");
   }
   if (resposta.status !== "completed") throw new LeituraFalhouError("A leitura automática não terminou.");
   let json: unknown;

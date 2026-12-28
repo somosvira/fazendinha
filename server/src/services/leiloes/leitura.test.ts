@@ -26,6 +26,12 @@ describe("extrairDocumento", () => {
     expect(pedido.input.at(-1)!.content.some((p) => p.type === "input_file")).toBe(true);
   });
 
+  it("não devolve a mensagem bruta do provedor", async () => {
+    const c = cliente("");
+    c.responses.create.mockRejectedValueOnce(new Error("dados privados da conta ou do documento"));
+    await expect(extrairDocumento(pdf, c as never)).rejects.toMatchObject({ message: "A leitura automática falhou." });
+  });
+
   it("foto vai como input_image", async () => {
     const c = cliente(JSON.stringify(valida));
     await extrairDocumento({ buffer: Buffer.from([0xff, 0xd8, 0xff]), mimeType: "image/jpeg", nome: "nota.jpg" }, c as never);

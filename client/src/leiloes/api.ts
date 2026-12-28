@@ -64,7 +64,7 @@ export type Condominio = {
   pagas: number; totalParcelas: number;
   origem: null | {
     leilao: string; data: string; lote: string; numeroNota: string | null; leiloeira: string; vendedor: string | null;
-    parcelas: number; comissaoPct: string; operacao: { id: string; numero: number; status: string };
+    parcelas: number; comissaoPct?: string; operacao: { id: string; numero: number; status: string };
     notaCheia?: string; lanceParcela?: string;
   };
   historico: { id: string; origem: string; vigenteDesde: string; vigenteAte: string | null; motivo: string | null; autor: string | null; criadoEm: string; cotas: { nome: string; percentual: string; propria: boolean }[] }[];

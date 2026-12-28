@@ -56,6 +56,11 @@ const ROTULO: Partial<Record<CampoEvidencia, string>> = {
   "valores.lanceParcela": "lance por parcela", "valores.parcelas": "número de parcelas", "valores.comissaoPct": "comissão",
 };
 
+const prefixoDivergencia = (campo: CampoEvidencia) => `Os documentos divergem em ${ROTULO[campo] ?? campo}: `;
+// Avisos também chegam de propostas já gravadas. Percentuais de participação continuam públicos.
+export const avisoSemValores = (aviso: string) => !aviso.includes("R$") &&
+  !aviso.startsWith(prefixoDivergencia("valores.lanceParcela")) && !aviso.startsWith(prefixoDivergencia("valores.comissaoPct"));
+
 export const somenteDigitos = (texto: string | null | undefined) => (texto ?? "").replace(/\D/g, "");
 export function normalizarNome(nome: string | null | undefined): string {
   return (nome ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ")
@@ -93,7 +98,7 @@ export function consolidarProposta(extracoes: ExtracaoDocumento[], ctx: { docume
     const melhor = [...candidatos].sort((a, b) => peso[b.c] - peso[a.c])[0];
     if (distintos.length > 1) {
       origens[campo] = "conferir";
-      avisos.push(`Os documentos divergem em ${ROTULO[campo] ?? campo}: ${distintos.join(" × ")}`);
+      avisos.push(prefixoDivergencia(campo) + distintos.join(" × "));
     } else origens[campo] = melhor.c === "baixa" ? "conferir" : "lido";
     return melhor.v;
   }

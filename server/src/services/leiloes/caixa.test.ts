@@ -180,6 +180,40 @@ describe("listar e detalhar", () => {
     expect(detalhe.campos.avisos.some((a) => a.includes("R$"))).toBe(false);
   });
 
+  it("esconde divergência de lance e comissão, preservando quantidade de parcelas e percentuais de sócios", async () => {
+    const compradores = ["João", "Ana"].map((nome) => ({ nome, documento: null, percentual: 45 }));
+    const { propostaId } = await enviar(PDF, async () => extracao({ compradores }));
+    await enviar(Buffer.from("%PDF-1.7\nconfirmação"), async () => extracao({
+      valores: { lanceParcela: 19000, parcelas: 31, comissaoPct: 7.5, total: null },
+    }));
+    const autorizado = await detalheProposta(propostaId, 3, true);
+    expect(autorizado.campos.avisos).toEqual(expect.arrayContaining([
+      expect.stringContaining("R$"), expect.stringContaining("comissão: 8% × 7.5%"),
+    ]));
+    const restrito = await detalheProposta(propostaId, 3, false);
+    expect(restrito.campos.avisos.join(" ")).not.toMatch(/R\$|comissão|7\.5%/);
+    expect(restrito.campos.avisos).toEqual(expect.arrayContaining([
+      expect.stringContaining("30 × 31"), expect.stringContaining("90%"),
+    ]));
+    const [resumo] = await listarPropostas(3, "abertas", false);
+    expect(resumo.avisos).toBe(restrito.campos.avisos.length);
+    expect(resumo.avisos).toBe(autorizado.campos.avisos.length - 2);
+  });
+
+  it("protege a mensagem externa em falhas de leitura novas e já armazenadas", async () => {
+    const externa = "A leitura automática falhou: dados privados do documento";
+    const { propostaId } = await enviar(PDF, async () => { throw new Error(externa); });
+    const publica = "A leitura automática falhou.";
+    expect(banco.estado.propostas[0].motivo).toBe(publica);
+    expect(banco.estado.documentos[0].erroLeitura).toBe(publica);
+    banco.estado.propostas[0].motivo = externa;
+    banco.estado.documentos[0].erroLeitura = externa;
+    expect((await listarPropostas(3, "abertas", false))[0].motivo).toBe(publica);
+    const detalhe = await detalheProposta(propostaId, 3, true);
+    expect(detalhe.motivo).toBe(publica);
+    expect(detalhe.documentos[0].erroLeitura).toBe(publica);
+  });
+
   it("proposta de outro sítio não é encontrada", async () => {
     const { propostaId } = await enviar();
     await expect(detalheProposta(propostaId, 4, true)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
