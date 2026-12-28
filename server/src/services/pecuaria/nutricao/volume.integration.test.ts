@@ -9,8 +9,8 @@ import { listarFechamentos } from "./consumo.js";
 const medidas = vi.hoisted(() => ({ consultas: [] as number[] }));
 vi.mock("../../../db.js", async () => {
   const { PrismaClient } = await import("@prisma/client");
-  const { PrismaPg } = await import("@prisma/adapter-pg");
-  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }), log: [{ emit: "event", level: "query" }] });
+  const { criarAdaptadorPg } = await import("../../../lib/adaptador-pg.js");
+  const client = new PrismaClient({ adapter: criarAdaptadorPg(process.env.DATABASE_URL!), log: [{ emit: "event", level: "query" }] });
   client.$on("query", evento => medidas.consultas.push(evento.duration));
   return { prisma: client };
 });

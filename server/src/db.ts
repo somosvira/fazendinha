@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { neonConfig } from "@neondatabase/serverless";
 import { PrismaNeon } from "@prisma/adapter-neon";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { criarAdaptadorPg } from "./lib/adaptador-pg.js";
 import { PrismaClient } from "@prisma/client";
 import { env } from "./env.js";
 import { isCloudflareWorkers } from "./lib/runtime.js";
@@ -14,7 +14,7 @@ if (typeof WebSocket !== "undefined") {
 }
 
 export function criarPrismaClient(): PrismaClient {
-  const adapter = isCloudflareWorkers() ? new PrismaNeon({ connectionString: env.DATABASE_URL }) : new PrismaPg({ connectionString: env.DATABASE_URL });
+  const adapter = isCloudflareWorkers() ? new PrismaNeon({ connectionString: env.DATABASE_URL }) : criarAdaptadorPg(env.DATABASE_URL);
   return new PrismaClient({ adapter });
 }
 
