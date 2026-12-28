@@ -317,7 +317,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
       .finally(() => { if (vigente && !recuperandoPagina) setCarregando(false); });
     return () => { vigente = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, propriedadeId, loteId, categoriaId, aptidao, papelReprodutivo, situacao, sexo, origem, racaId, idadeMinMeses, idadeMaxMeses, mostrarBaixa, tipoBaixa, baixaDe, baixaAte, opcaoOrdenacao, pagina, porPagina, revisao, multiplos, sitioGlobal]);
+  }, [busca, propriedadeId, loteId, categoriaId, aptidao, papelReprodutivo, situacao, sexo, origem, racaId, idadeMinMeses, idadeMaxMeses, mostrarBaixa, tipoBaixa, baixaDe, baixaAte, opcaoOrdenacao, pagina, porPagina, revisao, multiplos, sitioGlobal, pesagem]);
 
   const contextoAntesModal = useRef<string | null>(null);
   useEffect(() => {
@@ -504,7 +504,11 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
   // Sítio só faz sentido em Todos os sítios: aí ele entra sozinho logo após o brinco.
   const rebanho = variante === "rebanho";
   const catalogoColunas = useMemo(() => catalogoColunasAnimais(), []);
-  const configuradas = useColunasConfiguradas(catalogoColunas, semAcoes(COLUNAS_TODAS).filter(c => c.chave !== "sitio" || comSitio.length > 0));
+  const configuradas = useColunasConfiguradas(
+    catalogoColunas,
+    semAcoes(COLUNAS_TODAS).filter(c => c.chave !== "sitio" || comSitio.length > 0),
+    rebanho,
+  );
   // Sem escolha salva, Situação segue aparecendo só quando há animais fora de Ativos, como antes.
   const colunasRebanho = configuradas.autoria ? configuradas.colunas : configuradas.colunas.filter(c => c.chave !== "situacao" || exibirSituacao);
   const COLUNAS = rebanho ? colunasRebanho : semAcoes(colunasContexto);

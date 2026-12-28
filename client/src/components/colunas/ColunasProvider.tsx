@@ -44,9 +44,9 @@ export function ColunasProvider({ children }: { children: ReactNode }) {
 }
 
 /** Só as tabelas com colunas configuráveis precisam desta leitura. */
-export function useContextoColunas() {
+export function useContextoColunas(ativo = true) {
   const contexto = useContext(Contexto);
-  const solicitar = contexto?.solicitar;
+  const solicitar = ativo ? contexto?.solicitar : undefined;
   useEffect(() => { solicitar?.(); }, [solicitar]);
   return contexto;
 }

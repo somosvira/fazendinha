@@ -13,9 +13,10 @@ export function podeConfigurarColunas(): boolean {
 }
 
 /** Colunas da tabela segundo a escolha da fazenda, o botão que abre a escolha e a autoria. */
-export function useColunasConfiguradas<T>(catalogo: CatalogoColunas, colunas: ColunaTabela<T>[]): { colunas: ColunaTabela<T>[]; botao: ReactNode | null; autoria: string | null } {
-  const contexto = useContextoColunas();
+export function useColunasConfiguradas<T>(catalogo: CatalogoColunas, colunas: ColunaTabela<T>[], ativo = true): { colunas: ColunaTabela<T>[]; botao: ReactNode | null; autoria: string | null } {
+  const contexto = useContextoColunas(ativo);
   const [aberto, setAberto] = useState(false);
+  if (!ativo) return { colunas, botao: null, autoria: null };
   const salva = contexto?.porTabela.get(catalogo.tabela) ?? null;
   const finais = aplicarColunas(catalogo, colunas, salva?.colunas ?? null);
   const autoria = salva ? `Colunas definidas por ${salva.alteradoPorNome} · ${new Date(salva.alteradoEm).toLocaleDateString("pt-BR")}` : null;

@@ -721,13 +721,19 @@ describe("colunas escolhidas pela fazenda", () => {
     vi.mocked(listarAnimais).mockResolvedValue({ itens: [criarAnimal({})], total: 1, painel: painelVazio });
     sessao({ dono: true });
     comColunas(["brinco", "idade"]);
-    montar({ variante });
+    const { rerender } = montar({ variante });
     await screen.findAllByText("0001");
-    await waitFor(() => expect(listarColunas).toHaveBeenCalled());
+    expect(listarColunas).not.toHaveBeenCalled();
     expect(screen.getByRole("columnheader", { name: "Categoria" })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Idade" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Colunas" })).toBeNull();
     expect(screen.queryByText(/Colunas definidas por/)).toBeNull();
+
+    rerender(<ListaAnimais variante="rebanho" onAbrirAnimal={vi.fn()} onNovoAnimal={vi.fn()} />);
+    await screen.findByRole("columnheader", { name: "Idade" });
+    expect(listarColunas).toHaveBeenCalledTimes(1);
+    expect(listarAnimais).toHaveBeenLastCalledWith(expect.objectContaining({ comContexto: true }));
+    expect(screen.getByRole("button", { name: "Colunas" })).toBeTruthy();
   });
 
   it("quem não gerencia acessos não vê o botão Colunas; o dono vê e salva", async () => {
