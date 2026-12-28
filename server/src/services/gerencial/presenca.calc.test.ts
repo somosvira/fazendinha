@@ -17,3 +17,29 @@ describe("população de vacas por paridade na data",()=>{
     expect(intervalosPresenca(animal,[local,{...local,id:"duplicado"}],d("2026-10-01"),d("2026-10-01"))).toEqual([]);
   });
 });
+
+it("considera a primeira referência adicional na mesma data que o Rebanho", () => {
+  const historia = { ...animal, partos: [], partosDeclarados: [{ referencia: "2026-10" }] };
+  const periodos = intervalosPresenca(historia, [local], d("2026-09-29"), d("2026-10-02"));
+  expect(periodos.map(p => [p.desde, p.ate, p.vaca])).toEqual([
+    [d("2026-09-29"), d("2026-10-01"), false],
+    [d("2026-10-01"), d("2026-10-03"), true],
+  ]);
+  expect(intervalosPresenca({ ...historia, partosDeclarados: [{ referencia: null }] }, [local], d("2026-09-29"), d("2026-09-29"))[0].vaca).toBe(true);
+});
+
+it("preserva o dia inteiro, inclusive lacunas, sobreposições e fatos com hora", () => {
+  const historia = {
+    ...animal,
+    partos: [{ data: d("2026-01-02T08:00:00Z"), status: "VALIDO" }],
+    categoriasManuais: [{ desde: d("2026-01-05"), ate: d("2026-01-07") }],
+  };
+  const locais = [local, { ...local, id: "conflito", desde: d("2026-01-04"), ate: d("2026-01-05") }];
+  const periodos = intervalosPresenca(historia, locais, d("2025-12-25"), d("2026-01-07"));
+  expect(periodos.map(p => [p.desde, p.ate, p.vaca])).toEqual([
+    [d("2026-01-01"), d("2026-01-03"), false],
+    [d("2026-01-03"), d("2026-01-04"), true],
+    [d("2026-01-05"), d("2026-01-07"), null],
+    [d("2026-01-07"), d("2026-01-08"), true],
+  ]);
+});

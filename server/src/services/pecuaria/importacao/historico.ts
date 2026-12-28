@@ -38,7 +38,6 @@ export interface OpcoesFatoHistorico {
     duplicidadesRevisadas?: string[];
 }
 const contexto = (d: ContextoHistoricoAnimalInput): ContextoHistoricoAnimalInput => ({ animalId: d.animalId, data: d.data, contexto: d.contexto, propriedadeId: d.propriedadeId, evidencia: d.evidencia });
-const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 const uuidFonte = (v: unknown) => { const h = createHash("sha256").update(JSON.stringify(v)).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
 function payloadOriginal(texto: string | null): Record<string, unknown> {
     try {
@@ -60,7 +59,7 @@ function confirmarPesoExistente(p: {
 }, d: z.infer<typeof pesagemHistoricaSchema>) { if (p.animalId !== d.animalId || p.data.toISOString().slice(0, 10) !== d.data || !p.pesoKg.eq(d.pesoKg) || p.tipo !== d.tipo || p.origem !== d.origem || p.precisao !== d.precisao || p.contextoHistorico !== d.contexto || p.propriedadeId !== d.propriedadeId)
     throw new RebanhoError("CONFLITO", "Pesagem existente diverge da identidade, data, tipo, origem, precisão, contexto ou quantidade da fonte"); }
 export async function prepararFatoHistoricoTx(tx: Prisma.TransactionClient, input: FatoHistorico, autorId: number, opcoes: OpcoesFatoHistorico = { operacao: "CRIAR" }) {
-    const fato = fatoHistoricoSchema.parse(input), d = fato.dados;
+    const fato = fatoHistoricoSchema.parse(input);
     if (!Number.isInteger(autorId) || autorId <= 0 || !await tx.usuario.findUnique({ where: { id: autorId }, select: { id: true } }))
         throw new RebanhoError("VALIDACAO", "Importação exige usuário real identificado");
     if (opcoes.operacao === "VINCULAR" && (!opcoes.destinoId || !opcoes.motivo?.trim()))

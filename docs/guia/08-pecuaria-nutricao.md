@@ -22,6 +22,8 @@ Mudança de dieta cria outra vigência, sem editar retroativamente o consumo con
 
 Consulte o modelo vigente para o sítio e veja se o lote tem uma exceção. No modelo **Diário manual**, confira os dias e confirme as quantidades. No **Diário automático**, confira quais dias foram processados antes de ajustar uma diferença. No **Mensal**, o consumo estimado aparece antes da baixa física, que ocorre ao confirmar o mês. Em todos os casos, verifique se o período já foi confirmado antes de registrar outra saída.
 
+O processamento considera os dias encerrados com dieta vigente a partir da adoção do modelo. Uma pausa entre dietas não gera consumo. Dias com leite de produção própria continuam no fechamento por período. Se faltar um dia com dieta aplicável, reprocesse antes de revisar o mês.
+
 ## Animal-dias e rateio
 
 Animal-dias soma os dias de presença de cada animal no lote. O período solicitado tem início/fim inclusivos; a localização usa início incluído e fim excluído, contando o dia de transferência no destino.

@@ -1,21 +1,5 @@
-import type { ConsultaProgramacoes } from "./programacoes-api";
+import type { ConsultaProgramacoes, EventoProgramacao } from "./programacoes-api";
 import { MESES_SANITARIOS, publicoProgramacao } from "./programacoes-api";
-
-/** Superfície pública do jsPDF já fornecido por html2pdf.js. */
-interface PdfCalendario {
-  setFont(nome: string, estilo: string): unknown;
-  setFontSize(tamanho: number): unknown;
-  setFillColor(r: number, g: number, b: number): unknown;
-  setTextColor(r: number, g: number, b: number): unknown;
-  setDrawColor(r: number, g: number, b: number): unknown;
-  text(texto: string | string[], x: number, y: number, opcoes?: { align?: "center" | "right" }): unknown;
-  rect(x: number, y: number, largura: number, altura: number, estilo?: string): unknown;
-  splitTextToSize(texto: string, largura: number): string[];
-  addPage(): unknown;
-  setPage(pagina: number): unknown;
-  getNumberOfPages(): number;
-  save(nome: string): unknown;
-}
 
 const MARGEM = 10;
 const LARGURA = 277;
@@ -29,16 +13,11 @@ export async function exportarCalendarioSanitario(dados: ConsultaProgramacoes): 
   if (dados.mes != null || !dados.meta?.completo || dados.meta.filtros !== null) {
     throw new Error("O PDF exige a consulta anual completa do escopo autorizado");
   }
-  const { default: html2pdf } = await import("html2pdf.js");
-  // A API pública do worker fornece o jsPDF existente. A largura positiva mantém
-  // floor(width * pageRatio) >= 1 no divisor de páginas interno da biblioteca.
-  const inicial = document.createElement("canvas");
-  inicial.width = 100;
-  inicial.height = 1;
-  const pdf: PdfCalendario = await html2pdf().set({ margin: 0, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" } }).from(inicial).toPdf().get("pdf");
-  // Cobre a imagem inicial; todo o conteúdo abaixo permanece texto/vetor.
-  pdf.setFillColor(255, 255, 255);
-  pdf.rect(0, 0, 297, 210, "F");
+  const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF({
+    unit: "mm", format: "a4", orientation: "landscape", compress: true, putOnlyUsedFonts: true,
+  });
+  pdf.setLanguage("pt-BR");
   let y = MARGEM;
   function titulo() {
     pdf.setFont("helvetica", "bold");
@@ -51,7 +30,7 @@ export async function exportarCalendarioSanitario(dados: ConsultaProgramacoes): 
   function paragrafo(texto: string) {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(9);
-    const linhas = pdf.splitTextToSize(texto, LARGURA);
+    const linhas: string[] = pdf.splitTextToSize(texto, LARGURA);
     for (const linha of linhas) {
       if (y + ALTURA_LINHA > LIMITE_CONTEUDO) novaPagina();
       pdf.setFont("helvetica", "normal");
@@ -74,13 +53,23 @@ export async function exportarCalendarioSanitario(dados: ConsultaProgramacoes): 
   }
   titulo();
   paragrafo(`Calendário anual completo · ${dados.meta.sitios.map(s => s.nome).join(", ") || "Escopo autorizado"}.`);
-  const programas = Array.from(new Map(dados.meses.flatMap(m => m.eventos).map(e => [e.programacaoId, e])).values());
-  paragrafo(`${programas.length} atividades. As marcações representam planejamento; dia a definir permanece sem data de execução.`);
+  // A matriz anual inclui todos os meses, mesmo quando a lista da tela está paginada.
+  const programas = new Map<string, EventoProgramacao>();
+  const porMes = new Map<number, Set<string>>();
+  for (const { mes, eventos } of dados.meses) {
+    const ids = new Set<string>();
+    for (const evento of eventos) {
+      programas.set(evento.programacaoId, evento);
+      ids.add(evento.programacaoId);
+    }
+    porMes.set(mes, ids);
+  }
+  paragrafo(`${programas.size} atividades. As marcações representam planejamento; dia a definir permanece sem data de execução.`);
   cabecalhoTabela();
-  for (const programa of programas) {
+  for (const programa of programas.values()) {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8.5);
-    const linhas = pdf.splitTextToSize(`${programa.nome}\n${publicoProgramacao(programa)}`, COLUNA_ATIVIDADE - 4);
+    const linhas: string[] = pdf.splitTextToSize(`${programa.nome}\n${publicoProgramacao(programa)}`, COLUNA_ATIVIDADE - 4);
     // Divide inclusive um rótulo muito longo, sem cortar o texto ou uma página.
     do {
       const trecho = linhas.splice(0, 30);
@@ -94,7 +83,7 @@ export async function exportarCalendarioSanitario(dados: ConsultaProgramacoes): 
       MESES_SANITARIOS.forEach((_, i) => {
         const x = MARGEM + COLUNA_ATIVIDADE + COLUNA_MES * i;
         pdf.rect(x, y, COLUNA_MES, altura);
-        if (dados.meses.find(m => m.mes === i + 1)?.eventos.some(e => e.programacaoId === programa.programacaoId)) pdf.text("X", x + COLUNA_MES / 2, y + 5, { align: "center" });
+        if (porMes.get(i + 1)?.has(programa.programacaoId)) pdf.text("X", x + COLUNA_MES / 2, y + 5, { align: "center" });
       });
       y += altura;
     } while (linhas.length);
@@ -107,5 +96,5 @@ export async function exportarCalendarioSanitario(dados: ConsultaProgramacoes): 
     pdf.text("X indica mês programado; não comprova atendimento. Programações sem ano definido não fixam uma edição.", MARGEM, 200);
     pdf.text(`${pagina} / ${paginas}`, 287, 205, { align: "right" });
   }
-  await pdf.save(`agenda-sanidade-${dados.ano}.pdf`);
+  await pdf.save(`agenda-sanidade-${dados.ano}.pdf`, { returnPromise: true });
 }

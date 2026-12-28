@@ -64,7 +64,7 @@ suite("visitas V4 — correções e planejamento as-of",()=>{
     const origem=await prisma.propriedade.create({data:{nome:`Origem ${randomUUID()}`}});
     await prisma.localizacaoAnimal.updateMany({where:{animalId:animal.id},data:{propriedadeId:origem.id,ate:new Date("2026-10-01")}});
     await prisma.localizacaoAnimal.create({data:{animalId:animal.id,propriedadeId:sitio.id,desde:new Date("2026-10-01")}});
-    const tentativa=await prisma.tentativaReprodutiva.create({data:{animalId:animal.id,propriedadeId:origem.id,data:new Date("2026-09-10"),tipo:"COBERTURA",origemMaterial:"DOCUMENTADA",ciclo:0,ordem:1,geneticaSnapshot:{}}});
+    await prisma.tentativaReprodutiva.create({data:{animalId:animal.id,propriedadeId:origem.id,data:new Date("2026-09-10"),tipo:"COBERTURA",origemMaterial:"DOCUMENTADA",ciclo:0,ordem:1,geneticaSnapshot:{}}});
     await prisma.$transaction(tx => registrarEvidenciaAvaliacaoTx(tx, {animalId:animal.id,propriedadeId:origem.id,data:new Date("2026-09-20"),resultado:"INCONCLUSIVO",retornoEm:new Date("2026-10-05")}));
     const atual=await prisma.$transaction(tx => registrarEvidenciaAvaliacaoTx(tx, {animalId:animal.id,propriedadeId:sitio.id,data:new Date("2026-10-02"),resultado:"INCONCLUSIVO",retornoEm:new Date("2026-10-15")}));
     // Um diagnóstico futuro não altera a folha anterior.

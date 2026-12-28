@@ -1,3 +1,4 @@
+import { formatBRDateISO } from "@/lib/hoje";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MultiSelect } from "@/components/MultiSelect";
 import { useState, type ReactNode } from "react";
@@ -251,7 +252,7 @@ function CamposSelecaoLivre({ criterios: c, onMudar, opcoes, data, sitio, contex
       <div className="visita-painel-cabecalho"><h2>Onde e quando procurar</h2></div>
       <div className="livre-corpo livre-grid">
         <label>Sítio<input readOnly value={sitio} /></label>
-        <label>Data da visita<input type="date" readOnly value={data} /></label>
+        <label>Data da visita<input readOnly value={formatBRDateISO(data)} /></label>
         {seletor("LOTE", "Lotes")}
         {seletor("CATEGORIA", "Categorias")}
       </div>

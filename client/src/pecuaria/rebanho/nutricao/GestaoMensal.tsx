@@ -80,6 +80,8 @@ export function GestaoMensal({
     let vivo = true;
     setCarregando(true);
     setErro(null);
+    setStatus(null);
+    setLotes([]);
     setMes(null);
     setLista([]);
     (async () => {
@@ -87,22 +89,22 @@ export function GestaoMensal({
       if (!vivo) return;
       setStatus(s);
       if (!s.habilitada) return;
-      const [ls, ss, cs, ms] = await Promise.all([
-        listarLotes({ incluirInativos: true }),
-        listarPropriedades(),
-        api.configuracoesMensais(),
-        api.mesesNutricionais(pagina, filtroLote, vista === "alertas"),
+      const configurar = vista === "configuracao";
+      const precisaLotes = configurar || !!filtroLote || (vista === "mensal" && podeLancar);
+      const [ls, ss, cs, ms, detalhe] = await Promise.all([
+        precisaLotes ? listarLotes({ incluirInativos: true }) : [],
+        configurar ? listarPropriedades() : [],
+        configurar ? api.configuracoesMensais() : [],
+        configurar || id ? null : api.mesesNutricionais(pagina, filtroLote, vista === "alertas"),
+        !configurar && id ? api.mesNutricional(id) : null,
       ]);
       if (!vivo) return;
       setLotes(ls);
       setSitios(ss);
       setConfigs(cs);
-      setLista(ms.itens);
-      setTotal(ms.total);
-      if (id) {
-        const m = await api.mesNutricional(id);
-        if (vivo) setMes(m);
-      }
+      setLista(ms?.itens ?? []);
+      setTotal(ms?.total ?? 0);
+      setMes(detalhe);
     })()
       .catch((e) => {
         if (vivo) setErro(e instanceof Error ? e.message : String(e));
@@ -113,8 +115,8 @@ export function GestaoMensal({
     return () => {
       vivo = false;
     };
-  }, [escopo, recarregar, pagina, id, vista, filtroLote]);
-  const podeProcessar = !carregando && status?.habilitada !== false && podeLancar && vista === "mensal";
+  }, [escopo, recarregar, pagina, id, vista, filtroLote, podeLancar]);
+  const podeProcessar = !carregando && status?.habilitada === true && podeLancar && vista === "mensal";
   const abrirProcessamento = (loteId?: string) => { setLote(loteId ?? ""); setErro(null); setProcessando(true); };
   async function executar(acao: () => Promise<unknown>) {
     if (enviando.current) return false;
@@ -147,12 +149,12 @@ export function GestaoMensal({
       )}
       <p role="status">{mensagem}</p>
       {carregando ? (
-        <EsqueletoTabela label="Carregando nutrição mensal" />
-      ) : status && !status.habilitada && vista !== "mensal" ? (
+        <EsqueletoTabela label="Carregando nutrição mensal" linhas={children ? 1 : 6} />
+      ) : !status ? null : !status.habilitada && vista !== "mensal" ? (
         <section>
           <h2>Nutrição mensal ainda não habilitada</h2>
         </section>
-      ) : status && !status.habilitada ? null : (
+      ) : !status.habilitada ? null : (
         <>
           {status && !status.automacao && vista === "configuracao" && (
             <p className="mensal-aviso">

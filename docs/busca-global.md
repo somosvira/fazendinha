@@ -134,6 +134,8 @@ Filtros salvos da seleção de participantes são critérios reutilizáveis por 
 
 Eventos, lotes externos e vínculos do [piloto de leilões](pecuaria/leiloes.md) ficam fora da busca global enquanto o fluxo é interno e não possui destino navegável.
 
+A área Leilões entra na busca como páginas e ação: **Arremates e vendas**, **Condomínios** e **Registrar arremate**. Essas entradas exigem a área `leiloes`, e a ação exige também a permissão de lançar. Os registros de arremate e de condomínio ainda não têm família própria na busca de registros: indexá-los por animal ou por sócio exige uma fonte nova no servidor, com escopo de sítio e máscara de valores. Até lá, o animal que entra no rebanho pelo arremate continua encontrável pela ficha, e a compra pela operação no Financeiro.
+
 A conferência simulada de arremate é exclusiva do desenvolvimento local. A compra e a ficha, depois de confirmadas, seguem os destinos de Operações e Rebanho já indexados.
 
 Os destinos Aplicações no tablet, Aprovação e Templates por doença respeitam
@@ -199,3 +201,5 @@ A entrada de Reprodução abre Animais e acompanhamentos, com a seleção livre 
 ## Manejos coletivos de Leite e Sanidade
 
 Com permissão de lançamento, **Medições e secagem em grupo** abre o Controle individual de Ordenhas e **Manejo sanitário em grupo** abre **Sanidade → Animais** em `/pecuaria/sanidade?aba=animais`. A busca conserva o sítio. Na aba Animais de Sanidade, a seleção libera **Aplicação**, **Coleta** e **Iniciar protocolo**. Em **Rebanho → Animais**, as ações coletivas são pesagem e movimentação. Seleções, rascunhos de planilha e revisões por animal ficam fora do índice de registros.
+
+Em **Sanidade → Aplicações**, a regularização de uma administração avulsa em revisão fica no detalhe da aplicação anulada, com permissão de lançamento e acesso ao sítio do registro. A consulta de Sanidade continua sendo o destino da busca para essa tarefa.

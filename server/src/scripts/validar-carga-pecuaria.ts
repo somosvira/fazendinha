@@ -22,7 +22,6 @@ function info(msg: string) {
   console.log(`  INFO ${msg}`);
 }
 
-const TEM_A_COM_TIL = /Ã/;
 
 async function main() {
   console.log("=== Validação da carga da Pecuária v1 ===\n");

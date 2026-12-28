@@ -194,19 +194,62 @@ const rotulos: Record<string, Record<string, string>> = {
   },
 };
 export const opcoesFiltro = (col: Coluna) => (col.agregacao !== "contagem" ? rotulos[ref(col)] : undefined);
+const custoUnitario = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 4,
+});
+const moedaTotal = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const numero = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
+export const horarioFazenda = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+export function casasMoeda(k: Campo, col: Coluna) {
+  if (col.agregacao === "contagem" || k.unidade !== "R$") return null;
+  return k.id === "unitario" || k.id === "medio" ? 4 : 2;
+}
 export function valor(v: Valor, k: Campo, col: Coluna) {
   if (/^anotacao[1-6]$/.test(k.id)) return "";
   if (v == null || (typeof v === "string" && !v.trim())) return "—";
-  const moeda = col.agregacao !== "contagem" && k.unidade === "R$";
+  const moeda = casasMoeda(k, col);
+  if (moeda === 4 && (typeof v === "number" || (typeof v === "string" && /^-?\d+(?:\.\d+)?$/.test(v))))
+    return custoUnitario.format(Number(v));
+  // Uma medição pode ter mais casas em exames com vários parâmetros. Mantenha a precisão da origem.
+  if (typeof v === "number" && k.id === "resultado" && k.tipo === "texto") return String(v).replace(".", ",");
+  // Tabelas, impressão e PDF podem formatar milhares de medições em sequência.
+  if (typeof v === "number") return (moeda ? moedaTotal : numero).format(v);
   if (typeof v === "string" && k.tipo !== "data" && !moeda) {
     const opcoes = opcoesFiltro(col);
     return opcoes && Object.hasOwn(opcoes, v) ? opcoes[v] : textoIdeagri(v);
   }
   return formatarCelula(v, moeda ? "R$" : undefined);
 }
+// Consultas da Pecuária e modelos antigos aceitam também datas brasileiras e
+// booleanos codificados. Os controles nativos precisam de uma opção válida.
+export function valorDoFiltro(tipo: string | undefined, filtro: Filtro) {
+  const { op, valor } = filtro;
+  if (tipo === "data" && op !== "contem")
+    return valor.trim().replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, "$3-$2-$1");
+  if (tipo === "booleano" && op !== "contem") {
+    const codigo = norm(valor);
+    if (["sim", "true", "1"].includes(codigo)) return "Sim";
+    if (["nao", "false", "0"].includes(codigo)) return "Não";
+  }
+  return valor;
+}
 export function resumoFiltro(c: Catalogo, s: Secao, x: Filtro) {
   const col = s.colunas[x.indice];
-  const texto = x.op === "vazio" || x.op === "informado" ? "" : " " + valor(x.valor, campo(c, col), col);
+  const k = campo(c, col);
+  const tipo = col.agregacao === "contagem" ? "numero" : k.tipo;
+  const texto = x.op === "vazio" || x.op === "informado" ? "" : " " + valor(valorDoFiltro(tipo, x), k, col);
   return titulo(c, col) + " · " + operacoes[x.op] + texto;
 }
 export function usaPeriodo(c: Catalogo, d: Definicao) {
@@ -265,6 +308,21 @@ export function secao(f: Fonte, chaves: string[] = f.padrao): Secao {
     colunas: chaves.filter((k) => f.campos.some((x) => x.id === k)).map((campo) => ({ fonte: f.id, campo })),
     filtros: [],
   };
+}
+export const requerSecao = (base: Fonte, fonte: Fonte) =>
+  fonte.id !== base.id && !(fonte.porAnimal && base.porAnimal);
+
+// Limites da definição no servidor. Uma fonte sem vínculo abre seção nova,
+// portanto ainda pode entrar quando a seção atual já tem 200 colunas.
+export function limiteInclusao(c: Catalogo, d: Definicao, indice: number, fonte: Fonte) {
+  const s = d.secoes[indice];
+  if (!s) return;
+  const base = porFonte(c, s.fonte);
+  if (requerSecao(base, fonte)) {
+    if (d.secoes.length >= 40) return "O relatório já tem 40 seções. Remova uma seção para incluir outra.";
+  } else if (s.colunas.length >= 200) {
+    return "Esta seção já tem 200 colunas. Remova uma coluna para incluir outra.";
+  }
 }
 export function reorganizar(s: Secao, de: number, para?: number) {
   const indices = s.colunas.map((_, i) => i);
@@ -372,57 +430,41 @@ export async function api<T>(
     throw new Error((await r.json().catch(() => null))?.error ?? "Não foi possível carregar o relatório.");
   return r.json();
 }
+function linhaCSV(valores: string[]) {
+  return valores.map((s) => {
+    // Não interpretar dados livres como fórmulas. Preserve os números negativos.
+    const protegido = s.replace(/^(?!-\d+(?:,\d+)?$)(\s*[=+@-]|\s*[\t\r\n])/, "'$1");
+    return '"' + protegido.replaceAll('"', '""') + '"';
+  }).join(";");
+}
+
 export function textoCSV(c: Catalogo, r: Resultado) {
   const d = r.definicao;
-  const linhas = r.tabelas.flatMap((t, i) => {
-    const s = d.secoes[i],
-      f = porFonte(c, s.fonte);
-    return [
-      [
-        d.nome,
-        t.fazenda ? "Toda a fazenda" : c.sitios[0].nome,
-        contextoPeriodo(c, { ...d, secoes: [s] }),
-        f.linha,
-        new Date(r.criadoEm).toLocaleString("pt-BR"),
-      ],
-      ...criterios(c, d, s, t).map((texto) => [texto]),
-      s.colunas.map((x) => titulo(c, x)),
-      ...t.linhas.map((l) =>
-        l.map((v, j) =>
-          typeof v === "number" ? v.toString().replace(".", ",") : valor(v, campo(c, s.colunas[j]), s.colunas[j]),
-        ),
-      ),
-      ...(t.somas ?? []).map(({ indice, valor }) => [
-        "Total sem repetir animais",
-        titulo(c, s.colunas[indice]),
-        valor.toString().replace(".", ","),
-      ]),
-      [],
-    ];
-  });
-  return (
-    "\ufeff" +
-    linhas
-      .map((l) =>
-        l
-          .map(
-            (s) =>
-              '"' +
-              String(s)
-                .replace(/^(?!-\d+(?:,\d+)?$)(\s*[=+@-]|\s*[\t\r\n])/, "'$1")
-                .replaceAll('"', '""') +
-              '"',
-          )
-          .join(";"),
-      )
-      .join("\r\n")
-  );
-}
-export function baixar(c: Catalogo, r: Resultado) {
-  const url = URL.createObjectURL(new Blob([textoCSV(c, r)], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "Terrano - " + r.definicao.nome.replace(/[/\\]/g, "-") + ".csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const emissao = horarioFazenda.format(new Date(r.criadoEm));
+  const linhas: string[] = [];
+  for (const [i, t] of r.tabelas.entries()) {
+    const s = d.secoes[i];
+    const campos = s.colunas.map((col) => campo(c, col));
+    const titulos = s.colunas.map((col) => tituloComUnidade(c, col));
+    linhas.push(linhaCSV([
+      d.nome,
+      t.fazenda ? "Toda a fazenda" : c.sitios[0].nome,
+      contextoPeriodo(c, { ...d, secoes: [s] }),
+      porFonte(c, s.fonte).linha,
+      emissao,
+    ]));
+    for (const texto of criterios(c, d, s, t)) linhas.push(linhaCSV([texto]));
+    linhas.push(linhaCSV(titulos));
+    // Uma linha pronta por vez, sem uma segunda matriz de células em memória.
+    for (const l of t.linhas) {
+      const celulas = l.map((v, j) =>
+        typeof v === "number" ? v.toString().replace(".", ",") : valor(v, campos[j], s.colunas[j]),
+      );
+      linhas.push(linhaCSV(celulas));
+    }
+    for (const { indice, valor: total } of t.somas ?? [])
+      linhas.push(linhaCSV(["Total sem repetir animais", titulos[indice], total.toString().replace(".", ",")]));
+    linhas.push("");
+  }
+  return "\ufeff" + linhas.join("\r\n");
 }

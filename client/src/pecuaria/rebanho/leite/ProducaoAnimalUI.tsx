@@ -3,6 +3,7 @@ import { Milk } from "lucide-react";
 import { ModalTerrano } from "@/components/ModalTerrano";
 import { DateRangePicker, dateFromIso, isoDate } from "@/components/DateRangePicker";
 import { hojeOperacional } from "./modelo";
+import "./historico-produtivo.css";
 
 export function VazioProducao({ children }: { children: ReactNode }) {
   return <div className="producao-ficha-vazio" role="status"><Milk size={28} aria-hidden="true"/><strong>{children}</strong></div>;

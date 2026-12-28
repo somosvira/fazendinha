@@ -39,3 +39,19 @@ it("sítio sem leite e sem custo não trava o custo por litro do consolidado", (
   expect(r.consolidado.custos.cobertura).toBe("COMPLETO");
   expect(r.porSitio.map(s => s.nome)).toEqual(["Sítio 1", "Sítio 2", "Sítio 3"]);
 });
+
+it("não descarta sítio com vaca elegível sem folha por faltar também seu custo", () => {
+  const pendente = sitio(2, null, null, ["DIAS_SEM_FOLHA"], "DESCONHECIDO") as {
+    r: { consolidado: { producao: ReturnType<typeof producao>; custos: { componentesPendentes: number }; animaisSemComponentes: string[] } };
+  };
+  pendente.r.consolidado.producao = { litros: null, esperadas: 0, medidas: 0, naoOrdenhadas: 0, resolvidas: 0, pendentes: 0, completa: false };
+  pendente.r.consolidado.custos.componentesPendentes = 0;
+  pendente.r.consolidado.animaisSemComponentes = ["vaca-sem-folha"];
+  const r = combinarCustosSitios([sitio(1, "100.00", 100), pendente as never], true);
+  expect(r.consolidado).toMatchObject({ custoPorLitro: null, situacao: "NAO_APURADO", motivos: ["DIAS_SEM_FOLHA"] });
+});
+
+it("soma litros decimais sem resíduo binário", () => {
+  const r = combinarCustosSitios([sitio(1, "0.01", 0.1), sitio(2, "0.02", 0.2)], true);
+  expect(r.consolidado.producao.litros).toBe(0.3);
+});

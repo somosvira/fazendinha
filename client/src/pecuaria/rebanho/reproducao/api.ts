@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import type { ConfirmacaoImpacto } from "../sanidade/impactos-api";
 import type { CamposAvaliacaoContextual } from "./avaliacao-contextual-api";
 import { comPropriedade } from "../../../propriedadeScope";
@@ -354,7 +355,7 @@ export async function reqV4<T>(
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const resultado = await resposta.json().catch(() => ({}));
+  const resultado = await lerRespostaJson(resposta, body ? method : "GET");
   if (!resposta.ok)
     throw new RebanhoApiError(
       resultado.error ?? `Erro HTTP ${resposta.status}`,
@@ -364,6 +365,26 @@ export async function reqV4<T>(
     );
   return resultado as T;
 }
+export type PainelFilasManejo = {
+  animais: (Pick<AnimalReprodutivo, "animalId" | "situacao" | "partos" | "tentativasCiclo" | "temHistoricoReprodutivo" | "pendenciasContexto"> & {
+    ultimaTentativa?: Pick<FatoReprodutivo, "data"> | null;
+    gestacao: Pick<Gestacao, "id"> | null;
+    resumoAcompanhamento?: { referencia: unknown };
+    restricoes: Pick<Restricao, "id">[];
+  })[];
+  avaliacoes: Pick<FatoReprodutivo, "animalId" | "data" | "status">[];
+};
+
+export const consultarMatrizesManejo = (propriedadeId: number) =>
+  reqV4<PainelFilasManejo>("/reproducao?recorte=filas-manejo", undefined, "GET", propriedadeId);
+
+export type MatrizProgramacao = Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome"> & { temRestricao: boolean };
+export const obterMatrizesProgramacao = (propriedadeId: number | null, signal: AbortSignal) =>
+  reqV4<MatrizProgramacao[]>("/reproducao?recorte=matrizes-programacao", undefined, "GET", propriedadeId ?? undefined, signal);
+
+export const obterRegrasSanitarias = (propriedadeId: number) =>
+  reqV4<Pick<PainelReprodutivo, "regrasSanitarias">>("/reproducao?recorte=regras-sanitarias", undefined, "GET", propriedadeId);
+
 export const obterReproducao = (animalId?: string, propriedadeId?: number) =>
   reqV4<PainelReprodutivo>(
     `/reproducao${animalId ? `?animalId=${encodeURIComponent(animalId)}` : ""}`,

@@ -58,7 +58,13 @@ export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChang
   // Lista do painel aberto, com atraso para não consultar a cada tecla.
   useEffect(() => {
     if (!aberto || somenteLeitura) return;
-    let vivo = true; setCarregando(true); setErro(null);
+    // O cmdk mantém a primeira opção ativa. Enter durante a consulta não
+    // pode confirmar uma opção que pertence ao termo anterior.
+    let vivo = true;
+    setItens([]);
+    setTotal(0);
+    setCarregando(true);
+    setErro(null);
     const timer = setTimeout(() => {
       buscarRef.current({ busca })
         .then(r => { if (vivo) { setItens(r.itens); setTotal(r.total); } })
@@ -90,12 +96,12 @@ export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChang
         </PopoverTrigger>
         {temSelecao && limpavel && <button type="button" aria-label={`Limpar ${rotulo}`} onClick={limpar} className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" aria-hidden="true" /></button>}
       </div>
-      <PopoverContent container={containerPopover} align="start" className={cn("w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0", contentClassName)}>
+      <PopoverContent container={containerPopover} align="start" className={cn("w-[var(--radix-popover-trigger-width)] min-w-[min(280px,calc(100vw-24px))] max-w-[calc(100vw-24px)] p-0", contentClassName)}>
         <Command shouldFilter={false}>
           <CommandInput value={busca} onValueChange={setBusca} placeholder={`Buscar ${rotulo.toLowerCase()}`} />
           <CommandList className="max-h-64">
             {erro ? <div className="grid gap-2 p-3 text-sm"><p role="alert" className="text-destructive">{erro}</p><button type="button" className="justify-self-start text-sm font-medium underline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</button></div>
-              : carregando && !itens.length ? <div role="status" className="flex items-center gap-2 p-3 text-sm text-ink-3"><Loader2 className="size-4 animate-spin" aria-hidden="true" />Carregando…</div>
+              : carregando ? <div role="status" className="flex items-center gap-2 p-3 text-sm text-ink-3"><Loader2 className="size-4 animate-spin" aria-hidden="true" />Carregando…</div>
               : <>
                 <CommandEmpty>{busca ? `Nenhum resultado para “${busca}”.` : "Nenhuma opção disponível."}</CommandEmpty>
                 <CommandGroup>

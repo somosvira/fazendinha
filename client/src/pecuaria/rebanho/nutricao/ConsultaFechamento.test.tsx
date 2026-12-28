@@ -20,7 +20,8 @@ describe("detalhe e formulário de estorno", () => {
   });
   it("abre revisão própria sem os cards de consulta e conserva o motivo ao falhar", async () => {
     vi.mocked(api.estornarConsumo).mockRejectedValueOnce(new Error("Período financeiro fechado"));
-    render(<ConsultaFechamento id="f" estorno podeLancar onVoltar={vi.fn()} />);
+    const voltar = vi.fn();
+    const { rerender } = render(<ConsultaFechamento id="f" estorno podeLancar onVoltar={voltar} />);
     await screen.findByLabelText("Motivo do estorno");
     expect(screen.queryByText("Consumo e estoque")).toBeNull();
     const botao = screen.getByRole("button", { name: "Confirmar estorno com motivo" });
@@ -35,6 +36,21 @@ describe("detalhe e formulário de estorno", () => {
     fireEvent.click(botao);
     await waitFor(() => expect(screen.queryByLabelText("Motivo do estorno")).toBeNull());
     expect(screen.getByText(/excluído dos custos atuais/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(voltar).toHaveBeenCalledTimes(1);
+    rerender(<ConsultaFechamento id="f" podeLancar onVoltar={voltar} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(voltar).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Descartar alterações?")).toBeNull();
+  });
+  it("protege um motivo ainda não confirmado", async () => {
+    const voltar = vi.fn();
+    render(<ConsultaFechamento id="f" estorno podeLancar onVoltar={voltar} />);
+    const motivo = await screen.findByRole("textbox", { name: "Motivo do estorno" });
+    fireEvent.change(motivo, { target: { value: "Sobra pesada" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(voltar).not.toHaveBeenCalled();
+    expect(screen.getByText("Descartar alterações?")).toBeTruthy();
   });
   it("não abre estorno para usuário de consulta nem mostra custo", async () => {
     render(<ConsultaFechamento id="f" estorno podeLancar={false} onVoltar={vi.fn()} />);

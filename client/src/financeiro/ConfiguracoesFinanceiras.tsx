@@ -1,5 +1,4 @@
 import { contasVisiveis, modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
-import { ConfiguracaoEstoqueFazenda } from "@/estoque/ConfiguracaoEstoqueFazenda";
 import { ConfiguracaoModoFinanceiro } from "./ConfiguracaoModoFinanceiro";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { possuiSitioComContas } from "./lib/modo-financeiro";
@@ -118,7 +117,6 @@ export function ConfiguracoesFinanceiras({ centralFinanceira = true, abaInicial 
   const sitio = getPropriedadeAtiva();
   const revisao = revisaoFinanceira(privacidade, sitio);
   const [consulta, setConsulta] = useState<{ dados: Config; revisao: number; comProdutos: boolean } | null>(null);
-  const [revisaoEstoque, setRevisaoEstoque] = useState(0);
   const config = consulta && { ...consulta.dados, contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao) };
   const [erro, setErro] = useState<string | null>(null);
   const [abaPedida, setAba] = useState<Aba>(() => paginaConfiguracaoAtual() ?? abaInicial);
@@ -268,10 +266,7 @@ export function ConfiguracoesFinanceiras({ centralFinanceira = true, abaInicial 
     <ErrorBox erro={erro} />
     {!(aba === "modo" ? podeConfigurarModo : podeEditar) && <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">Você tem acesso de consulta a estes cadastros.</p>}
     <fieldset disabled={processando} aria-busy={processando} className="min-w-0">
-      {aba === "modo" && <div className="grid gap-4">
-        <ConfiguracaoEstoqueFazenda podeEditar={podeConfigurarModo} onSalvo={() => setRevisaoEstoque(r => r + 1)} />
-        <ConfiguracaoModoFinanceiro podeEditar={podeConfigurarModo} revisaoEstoque={revisaoEstoque} onSalvo={() => { setAba("modo"); void carregar(); }} />
-      </div>}
+      {aba === "modo" && <ConfiguracaoModoFinanceiro podeEditar={podeConfigurarModo} onSalvo={() => { setAba("modo"); void carregar(); }} />}
       {aba === "contas" && <ListaCadastroFinanceiro parametroBusca="busca" key="contas" rotulo="Contas financeiras" icone={ICONES_TABELA.conta} itens={config.contas} colunas={colunasContas((c) => editar("conta", c), alternarConta).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("conta", item) : undefined} />}
       {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros.filter(p => papeisDoParceiro(p).some(papel => papel !== "FUNCIONARIO"))} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).filter(([valor]) => valor !== "FUNCIONARIO").map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}
       {consultaProdutos && !consulta?.comProdutos && (erro

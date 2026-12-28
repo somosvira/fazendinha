@@ -4,7 +4,7 @@ import { navegarPara } from "../../../router";
 import { Wheat } from "lucide-react";
 import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { ModalTerrano } from "../../../components/ModalTerrano";
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 import { formatarDataBR } from "../lib/rotulos";
 import { DetalheConsumoAnimal } from "./DetalheConsumoAnimal";

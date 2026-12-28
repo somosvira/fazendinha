@@ -1,6 +1,7 @@
+import { useLayoutEffectNoNavegador } from "@/lib/useLayoutEffectNoNavegador";
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
-import { createContext, useContext, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useRef, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -46,9 +47,14 @@ export type ModalTerranoProps = ConteudoDialogo & {
 /** Botão com texto cortado mostra o rótulo inteiro ao passar o mouse. */
 function mostrarTextoCortado(evento: PointerEvent<HTMLDivElement>) {
   const botao = evento.target instanceof Element ? evento.target.closest<HTMLElement>('[data-slot="button"]') : null;
-  if (!botao) return;
-  if (botao.scrollWidth > botao.clientWidth) botao.title = botao.textContent ?? "";
-  else botao.removeAttribute("title");
+  if (!botao || (botao.hasAttribute("title") && botao.title !== botao.dataset.dicaAutomatica)) return;
+  if (botao.scrollWidth > botao.clientWidth) {
+    botao.title = botao.textContent ?? "";
+    botao.dataset.dicaAutomatica = botao.title;
+  } else {
+    botao.removeAttribute("title");
+    delete botao.dataset.dicaAutomatica;
+  }
 }
 
 /** Padrão único dos modais: ícone, título e contexto no topo; corpo rolável; ações sempre à vista no rodapé. */
@@ -64,7 +70,7 @@ export function ModalTerrano({
   const alturaAnterior = useRef(0);
   const posicoes = useRef(new Map<string | undefined, number>());
 
-  useLayoutEffect(() => {
+  useLayoutEffectNoNavegador(() => {
     const modal = corpo.current?.parentElement;
     if (!modal || !corpo.current) return;
     if (etapaAnterior.current === etapa) { alturaAnterior.current = modal.offsetHeight; return; }

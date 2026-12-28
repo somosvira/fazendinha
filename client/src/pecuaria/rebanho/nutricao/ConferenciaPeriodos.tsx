@@ -3,14 +3,15 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useEffect, useRef, useState } from "react";
 import { Package } from "lucide-react";
 import { createPortal } from "react-dom";
-import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import { DatePicker } from "../../../components/DatePicker";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { SelecaoPartidas, conferirDistribuicaoPartidas, type DistribuicaoPartida } from "../../../estoque/SelecaoPartidas";
 import { confirmarPeriodos, previaPeriodos, type CentroNutricional, type Previa } from "./api";
 import { estimativaConferida, somarEstimativas } from "./conferencia.calc";
 import { formatarDataBR } from "../lib/rotulos";
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { navegarPara } from "../../../router";
 import { quantidadeNutricional, un } from "./quantidades";
 

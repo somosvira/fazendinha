@@ -100,3 +100,13 @@ it("abre o fato realizado pelo sítio próprio mesmo quando a tarefa pertence a 
   fireEvent.click(screen.getByRole("button", { name: "Aplicação · 30/10/2026" }));
   expect(abrir).toHaveBeenCalledWith("aplicacao", "aplicacao-b", 9);
 });
+
+it("oferece regularização só a quem lança, em aplicação avulsa pendente", () => {
+  const valor = { id: "avulsa", propriedadeId: 2, status: "ANULADO", emRevisaoAvulsa: true };
+  const { rerender } = render(<DetalheSanitario tipo="aplicacao" abrir={vi.fn()} valor={valor} />);
+  expect(screen.queryByRole("button", { name: "Regularizar administração" })).toBeNull();
+  rerender(<DetalheSanitario tipo="aplicacao" abrir={vi.fn()} valor={valor} podeLancar />);
+  expect(screen.getByRole("button", { name: "Regularizar administração" })).toBeTruthy();
+  rerender(<DetalheSanitario tipo="aplicacao" abrir={vi.fn()} valor={{ ...valor, emRevisaoAvulsa: false }} podeLancar />);
+  expect(screen.queryByRole("button", { name: "Regularizar administração" })).toBeNull();
+});

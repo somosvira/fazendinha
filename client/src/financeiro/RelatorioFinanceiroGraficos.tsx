@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, PieChart, ReferenceLine, XAxis, YAxis, type LabelProps } from "recharts";
 import { ChartContainer, ChartTooltip } from "../components/ui/chart";
-import { fmtBRL, fmtMoneyExact } from "../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
+import { fmtBRL } from "../components/charts";
 import type { RelatorioGerencialDTO } from "../components/relatorio-gerencial/types";
 import { ROTULO_MES } from "../components/relatorio-gerencial/rotulos";
 import type { TotalGrupoRelatorio } from "./novo-api";

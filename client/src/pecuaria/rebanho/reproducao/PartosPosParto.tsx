@@ -30,11 +30,11 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
   const [registro, setRegistro] = useState<{ sitio: number; painel: PainelReprodutivo; animalId?: string }>();
   const [abrindo, setAbrindo] = useState(false);
   const [erroRegistro, setErroRegistro] = useState("");
-  async function abrirRegistro() {
+  async function abrirRegistro(animalId?: string) {
     if (!propriedadeId || abrindo) return;
     setAbrindo(true);
     setErroRegistro("");
-    try { setRegistro({ sitio: propriedadeId, painel: await obterReproducao(undefined, propriedadeId) }); }
+    try { setRegistro({ sitio: propriedadeId, animalId, painel: await obterReproducao(animalId, propriedadeId) }); }
     catch (e) { setErroRegistro(e instanceof Error ? e.message : "Não foi possível consultar as matrizes."); }
     finally { setAbrindo(false); }
   }
@@ -76,10 +76,11 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
   const paginas=Math.max(1,Math.ceil(partos.length/20)),atual=Math.min(pagina,paginas);
   return <div className="space-y-5">
     {propriedadeId != null && <PartosPrevistos key={`${propriedadeId}:${revisao}`} propriedadeId={propriedadeId}
-      onRegistrar={podeLancar ? (animalId, painel) => setRegistro({ sitio: propriedadeId, painel, animalId }) : undefined}/>}
+      abrindo={abrindo} onRegistrar={podeLancar ? abrirRegistro : undefined}/>}
     <section aria-label="Partos e pós-parto" className="space-y-4"><div className="repro-consulta-titulo flex flex-wrap items-center justify-between gap-3"><h2>Partos e pós-parto</h2>
       {podeLancar && propriedadeId != null && <Button disabled={abrindo} onClick={() => void abrirRegistro()}>{abrindo ? "Consultando matrizes…" : "Registrar parto"}</Button>}
     </div>
+    {abrindo && <p role="status" aria-busy="true">Consultando matrizes…</p>}
     <ErrorBox erro={erroRegistro} />
     {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido modalMatriz propriedadeId={registro.sitio} painel={registro.painel} animalInicial={registro.animalId}
       onFechar={() => setRegistro(undefined)} onSalvo={() => { setRegistro(undefined); setRevisao(v => v + 1); }} />}

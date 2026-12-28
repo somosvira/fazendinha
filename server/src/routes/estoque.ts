@@ -200,7 +200,7 @@ export const estoqueRouter = new Hono()
       const input = c.req.valid("json");
       const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
-      if (input.custoUnitario != null && !podeVerCustos(c)) return c.json({ error: "Sem permissão para registrar valores", code: "SEM_PERMISSAO" }, 403);
+      if ((input.custoUnitario != null || input.custoEmbalagem) && !podeVerCustos(c)) return c.json({ error: "Sem permissão para registrar valores", code: "SEM_PERMISSAO" }, 403);
       const resultado = await svc.ajustarContagem({ ...input, propriedadeId, usuarioId: usuarioId(c) });
       return c.json(podeVerCustos(c) ? resultado : { ...resultado, valorTotal: null, custoUnitario: null }, 201);
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
@@ -209,6 +209,7 @@ export const estoqueRouter = new Hono()
   .post("/estoque/ajustes/previa", exigePermissao("lancar"), zValidator("json", svc.previaAjusteSchema), async (c) => {
     try {
       const input = c.req.valid("json");
+      if ((input.custoUnitario != null || input.custoEmbalagem) && !podeVerCustos(c)) return c.json({ error: "Sem permissão para registrar valores", code: "SEM_PERMISSAO" }, 403);
       const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
       const previa = await svc.previaAjuste({ ...input, propriedadeId });

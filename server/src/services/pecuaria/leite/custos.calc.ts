@@ -1,3 +1,4 @@
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
 import { Prisma } from "@prisma/client";
 import { resolverFinalidadeLeite, type FinalidadeContextoLeite, type BaixaFinalidadeContextoLeite } from "./finalidade.calc.js";
 import { consolidarCustos, type ComponenteCusto } from "../custos/custos.calc.js";
@@ -82,7 +83,9 @@ export function calcularCustosLeite(entrada: EntradaCustosLeite) {
   const periodoPendente = new Set<string>();
   const finalidadePendente = new Set<string>();
   const finalidadeSemRateio = new Set<string>();
-  const porAnimal = (animalId: string) => entrada.finalidades.filter(f => f.animalId === animalId);
+  const finalidades = agruparPorAnimal(entrada.finalidades);
+  const baixas = agruparPorAnimal(entrada.baixas ?? []);
+  const producaoPendente = new Set(entrada.animaisFinalidadePendente);
   const proprietarios = new Map<string, string>();
   const componentes = entrada.custos.componentes.flatMap(c => {
     if (!populacao.has(c.animalId)) throw new Error("Componente fora da população consultada");
@@ -93,7 +96,7 @@ export function calcularCustosLeite(entrada: EntradaCustosLeite) {
     if (c.estado === "CONHECIDO" && (c.valor === null || !c.valor.isFinite() || c.valor.isNegative() || c.valor.decimalPlaces() > 2 || c.valor.gt("999999999999.99")))
       throw new Error("Componente monetário conhecido inválido");
     if (c.estado !== "CONHECIDO" && c.valor !== null) throw new Error("Componente monetário pendente com valor inconsistente");
-    const vigencias = porAnimal(c.animalId);
+    const vigencias = finalidades.get(c.animalId) ?? [];
     if (c.periodoConsumo) {
       const p = c.periodoConsumo;
       conferirPeriodo(p);
@@ -101,7 +104,7 @@ export function calcularCustosLeite(entrada: EntradaCustosLeite) {
       // Apenas interseções comprovadas são aproveitadas. Não distribui custo agregado por dias.
       let diasLeite = 0, diasOutros = 0, diasPendentes = 0;
       for (let t = Date.parse(p.inicio > inicio ? p.inicio : inicio); t <= Date.parse(p.fim < fim ? p.fim : fim); t += 86400000) {
-        const f = resolverFinalidadeLeite(vigencias, new Date(t), entrada.baixas?.filter(b => b.animalId === c.animalId));
+        const f = resolverFinalidadeLeite(vigencias, new Date(t), baixas.get(c.animalId));
         if (f.elegivel) diasLeite++;
         else if (["FINALIDADE_AUSENTE", "FINALIDADE_CONFLITANTE"].includes(f.codigo)) diasPendentes++;
         else diasOutros++;
@@ -114,7 +117,7 @@ export function calcularCustosLeite(entrada: EntradaCustosLeite) {
       }
     } else {
       if (c.data < inicio || c.data > fim) return [];
-      const f = resolverFinalidadeLeite(vigencias, new Date(c.data), entrada.baixas?.filter(b => b.animalId === c.animalId));
+      const f = resolverFinalidadeLeite(vigencias, new Date(c.data), baixas.get(c.animalId));
       if (!f.elegivel) {
         if (!["FINALIDADE_AUSENTE", "FINALIDADE_CONFLITANTE"].includes(f.codigo)) return [];
         finalidadePendente.add(c.animalId);
@@ -148,13 +151,14 @@ export function calcularCustosLeite(entrada: EntradaCustosLeite) {
     if (entrada.producao.posicaoId) motivos.push("ORDENHA_SEM_RATEIO");
     if (ids.some(id => finalidadePendente.has(id))) motivos.push("FINALIDADE_CUSTO_PENDENTE");
     if (ids.some(id => finalidadeSemRateio.has(id))) motivos.push("PERIODO_FINALIDADE_SEM_RATEIO");
-    if (ids.some(id => entrada.animaisFinalidadePendente?.includes(id))) motivos.push("FINALIDADE_PRODUCAO_PENDENTE");
+    if (ids.some(id => producaoPendente.has(id))) motivos.push("FINALIDADE_PRODUCAO_PENDENTE");
     return { custos, producao, animaisSemComponentes,
       custoPorLitro: entrada.verValores && !motivos.length && custos.totalConhecido !== null && producao.litros !== null
         ? new Prisma.Decimal(custos.totalConhecido).div(producao.litros).toFixed(2) : null,
       situacao: !entrada.verValores ? "OCULTO" : motivos.length ? "NAO_APURADO" : "APURADO", motivos };
   }
+  const porAnimal = agruparPorAnimal(componentes);
   return { periodo: { ...entrada.periodo }, animalIds: [...entrada.animalIds], posicaoId: entrada.producao.posicaoId ?? null,
-    animais: entrada.producao.animais.map(a => ({ animalId: a.animalId, ...resumir([a.animalId], componentes.filter(c => c.animalId === a.animalId), a.producao) })),
+    animais: entrada.producao.animais.map(a => ({ animalId: a.animalId, ...resumir([a.animalId], porAnimal.get(a.animalId) ?? [], a.producao) })),
     consolidado: resumir(entrada.animalIds, componentes, somarProducao(entrada.producao.animais)) };
 }

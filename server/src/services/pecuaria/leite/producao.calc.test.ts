@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
-import { ORDENHAS_INICIAIS, resumirProducao, conferirCorrecaoMedicao, medicaoMudou } from "./producao.calc.js";
+import { ORDENHAS_INICIAIS, pendenciasPopulacaoIndividual, resumirProducao, conferirCorrecaoMedicao, medicaoMudou } from "./producao.calc.js";
 import { configuracaoOrdenhaSchema, dataLeiteSchema, medicaoLeiteSchema, salvarFolhaSchema } from "./schemas.js";
 const animalId = "10000000-0000-4000-8000-000000000001";
 const posicaoId = ORDENHAS_INICIAIS[0].posicaoId;
@@ -52,4 +52,18 @@ describe("contratos de captura", () => {
     expect(salvarFolhaSchema.safeParse({ ...base, medicoes: [], animaisAdicionar: [animalId], animaisExcluir: [animalId] }).success).toBe(false);
     expect(salvarFolhaSchema.parse({ ...base, medicoes: [] })).toMatchObject({ animaisAdicionar: [], animaisExcluir: [] });
   });
+});
+
+it("conta somente os turnos da configuração e do filtro vigente ao verificar ausências", () => {
+  const folha = {
+    sessoes: [{ posicaoId: "primeira" }, { posicaoId: "segunda" }],
+    animais: [{ animalId: "presente" }], configuracao: { fonteProducao: "INDIVIDUAL" },
+  };
+  const elegiveis = ["presente", "segunda-vaca", "terceira-vaca"];
+  expect(pendenciasPopulacaoIndividual(folha, elegiveis)).toEqual({
+    ausentes: ["segunda-vaca", "terceira-vaca"], turnos: 2, total: 4,
+  });
+  expect(pendenciasPopulacaoIndividual(folha, elegiveis, "segunda").total).toBe(2);
+  expect(pendenciasPopulacaoIndividual(folha, elegiveis, "outra").total).toBe(0);
+  expect(pendenciasPopulacaoIndividual(folha, ["presente"]).total).toBe(0);
 });

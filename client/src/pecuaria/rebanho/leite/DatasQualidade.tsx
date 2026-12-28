@@ -1,5 +1,4 @@
 import { DatePicker } from "../../../components/DatePicker";
-import { Input } from "@/components/ui/input";
 import { formatarDataBR } from "../lib/rotulos";
 
 export function DatasQualidade({ dataResultadoLaboratorial, dataRecebimentoLaudo, criadoEm }: {

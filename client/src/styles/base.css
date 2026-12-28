@@ -229,8 +229,6 @@ body {
   color: var(--mast-ink);
 }
 
-/* sections — section-head/num/lede migraram p/ Tailwind (report/primitives).
-   .section-title segue viva: ainda usada por Lancar.tsx. */
 .section-title {
   font-family: var(--serif);
   font-size: 30px;
@@ -346,10 +344,6 @@ body {
 .kpi-prim.is-compact .kpi-prim-unit { font-size: 15px; }
 .kpi-prim.is-compact .kpi-prim-int { font-size: 15px; }
 
-/* answer block (executive question) */
-/* answer-block/verdict, dual-stat e activity-grid migraram p/ Tailwind
-   (Relatorio.tsx + report/primitives ActivityCard). */
-
 /* legend */
 .legend {
   display: flex;
@@ -381,10 +375,6 @@ body {
 }
 
 
-/* unit-grid/unit-card migraram p/ Tailwind (report/primitives UnitCard). */
-
-/* contextual alert cards — .alert-card segue viva em IA.tsx; o Relatório usa
-   a primitiva Tailwind AlertCard (report/primitives). */
 .alert-card {
   border: 1px solid var(--rule);
   background: var(--bg-card-2);
@@ -856,121 +846,6 @@ body.no-scroll { overflow: hidden; }
   }
 }
 
-/* Relatórios exportados: documento administrativo estático em preto e branco.
-   A marcação é montada exclusivamente para o html2pdf, sem controles da tela. */
-.relatorio-export-pdf,
-.relatorio-export-pdf * {
-  color: #000 !important;
-  background-color: #fff !important;
-  border-color: #777 !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
-}
-.relatorio-export-pdf {
-  width: 277mm;
-  padding: 0;
-  font-family: var(--sans);
-  font-size: 11px;
-  line-height: 1.35;
-}
-.relatorio-pdf-cabecalho { margin-bottom: 5mm; }
-.relatorio-pdf-cabecalho h1 {
-  margin: 1mm 0;
-  font-family: "Newsreader", Georgia, serif;
-  font-size: 22px;
-  font-weight: 500;
-}
-.relatorio-pdf-eyebrow {
-  margin: 0;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.relatorio-pdf-resumo { margin: 0; }
-.relatorio-export-pdf .relatorio-export-table {
-  width: 100% !important;
-  table-layout: fixed !important;
-  border-collapse: collapse !important;
-}
-.relatorio-export-pdf th,
-.relatorio-export-pdf td {
-  padding: 6px 7px !important;
-  border: 1px solid #999 !important;
-  vertical-align: top !important;
-  white-space: normal !important;
-  overflow-wrap: anywhere !important;
-  word-break: normal !important;
-}
-.relatorio-export-pdf th {
-  font-family: "Newsreader", Georgia, serif;
-  font-size: 11px;
-  font-style: italic;
-  font-weight: 600;
-}
-.relatorio-export-pdf .relatorio-pdf-animal { font-weight: 600; }
-.relatorio-export-pdf .relatorio-pdf-data {
-  white-space: nowrap !important;
-  font-variant-numeric: tabular-nums;
-}
-.relatorio-export-pdf tr { break-inside: avoid; page-break-inside: avoid; }
-
-/* Formulários de campo — a mesma árvore alimenta a prévia e o PDF. */
-.formulario-campo-pdf { color: #111; background: #fff; }
-.formulario-campo-table th { vertical-align: bottom !important; }
-.formulario-campo-table td {
-  vertical-align: middle !important;
-}
-.formulario-campo-table { table-layout: fixed; }
-.formulario-campo-linha-respostas { break-inside: avoid; page-break-inside: avoid; }
-.formulario-campo-preenchivel {
-  padding: 3mm !important;
-  background: #fafafa;
-}
-.formulario-campo-campos-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(38mm, 1fr));
-  gap: 3mm;
-}
-.formulario-campo-bloco {
-  min-width: 0;
-  min-height: 15mm;
-  padding: 2mm 2.5mm;
-  border: 1px solid #aaa;
-  background: #fff;
-}
-.formulario-campo-rotulo {
-  display: block;
-  margin-bottom: 1.5mm;
-  font-family: "Newsreader", Georgia, serif;
-  font-size: 10px;
-  font-style: italic;
-}
-.formulario-campo-resposta {
-  min-height: 7mm;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1.5mm 3mm;
-  font-size: 9px;
-  line-height: 1.3;
-}
-.formulario-campo-opcao { white-space: nowrap; }
-.formulario-campo-linha {
-  display: block;
-  width: 100%;
-  height: 8mm;
-  border-bottom: 1px solid #555;
-}
-.formulario-campo-preview .relatorio-export-pdf {
-  width: 277mm;
-  transform: scale(.68);
-  transform-origin: top left;
-}
-.formulario-campo-preview {
-  min-height: 430px;
-}
-
 @media print {
   /* esconde shell — só conteúdo importa (Header já usa print:hidden direto) */
   .toast-viewport,
@@ -999,226 +874,20 @@ body.no-scroll { overflow: hidden; }
  * cursor padrão para não sugerir uma ação possível. */
 :is(button:not(:disabled), a[href], summary, [role="button"]:not([aria-disabled="true"]), [role="tab"], [role="menuitem"], [data-slot="select-trigger"]:not([data-disabled])) { cursor: pointer; }
 
-/* ============================================================
-   LOADING — dialeto único (Loader, BootSplash, Skeleton)
-   Componentes em components/Loading.tsx. Cores só via tokens.
-   ============================================================ */
-
-/* ---- Trator SVG (compartilhado por Loader e BootSplash) ---- */
-.tractor { display: block; width: 100%; height: 100%; overflow: visible; }
-.tractor .t-chassis { fill: var(--cafe); }
-.tractor .t-cabin   { fill: var(--leite); }
-.tractor .t-roof    { fill: var(--cafe); }
-.tractor .t-hood    { fill: var(--leite-2); }
-.tractor .t-glass   { fill: var(--bg-card); }
-.tractor .t-light   { fill: var(--leite-soft); }
-.tractor .t-exhaust { fill: var(--cafe); }
-.tractor .t-tire    { fill: var(--cafe); }
-.tractor .t-rim     { fill: none; stroke: var(--leite-soft); stroke-width: 3; }
-.tractor .t-hub     { fill: var(--leite-2); }
-.tractor .t-spoke   { stroke: var(--leite-soft); stroke-width: 2.5; stroke-linecap: round; }
-.tractor .puff      { fill: var(--ink-mute); opacity: 0; transform-box: fill-box; transform-origin: center; }
-
-/* rodas giram em torno do próprio centro (transform-box: fill-box) */
-.tractor .tw { transform-box: fill-box; transform-origin: center; }
-.tractor--spin .tw { animation: tw-spin 1.4s linear infinite; }
-.tractor--spin .tw-front { animation-duration: 0.9s; }
-.tractor--spin { animation: tractor-bob 0.9s ease-in-out infinite; }
-.tractor--spin .puff-1 { animation: puff 1.6s ease-out infinite; }
-.tractor--spin .puff-2 { animation: puff 1.6s ease-out 0.5s infinite; }
-.tractor--spin .puff-3 { animation: puff 1.6s ease-out 1s infinite; }
-
-/* chat typing dots (ChatWidget migrado p/ Tailwind na Fase 4 — keyframe vive aqui) */
-@keyframes chat-bounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
-  30% { transform: translateY(-4px); opacity: 1; }
-}
-
-@keyframes tw-spin { to { transform: rotate(360deg); } }
 /* Carregamento rápido não pisca: o esqueleto só aparece se a espera passar de
  * 300ms. Até lá ele ocupa o espaço invisível, então nada pula quando os dados
  * chegam. O leitor de tela continua avisando o carregamento desde o início. */
 @keyframes esqueleto-aparecer { from { opacity: 0; } to { opacity: 1; } }
 :is(.esqueleto, .fin-carregamento) { animation: esqueleto-aparecer 0.15s ease-out 0.3s both; }
 @media (prefers-reduced-motion: reduce) { :is(.esqueleto, .fin-carregamento) { animation-duration: 0.01s; } }
-@keyframes tractor-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-1.5px); }
-}
-@keyframes puff {
-  0%   { transform: translate(0, 0) scale(0.6); opacity: 0.4; }
-  100% { transform: translate(-7px, -15px) scale(1.3); opacity: 0; }
-}
 
-/* ---- Colheita crescendo (motif alternativo — brotação em loop) ---- */
-.crop { display: block; width: 100%; height: 100%; overflow: visible; }
-.crop-ground { stroke: var(--rule); stroke-width: 2.5; stroke-linecap: round; }
-.crop-stem { fill: none; stroke: var(--outros); stroke-width: 3; stroke-linecap: round; }
-.crop-leaf { fill: var(--outros-2); }
-.crop-head { fill: var(--leite); }
-.crop-awn { stroke: var(--leite-2); stroke-width: 2; stroke-linecap: round; }
-
-/* cada haste cresce a partir da base (transform-origin: bottom) */
-.crop-stalk { transform-box: fill-box; transform-origin: bottom center; }
-.crop--anim .crop-stalk { animation: crop-grow 2.8s ease-in-out infinite; }
-
-@keyframes crop-grow {
-  0%   { transform: scaleY(0); }
-  8%   { transform: scaleY(0.06); }
-  52%  { transform: scaleY(1); }
-  80%  { transform: scaleY(1); }
-  100% { transform: scaleY(0); }
-}
-
-/* ---- Grãos de café pulando (motif alternativo — atividade café) ---- */
-.coffee { display: block; width: 100%; height: 100%; overflow: visible; }
-.bean-body { fill: var(--cafe); }
-.bean-crease { fill: none; stroke: var(--leite-soft); stroke-width: 2; stroke-linecap: round; }
-.bean-shadow { fill: var(--ink); opacity: 0.22; transform-box: fill-box; transform-origin: center; }
-
-.coffee--anim .bean-jump { animation: bean-jump 0.9s ease-in-out infinite; }
-.coffee--anim .bean-shadow { animation: bean-shadow 0.9s ease-in-out infinite; }
-
-@keyframes bean-jump {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-22px); }
-}
-@keyframes bean-shadow {
-  0%, 100% { transform: scale(1); opacity: 0.24; }
-  50% { transform: scale(0.55); opacity: 0.1; }
-}
-
-/* ---- Loader inline/seção ---- */
-.loader {
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
-  padding: 56px 24px; text-align: center;
-}
-.loader-figure { width: 96px; aspect-ratio: 132 / 100; }
-.loader--sm { padding: 28px 16px; gap: 8px; }
-.loader--sm .loader-figure { width: 56px; }
-.loader-label {
-  font-family: var(--serif); font-style: italic;
-  color: var(--ink-3); font-size: 16px;
-}
-.loader--sm .loader-label { font-size: 14px; }
-.loader-sr {
-  position: absolute; width: 1px; height: 1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-}
-/* Estado de carregamento em nível de PÁGINA.
-
-   A coluna `.pagina-carregando` mede exatamente uma viewport e o loader dentro
-   dela cresce para tomar a sobra (`flex: 1`). Assim o total nunca passa de
-   100dvh — nem quando há algo acima do loader (o botão "Voltar" do detalhe da
-   operação, por exemplo). Dar `min-height: 100dvh` direto no loader criava
-   barra de rolagem, porque o padding do contêiner e os irmãos somavam POR FORA
-   dos 100dvh e empurravam a página (40px no desktop, 96px no mobile).
-
-   Vive dentro do `.app-main`, que já desconta a sidebar no margin-left — o
-   centro é o da região de conteúdo, não o da janela, e acompanha o trilho
-   aberto (256px), recolhido (64px) ou o drawer mobile (0). `dvh` evita que a
-   barra do navegador móvel desloque o centro. */
-.pagina-carregando {
+/* Até o primeiro render do React. Sem duração mínima quando a página já chegou. */
+.abertura {
+  display: grid;
   min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-.loader--pagina {
-  flex: 1;
-  min-height: 0;
-  justify-content: center;
-  padding: 24px;
-}
-
-/* ---- BootSplash (abertura do app) ---- */
-.boot-splash {
-  position: fixed; inset: 0; z-index: 2000;
-  background: var(--bg);
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 22px;
-  transition: opacity 0.45s ease, visibility 0.45s ease;
-}
-.boot-splash.is-leaving { opacity: 0; visibility: hidden; }
-.boot-header { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.boot-eyebrow {
-  font-family: var(--sans); text-transform: uppercase;
-  letter-spacing: 0.14em; font-size: 11px; font-weight: 600;
-  color: var(--ink-mute);
-}
-.boot-brand { font-family: var(--serif); font-size: 26px; font-weight: 500; color: var(--ink); }
-.boot-field {
-  position: relative; width: min(340px, 74vw); height: 120px; overflow: hidden;
-}
-.boot-ground {
-  position: absolute; left: 0; right: 0; bottom: 14px;
-  border-bottom: 2px dashed var(--rule);
-}
-.boot-drive {
-  position: absolute; left: 0; bottom: 12px;
-  width: 104px; aspect-ratio: 132 / 100;
-  animation: boot-drive 3.4s linear infinite;
-}
-/* colheita não atravessa a tela — cresce parada, centralizada */
-.boot-drive--static {
-  left: 50%; bottom: 0;
-  width: 168px;
-  transform: translateX(-50%);
-  animation: none;
-}
-@keyframes boot-drive {
-  0%   { transform: translateX(-24%); }
-  100% { transform: translateX(min(340px, 74vw)); }
-}
-.boot-msg { font-family: var(--serif); font-style: italic; color: var(--ink-3); font-size: 18px; }
-.boot-track {
-  width: min(240px, 60vw); height: 4px; border-radius: 99px;
-  background: var(--rule-soft); overflow: hidden;
-}
-.boot-bar {
-  display: block; height: 100%; width: 34%; border-radius: 99px;
-  background: linear-gradient(90deg, var(--leite), var(--leite-2));
-  animation: boot-bar 1.35s ease-in-out infinite;
-}
-@keyframes boot-bar {
-  0%   { transform: translateX(-120%); }
-  100% { transform: translateX(400%); }
-}
-
-/* ---- Skeleton (shimmer) ---- */
-.skeleton {
-  display: block;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ink-3) 15%, transparent) 25%,
-    color-mix(in srgb, var(--ink-3) 7%, transparent) 37%,
-    color-mix(in srgb, var(--ink-3) 15%, transparent) 63%
-  );
-  background-size: 400% 100%;
-  animation: skeleton-shimmer 1.4s ease infinite;
-}
-@keyframes skeleton-shimmer {
-  0%   { background-position: 100% 0; }
-  100% { background-position: 0 0; }
-}
-.dash-skeleton { display: flex; flex-direction: column; gap: 22px; padding-top: 8px; }
-.dash-skeleton-head { display: flex; flex-direction: column; gap: 10px; }
-.dash-skeleton-kpis {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
-}
-.dash-skeleton-card {
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 18px; border: 1px solid var(--rule-soft); border-radius: 12px;
-  background: var(--bg-card);
-}
-.dash-skeleton-chart {
-  display: flex; flex-direction: column; gap: 14px;
-  padding: 18px; border: 1px solid var(--rule-soft); border-radius: 12px;
-  background: var(--bg-card);
-}
-.dash-skeleton-rows { display: flex; flex-direction: column; gap: 14px; }
-.dash-skeleton-row { display: flex; justify-content: space-between; align-items: center; }
-@media (max-width: 720px) {
-  .dash-skeleton-kpis { grid-template-columns: repeat(2, 1fr); }
+  place-items: center;
+  color: var(--ink-3);
+  font: 500 1rem/1.5 system-ui, sans-serif;
 }
 
 /* Relatório financeiro gerencial: documento da emissão salva.

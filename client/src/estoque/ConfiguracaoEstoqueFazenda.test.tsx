@@ -5,9 +5,14 @@ import { alterarControle } from "@/lib/controles.fixture";
 import { ToastProvider } from "@/components/Toast";
 import { setPropriedadeAtiva } from "../propriedadeScope";
 import { ConfiguracaoEstoqueFazenda } from "./ConfiguracaoEstoqueFazenda";
+import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 
 const inicial = { modo: "POR_SITIO", versao: "1", impedimentos: [] };
-const mostrar = (podeEditar = true) => render(<ToastProvider><ConfiguracaoEstoqueFazenda podeEditar={podeEditar} /></ToastProvider>);
+function Painel({ podeEditar }: { podeEditar: boolean }) {
+  const consulta = useConfiguracaoEstoque();
+  return <ConfiguracaoEstoqueFazenda podeEditar={podeEditar} consulta={consulta} />;
+}
+const mostrar = (podeEditar = true) => render(<ToastProvider><Painel podeEditar={podeEditar} /></ToastProvider>);
 const salvar = () => screen.getByRole("button", { name: "Salvar configuração de estoque" }) as HTMLButtonElement;
 
 afterEach(() => {

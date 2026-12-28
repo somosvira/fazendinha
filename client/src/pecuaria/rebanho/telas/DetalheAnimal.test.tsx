@@ -6,7 +6,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ToastProvider } from "@/components/Toast";
 import { ManejoAnimal } from "../manejo/ManejoAnimal";
 import { LactacaoIndividual, type LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
-import { ReproducaoAnimal } from "../reproducao/Reproducao";
+import { obterReproducao } from "../reproducao/api";
+vi.mock("../reproducao/api", async original => ({ ...await original<typeof import("../reproducao/api")>(), obterReproducao: vi.fn().mockResolvedValue({ animais: [] }) }));
+import { ReproducaoIndividual } from "../reproducao/ReproducaoIndividual";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { DetalheAnimal } from "./DetalheAnimal";
 import { AlertasAnimal } from "../alertas/AlertasAnimal";
@@ -33,7 +35,7 @@ vi.mock("../manejo/ManejoAnimal", () => ({ ManejoAnimal: vi.fn(() => null), reqM
 
 vi.mock("../reproducao/LactacaoIndividual", () => ({ LactacaoIndividual: vi.fn(({ compor, renderFicha }: LactacaoIndividualProps) => renderFicha ? renderFicha(null, <span>Lactação da produção</span>) : compor ? compor(<span>Lactação da produção</span>, null) : <span>Lactação da produção</span>) }));
 
-vi.mock("../reproducao/Reproducao", () => ({ ReproducaoAnimal: vi.fn(() => null) }));
+vi.mock("../reproducao/ReproducaoIndividual", () => ({ ReproducaoIndividual: vi.fn(() => null) }));
 
 vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
@@ -100,6 +102,12 @@ async function montar(animal: AnimalFicha) {
 }
 
 describe("DetalheAnimal — ações conforme situação", () => {
+  it("exibe o estado reprodutivo da ficha sem consultar o painel inteiro para o cabeçalho", async () => {
+    await montar({ ...base, situacaoReprodutiva: "GESTANTE" });
+    expect(obterReproducao).not.toHaveBeenCalled();
+    expect(screen.getByText("Gestante")).toBeTruthy();
+  });
+
   it("animal ativo mostra todas as ações de edição e não mostra estornar", async () => {
     await montar(base);
     for (const nome of ["Editar dados", "Editar composição", "Movimentar", "Mudar finalidade", "Alterar categoria", "Registrar pesagem", "Dar baixa", "Excluir cadastro"]) {
@@ -523,7 +531,7 @@ it("preserva autorização histórica da reprodução para matriz baixada", asyn
  const baixado: AnimalFicha = { ...base, situacao: "BAIXADO", baixa: { id: "b", data: "2026-01-10", tipo: "VENDA", motivo: null, observacao: null, estornadaEm: null, estornoMotivo: null } };
  await montar(baixado);
  fireEvent.click(screen.getByRole("tab", { name: "Reprodução" }));
- expect(vi.mocked(ReproducaoAnimal).mock.calls.at(-1)?.[0].podeLancar).toBe(true);
+ await waitFor(() => expect(vi.mocked(ReproducaoIndividual).mock.calls.at(-1)?.[0].podeLancar).toBe(true));
  expect(screen.queryByRole("button", { name: "Registrar reprodução" })).toBeNull();
 });
 
@@ -538,7 +546,7 @@ it.each(["resumo", "cadastro", "auditoria", "peso-manejo", "historico", "identif
   const destino = ancora === "peso-manejo" || ancora === "resumo" ? "peso" : ancora === "auditoria" ? "historico" : ancora;
   expect(document.getElementById(destino)).toBeTruthy();
   const conteudoId = ancora === "producao-leite" ? "historico-produtivo-leite-conteudo" : `${destino}-conteudo`;
-  expect(document.getElementById(conteudoId)?.hidden).toBe(false);
+  await waitFor(() => expect(document.getElementById(conteudoId)?.hidden).toBe(false), { timeout: 5000 });
   if (ancora !== "producao-leite") {
     fireEvent.click(document.querySelector<HTMLButtonElement>(`#${destino} button[aria-controls="${destino}-conteudo"]`)!);
     expect(document.getElementById(`${destino}-conteudo`)?.hidden).toBe(true);
@@ -564,7 +572,7 @@ it("oferece pesagem no resumo e ações reprodutivas no próprio domínio", asyn
   expect(screen.queryByRole("button", { name: "Registrar reprodução" })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "Reprodução" }));
   expect(screen.queryByRole("button", { name: "Registrar reprodução" })).toBeNull();
-  expect(vi.mocked(ReproducaoAnimal).mock.calls.at(-1)?.[0].podeLancar).toBe(true);
+  await waitFor(() => expect(vi.mocked(ReproducaoIndividual).mock.calls.at(-1)?.[0].podeLancar).toBe(true));
   fireEvent.click(screen.getByRole("tab", { name: "Geral" }));
   fireEvent.click(screen.getByRole("button", { name: "Registrar pesagem" }));
   expect(await screen.findByRole("dialog")).toBeTruthy();
@@ -617,7 +625,7 @@ it("link do protocolo conserva hash, sítio explícito e retorno na ficha", asyn
   await screen.findByText("Mimosa");
   expect(screen.getByRole("tab", { name: "Reprodução" }).getAttribute("aria-selected")).toBe("true");
   expect(buscarFichaAnimal).toHaveBeenCalledWith("animal-1", { periodoDias: "entrada" }, 7);
-  expect(vi.mocked(ReproducaoAnimal).mock.calls.at(-1)?.[0].propriedadeId).toBe(7);
+  await waitFor(() => expect(vi.mocked(ReproducaoIndividual).mock.calls.at(-1)?.[0].propriedadeId).toBe(7));
   expect(screen.getByRole("link", { name: "Voltar ao protocolo" }).getAttribute("href")).toBe("/pecuaria/reproducao/programacoes/g1?sitio=7");
 });
 
@@ -655,14 +663,14 @@ it.each([false, true])("preserva acesso de manejo para animal baixado com podeLa
   render(<DetalheAnimal id={base.id} onVoltar={vi.fn()} podeLancar={podeLancar} />, { wrapper: Wrapper });
   fireEvent.click(await screen.findByRole("button", { name: "Desmama e castração" }));
   expect(await screen.findByRole("dialog", { name: "Desmama e castração" })).toBeTruthy();
-  expect(vi.mocked(ManejoAnimal).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ animalId: base.id, propriedadeId: 1, baixaData: "2026-01-10", podeLancar }));
+  await waitFor(() => expect(vi.mocked(ManejoAnimal).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ animalId: base.id, propriedadeId: 1, baixaData: "2026-01-10", podeLancar })));
 });
 it("preserva consulta de manejo de animal ativo para leitor", async () => {
   vi.mocked(buscarFichaAnimal).mockResolvedValue(base);
   render(<DetalheAnimal id={base.id} onVoltar={vi.fn()} podeLancar={false} />, { wrapper: Wrapper });
   fireEvent.click(await screen.findByRole("button", { name: "Desmama e castração" }));
   expect(await screen.findByRole("dialog", { name: "Desmama e castração" })).toBeTruthy();
-  expect(vi.mocked(ManejoAnimal).mock.calls.at(-1)?.[0].podeLancar).toBe(false);
+  await waitFor(() => expect(vi.mocked(ManejoAnimal).mock.calls.at(-1)?.[0].podeLancar).toBe(false));
 });
 
 it("preserva origem e revogação do papel no histórico sem tabela complementar", async () => {
@@ -756,8 +764,8 @@ it("coloca a lactação em Produção com contexto e permissão da ficha", async
  expect(within(producao).getByRole("heading", { name: "Aferições individuais" })).toBeTruthy();
  expect(within(producao).getByRole("button", { name: /Qualidade do leite.*Carência do leite/ })).toBeTruthy();
  expect(within(producao).queryByText("Controles históricos")).toBeNull();
- expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0].animalId).toBe(base.id);
- expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0].podeLancar).toBe(true);
+ await waitFor(() => expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0].animalId).toBe(base.id));
+ await waitFor(() => expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0].podeLancar).toBe(true));
  fireEvent.click(screen.getByRole("tab", { name: "Reprodução" }));
  expect(within(screen.getByRole("tabpanel", { name: "Reprodução" })).queryByText("Lactação da produção")).toBeNull();
 });
@@ -786,7 +794,7 @@ it.each([
     vi.mocked(buscarFichaAnimal).mockResolvedValue(base);
     render(<DetalheAnimal id={base.id} onVoltar={vi.fn()} />, { wrapper: Wrapper });
     await screen.findByText("Lactação da produção");
-    expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0]).toMatchObject({ propriedadeConsulta: consulta, propriedadeId: acao });
+    await waitFor(() => expect(vi.mocked(LactacaoIndividual).mock.calls.at(-1)?.[0]).toMatchObject({ propriedadeConsulta: consulta, propriedadeId: acao }));
   } finally {
     setPropriedadeAtiva(null);
   }

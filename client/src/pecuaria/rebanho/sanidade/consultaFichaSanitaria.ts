@@ -59,11 +59,11 @@ export function enderecoSanidadeFicha(
 ) {
   return `/pecuaria/sanidade?${new URLSearchParams({ aba, ...(animalId ? { animalId } : {}), ...(loteId ? { loteId } : {}), ...(aba === "agenda" ? { visaoAgenda: "tarefas" } : {}) })}`;
 }
-export function useAgoraSanitario() {
+export function useAgoraSanitario(intervaloMs = 60_000) {
   const [agora, setAgora] = useState(() => new Date());
   useEffect(() => {
     const atualizar = () => setAgora(new Date());
-    const intervalo = window.setInterval(atualizar, 60_000);
+    const intervalo = window.setInterval(atualizar, intervaloMs);
     window.addEventListener("focus", atualizar);
     document.addEventListener("visibilitychange", atualizar);
     return () => {
@@ -71,6 +71,6 @@ export function useAgoraSanitario() {
       window.removeEventListener("focus", atualizar);
       document.removeEventListener("visibilitychange", atualizar);
     };
-  }, []);
+  }, [intervaloMs]);
   return agora;
 }

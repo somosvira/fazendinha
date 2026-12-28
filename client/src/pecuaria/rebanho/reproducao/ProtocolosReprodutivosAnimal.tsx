@@ -62,35 +62,37 @@ export function ProtocolosReprodutivosAnimal({animalId,propriedadeId,revisao=0, 
   </div>;
 }
 
+const semParticipacoes: ParticipacaoFicha[] = [];
+
 /** A consulta paginada alimenta a lista de participações, o resumo e o histórico. */
 export function useHistoricoProtocolosReprodutivos(animalId: string, propriedadeId?: number, revisao = 0) {
-  const [participacoes, setParticipacoes] = useState<ParticipacaoFicha[]>([]);
-  const [erro, setErro] = useState<string | null>(null);
-  const [carregando, setCarregando] = useState(true);
   const [tentativa, setTentativa] = useState(0);
+  const consulta = useMemo(() => ({ animalId, propriedadeId, revisao, tentativa }), [animalId, propriedadeId, revisao, tentativa]);
+  const [resultado, setResultado] = useState<{
+    consulta: typeof consulta; participacoes: ParticipacaoFicha[]; erro: string | null;
+  } | null>(null);
+  // A ficha e o resumo compartilham somente a resposta completa da consulta atual.
+  const atual = resultado?.consulta === consulta ? resultado : null;
+  const participacoes = atual?.participacoes ?? semParticipacoes;
   useEffect(() => {
     let vivo = true;
-    setErro(null);
-    setCarregando(true);
     void (async () => {
       try {
-        const primeira = await listarProtocolosAnimal(animalId, propriedadeId, 1);
+        const primeira = await listarProtocolosAnimal(consulta.animalId, consulta.propriedadeId, 1);
         if (!vivo) return;
         const registros = [...primeira.itens];
         const paginas = Math.ceil(primeira.total / (primeira.porPagina || 10));
         for (let pagina = 2; vivo && pagina <= paginas; pagina++) {
-          const resposta = await listarProtocolosAnimal(animalId, propriedadeId, pagina);
+          const resposta = await listarProtocolosAnimal(consulta.animalId, consulta.propriedadeId, pagina);
           registros.push(...resposta.itens);
         }
-        if (vivo) setParticipacoes(registros);
+        if (vivo) setResultado({ consulta, participacoes: registros, erro: null });
       } catch (e) {
-        if (vivo) setErro(e instanceof Error ? e.message : String(e));
-      } finally {
-        if (vivo) setCarregando(false);
+        if (vivo) setResultado({ consulta, participacoes: semParticipacoes, erro: e instanceof Error ? e.message : String(e) });
       }
     })();
     return () => { vivo = false; };
-  }, [animalId, propriedadeId, revisao, tentativa]);
+  }, [consulta]);
   const eventos = useMemo(() => participacoes.flatMap<FatoHistorico>(p => {
     const base = { id: p.id, animalId, grupo: "Protocolo", propriedadeId: p.propriedadeId, registro: p.protocolo.nome, participacao: p };
     const escopoInicio = propriedadeId == null || p.propriedadeId === propriedadeId;
@@ -116,5 +118,5 @@ export function useHistoricoProtocolosReprodutivos(animalId: string, propriedade
       chaveHistorico: `protocolo:previsao:${etapa.tarefaId ?? p.id}` });
     return fatos;
   }), [animalId, participacoes, propriedadeId]);
-  return { eventos, erro, carregando, participacoes, repetir: () => setTentativa(v => v + 1) };
+  return { eventos, erro: atual?.erro ?? null, carregando: !atual, participacoes, repetir: () => setTentativa(v => v + 1) };
 }

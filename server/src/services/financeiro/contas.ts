@@ -1,7 +1,8 @@
 import { transacaoSemDadosSalariais } from "./folha.regras.js";
 import instituicoes from "./dados/instituicoes.json" with { type: "json" };
 import { travarContasSaldo } from "./saldo-negativo.js";
-import { Prisma } from "@prisma/client";
+import { variacoesPorConta } from "./saldo-conta.js";
+import { Prisma, type TransacaoFinanceira } from "@prisma/client";
 import { prisma } from "../../db.js";
 import type { z } from "zod";
 import { auditar, FinanceiroError, traduzirConflitoUnico } from "./regras.js";
@@ -12,40 +13,49 @@ import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, pro
 
 const CONFLITOS = { nome: "Já existe uma conta com este nome nesta propriedade" };
 
-type MovimentoSaldo = { direcao: "ENTRADA" | "SAIDA"; valor: Prisma.Decimal };
+function comResumo<T extends { saldoAbertura: Prisma.Decimal }>(conta: T, variacao?: Prisma.Decimal) {
+  return { ...conta, saldoAtual: new Prisma.Decimal(conta.saldoAbertura).plus(variacao ?? 0), temMovimentos: variacao != null };
+}
 
-function comResumo<T extends { saldoAbertura: Prisma.Decimal }>(conta: T, movimentos: MovimentoSaldo[]) {
-  const saldoAtual = movimentos.reduce(
-    (total, movimento) => total.plus(movimento.direcao === "ENTRADA" ? movimento.valor : movimento.valor.negated()),
-    new Prisma.Decimal(conta.saldoAbertura),
-  );
-  return { ...conta, saldoAtual, temMovimentos: movimentos.length > 0 };
+type UltimaOperacao = Pick<TransacaoFinanceira, "id" | "data" | "descricao" | "tipo" | "propriedadeId"> & { contaId: string };
+
+async function ultimasPorConta(tx: Prisma.TransactionClient, contaIds: string[], verSalarios: boolean) {
+  const ultimas = new Map<string, Omit<UltimaOperacao, "contaId" | "id">>();
+  if (!contaIds.length) return ultimas;
+  // A última transação bancária é definida antes da restrição salarial. Quando
+  // protegida, a conta fica sem descrição em vez de exibir uma operação anterior.
+  const linhas = await tx.$queryRaw<UltimaOperacao[]>(Prisma.sql`
+    SELECT DISTINCT ON (m."contaId") m."contaId", t.id, t.data, t.descricao, t.tipo::text AS tipo, t."propriedadeId"
+    FROM public."MovimentoConta" m
+    JOIN public."TransacaoFinanceira" t ON t.id = m."transacaoId"
+    JOIN public."Propriedade" p ON p.id = t."propriedadeId"
+    WHERE m."contaId" IN (${Prisma.join(contaIds)}) AND p."modoFinanceiro" = 'CONTAS'
+    ORDER BY m."contaId", t.data DESC, m.seq DESC
+  `);
+  const ids = [...new Set(linhas.map(t => t.id))];
+  const permitidas = !verSalarios && ids.length ? new Set((await tx.transacaoFinanceira.findMany({
+    where: { id: { in: ids }, ...transacaoSemDadosSalariais }, select: { id: true },
+  })).map(t => t.id)) : null;
+  for (const { contaId, id, ...operacao } of linhas) {
+    if (!permitidas || permitidas.has(id)) ultimas.set(contaId, operacao);
+  }
+  return ultimas;
 }
 
 export async function listarContas(propriedadeId?: number | null, incluirInativas = false, verSalarios = true) {
-  const contas = await prisma.contaFinanceira.findMany({
-    where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
-    include: {
-      movimentos: {
-        select: { direcao: true, valor: true, transacao: { select: { id: true, data: true, descricao: true, tipo: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } },
-        orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
-      },
-    },
-    orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
-  });
-  // O saldo usa todos os movimentos. A descrição do último movimento depende do
-  // escopo bancário e das permissões, inclusive para estornos e conciliações.
-  const ultimas = contas.map(c => c.movimentos.find(m => m.transacao?.propriedade.modoFinanceiro === "CONTAS")?.transacao);
-  const ids = ultimas.flatMap(t => t ? [t.id] : []);
-  const permitidas = !verSalarios && ids.length ? new Set((await prisma.transacaoFinanceira.findMany({
-    where: { id: { in: ids }, ...transacaoSemDadosSalariais }, select: { id: true },
-  })).map(t => t.id)) : null;
-  return contas.map(({ movimentos, ...conta }, indice) => {
-    const ultima = ultimas[indice];
-    const ultimaOperacao = ultima && (!permitidas || permitidas.has(ultima.id))
-      ? { descricao: ultima.descricao, data: ultima.data, tipo: ultima.tipo, propriedadeId: ultima.propriedadeId } : null;
-    return { ...comResumo(conta, movimentos), ultimaOperacao };
-  });
+  return prisma.$transaction(async tx => {
+    const contas = await tx.contaFinanceira.findMany({
+      where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
+      orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
+    });
+    const ids = contas.map(c => c.id);
+    const variacoes = await variacoesPorConta(tx, ids);
+    const ultimas = await ultimasPorConta(tx, ids, verSalarios);
+    return contas.map(conta => ({
+      ...comResumo(conta, variacoes.get(conta.id)),
+      ultimaOperacao: ultimas.get(conta.id) ?? null,
+    }));
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
 export async function resumoSaldos(propriedadeId?: number | null, verSalarios = true) {
@@ -99,7 +109,7 @@ export async function criarConta(input: z.infer<typeof contaSchema> & { propried
       const conta = await tx.contaFinanceira.create({ data: dados });
       await auditar(tx, { entidade: "ContaFinanceira", entidadeId: conta.id, acao: "CRIADA", usuarioId, depois: conta });
       await auditarConfirmacaoContaSemelhanteTx(tx, conta, usuarioId, correspondencias);
-      return comResumo(conta, []);
+      return comResumo(conta);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (e) { traduzirConflitoUnico(e, CONFLITOS); }
 }
@@ -138,11 +148,8 @@ export async function atualizarConta(
       const conta = await tx.contaFinanceira.update({ where: { id }, data: dados });
       await auditar(tx, { entidade: "ContaFinanceira", entidadeId: id, acao: "ATUALIZADA", usuarioId, antes: anterior, depois: conta });
       await auditarConfirmacaoContaSemelhanteTx(tx, conta, usuarioId, correspondencias);
-      const movimentos = await tx.movimentoConta.findMany({
-        where: { contaId: id },
-        select: { direcao: true, valor: true },
-      });
-      return comResumo(conta, movimentos);
+      const variacoes = await variacoesPorConta(tx, [id]);
+      return comResumo(conta, variacoes.get(id));
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (e) { traduzirConflitoUnico(e, CONFLITOS); }
 }

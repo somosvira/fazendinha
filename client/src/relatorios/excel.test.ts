@@ -69,8 +69,8 @@ function exemplo(): Resultado {
   };
 }
 
-function ler(r: Resultado) {
-  const zip = unzipSync(gerarExcel(catalogo, r));
+function ler(r: Resultado, c = catalogo) {
+  const zip = unzipSync(gerarExcel(c, r));
   return (caminho = "xl/worksheets/sheet1.xml") => {
     const doc = new DOMParser().parseFromString(strFromU8(zip[caminho]), "application/xml");
     expect(doc.querySelector("parsererror")).toBeNull();
@@ -80,6 +80,30 @@ function ler(r: Resultado) {
 const celula = (doc: Document, ref: string) => doc.querySelector(`c[r="${ref}"]`);
 
 describe("Exportação .xlsx da central", () => {
+  it("exibe frações de centavo nos custos unitários e médios sem mudar a escala do total", () => {
+    const c = structuredClone(catalogo);
+    const r = exemplo();
+    for (const [i, id] of [[2, "unitario"], [4, "medio"]] as const) {
+      c.fontes[0].campos[i] = { id, nome: id, tipo: "numero", unidade: "R$" };
+      r.definicao.secoes[0].colunas[i].campo = id;
+      r.tabelas[0].linhas[0][i] = 0.0005;
+      r.tabelas[0].linhas[1][i] = 0;
+    }
+    const pasta = ler(r, c);
+    const folha = pasta();
+    const estilos = pasta("xl/styles.xml");
+    function formato(ref: string) {
+      const xf = estilos.querySelectorAll("cellXfs xf")[Number(celula(folha, ref)?.getAttribute("s"))];
+      return estilos.querySelector(`numFmt[numFmtId="${xf.getAttribute("numFmtId")}"]`)?.getAttribute("formatCode");
+    }
+    for (const coluna of ["C", "E"]) {
+      expect(celula(folha, coluna + "5")?.textContent).toBe("0.0005");
+      expect(celula(folha, coluna + "6")?.textContent).toBe("0");
+      expect(formato(coluna + "5")).toContain("0.00##");
+    }
+    expect(formato("D5")).toContain("0.00;");
+  });
+
   it("preserva tipos editáveis, unidades, ausências e datas civis sem executar texto da origem", () => {
     const r = exemplo();
     r.definicao.secoes[0].colunas[5].titulo = '=HYPERLINK("URL")';

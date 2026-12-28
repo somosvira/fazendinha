@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 
-export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disabled = false, obrigatorio = false, descricao, centralizado = false, className = "" }: {
+export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disabled = false, obrigatorio = false, descricao, controla, centralizado = false, className = "" }: {
   id: string;
   checked: boolean;
   onChange: (confirmado: boolean) => void;
@@ -10,6 +10,7 @@ export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disa
   disabled?: boolean;
   obrigatorio?: boolean;
   descricao?: string;
+  controla?: string;
   centralizado?: boolean;
   className?: string;
 }) {
@@ -18,7 +19,7 @@ export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disa
     <label htmlFor={id} className={`flex gap-3 ${centralizado ? "items-center" : "items-start"} ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
       <span className="relative inline-flex shrink-0">
         <input id={id} type="checkbox" role="switch" checked={checked} required={obrigatorio} disabled={disabled}
-          aria-invalid={!!erro} aria-describedby={descritoPor} onChange={(e) => onChange(e.target.checked)}
+          aria-controls={controla} aria-invalid={!!erro} aria-describedby={descritoPor} onChange={(e) => onChange(e.target.checked)}
           className="peer absolute inset-0 z-10 m-0 h-6 w-11 cursor-pointer opacity-0 disabled:cursor-not-allowed" />
         <span aria-hidden="true" className="h-6 w-11 rounded-full border border-border bg-surface-2 transition-colors peer-checked:bg-[var(--pos)] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--pos)]" />
         <span aria-hidden="true" className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full border border-border bg-card transition-transform peer-checked:translate-x-5" />

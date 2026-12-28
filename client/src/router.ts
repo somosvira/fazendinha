@@ -11,7 +11,6 @@
  */
 
 import type { Tab } from "./components/Shell";
-import { ASSISTENTE_ATIVO } from "./featureFlags";
 
 // Fonte única dos caminhos canônicos; Record<Tab, string> obriga toda aba nova
 // a declarar sua URL e permite validar subrotas sem listas paralelas.
@@ -31,7 +30,6 @@ const PATH_BY_TAB: Record<Tab, string> = {
   caixinha: "/financeiro/contas",
   balanco: "/financeiro/balanco",
   plano: "/financeiro/configuracoes/categorias",
-  ia: "/ia",
   relatorios: "/relatorios",
   relatorio: "/financeiro/relatorios",
   acessos: "/acessos",
@@ -48,6 +46,8 @@ const PATH_BY_TAB: Record<Tab, string> = {
   "pec-visitas": "/pecuaria/visitas",
   "pec-relatorios": "/pecuaria/relatorios",
   estoque: "/estoque",
+  "lei-arremates": "/leiloes/arremates",
+  "lei-condominios": "/leiloes/condominios",
 };
 
 const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(
@@ -56,6 +56,7 @@ const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(
 
 const DEFAULT_TAB_BY_PATH: Record<string, Tab> = {
   "/pecuaria": "pec-rebanho",
+  "/leiloes": "lei-arremates",
 };
 
 const TAB_BY_PATH_LEGADO: Record<string, Tab> = {
@@ -73,9 +74,15 @@ const TAB_BY_PATH_LEGADO: Record<string, Tab> = {
 export const DEFAULT_TAB: Tab = "dashboard";
 
 /** Alias da navegação V3: mantém parâmetros, fragmento e uma única entrada de histórico. */
-export function normalizarRotaPecuaria(caminho: string): string {
+export function normalizarRotaLegada(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  // Categorias é um cadastro financeiro. O link anterior deve passar pelo
+  // mesmo controle de acesso e preservar a busca da URL atual.
+  if (path === PATH_BY_TAB.plano) {
+    url.pathname = PATH_BY_TAB.cadastros;
+    url.searchParams.set("aba", "categorias");
+  }
   // Links salvos do editor pecuário abrem o editor comum com a mesma consulta.
   // As emissões e os filtros das consultas especializadas conservam a rota.
   if (path === PATH_BY_TAB["pec-relatorios"]) {
@@ -122,14 +129,14 @@ export function normalizarRotaPecuaria(caminho: string): string {
   }
   return url.pathname + url.search + url.hash;
 }
-export function normalizarLocalizacaoPecuaria(): void {
+export function normalizarLocalizacaoLegada(): void {
   const atual = window.location.pathname + window.location.search + window.location.hash;
-  const destino = normalizarRotaPecuaria(atual);
+  const destino = normalizarRotaLegada(atual);
   if (destino !== atual) window.history.replaceState(window.history.state, "", destino);
 }
 export function isSubrotaPecuaria(tab: Tab, pathname: string): boolean {
   return ["pec-alertas", "pec-bezerreiro", "pec-sanidade", "pec-nutricao", "pec-reproducao", "pec-visitas", "pec-relatorios", "pec-leite"].includes(tab) && pathToTab(pathname) === tab
-    || tab === "config" && pathname.startsWith("/configuracoes/pecuaria");
+    || tab === "config" && (pathname.startsWith("/configuracoes/pecuaria") || pathname === "/configuracoes/inicial");
 }
 
 export type ModoVisita = "agenda" | "livre";
@@ -167,7 +174,7 @@ export function urlEtapaVisita(id: string, etapa: EtapaVisita, opcoes: { grupo?:
 /** Atualiza a URL e notifica o roteador leve da aplicação. */
 export function navegarPara(pathname: string): void {
   const anterior = window.location.pathname;
-  window.history.pushState(null, "", normalizarRotaPecuaria(pathname));
+  window.history.pushState(null, "", normalizarRotaLegada(pathname));
   // Outra tela começa no topo: sem isso ela herdava a rolagem da anterior e abria com o
   // cabeçalho fora de vista. Filtros na mesma tela e âncoras (#) mantêm a posição; o
   // voltar do navegador segue a restauração dele.
@@ -225,6 +232,32 @@ export function isSubrotaFinanceira(tab: Tab, pathname: string): boolean {
   if (tab === "recorrentes") return pathname === tabToPath("recorrentes");
   if (tab === "caixinha") return parseContaFinanceiraId(pathname) != null;
   if (tab === "relatorio") return parseRelatorioFinanceiroId(pathname) != null || isNovoRelatorioFinanceiro(pathname);
+  return false;
+}
+
+// ---------- Leilões ----------
+export const URL_NOVO_ARREMATE = "/leiloes/arremates/novo";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isNovoArremate(pathname: string): boolean {
+  return pathname.replace(/\/$/, "") === URL_NOVO_ARREMATE;
+}
+
+export function parseCondominioId(pathname: string): string | null {
+  const m = /^\/leiloes\/condominios\/([^/]+)\/?$/.exec(pathname);
+  return m && UUID.test(m[1]) ? m[1] : null;
+}
+
+export const urlConferirProposta = (id: string) => `/leiloes/arremates/conferir/${id}`;
+
+export function parsePropostaId(pathname: string): string | null {
+  const m = /^\/leiloes\/arremates\/conferir\/([^/]+)\/?$/.exec(pathname);
+  return m && UUID.test(m[1]) ? m[1] : null;
+}
+
+export function isSubrotaLeiloes(tab: Tab, pathname: string): boolean {
+  if (tab === "lei-arremates") return isNovoArremate(pathname) || parsePropostaId(pathname) != null;
+  if (tab === "lei-condominios") return parseCondominioId(pathname) != null;
   return false;
 }
 
@@ -313,11 +346,11 @@ export function pathToTab(pathname: string): Tab | null {
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
 
   if (path === "/" || path === "") return DEFAULT_TAB;
-  if (path === "/ia" && !ASSISTENTE_ATIVO) return DEFAULT_TAB;
+  if (path === "/ia") return DEFAULT_TAB;
   if (path === "/pecuaria/rebanho/sanidade" || path === "/pecuaria/rebanho/sanidade/calendario") return "pec-sanidade";
   if (path === "/pecuaria/rebanho/nutricao") return "pec-nutricao";
   if (path === CONFIG_FINANCEIRO || isConfiguracaoFolha(path)) return "config";
-  if (path === "/pecuaria/rebanho/cadastros" || path.startsWith("/configuracoes/pecuaria")) return "config";
+  if (path === "/pecuaria/rebanho/cadastros" || path.startsWith("/configuracoes/pecuaria") || path === "/configuracoes/inicial") return "config";
   if (path.startsWith("/pecuaria/rebanho/alertas/")) return "pec-alertas";
   if (path.startsWith("/pecuaria/sanidade/")) return "pec-sanidade";
   if (path.startsWith("/pecuaria/reproducao/")) return "pec-reproducao";
@@ -325,6 +358,8 @@ export function pathToTab(pathname: string): Tab | null {
   if (path.startsWith("/pecuaria/bezerreiro/")) return "pec-bezerreiro";
   if (path.startsWith("/pecuaria/leite/")) return "pec-leite";
   if (parsePessoaId(path) != null) return "pessoas";
+  if (path.startsWith("/leiloes/arremates/")) return "lei-arremates";
+  if (path.startsWith("/leiloes/condominios/")) return "lei-condominios";
   if (parseProdutoEstoqueId(path) != null) return "estoque";
   if (parseContaFinanceiraId(path) != null) return "caixinha";
   if (parseOperacaoFinanceiraId(path) != null) return "lancar";

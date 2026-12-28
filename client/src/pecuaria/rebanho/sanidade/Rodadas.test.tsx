@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnimalResumo } from "../types";
 import type { PropsSeletor } from "../components/SeletorAnimais";
 const seletor = vi.hoisted(() => ({ props: null as PropsSeletor | null }));
@@ -92,6 +92,18 @@ describe("ciclos de protocolos", () => {
     expect(itens).toEqual(expect.arrayContaining([expect.objectContaining({ animalId: "a" })]));
     expect(itens[0]).not.toHaveProperty("justificativaSobreposicao");
     expect(itens[0]).not.toHaveProperty("confirmarSobreposicao");
+  });
+  it("mantém busca, período e página no ciclo ao abrir com uma preferência visual antiga", async () => {
+    const url = "/pecuaria/sanidade?aba=agenda&visualCiclos=visual&buscaAnimal=Mimosa&de=2026-10-20&ate=2026-10-22#grupo";
+    window.history.replaceState(null, "", url);
+    mocks.rodadas.mockResolvedValue(pagina([rodada]));
+    const filtros = { buscaAnimal: "Mimosa", de: "2026-10-20", ate: "2026-10-22", pagina: 2 };
+    const abrir = vi.fn();
+    render(<AgendaRodadas podeLancar={false} rodadaId="" recarregarToken={0} onAbrir={abrir} onExecutar={vi.fn()} onAcao={vi.fn()} filtros={filtros} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir ciclo " + rodada.nome }));
+    expect(abrir).toHaveBeenCalledWith(rodada.id);
+    expect(mocks.rodadas).toHaveBeenCalledWith({ ...filtros, pagina: "2", porPagina: "10" });
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(url);
   });
   it("distingue filtro sem resultados e falha de consulta, sem sugerir cadastro ao leitor", async () => {
     mocks.rodadas.mockResolvedValue(pagina([]));

@@ -19,7 +19,6 @@ type TipoExame = {id:string;nome:string;ativo:boolean};
 type Modo = "formulario"|"previa"|"revisao"|null;
 const mensagem=(e:unknown)=>e instanceof Error?e.message:"Não foi possível concluir a operação";
 export function ProgramacoesSanitariasConfig({podeLancar=false}:{podeLancar?:boolean}) {
- const [visual,setVisual]=useState<"tabela"|"visual">("tabela");
  const [registros,setRegistros]=useState<ProgramacaoCadastro[]|null>(null),[catalogos,setCatalogos]=useState<CatalogosRegras|null>(null),[exames,setExames]=useState<TipoExame[]>([]),[regras,setRegras]=useState<RegraAlerta[]>([]);
  const [erro,setErro]=useState<string|null>(null),[erroPainel,setErroPainel]=useState<string|null>(null),[recarregar,setRecarregar]=useState(0),[ocupado,setOcupado]=useState(false),[busca,setBusca]=useState(""),[situacao,setSituacao]=useState("");
  const [erroCatalogos,setErroCatalogos]=useState<string|null>(null),[tentativaCatalogos,setTentativaCatalogos]=useState(0);

@@ -11,7 +11,6 @@ export type FonteBusca = {
   caminho: (r: LinhaBusca) => string;
 };
 const sql = Prisma.sql;
-const sitio = sql`p.nome`;
 const localAnimal = sql`LEFT JOIN LATERAL (SELECT l."propriedadeId" FROM pecuaria."LocalizacaoAnimal" l WHERE l."animalId" = a.id ORDER BY (l.ate IS NULL) DESC, l.desde DESC, l."criadoEm" DESC, l.id DESC LIMIT 1) loc ON true LEFT JOIN public."Propriedade" p ON p.id = loc."propriedadeId"`;
 // Somente nomes de tabela/coluna constantes do catálogo, nunca texto recebido na request.
 function cadastro(tipo: string, tabela: string, grupo: string, caminho: string, area: Area = "pecuaria"): FonteBusca {

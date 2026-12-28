@@ -31,6 +31,15 @@ function vencimentoMensal(data: string, indice: number) {
   return dataIso(new Date(Date.UTC(primeiro.getUTCFullYear(), primeiro.getUTCMonth(), Math.min(dia, ultimoDia))));
 }
 
+/** Datas (YYYY-MM-DD) das `quantidade` parcelas a partir do primeiro vencimento; mensal mantém o dia (ou o último do mês). */
+export function datasParcelas(primeiroVencimento: string, quantidade: number, frequencia: "SEMANAL" | "MENSAL"): string[] {
+  validarData(primeiroVencimento);
+  const inicioSemanal = new Date(`${primeiroVencimento}T12:00:00Z`).getTime();
+  return Array.from({ length: quantidade }, (_, indice) => frequencia === "MENSAL"
+    ? vencimentoMensal(primeiroVencimento, indice)
+    : dataIso(new Date(inicioSemanal + indice * 7 * 86_400_000)));
+}
+
 export function gerarParcelasFinanceiras(total: Prisma.Decimal.Value, quantidade: number, frequencia: "SEMANAL" | "MENSAL", primeiroVencimento: string) {
   validarData(primeiroVencimento);
   const centavos = dinheiro(total).mul(100).toNumber();
@@ -39,11 +48,9 @@ export function gerarParcelasFinanceiras(total: Prisma.Decimal.Value, quantidade
   }
   const base = Math.floor(centavos / quantidade);
   const resto = centavos % quantidade;
-  const inicioSemanal = new Date(`${primeiroVencimento}T12:00:00Z`).getTime();
-  return Array.from({ length: quantidade }, (_, indice) => ({
+  const datas = datasParcelas(primeiroVencimento, quantidade, frequencia);
+  return datas.map((dataVencimento, indice) => ({
     valor: dinheiro(new Prisma.Decimal(base + (indice < resto ? 1 : 0)).div(100)),
-    dataVencimento: frequencia === "MENSAL"
-      ? vencimentoMensal(primeiroVencimento, indice)
-      : dataIso(new Date(inicioSemanal + indice * 7 * 86_400_000)),
+    dataVencimento,
   }));
 }

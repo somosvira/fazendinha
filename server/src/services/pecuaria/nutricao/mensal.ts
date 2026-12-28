@@ -448,6 +448,40 @@ export async function ultimosDiasProcessados(propriedadeId: number | null) {
     ${propriedadeId == null ? Prisma.empty : Prisma.sql`WHERE m."propriedadeId" = ${propriedadeId}`} GROUP BY m."loteId"`);
   return Object.fromEntries(linhas.map(l => [l.loteId, l.data.toISOString().slice(0, 10)]));
 }
+// A vigência é [desde, ate). Uma lacuna na dieta ou um período com
+// leite próprio não gera consumo mensal e não pode ocupar a fila de dias.
+async function intervalosMensais(
+  db: Tx, loteId: string, propriedadeId: number, desde: Date, ate: Date,
+) {
+  const vigencias = await db.vigenciaDietaLote.findMany({
+    where: { loteId, desde: { lt: ate }, OR: [{ ate: null }, { ate: { gt: desde } }] },
+    select: { desde: true, ate: true, dieta: { select: { itens: {
+      where: { unidade: "L" }, select: { produtoId: true },
+    } } } },
+    orderBy: { desde: "asc" },
+  });
+  const produtos = [...new Set(vigencias.flatMap(v => v.dieta.itens.map(i => i.produtoId)))];
+  const leite = await mapearIngredientesLeiteTx(db, produtos, propriedadeId);
+  return vigencias.filter(v => !v.dieta.itens.some(i => leite.has(i.produtoId)))
+    .map(v => ({
+      inicio: textoData(v.desde > desde ? v.desde : desde),
+      fimExclusivo: textoData(v.ate && v.ate < ate ? v.ate : ate),
+    }));
+}
+
+function* diasMensais(intervalos: Awaited<ReturnType<typeof intervalosMensais>>, revisados = new Set<string>()) {
+  for (const { inicio, fimExclusivo } of intervalos) {
+    for (let dia = inicio; dia < fimExclusivo;) {
+      if (revisados.has(dia.slice(0, 7))) {
+        dia = proximoMes(dia);
+        continue;
+      }
+      yield dia;
+      dia = somarDias(dia, 1);
+    }
+  }
+}
+
 export async function processarPendentes(
   loteId?: string,
   propriedadeId?: number,
@@ -479,24 +513,36 @@ export async function processarPendentes(
         (c.loteId === null || c.loteId === lote.id),
     );
     if (!cs.length) continue;
-    const ultimo = await prisma.consumoDiario.findFirst({
-      where: { mes: { loteId: lote.id } },
-      orderBy: { data: "desc" },
-    });
-    const desde = ultimo
-      ? somarDias(textoData(ultimo.data), 1)
-      : textoData(cs[0].desde);
-    for (let d = desde, n = 0; d < hoje() && n < 31; d = somarDias(d, 1), n++)
-      trabalhos.push({
-        loteId: lote.id,
-        propriedadeId: lote.propriedadeId,
-        data: d,
-        prioridade: d,
+    const intervalos = await intervalosMensais(
+      prisma, lote.id, lote.propriedadeId, cs[0].desde, hojeFazendaDate(),
+    );
+    if (intervalos.length) {
+      // O último registro não prova que os anteriores existem. Uma dieta
+      // corrigida retroativamente pode preencher um intervalo antes vazio.
+      const meses = await prisma.mesNutricao.findMany({
+        where: { loteId: lote.id },
+        select: { competencia: true, revisadoEm: true },
       });
+      const revisados = new Set(meses.filter(m => m.revisadoEm).map(m => textoData(m.competencia).slice(0, 7)));
+      const existentes = await prisma.consumoDiario.findMany({
+        where: { mes: { loteId: lote.id, revisadoEm: null } },
+        select: { data: true },
+      });
+      const registrados = new Set(existentes.map(d => textoData(d.data)));
+      let novos = 0;
+      for (const data of diasMensais(intervalos, revisados)) {
+        if (registrados.has(data)) continue;
+        trabalhos.push({ loteId: lote.id, propriedadeId: lote.propriedadeId, data, prioridade: data });
+        if (++novos === 31) break;
+      }
+    }
     const falhas = await prisma.consumoDiario.findMany({
       where: {
         mes: { loteId: lote.id, revisadoEm: null },
-        OR: [{ situacao: { not: "EFETIVADO" } }, { pendencia: { not: null } }],
+        OR: [
+          { situacao: { not: "EFETIVADO" }, mes: { configuracao: { modelo: "AUTOMATICO" } } },
+          { pendencia: { not: null } },
+        ],
       },
       orderBy: { atualizadoEm: "asc" },
       // Um mês inteiro por rodada; o limite total de 50 trabalhos segue valendo.
@@ -735,8 +781,11 @@ export async function confirmarMes(
           erro("O mês mudou; recarregue a conferência");
         const fim = somarDias(proximoMes(textoData(mes.competencia)), -1);
         if (hoje() <= fim) erro("O mês ainda não terminou");
-        const diasEsperados = (+comoData(fim) - +mes.inicio) / 86400000 + 1;
-        if (mes.dias.length !== diasEsperados)
+        const intervalos = await intervalosMensais(
+          tx, mes.loteId, propriedadeId, mes.inicio, comoData(somarDias(fim, 1)),
+        );
+        const registrados = new Set(mes.dias.map(d => textoData(d.data)));
+        if ([...diasMensais(intervalos)].some(d => !registrados.has(d)))
           erro("Existem dias não processados; reprocesse antes de revisar");
         await exigirPeriodoAberto(tx, propriedadeId, mes.competencia);
         // A reconciliação é uma ação separada, para o usuário revisar a nova base antes da baixa.

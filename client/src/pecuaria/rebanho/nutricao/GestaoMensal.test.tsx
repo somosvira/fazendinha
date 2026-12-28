@@ -9,6 +9,8 @@ import {
 } from "@testing-library/react";
 import { GestaoMensal } from "./GestaoMensal";
 import * as api from "./mensal-api";
+import { listarLotes } from "../api";
+import { listarPropriedades } from "../../../api/propriedades";
 vi.mock("./mensal-api", () => ({
   statusMensal: vi.fn(),
   configuracoesMensais: vi.fn(),
@@ -42,6 +44,7 @@ describe("configuração nutricional", () => {
     render(<GestaoMensal vista="configuracao" podeLancar />);
     await screen.findByText("Como dar baixa no estoque");
     expect(screen.getByText("Vale a partir de")).toBeTruthy();
+    expect(api.mesesNutricionais).not.toHaveBeenCalled();
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(
       (
@@ -79,6 +82,20 @@ describe("configuração nutricional", () => {
     // Sem meses pendentes a seção some; a consulta continua filtrada no servidor.
     await waitFor(() => expect(api.mesesNutricionais).toHaveBeenCalledWith(1, undefined, true));
     expect(screen.queryByText("Meses para conferir")).toBeNull();
+    expect(listarPropriedades).not.toHaveBeenCalled();
+    expect(listarLotes).not.toHaveBeenCalled();
+    expect(api.configuracoesMensais).not.toHaveBeenCalled();
+  });
+  it("falha de leitura não habilita processamento sem lote nem configuração", async () => {
+    vi.mocked(api.statusMensal).mockRejectedValueOnce(new Error("Status indisponível"));
+    render(<GestaoMensal vista="mensal" podeLancar />);
+    await screen.findByText("Status indisponível");
+    expect(screen.queryByText("Processar dias encerrados")).toBeNull();
+    fireEvent.click(screen.getByText("Tentar novamente"));
+    await screen.findByText("Processar dias encerrados");
+    expect(listarLotes).toHaveBeenCalledTimes(1);
+    expect(api.configuracoesMensais).not.toHaveBeenCalled();
+    expect(listarPropriedades).not.toHaveBeenCalled();
   });
   it("preserva os campos após falha e não duplica submissão concorrente", async () => {
     let rejeitar!: (e: Error) => void;

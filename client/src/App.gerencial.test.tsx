@@ -45,7 +45,6 @@ vi.mock("./financeiro/rascunhoRelatorioAtivo", async original => ({
   useRascunhoRelatorioAtivo: () => ({ rascunho: null, conhecido: true, editando: false, recuperacao: null }),
 }));
 vi.mock("./components/CommandPalette", () => ({ CommandPalette: () => null }));
-vi.mock("./components/ChatWidget", () => ({ ChatWidget: () => null }));
 
 const usuario: UsuarioSessao = {
   id: 5, nome: "Gestor", email: "gestor@example.test", papel: "proprietario", dono: true,
@@ -62,6 +61,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); setPropriedadeAtiva(null); });
 
 describe("App — sítio e histórico da central de relatórios", () => {
+  it("abre o relatório novo com menu recolhido já no carregamento e respeita a expansão antes de montar o editor", async () => {
+    localStorage.setItem("side-collapsed", "0");
+    window.history.replaceState(null, "", "/relatorios/novo?fonte=animais");
+    render(<App />);
+    fireEvent.click(screen.getByText("Expandir menu"));
+    fireEvent.click(await screen.findByText("Começar edição"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    expect(localStorage.getItem("side-collapsed")).toBe("0");
+
+    act(() => navegarPara("/relatorios"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    act(() => navegarPara("/relatorios/novo"));
+    expect(screen.getByText("Expandir menu")).toBeTruthy();
+    fireEvent.click(screen.getByText("Encerrar edição"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    act(() => navegarPara("/relatorios/novo?fonte=leite"));
+    expect(screen.getByText("Expandir menu")).toBeTruthy();
+    act(() => navegarPara("/relatorios"));
+    expect(screen.getByText("Recolher menu")).toBeTruthy();
+    expect(localStorage.getItem("side-collapsed")).toBe("0");
+  });
+
   it.each(["0", "1"])("recolhe o menu durante a edição e restaura a preferência %s", async preferencia => {
     localStorage.setItem("side-collapsed", preferencia);
     window.history.replaceState(null, "", "/relatorios/modelos/1004");
@@ -155,6 +176,24 @@ describe("App — contexto do painel administrativo", () => {
     render(<App />);
     await screen.findByText("Sítio ativo: 2");
     expect(getPropriedadeAtiva()).toBe(2);
+  });
+
+  it.each([
+    ["dashboard", "/financeiro"],
+    ["relatorio", "/financeiro/relatorios"],
+  ])("abre a alternativa do aviso no sítio indicado e respeita a troca manual (%s)", async (aba, caminho) => {
+    sessionStorage.setItem("terrano:intro:seen", "1");
+    setSessao("token-teste", { ...usuario, dono: false, abas: [aba], flags: ["verValores"] });
+    window.history.replaceState(null, "", caminho + "?propriedadeId=1");
+    render(<App />);
+    await screen.findByText("Financeiro aberto: " + aba);
+    expect(getPropriedadeAtiva()).toBe(1);
+    fireEvent.click(screen.getByText("Selecionar sítio 2"));
+    await screen.findByText("Sítio ativo: 2");
+    expect(location.pathname + location.search).toBe(caminho + "?propriedadeId=2");
+    act(() => navegarPara(caminho + "?propriedadeId=1"));
+    await screen.findByText("Sítio ativo: 1");
+    expect(getPropriedadeAtiva()).toBe(1);
   });
 
   it("restaura o sítio do link de origem em uma carga completa do detalhe de estoque", async () => {

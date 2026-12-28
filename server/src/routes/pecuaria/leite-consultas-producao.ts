@@ -2,7 +2,6 @@ import { Hono, type Context } from "hono";
 import { exigeArea, exigePermissao } from "../../middleware/permissao.js";
 import { resolverEscopoLeitura } from "../../services/propriedade.js";
 import { consultarProducaoLeite, consultaProducaoLeiteSchema } from "../../services/pecuaria/leite/consultas-producao.js";
-import { RebanhoError } from "../../services/pecuaria/rebanho/regras.js";
 import { falhaV4 } from "./reproducao.js";
 import { consultarResumoOperacionalProducaoLeite, consultaResumoOperacionalProducaoSchema } from "../../services/pecuaria/leite/resumo-operacional-producao.js";
 async function consultar(c: Context, exportacao = false) {

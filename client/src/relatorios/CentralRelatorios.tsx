@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { UsuarioSessao } from "@/lib/auth";
 import { navegarPara } from "@/router";
 import { Button } from "@/components/ui/button";
+import { EsqueletoPagina } from "@/components/Esqueleto";
 import { lerConfigUrl } from "@/pecuaria/relatorios/filtros-templates";
 import type { FonteId } from "@/pecuaria/relatorios/catalogo";
 import {
@@ -17,8 +18,11 @@ import {
   type Item,
 } from "./dados";
 import { Biblioteca } from "./Biblioteca";
-import { Editor } from "./Editor";
 import "./central.css";
+
+// Os gráficos entram junto com o editor, inclusive na impressão. A biblioteca
+// não precisa baixar nem executar o código de visualização das séries.
+const Editor = lazy(() => import("./Editor").then(({ Editor }) => ({ default: Editor })));
 
 type Props = {
   propriedadeId: number | null;
@@ -196,6 +200,10 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
     const d = item.modelo && selecionada ? definicaoModelo(item.modelo, selecionada) : item.def;
     return { d: d.dias && !item.emissao ? { ...d, ...periodo(d.dias) } : d, erro: undefined, revisar: false };
   }, [c, item, criando, locationRevision]);
+  useEffect(() => {
+    // Se o link ou o catálogo falhar, o editor não monta para liberar o trilho.
+    if (criando && (erro || inicial?.erro)) onEdicao?.(false);
+  }, [criando, erro, inicial?.erro, onEdicao]);
   const favoritar = (k: string) => {
     const a = favoritos.includes(k) ? favoritos.filter((x) => x !== k) : [...favoritos, k];
     F(a);
@@ -257,18 +265,20 @@ function Central({ usuario, propriedadeId, locationRevision, onEdicao }: Props) 
             <Button onClick={voltar}>Voltar aos relatórios</Button>
           </div>
         ) : (
-          <Editor
-            onEdicao={onEdicao}
-            key={endereco}
-            c={c}
-            inicial={inicial.d as Definicao}
-            revisar={!!inicial.revisar}
-            item={item}
-            voltar={voltar}
-            atualizar={atualizar}
-            favoritos={favoritos}
-            favoritar={favoritar}
-          />
+          <Suspense fallback={<EsqueletoPagina label="Carregando editor de relatórios" />}>
+            <Editor
+              onEdicao={onEdicao}
+              key={endereco}
+              c={c}
+              inicial={inicial.d as Definicao}
+              revisar={!!inicial.revisar}
+              item={item}
+              voltar={voltar}
+              atualizar={atualizar}
+              favoritos={favoritos}
+              favoritar={favoritar}
+            />
+          </Suspense>
         ))}
       {aviso && (
         <div role="status" className="cr-toast">

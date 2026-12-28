@@ -1,8 +1,8 @@
 import { listarSaldos, obterConfiguracaoEstoque, type SaldoDTO } from "../../../estoque/api";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { hoje } from "../../../financeiro/financeiro-ui";
-import { consultarEstoqueLeiteNutricional, consultarVisaoNutricional, listarDietas, listarPartidasPorProduto, type EstoqueLeiteNutricional, type Dieta, type PartidaNutricional, type ResumoNutricional } from "./api";
-import { diasEntre } from "./situacaoFechamento";
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
+import { compartilhada, consultarEstoqueLeiteNutricional, consultarVisaoNutricional, listarDietas, listarPartidasPorProduto, type EstoqueLeiteNutricional, type Dieta, type PartidaNutricional, type ResumoNutricional } from "./api";
+import { diasEntre, exigirDietaVigente } from "./situacaoFechamento";
 
 /** Abaixo disso, o estoque de um ingrediente merece atenção. */
 export const DIAS_ATENCAO = 7;
@@ -72,6 +72,12 @@ export function diasDeCobertura(saldo: number | null, consumoDia: number) {
 /** Cobertura calculada com as dietas vigentes, o efetivo de hoje e o saldo do estoque físico. */
 export function calcularCobertura(lotes: ResumoNutricional[], dietas: Dieta[], saldosPorEscopo: Map<number | null, SaldoDTO[]>, partidas: Map<string, PartidaNutricional[]> = new Map(), dia = hoje(), estoqueLeite?: EstoqueLeiteNutricional): Map<string, CoberturaLote> {
   const estoqueUnico = saldosPorEscopo.has(null);
+  const saldos = new Map<number | null, Map<string, SaldoDTO>>();
+  for (const [escopo, lista] of saldosPorEscopo) {
+    const produtos = new Map<string, SaldoDTO>();
+    for (const saldo of lista) if (!produtos.has(saldo.produtoId)) produtos.set(saldo.produtoId, saldo);
+    saldos.set(escopo, produtos);
+  }
   const leite = estoqueUnico && estoqueLeite ? indexarEstoqueLeite(estoqueLeite) : undefined;
   const estoqueDoIngrediente = (r: ResumoNutricional, produtoId: string) => {
     const sitio = r.lote.propriedadeId;
@@ -97,10 +103,9 @@ export function calcularCobertura(lotes: ResumoNutricional[], dietas: Dieta[], s
       const { escopo, origemLeite, chaveProduto, chaveEstoque } = estoqueDoIngrediente(r, i.produtoId);
       const leiteLocal = origemLeite === "DO_SITIO" ? leite?.saldoNoSitio(r.lote.propriedadeId)
         : origemLeite === "DE_OUTRO_SITIO" ? { saldo: 0, valor: null } : null;
-      const saldos = saldosPorEscopo.get(escopo) ?? [];
       const consumoEstoqueDia = demanda.get(chaveEstoque) ?? 0;
       const consumoProdutoDia = demandaProduto.get(chaveProduto) ?? 0;
-      const saldoProduto = saldos.find(s => s.produtoId === i.produtoId);
+      const saldoProduto = saldos.get(escopo)?.get(i.produtoId);
       const saldo = leiteLocal ? leiteLocal.saldo : saldoProduto ? Math.max(0, disponivel(saldoProduto)) : 0;
       const custoUnitario = leiteLocal
         ? leiteLocal.valor != null && leiteLocal.saldo != null && leiteLocal.saldo > 0 ? leiteLocal.valor / leiteLocal.saldo : null
@@ -123,7 +128,14 @@ export function calcularCobertura(lotes: ResumoNutricional[], dietas: Dieta[], s
   return resultado;
 }
 
-export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoContexto = lotes) {
+export function consultarCobertura(lotes: ResumoNutricional[], lotesDoContexto = lotes) {
+  if (lotesDoContexto !== lotes) return lerCobertura(lotes, lotesDoContexto);
+  // O panorama e os avisos consultam o mesmo efetivo em paralelo. Não guardar saldos já resolvidos.
+  const chave = lotes.map(r => [r.lote.id, r.lote.propriedadeId, r.lote.animaisAtivos, r.vigente?.dieta.id]);
+  return compartilhada("cobertura:" + JSON.stringify(chave), () => lerCobertura(lotes, lotes), 0);
+}
+
+async function lerCobertura(lotes: ResumoNutricional[], lotesDoContexto: ResumoNutricional[]) {
   const comDieta = lotes.filter(r => r.vigente);
   if (!comDieta.length) return new Map<string, CoberturaLote>();
   const [configuracao, dietas] = await Promise.all([obterConfiguracaoEstoque(), listarDietas()]);
@@ -142,7 +154,7 @@ export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoCont
   for (const r of demanda.values()) {
     const escopo = estoqueUnico ? null : r.lote.propriedadeId;
     const produtos = produtosPorEscopo.get(escopo) ?? new Set<string>();
-    for (const i of porDieta.get(r.vigente!.dieta.id)?.itens ?? []) if (!produtosLeite.has(i.produtoId)) produtos.add(i.produtoId);
+    for (const i of exigirDietaVigente(porDieta.get(r.vigente!.dieta.id)).itens) if (!produtosLeite.has(i.produtoId)) produtos.add(i.produtoId);
     produtosPorEscopo.set(escopo, produtos);
   }
 
@@ -152,7 +164,7 @@ export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoCont
     const lotesPorProduto: Promise<Record<string, PartidaNutricional[]>>[] = [];
     const ids = [...produtos];
     for (let inicio = 0; inicio < ids.length; inicio += 50) {
-      lotesPorProduto.push(listarPartidasPorProduto(ids.slice(inicio, inicio + 50), escopo).catch(() => ({})));
+      lotesPorProduto.push(listarPartidasPorProduto(ids.slice(inicio, inicio + 50), escopo));
     }
     const [saldo, ...grupos] = await Promise.all([listarSaldos({ propriedadeId: escopo }), ...lotesPorProduto]);
     saldos.set(escopo, saldo);
@@ -207,7 +219,13 @@ export function consumoDasDietas(cobertura: Map<string, CoberturaLote>, dia = ho
     custoDia: i.custoUnitario == null ? null : i.consumoEstoqueDia * i.custoUnitario,
     custoMes: i.custoUnitario == null ? null : i.consumoEstoqueDia * diasNoMes * i.custoUnitario,
   })).sort((a, b) => (b.custoMes ?? -1) - (a.custoMes ?? -1) || a.nome.localeCompare(b.nome, "pt-BR"));
-  return { diasNoMes, itens };
+  const comConsumo = itens.filter(i => i.consumoEstoqueDia > 0);
+  const conhecidos = comConsumo.filter(i => i.custoMes != null);
+  return {
+    diasNoMes, itens,
+    custoMes: conhecidos.length ? conhecidos.reduce((soma, i) => soma + i.custoMes!, 0) : null,
+    parcial: conhecidos.length > 0 && conhecidos.length < comConsumo.length,
+  };
 }
 
 export const nomeEstoqueDoIngrediente = (i: CoberturaIngrediente) => i.origemLeite === "DO_SITIO" ? "Leite elegível no sítio" : i.nome;

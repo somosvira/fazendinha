@@ -21,10 +21,13 @@ import { financeiroRouter } from "./routes/financeiro.js";
 import { healthRouter } from "./routes/health.js";
 import { authPublicoRouter, authPrivadoRouter } from "./routes/auth.js";
 import { usuariosRouter } from "./routes/usuarios.js";
+import { colunasRouter } from "./routes/colunas.js";
 import { canalRecuperacaoConfigurado } from "./services/auth/email.js";
 import { propriedadeRouter } from "./routes/propriedade.js";
 import { PropriedadeError } from "./services/propriedade.js";
+import { configuracaoInicialRouter } from "./routes/configuracao-inicial.js";
 import { rebanhoRouter as pecuariaRebanhoRouter } from "./routes/pecuaria/rebanho.js";
+import { leiloesRouter } from "./routes/leiloes.js";
 import { estoqueRouter } from "./routes/estoque.js";
 import { notificacoesRouter } from "./routes/notificacoes.js";
 import { relatoriosFinanceirosRouter } from "./routes/relatorios-financeiros.js";
@@ -58,9 +61,6 @@ app.use("*", logger());
 const corsOrigins = env.CORS_ORIGIN?.split(",").map((s) => s.trim()).filter(Boolean);
 if (env.NODE_ENV === "production" && (!corsOrigins || corsOrigins.length === 0)) {
   console.warn("[cors] CORS_ORIGIN vazio em produção — API está permissiva a qualquer origem. Setar antes do teste com dono.");
-}
-if (env.NODE_ENV === "production" && !env.SHARED_ACCESS_TOKEN) {
-  console.warn("[auth] SHARED_ACCESS_TOKEN vazio em produção — API está aberta a qualquer requisição. Setar antes do teste com dono.");
 }
 if (env.NODE_ENV === "production" && !canalRecuperacaoConfigurado()) {
   console.warn("[auth] recuperação de senha sem canal configurado — defina APP_BASE_URL, AUTH_EMAIL_PROVIDER, AUTH_EMAIL_FROM e RESEND_API_KEY.");
@@ -99,10 +99,12 @@ app.use("/api/estoque/*", exigeQualquerArea(["pecuaria", "financeiro"]));
 // Protegidos (exigem sessão resolvida pelo authMiddleware):
 app.route("/api", authPrivadoRouter);
 app.route("/api", usuariosRouter);
+app.route("/api", colunasRouter);
 app.route("/api", propriedadeRouter);
 app.route("/api", pessoasRouter);
 app.route("/api", folhaRecorrenciaRouter);
 app.route("/api", folhaRoutes);
+app.route("/api", configuracaoInicialRouter);
 app.route("/api", financeiroRouter);
 app.route("/api", gerencialRouter);
 app.route("/api", avisosRouter);
@@ -111,6 +113,7 @@ app.route("/api/pecuaria/rebanho", atendimentoAlertasRouter);
 app.route("/api/pecuaria/rebanho/alertas", alertasRouter);
 app.route("/api/pecuaria/rebanho", pecuariaRebanhoRouter);
 app.route("/api", estoqueRouter);
+app.route("/api", leiloesRouter);
 app.route("/api", relatoriosFinanceirosRouter);
 app.route("/api/relatorios", relatoriosRouter);
 app.route("/api", buscaRouter);

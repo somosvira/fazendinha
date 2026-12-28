@@ -7,21 +7,18 @@ vi.mock("./api", () => ({ reqV4: mocks.req }));
 import type { PainelReprodutivo } from "./api";
 import { DemandasAcompanhamento } from "./DemandasAcompanhamento";
 import { ConfiguracaoAcompanhamento } from "./ConfiguracaoAcompanhamento";
-import { BibliotecaReprodutiva } from "./BibliotecaReprodutiva";
 function adiada<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 const politica = (id = "p1", versao = 1) => ({ id, versao, vigenteDesde: "2026-01-01", parametros: { versao: 1, efeito: "ALERTA", diagnostico: { diasAposTentativa: 0 }, reconfirmacoes: [] } });
 const demanda = (data: string) => ({ id: `d${data}`, finalidade: "DIAGNOSTICO", ocorrencia: 1, tentativaId: "t", gestacaoId: null, previstaPara: data, estado: "PENDENTE", motivoEncerramento: null, regraSnapshot: { politicaVersao: 1 }, exameResolucaoId: null });
 const paginaDemandas = (itens: ReturnType<typeof demanda>[]) => ({ itens, total: itens.length, pagina: 1, porPagina: 10, resumo: { total: itens.length, pendentes: itens.filter(d => d.estado === "PENDENTE").length, resolvidas: 0, encerradas: 0, semData: 0 } });
 const painel = (animalId: string): PainelReprodutivo => ({ animais: [], tentativas: [{ id: `t-${animalId}`, animalId, data: "2026-01-01", status: "VALIDO" }], avaliacoes: [], partos: [], restricoes: [], gestacoes: [] });
-const referencia = { id: "referencia", nome: "Referência técnica", familia: "Família", versaoReferencia: "1", fonte: { titulo: "Publicação técnica", url: "https://example.org/referencia", pagina: 1, data: "2026-01-01", consultadaEm: "2026-10-16" }, objetivo: "Conferir manejo", populacaoIndicada: "Matrizes", camposACompletar: ["Produtos e doses"], observacoes: ["A configuração requer revisão técnica"] };
 const previa = () => ({ revisao: "a".repeat(64), propostas: [{ acao: "CRIAR", finalidade: "DIAGNOSTICO", ocorrencia: 1, previstaPara: "2026-01-10" }] });
 const padrao = async (url: string, body?: object) => {
  if (url.startsWith("/reproducao/acompanhamento?")) return paginaDemandas([]);
- if (url === "/reproducao/biblioteca") return [referencia];
  if (url === "/reproducao/acompanhamento/politicas") return body ? { id: "p-nova" } : [politica()];
  if (url === "/reproducao/tipos-exame") return [{ id: "tipo", nome: "Exame configurável", contexto: "REPRODUTIVO", ativo: true }];
  if (url.includes("/adocao/previa")) return previa();
- if (url.includes("/adocao") || url.includes("/copiar")) return { id: "salvo" };
+ if (url.includes("/adocao")) return { id: "salvo" };
  return [];
 };
 const posts = () => mocks.req.mock.calls.filter(([, body]) => body !== undefined);
@@ -35,7 +32,6 @@ function preencherPolitica() {
  for (const rotulo of ["Intervalo (dias)", "Antecedência (dias)", "Tolerância (dias)"])
   fireEvent.change(screen.getByLabelText(rotulo), { target: { value: "0" } });
 }
-function preencherCopia(nome = "Rascunho da fazenda", versao = "1") { fireEvent.change(screen.getByLabelText("Nome do novo rascunho"), { target: { value: nome } }); fireEvent.change(screen.getByLabelText("Versão do novo rascunho"), { target: { value: versao } }); }
 describe("UI acompanhamento — contraprovas independentes", () => {
  it("leitura das demandas independe da demora ou falha das regras administrativas", async () => {
   let rejeitar!: (motivo: Error) => void;
@@ -123,24 +119,8 @@ describe("UI acompanhamento — contraprovas independentes", () => {
   const antiga = adiada<unknown>(); mocks.req.mockImplementation((url, body, _method, sitio) => url.endsWith("/politicas") ? sitio === 1 ? antiga.promise : Promise.resolve([politica("p2", 2)]) : padrao(url, body));
   const { rerender } = render(<ConfiguracaoAcompanhamento propriedadeId={1} podeLancar/>); rerender(<ConfiguracaoAcompanhamento propriedadeId={2} podeLancar/>); await screen.findByText(/Versão 2/); await act(async () => antiga.resolve([politica()])); expect(screen.queryByText(/Versão 1/)).toBeNull();
  });
- it("Biblioteca abre sem gravar e permite duas cópias com nome, versão e chave próprios", async () => {
-  const copiou = vi.fn(); render(<BibliotecaReprodutiva propriedadeId={1} podeLancar onCopiou={copiou}/>); await screen.findByText("Referência técnica"); expect(posts()).toHaveLength(0);
-  preencherCopia("Manejo da fazenda", "1"); fireEvent.click(screen.getByRole("button", { name: "Copiar como rascunho" })); await waitFor(() => expect(copiou).toHaveBeenCalledTimes(1));
-  preencherCopia("Outro manejo", "2"); fireEvent.click(screen.getByRole("button", { name: "Copiar como rascunho" })); await waitFor(() => expect(copiou).toHaveBeenCalledTimes(2));
-  expect(posts()[0][1]).toMatchObject({ propriedadeId: 1, nome: "Manejo da fazenda", versao: 1 }); expect(posts()[1][1]).toMatchObject({ propriedadeId: 1, nome: "Outro manejo", versao: 2 }); expect(posts()[0][1].chave).not.toBe(posts()[1][1].chave);
- });
- it("cópia exige nome/versão explícitos e sítio escolhido", async () => {
-  const { rerender } = render(<BibliotecaReprodutiva propriedadeId={1} podeLancar onCopiou={vi.fn()}/>); await screen.findByText("Referência técnica"); fireEvent.click(screen.getByRole("button", { name: "Copiar como rascunho" })); await screen.findByText(/Informe o nome e o número/); expect(posts()).toHaveLength(0);
-  rerender(<BibliotecaReprodutiva propriedadeId={null} podeLancar onCopiou={vi.fn()}/>); preencherCopia(); fireEvent.click(screen.getByRole("button", { name: "Copiar como rascunho" })); await screen.findByText(/Selecione um sítio/); expect(posts()).toHaveLength(0);
- });
- it("cópia antiga não dispara atualização nem mantém botão ocupado no outro sítio", async () => {
-  const escrita = adiada<unknown>(); mocks.req.mockImplementation((url, body) => url.endsWith("/copiar") ? escrita.promise : padrao(url, body)); const copiou = vi.fn();
-  const { rerender } = render(<BibliotecaReprodutiva propriedadeId={1} podeLancar onCopiou={copiou}/>); await screen.findByText("Referência técnica"); preencherCopia(); fireEvent.click(screen.getByRole("button", { name: "Copiar como rascunho" }));
-  rerender(<BibliotecaReprodutiva propriedadeId={2} podeLancar onCopiou={copiou}/>); expect(screen.getByRole("button", { name: "Copiar como rascunho" })).toHaveProperty("disabled", false); await act(async () => escrita.resolve({ id: "copia-antiga" })); expect(copiou).not.toHaveBeenCalled(); expect(screen.queryByText(/Rascunho criado/)).toBeNull();
- });
  it("sem lançar há leitura sem editores nem confirmação", async () => {
   const a = render(<DemandasAcompanhamento animalId="a" propriedadeId={1} painel={painel("a")} podeLancar={false} onAvaliar={vi.fn()} atualizacao={0}/>); await screen.findByText(/Nenhum acompanhamento planejado/); expect(screen.queryByText("Planejar acompanhamentos faltantes")).toBeNull(); a.unmount();
   const b = render(<ConfiguracaoAcompanhamento propriedadeId={1} podeLancar={false}/>); await screen.findByText(/Versão 1/); expect(screen.queryByRole("button", { name: "Salvar alterações de acompanhamento" })).toBeNull(); b.unmount();
-  render(<BibliotecaReprodutiva propriedadeId={1} podeLancar={false} onCopiou={vi.fn()}/>); await screen.findByText("Referência técnica"); expect(screen.queryByRole("button", { name: "Copiar como rascunho" })).toBeNull(); expect(posts()).toHaveLength(0);
  });
 });

@@ -1,5 +1,5 @@
 import type { RascunhoOperacao } from "../novo-api";
-import { brl, TIPO_OPERACAO } from "../financeiro-ui";
+import { brl, TIPO_OPERACAO } from "./formatacao";
 
 /** O que o atalho "Trabalho ativo" da sidebar mostra sobre o rascunho. */
 export type ResumoRascunho = {

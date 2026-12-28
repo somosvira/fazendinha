@@ -118,6 +118,8 @@ describe("OperacaoFinanceiraDetalhe", () => {
     });
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
     const baixas = await screen.findByRole("table", { name: "Baixas por funcionário" });
+    expect(screen.getByRole("heading", { name: "Pagamento de folha salarial" }).tagName).toBe("H1");
+    expect(screen.getByRole("heading", { name: "Baixas por funcionário" }).tagName).toBe("H2");
     expect(within(baixas).getByRole("row", { name: /Joana Luz.*Débito #90.*Sicredi/ })).toBeTruthy();
     expect(within(baixas).getByRole("row", { name: /Carlos Lima.*Débito #91.*Banco A/ })).toBeTruthy();
     expect(screen.getByText("Pago").parentElement?.textContent).toMatch(/R\$\s*250,00/);

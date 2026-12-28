@@ -53,7 +53,14 @@ export async function consultarRelatoriosSanidadeLeite(q:ConsultaRelatorio):Prom
  }
  if(q.fonte==='exames'){
   const itens=await prisma.exameAnimal.findMany({where:{...where,tipoExame:{contexto:{not:'REPRODUTIVO'}}},include:{animal:{select:{brinco:true}},resultados:{where:{vigente:true},orderBy:{campo:'asc'}}},orderBy:ordem,take:10001});conferirLimite(itens);
-  const linhas=itens.flatMap(i=>{const obs=i.resultados.length?i.resultados:i.resultadoNumero!==null||i.resultadoTexto!==null||i.resultadoOpcao!==null?[{campo:'RESULTADO',valor:i.resultadoNumero?.toString()??i.resultadoTexto??i.resultadoOpcao,unidade:typeof objeto(i.formatoSnapshot).unidade==='string'?String(objeto(i.formatoSnapshot).unidade):null}]:[];return observacoesRelatorio(i.formatoSnapshot,obs).map(o=>({...o,id:i.id,...(q.paraConstrutor?{animalId:i.animalId}:{}),animal:i.animal.brinco,data:data(i.data),situacao:i.status,realizacao:i.realizacao,responsavel:i.responsavel,origem:i.origem}));});
+  const linhas=itens.flatMap(i=>{
+   // A central distingue medidas de respostas textuais. Preserve o contrato da consulta anterior.
+   const medida=q.paraConstrutor?i.resultadoNumero?.toNumber():i.resultadoNumero?.toString();
+   const valor=medida??i.resultadoTexto??i.resultadoOpcao;
+   const unidade=objeto(i.formatoSnapshot).unidade;
+   const obs=i.resultados.length?i.resultados:valor==null?[]:[{campo:'RESULTADO',valor,unidade:typeof unidade==='string'?unidade:null}];
+   return observacoesRelatorio(i.formatoSnapshot,obs).map(o=>({...o,id:i.id,...(q.paraConstrutor?{animalId:i.animalId}:{}),animal:i.animal.brinco,data:data(i.data),situacao:i.status,realizacao:i.realizacao,responsavel:i.responsavel,origem:i.origem}));
+  });
   return paginarRelatorio(linhas,q,['Uma observação por campo e animal; resultados incompatíveis não devem ser somados.']);
  }
  if(q.fonte==='qualidade'){

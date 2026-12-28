@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { prisma } from "../../../db.js";
 import { RebanhoError, travarAnimais } from "../rebanho/regras.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { recuperarRequisicaoTx, guardarRequisicaoTx } from "../requisicoes.js";

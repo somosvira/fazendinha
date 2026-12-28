@@ -80,10 +80,13 @@ export function Sitios() {
   return <PaginaFinanceira>
     <ErrorBox erro={erro} />
 
-    <fieldset disabled={processando} aria-busy={processando} className="min-w-0">
+    <fieldset disabled={processando} aria-busy={processando || sitios.loading} className="min-w-0">
       {carregando
         ? <EsqueletoTabela label="Carregando sítios" colunas={3} linhas={4} className="mt-5" />
-        : <Panel className="mt-5 overflow-hidden">
+        : sitios.erro ? <div className="mt-5">
+          <ErrorBox erro={sitios.erro} />
+          <Button secondary onClick={sitios.recarregar}>Tentar novamente</Button>
+        </div> : <Panel className="mt-5 overflow-hidden">
           <BarraConsulta acao={<Button onClick={abrirNovo}><Plus size={16} /> Novo sítio</Button>} campos={campos} edicaoFiltros={edicao} criterios={[...consulta.criterios,...(mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[])]}>
             <BuscaLista rotulo="Buscar sítio" placeholder="Buscar sítio ou cidade" valor={busca} onChange={setBusca} />
           </BarraConsulta>

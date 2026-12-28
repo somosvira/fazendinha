@@ -21,6 +21,7 @@ export async function paginaSubstitutosFatoTx(tx: Prisma.TransactionClient, fato
   switch (fatoTipo) {
     case "AplicacaoProduto":
       tabela = Prisma.sql`pecuaria."AplicacaoProduto"`;
+      natureza = Prisma.sql`AND c."consumoOriginalId" IS NULL`;
       descricao = Prisma.sql`c."nomeProdutoAplicado" || ' · ' || c.data::text`;
       break;
     case "TentativaReprodutiva":

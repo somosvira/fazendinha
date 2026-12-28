@@ -10,6 +10,7 @@ vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
 
 import { motivosForaDoDisponivel, EstoqueContent } from "./EstoqueContent";
 import type { SaldoDTO } from "./api";
+import { limparConsultasEstoque } from "./cacheConsulta";
 import { lerOrigemReposicaoEstoque } from "./navegacao";
 
 const pdf = vi.hoisted(() => ({ gerarPdfReposicao: vi.fn(), save: vi.fn() }));
@@ -60,6 +61,7 @@ function mostrarMovimentos() { fireEvent.mouseDown(screen.getByRole("tab", { nam
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); setPropriedadeAtiva(null); window.history.replaceState({}, "", "/"); });
 beforeEach(() => {
+  limparConsultasEstoque();
   localStorage.setItem("terrano:consultas:sessao:visualEstoque","tabela");
   localStorage.setItem("terrano:consultas:1:visualEstoque","tabela");
   vi.stubGlobal("fetch", mockFetch());
@@ -107,6 +109,9 @@ describe("EstoqueContent — filtro inicial vindo do módulo", () => {
     const consulta = mockFetch();
     vi.stubGlobal("fetch", consulta);
     render(<EstoqueContent />);
+    await waitFor(() => expect(chamouSaldos(consulta)).toBe(true));
+    expect(consulta.mock.calls.some(([url]) => url.includes("/estoque/movimentos"))).toBe(false);
+    mostrarMovimentos();
     await waitFor(() => expect(consulta.mock.calls.filter(([url]) => /\/estoque\/(saldos|movimentos)/.test(url)).length).toBe(3));
     for (const [, init] of consulta.mock.calls.filter(([url]) => /\/estoque\/(saldos|movimentos)/.test(url))) expect(init?.headers).not.toHaveProperty("X-Propriedade-Id");
     expect(getPropriedadeAtiva()).toBeNull();
@@ -420,9 +425,47 @@ describe("EstoqueContent — histórico de movimentos", () => {
     expect(await screen.findByRole("table", { name: "Saldos de estoque" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Histórico de movimentos" })).toBeNull();
     mostrarMovimentos();
-    expect(screen.getByRole("table", { name: "Histórico de movimentos" })).toBeTruthy();
+    expect(await screen.findByRole("table", { name: "Histórico de movimentos" })).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Saldos de estoque" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Saldos de estoque" })).toBeNull();
+  });
+
+  it("não consulta o histórico em reposição nem durante conferência iniciada a partir do histórico", async () => {
+    sessao(["financeiro"], ["lancar"], true);
+    const consulta = mockFetch({ saldos: [saldo({})] });
+    vi.stubGlobal("fetch", consulta);
+    window.history.replaceState({}, "", "/estoque?aba=reposicao");
+    render(<EstoqueContent />);
+    await screen.findByRole("tab", { name: "Reposição" });
+    act(() => {
+      window.history.replaceState({}, "", "/estoque?aba=movimentacoes&conferir=1");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await screen.findByRole("button", { name: "Voltar ao Estoque" });
+    expect(consulta.mock.calls.filter(([url]) => url.includes("/estoque/movimentos"))).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao Estoque" }));
+    await screen.findByText("Nenhuma entrada registrada ainda.");
+    expect(consulta.mock.calls.filter(([url]) => url.includes("/estoque/movimentos"))).toHaveLength(2);
+  });
+
+  it("trata a falha de últimas entradas sem indicar estoque vazio e tenta novamente só essa consulta", async () => {
+    const consulta = mockFetch({ saldos: [saldo({})], entradas: [mov({})] });
+    let falhar = true;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (falhar && url.includes("/estoque/movimentos?tipo=ENTRADA")) {
+        falhar = false;
+        return Promise.reject(new Error("Sem conexão"));
+      }
+      return consulta(url, init);
+    });
+    render(<EstoqueContent />);
+    mostrarMovimentos();
+    const card = within(await screen.findByRole("region", { name: "Últimas entradas" }));
+    await card.findByText(/Não foi possível consultar as últimas entradas/);
+    expect(card.queryByText("Nenhuma entrada registrada ainda.")).toBeNull();
+    fireEvent.click(card.getByRole("button", { name: "Tentar novamente" }));
+    await card.findByText("Ração");
+    expect(urlsMovimentos(consulta)).toHaveLength(1);
   });
 
   it("pede ao servidor 15 por página e envia busca, origem e centro de custo", async () => {
@@ -537,7 +580,9 @@ describe("EstoqueContent — atalho Ajustar quantidade", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     window.history.replaceState(null, "", "/estoque");
     render(<EstoqueContent />);
+    expect(screen.getByRole("status", { name: "Carregando resumo do estoque" })).toBeTruthy();
     const lista = within(await screen.findByRole("list", { name: "Saldos de estoque" }));
+    expect(screen.queryByRole("status", { name: "Carregando resumo do estoque" })).toBeNull();
     expect(lista.queryByRole("button", { name: /^Ações de / })).toBeNull();
     expect(lista.getByText("15 kg")).toBeTruthy();
     expect(lista.queryByText(/Sem centro|Custo médio|Unidade|Categoria|R\$/)).toBeNull();
@@ -632,6 +677,42 @@ it("não apresenta valor desconhecido como zero e acompanha a aba no histórico"
   expect(screen.getByRole("tab", { name: /^Produtos/ }).getAttribute("aria-selected")).toBe("true");
 });
 
+it("cadastros sem saldo não transformam valor desconhecido em um total parcial de zero", async () => {
+  vi.stubGlobal("fetch", mockFetch({ saldos: [
+    saldo({ valor: null, custoMedio: null }),
+    saldo({ produtoId: uid(2), nome: "Sal", saldo: 0, custoMedio: null, valor: 0, temMovimentacao: false }),
+  ] }));
+  render(<EstoqueContent />);
+  await screen.findByRole("table", { name: "Saldos de estoque" });
+  expect(resumoEstoque().getByText("Indisponível")).toBeTruthy();
+  expect(resumoEstoque().getByText("1 sem valor disponível")).toBeTruthy();
+  expect(resumoEstoque().queryByText(/R\$.*0,00/)).toBeNull();
+});
+
+it("mantém custo zero documentado entre os valores conhecidos", async () => {
+  vi.stubGlobal("fetch", mockFetch({ saldos: [
+    saldo({ valor: null, custoMedio: null }),
+    saldo({ produtoId: uid(2), nome: "Sal", saldo: 5, custoMedio: 0, valor: 0 }),
+  ] }));
+  render(<EstoqueContent />);
+  expect(await resumoEstoque().findByText("Valor conhecido (parcial)")).toBeTruthy();
+  expect(resumoEstoque().getByText(/R\$.*0,00/)).toBeTruthy();
+});
+
+it("o detalhe e o total de reposição preservam o mesmo recorte quando a busca oculta o produto", async () => {
+  vi.stubGlobal("fetch", mockFetch({ saldos: [
+    saldo({ minimoEstoque: 50, abaixoMinimo: true }),
+    saldo({ produtoId: uid(2), nome: "Sal" }),
+  ] }));
+  render(<EstoqueContent />);
+  const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
+  fireEvent.change(screen.getByLabelText("Buscar produto"), { target: { value: "Sal" } });
+  expect(tabela.queryByText("Ração")).toBeNull();
+  const abaixo = within(resumoEstoque().getByRole("button", { name: "Ver abaixo do mínimo" }));
+  expect(abaixo.getByText("1")).toBeTruthy();
+  expect(abaixo.getByText("Ração · faltam 35 kg")).toBeTruthy();
+});
+
 it("mostra o custo médio por caixa quando a caixa é a unidade principal", async () => {
   vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({
     nome: "Luvas", unidade: "UN", saldo: 300, custoMedio: 0.5, valor: 150, controlePorCaixa: true,
@@ -676,6 +757,33 @@ it.each(['financeiro', 'pecuaria'])('usuário de %s com lancar recebe cadastro d
   sessao([area], ['lancar']);
   render(<EstoqueContent />);
   expect(screen.getByRole('button', { name: 'Cadastrar produto' })).toBeTruthy();
+});
+
+describe("transferência entre sítios", () => {
+  it.each([false, true])("só abre transferência se há destino ativo e usa os sítios já carregados (destino ativo: %s)", async destinoAtivo => {
+    sessao(["financeiro"], ["lancar"]);
+    setPropriedadeAtiva(1);
+    const consulta = mockFetch({ saldos: [saldo({})], propriedades: [
+      { id: 1, nome: "Sede", ativo: true }, { id: 2, nome: "Serra", ativo: destinoAtivo },
+    ] });
+    vi.stubGlobal("fetch", consulta);
+    render(<EstoqueContent />);
+    await screen.findByRole("table", { name: "Saldos de estoque" });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    await screen.findByRole("menuitem", { name: "Ajustar quantidade" });
+    if (!destinoAtivo) {
+      expect(screen.queryByRole("menuitem", { name: "Transferir estoque" })).toBeNull();
+      return;
+    }
+    const leituras = () => consulta.mock.calls.filter(([url]) => url.startsWith("/api/propriedades")).length;
+    const antes = leituras();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Transferir estoque" }));
+    expect((await screen.findByLabelText("Sítio de origem")).textContent).toContain("Sede");
+    fireEvent.click(screen.getByLabelText("Sítio de destino"));
+    expect(await screen.findByRole("option", { name: "Serra" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Sede" })).toBeNull();
+    expect(leituras()).toBe(antes);
+  });
 });
 
 describe("EstoqueContent — Estoque único", () => {

@@ -6,12 +6,17 @@ const m = vi.hoisted(() => {
     $transaction: vi.fn(),
     necessidadeSanitaria: { findMany: vi.fn().mockResolvedValue([]) },
     necessidadeProgramacaoSanitaria: { findMany: vi.fn().mockResolvedValue([]) },
-    animal: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), count: vi.fn(), update: vi.fn() },
+    animal: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), count: vi.fn(), update: vi.fn() },
     localizacaoAnimal: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
     finalidadeAnimal: { findMany: vi.fn(), update: vi.fn() },
     exameAnimal: { findMany: vi.fn() },
     partoDeclarado: { findMany: vi.fn(), count: vi.fn() },
-    partoAnimal: { count: vi.fn() },
+    partoAnimal: { count: vi.fn(), findMany: vi.fn() },
+    gestacaoAnimal: { findMany: vi.fn() },
+    lactacaoAnimal: { findMany: vi.fn() },
+    avaliacaoReprodutiva: { findMany: vi.fn() },
+    tentativaReprodutiva: { findMany: vi.fn() },
+    situacaoInicialReprodutiva: { findMany: vi.fn() },
     criaParto: { findFirst: vi.fn() },
     criaPartoDeclarado: { findFirst: vi.fn() },
     pesagem: { findMany: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
@@ -192,6 +197,25 @@ describe("edição cadastral conserva fatos de pesagem", () => {
 });
 
 describe("ficha calcula os indicadores a partir da mesma série", () => {
+  it("aproveita a mesma data do contexto produtivo para a situação da matriz, sem expor os vínculos clínicos", async () => {
+    const matriz = { ...animal, sexo: "F" };
+    m.db.animal.findUnique.mockResolvedValue(matriz);
+    m.db.animal.findMany.mockResolvedValue([matriz]);
+    for (const fonte of [m.db.partoAnimal, m.db.tentativaReprodutiva, m.db.avaliacaoReprodutiva, m.db.situacaoInicialReprodutiva]) {
+      fonte.findMany.mockResolvedValue([]);
+    }
+    m.db.gestacaoAnimal.findMany.mockResolvedValue([{
+      id: "gestacao", animalId: matriz.id, propriedadeId: 1, status: "VALIDO", confirmadaEm: new Date("2026-09-01"), encerradaEm: null,
+    }]);
+    m.db.lactacaoAnimal.findMany.mockResolvedValue([{
+      id: "lactacao", animalId: matriz.id, propriedadeId: 1, inicio: new Date("2026-08-01"), encerradaEm: null,
+    }]);
+    const ficha = await buscarFicha(matriz.id, null);
+    expect(ficha.situacaoReprodutiva).toBe("GESTANTE");
+    expect(ficha.contextoProdutivo).toMatchObject({ dataReferencia: "2026-10-29", situacaoProdutiva: "LACTANTE", del: 89 });
+    expect(ficha.contextoProdutivo).not.toHaveProperty("gestacaoVigente");
+    expect(m.db.gestacaoAnimal.findMany).toHaveBeenCalledTimes(1);
+  });
   it.each(["ESTIMADO", "INFORMADO", "EXTERNO"])("ignora peso %s intermediário em todos os GMDs e conserva o histórico", async (excluido) => {
     m.db.pesagem.findMany.mockResolvedValue([
       { ...peso, id: "ultimo", data: new Date("2026-10-20"), pesoKg: 340 },

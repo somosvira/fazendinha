@@ -35,7 +35,24 @@ describe("total da planilha", () => {
       plantel: { ...registro.plantel, mediaPorLactante: 0 } });
     montar(false);
     await screen.findByText(/0 L por lactante/);
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(Salvar|Corrigir) total$/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir calendário" })).toBeTruthy();
     expect((screen.getByLabelText("Total (L)") as HTMLInputElement).value).toBe("0");
   });
+});
+
+it("não consulta nem oferece gravar o total do dia anterior para uma data futura ou incompleta", async () => {
+  vi.mocked(obterTotalDiario).mockResolvedValue(registro);
+  montar();
+  await screen.findByLabelText("Total (L)");
+  const campo = screen.getByLabelText("Data do total");
+  fireEvent.change(campo, { target: { value: "2099-01-01" } });
+  expect(obterTotalDiario).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Salvar total")).toBeNull();
+  fireEvent.change(campo, { target: { value: "02/01/2026" } });
+  await screen.findByLabelText("Total (L)");
+  expect(obterTotalDiario).toHaveBeenLastCalledWith(3, "2026-01-02");
+  fireEvent.change(campo, { target: { value: "02/01" } });
+  expect(screen.queryByText("Salvar total")).toBeNull();
+  expect(obterTotalDiario).toHaveBeenCalledTimes(2);
 });

@@ -67,7 +67,9 @@ describe("VisaoGeral do rebanho", () => {
     render(<VisaoGeral />);
     expect(screen.getByRole("tablist", { name: "Rebanho" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Animais" })).toBeTruthy();
-    expect(screen.getByRole("status", { name: "Carregando rebanho" })).toBeTruthy();
+    const espera = screen.getByRole("status", { name: "Carregando rebanho" });
+    const cuidados = screen.getByRole("heading", { name: "Demandam atenção" });
+    expect(cuidados.compareDocumentPosition(espera) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Alertas tem entrada própria na sidebar; não é uma seção do Rebanho.
     expect(screen.queryByRole("tab", { name: "Alertas" })).toBeNull();
   });
@@ -78,6 +80,23 @@ describe("VisaoGeral do rebanho", () => {
     expect(screen.getAllByText("66,7%").length).toBeGreaterThan(0);
     expect(screen.getByText("40 de 100 fêmeas ativas")).toBeTruthy();
     expect(screen.getByText("83,3% do efetivo")).toBeTruthy();
+  });
+
+  it("apresenta todas as categorias do agregado com quantidades e percentuais sem depender de cores", async () => {
+    const porCategoria = Array.from({ length: 8 }, (_, i) => ({
+      categoriaId: `cat-${i}`, categoria: `Categoria ${i}`, qtd: i + 1, sexo: "F" as const,
+    }));
+    vi.mocked(obterPainelRebanho).mockResolvedValue({
+      ...painelMock, ativos: 36, femeasAtivas: 36, receptorasAtivas: 1, porCategoria,
+    });
+    render(<VisaoGeral />);
+    const linhas = await screen.findAllByRole("button", { name: /Categoria [0-7]/ });
+    expect(linhas).toHaveLength(8);
+    expect(linhas.reduce((total, linha) => total + Number(linha.querySelector("strong")?.textContent), 0)).toBe(36);
+    expect(within(linhas[7]).getByText("22,2%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Consultar 1 receptora de 36 fêmeas ativas/ })).toBeTruthy();
+    fireEvent.click(linhas[7]);
+    expect(paramsDe(vi.mocked(navegarPara).mock.calls.at(-1)![0]).params.get("categoriaId")).toBe("cat-7");
   });
 
   it("distingue categorias homônimas pelo sexo e conserva seu filtro individual", async () => {

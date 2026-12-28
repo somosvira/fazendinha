@@ -15,7 +15,7 @@ import { propriedadePrincipalId } from "../propriedade.js";
 import { criarOperacao } from "../financeiro/operacoes.js";
 import { operacaoSchema } from "../financeiro/schemas.js";
 import {
-  abrirValorizacao, diagnosticarValorizacaoTx, planejarSaidaTx, previaRetroatividadeTx,
+  abrirValorizacao, coberturaSaldoTx, diagnosticarValorizacaoTx, planejarSaidaTx, previaRetroatividadeTx,
   registrarEntradaValorizadaTx, registrarInversoValorizadoTx, registrarSaidaValorizadaTx,
   saldosBasesTx, travarValorizacaoTx, type PlanoSaida,
 } from "./valorizacao.js";
@@ -35,6 +35,7 @@ const criarTx = () => ({
   },
   parcelaValorizacaoEstoque: { create: vi.fn().mockResolvedValue({}), createMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0) },
   partidaProduto: {
+    findMany: vi.fn().mockResolvedValue([]),
     findUniqueOrThrow: vi.fn().mockImplementation(async ({ where }) => ({ id: where.id, lotePrincipalId: null })),
     findFirst: vi.fn().mockImplementation(async ({ where }) => ({ id: where.id, produtoId: "produto", lotePrincipalId: null })),
   },
@@ -54,7 +55,7 @@ const movimento = (quantidade: string, alocacoes: Array<{ partidaId: string; qua
 });
 function configurarSaldo(tx: TxMock, bases: ReturnType<typeof base>[], fisicos: ReturnType<typeof movimento>[]) {
   tx.baseValorizacaoEstoque.findMany.mockResolvedValue(bases);
-  tx.movimentoEstoque.findMany.mockImplementation(async consulta => consulta.select ? [] : fisicos);
+  tx.movimentoEstoque.findMany.mockImplementation(async consulta => consulta.where.data?.gt ? [] : fisicos);
 }
 function plano(parcelas: Array<{ baseId: string; quantidade: string; valor: string }>, metodo: PlanoSaida["metodo"] = "MEDIA_SALDO_V1"): PlanoSaida {
   const valores = parcelas.map(p => ({ baseId: p.baseId, quantidade: D(p.quantidade), valorTotal: D(p.valor) }));
@@ -127,7 +128,7 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
     const estoque = [movimento("10"), { ...movimento("20"), id: "futuro", data: amanha }];
     const bases = [base("atual", "10", "50"), { ...base("futura", "20", "200"), disponivelDesde: amanha }];
     tx.movimentoEstoque.findMany.mockImplementation(async ({ select, where }) => {
-      if (select) return where.NOT ? [] : [estoque[1]];
+      if (select?.seq) return where.NOT ? [] : [estoque[1]];
       return estoque.filter(m => !where.data?.lte || m.data <= where.data.lte);
     });
     tx.baseValorizacaoEstoque.findMany.mockImplementation(async ({ where }) =>
@@ -209,6 +210,46 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
       .rejects.toMatchObject({ code: "SEM_LASTRO" });
   });
 
+  it("lê o histórico uma vez por corte, inclusive com 40 lotes, saída fracionária e lote agrupado", async () => {
+    const tx = criarTx();
+    const ids = Array.from({ length: 40 }, (_, indice) => "lote-" + indice);
+    const bases = ids.map(id => base("base-" + id, "1.5", "3.01", id));
+    const entradas = ids.map(id => movimento("2", [{ partidaId: id, quantidade: "2" }]));
+    const saidas = ids.map(id => ({
+      ...movimento("0.5"), tipo: "SAIDA",
+      alocacaoPartidaEstoques: [{ partidaId: "alias-" + id, quantidade: D("0.5"), partida: { lotePrincipalId: id } }],
+    }));
+    tx.produto.findUniqueOrThrow.mockResolvedValue({ id: "produto", rastrearPartidas: true });
+    tx.baseValorizacaoEstoque.findMany.mockResolvedValue(bases);
+    tx.movimentoEstoque.findMany.mockImplementation(async ({ where }) => where.data?.gt ? [] : [...entradas, ...saidas]);
+    tx.partidaProduto.findMany.mockResolvedValue(ids.map(id => ({ id, nome: "Nome " + id, codigo: null, validade: null })).reverse());
+
+    const cobertura = await coberturaSaldoTx(banco(tx), "produto", 1, data);
+    expect(cobertura).toMatchObject({ completa: true, fisico: D(60), quantidade: D(60), valor: D("120.40") });
+    expect(tx.movimentoEstoque.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.produto.findUniqueOrThrow).toHaveBeenCalledTimes(1);
+    expect(tx.movimentoEstoque.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ data: { lte: data }, status: { in: ["CONFIRMADO", "REVERTIDO"] } }),
+    }));
+
+    tx.movimentoEstoque.findMany.mockClear();
+    const diagnostico = await diagnosticarValorizacaoTx(banco(tx), "produto", 1, data);
+    expect(diagnostico.grupos).toHaveLength(40);
+    expect(diagnostico.grupos[0]).toMatchObject({
+      partidaId: "lote-0", grupoNome: "Nome lote-0", quantidade: "1.5", valor: "3.01", estadoValor: "CONHECIDO",
+    });
+    expect(tx.partidaProduto.findMany).toHaveBeenCalledTimes(1);
+    // Uma leitura histórica e outra para checar se há fatos posteriores ao corte.
+    expect(tx.movimentoEstoque.findMany).toHaveBeenCalledTimes(2);
+
+    tx.movimentoEstoque.findMany.mockClear();
+    const saida = await planejarSaidaTx(banco(tx), {
+      produtoId: "produto", propriedadeId: 1, data, quantidade: "1.5", partidas: [{ partidaId: "lote-0", quantidade: "1.5" }],
+    });
+    expect(saida.valorTotal.toFixed(2)).toBe("3.01");
+    expect(tx.movimentoEstoque.findMany).toHaveBeenCalledTimes(2);
+  });
+
   it("alias e raiz do mesmo grupo são somados uma vez no planejamento", async () => {
     const tx = criarTx(); tx.produto.findUniqueOrThrow.mockResolvedValue({ id: "produto", rastrearPartidas: true });
     tx.partidaProduto.findUniqueOrThrow.mockImplementation(async ({ where }) => ({ id: where.id, lotePrincipalId: where.id === "alias" ? "raiz" : null }));
@@ -236,7 +277,7 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
     const futura = { ...movimento("20"), id: "futura", data: amanha };
     const atual = base("atual", "10", "50");
     tx.movimentoEstoque.findMany.mockImplementation(async ({ select, where }) => {
-      if (select) return where.NOT ? [] : [futura];
+      if (select?.seq) return where.NOT ? [] : [futura];
       return where.data?.lte ? [movimento("10")] : [movimento("10"), futura];
     });
     tx.baseValorizacaoEstoque.findMany.mockResolvedValue([atual]);

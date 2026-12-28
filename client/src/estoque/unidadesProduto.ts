@@ -51,6 +51,18 @@ export function usaEmbalagemPrincipal(produto: ProdutoComUnidades): boolean {
   return principal === "EMBALAGEM" && fatorEmbalagem(produto) > 0;
 }
 
+/** O custo médio por unidade já veio arredondado. Para a embalagem,
+ * use o valor integral e o saldo físico, inclusive as unidades indisponíveis. */
+export function custoMedioPrincipal(produto: ProdutoComUnidades & {
+  saldo: number | string; valor: number | string | null; custoMedio: number | string | null;
+}) {
+  if (produto.custoMedio == null) return null;
+  if (!usaEmbalagemPrincipal(produto)) return Number(produto.custoMedio);
+  const fator = fatorEmbalagem(produto);
+  if (produto.valor != null && Number(produto.saldo) > 0) return Number(produto.valor) * fator / Number(produto.saldo);
+  return Number(produto.custoMedio) * fator;
+}
+
 export function exigeContagemInteira(produto: ProdutoComUnidades): boolean {
   return !!rotuloContagem(produto) && fatorEmbalagem(produto) === 1;
 }

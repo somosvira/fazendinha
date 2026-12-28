@@ -1,3 +1,5 @@
+import { encerrarCondominiosDaOperacaoTx, exigirCorrecaoForaDeArremateTx } from "../leiloes/condominios.js";
+import { hojeFazenda } from "../pecuaria/rebanho/regras.js";
 import { conferirSaldoNegativo, travarContasSaldo, type CienciaSaldo } from "./saldo-negativo.js";
 import { aceitaEntradaPorEmbalagem, exigeContagemInteira, quantidadeDaEmbalagem, resolverEmbalagemMovimento } from "../estoque/embalagem.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
@@ -16,7 +18,7 @@ import { rotuloUnidade } from "../estoque/unidades.js";
 import { conferirQuantidadesPartidas, conferirSaldoEstornoPartidasTx, prepararPartidasTx } from "../estoque/partidas.js";
 import type { z } from "zod";
 import type { liquidacaoSchema, operacaoSchema, simulacaoParcelasSchema, transacaoAvulsaSchema, transferenciaSchema } from "./schemas.js";
-import { conferirReenvioOperacaoTx, hashConfirmacao, includeOperacaoConfirmada, versaoComercialLeitePublica } from "./idempotencia.js";
+import { conferirReenvioOperacaoTx, reservarConfirmacaoTx, hashConfirmacao, includeOperacaoConfirmada, versaoComercialLeitePublica } from "./idempotencia.js";
 import { procedimentosOperacaoServico } from "../pecuaria/sanidade/servicos.js";
 import { tentativaComAtribuicaoServico, aplicacaoComConsumoOuAtribuicao } from "../pecuaria/reproducao/atribuicoes-servico.js";
 import { METODO_LEITE, registrarBaixaLeiteTx, valoresMovimentosLeiteTx, type PlanoBaixaLeite } from "../estoque/leite.js";
@@ -205,6 +207,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
       if (original.fechamentoComercialLeite && leite?.modo !== "FECHAMENTO_PERIODO") throw new FinanceiroError("CONFLITO", "Corrija o fechamento pelo fluxo de leite, preservando todas as retiradas");
       if (original.versaoComercialLeite && leite?.modo !== "RETIRADA_EXISTENTE") throw new FinanceiroError("CONFLITO", "Corrija esta venda pelo fluxo de leite, preservando a retirada original");
       if ((original.tipo === "COMPRA_ANIMAIS") !== (input.tipo === "COMPRA_ANIMAIS")) throw new FinanceiroError("CONFLITO", "A correção de uma compra de animais continua sendo compra de animais", "tipo");
+      if (original.tipo === "COMPRA_ANIMAIS") await exigirCorrecaoForaDeArremateTx(tx, original.id);
       animaisOriginais = (original.itens ?? []).flatMap((item) => item.animalId ? [item.animalId] : []);
     }
     if (leite?.modo === "FECHAMENTO_PERIODO") {
@@ -718,7 +721,15 @@ export async function liquidarCompromisso(compromissoId: string, input: Liquidac
 export async function transferir(input: TransferenciaInput) {
   if (input.contaOrigemId === input.contaDestinoId) throw new FinanceiroError("VALIDACAO", "As contas de origem e destino devem ser diferentes");
   return transacaoValidada(async (tx) => {
+    const confirmacao = await reservarConfirmacaoTx(tx, "TRANSFERENCIA_CONFIRMADA", input,
+      () => new FinanceiroError("CONFLITO", "Chave de reenvio usada com outros dados. Confira a transferência antes de confirmar novamente."));
     exigirModoContas(await lerConfiguracaoGastosTx(tx, input.propriedadeId));
+    if (confirmacao?.anterior) {
+      return tx.transacaoFinanceira.findUniqueOrThrow({
+        where: { id: confirmacao.anterior.entidadeId, propriedadeId: input.propriedadeId },
+        include: { movimentos: movimentosContaVisiveis },
+      });
+    }
     await exigirPeriodoAberto(tx, input.propriedadeId, input.data);
     await travarContasSaldo(tx, [input.contaOrigemId, input.contaDestinoId], input.propriedadeId);
     await exigirContaAtiva(tx, input.contaOrigemId, input.propriedadeId);
@@ -738,9 +749,10 @@ export async function transferir(input: TransferenciaInput) {
         { contaId: input.contaDestinoId, direcao: "ENTRADA", valor },
       ] },
     }, include: { movimentos: true } });
-    await auditar(tx, { entidade: "TransacaoFinanceira", entidadeId: transacao.id, acao: "TRANSFERENCIA_CONFIRMADA", usuarioId: input.usuarioId, depois: transacao });
+    await auditar(tx, { entidade: "TransacaoFinanceira", entidadeId: transacao.id, acao: "TRANSFERENCIA_CONFIRMADA", usuarioId: input.usuarioId,
+      depois: { ...transacao, ...confirmacao?.identidade } });
     return transacao;
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }
 
 export async function criarTransacaoAvulsa(input: TransacaoAvulsaInput) {
@@ -879,6 +891,8 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
     const produtosComEstorno = new Set(movimentosEstornaveis.map(movimento => movimento.produtoId));
     for (const produtoId of produtosComEstorno) await exigirEstornoForaDoPredecessorTx(tx, produtoId);
     if (comAnimais) await estornarAnimaisTx(tx, operacao, motivo, contexto.usuarioId);
+    // Arremate em condomínio (inclusive animal que ficou fora do rebanho): o condomínio é encerrado, não apagado.
+    if (operacao.tipo === "COMPRA_ANIMAIS") await encerrarCondominiosDaOperacaoTx(tx, operacao.id, hojeFazenda(), contexto.usuarioId);
 
     const contasEstorno = await tx.movimentoConta.findMany({ where: { transacaoId: { in: operacao.transacoes.filter(t => t.status === "CONFIRMADA" && t.tipo !== "REVERSAO").map(t => t.id) } }, select: { contaId: true } });
     await travarContasSaldo(tx, contasEstorno.map(m => m.contaId));

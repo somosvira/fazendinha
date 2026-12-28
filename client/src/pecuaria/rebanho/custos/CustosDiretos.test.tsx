@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { alterarControle, esperarOpcoes, mudarCampo, opcoesDoCampo } from "../../../lib/controles.fixture";
+import { alterarControle, esperarOpcoes, opcoesDoCampo } from "../../../lib/controles.fixture";
 import { afterEach,beforeEach,describe,it,expect,vi } from "vitest";
 import { cleanup,render,screen,fireEvent,waitFor } from "@testing-library/react";
 import { RebanhoApiError } from "../api";

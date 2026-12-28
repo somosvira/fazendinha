@@ -215,8 +215,7 @@ export function RelatoriosLeite({
   const [periodoAtual,setPeriodoAtual]=useState(() => ({inicio,fim}));
   const [incluirValores, setIncluirValores] = useState(false);
   const [lista, setLista] = useState<ListaEmissoes | null>(null),
-    [pagina, setPagina] = useState(1),
-    [revisao, setRevisao] = useState(0);
+    [pagina, setPagina] = useState(1);
   const [emissao, setEmissao] = useState<Emissao | null>(null),
     [erro, setErro] = useState(""),
     [ocupado, setOcupado] = useState(false);
@@ -248,7 +247,7 @@ export function RelatoriosLeite({
       ativa = false;
       geracao.current++;
     };
-  }, [sitio, pagina, revisao]);
+  }, [sitio, pagina]);
   const [emissaoConsultaId] = useBuscaUrl("emissaoId");
   useEffect(() => { if (emissaoConsultaId) void abrir(emissaoConsultaId, sitio); }, [emissaoConsultaId, sitio]);
   async function emitir() {

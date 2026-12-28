@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { pathToTab, tabToPath, normalizarRotaPecuaria } from "../router";
+import { pathToTab, tabToPath, normalizarRotaLegada } from "../router";
 import { podeAcessarTab } from "../navegacaoAuth";
 import { buscar, COMANDOS } from "../lib/searchIndex";
 const u = {
@@ -38,7 +38,7 @@ it("preserva a rota de Metas sem liberar o acesso pela pecuária", () => {
 });
 
 it("antigo atalho de Metas da IA redireciona para a página independente", () => {
-  expect(normalizarRotaPecuaria("/assistente?aba=metas")).toBe("/metas");
+  expect(normalizarRotaLegada("/assistente?aba=metas")).toBe("/metas");
 });
 
 it("a busca autorizada exclui IA, Radar e Metas durante a suspensão", () => {

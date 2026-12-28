@@ -1,5 +1,4 @@
 import { Prisma } from "@prisma/client";
-import { prisma } from "../../../db.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { auditar, RebanhoError, travarAnimais } from "../rebanho/regras.js";
 import { conferirAnimalNoFato } from "../fatos.js";

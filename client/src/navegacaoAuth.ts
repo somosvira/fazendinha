@@ -4,7 +4,7 @@ import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
 import { pecuariaSomenteLeitura, areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
-import { isConfiguracaoFolha, isNovoAnimalRebanho, pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
+import { isConfiguracaoFolha, isNovoAnimalRebanho, isNovoArremate, pathToTab, tabToPath, normalizarRotaLegada, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
 import { modoAppAtivo, somenteConsulta, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
@@ -92,8 +92,9 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
 }
 
 export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boolean {
-  const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
+  const url = new URL(normalizarRotaLegada(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
+  if (isNovoArremate(url.pathname) && !usuario.dono && !usuario.flags.includes("lancar")) return false;
   if (tab && eixoAvisos(tab) && url.searchParams.has("filtro")) {
     const filtro = url.searchParams.get("filtro");
     const local = filtro === "pecuaria" ? "pec-avisos" : filtro === "financeiro" ? "financeiro-avisos" : filtro === "estoque" ? "estoque-avisos" : null;
@@ -120,7 +121,8 @@ export function paginaInicialAutorizada(usuario: UsuarioSessao): string {
     if (podeAcessarTab(usuario, tab)) return tabToPath(tab === "relatorio" && podeAcessarTab(usuario, "relatorios") ? "relatorios" : tab);
   }
   if (podeAcessarTab(usuario, "pessoas")) return tabToPath("pessoas");
-  if (temAcessoArea(usuario.areas, "pecuaria", !!usuario.dono)) return tabToPath("pec-rebanho");
+  if (podeAcessarTab(usuario, "pec-rebanho")) return tabToPath("pec-rebanho");
+  if (podeAcessarTab(usuario, "lei-arremates")) return tabToPath("lei-arremates");
   if (!podeAcessarTab(usuario, "config") && podeAcessarTab(usuario, "estoque")) return tabToPath("estoque");
   return tabToPath("config");
 }
@@ -130,7 +132,7 @@ export function destinoDepoisDoLogin(rawReturnTo: string | null | undefined, usu
   if (!interno) return paginaInicialAutorizada(usuario);
   const pathname = new URL(interno, "https://terrano.internal").pathname;
   const tab = pathToTab(pathname);
-  return tab && podeAcessarCaminho(usuario, interno) ? normalizarRotaPecuaria(interno) : paginaInicialAutorizada(usuario);
+  return tab && podeAcessarCaminho(usuario, interno) ? normalizarRotaLegada(interno) : paginaInicialAutorizada(usuario);
 }
 
 export function urlSigninPara(pathname: string, search = ""): string {

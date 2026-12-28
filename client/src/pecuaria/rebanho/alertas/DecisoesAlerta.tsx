@@ -1,3 +1,4 @@
+import { hojeOperacional as hoje } from "../lib/diaOperacional";
 import { Bell } from "lucide-react";
 import {useEffect,useRef,useState} from "react";
 import {Button,ErrorBox,Paginacao,dataBR} from "@/financeiro/financeiro-ui";
@@ -10,7 +11,6 @@ import {reqProtocolo} from "../protocolos/api";
 import {requisicaoAlertas,avisarAlteracaoAlertas,type DetalheAlerta} from "./api";
 type Acao="ADIAR"|"DISPENSAR"|"CONFIRMAR_NECESSIDADE"|"VINCULAR_APLICACAO"|"PROGRAMAR_PROTOCOLO";
 const nomes:Record<Acao,string>={ADIAR:"Adiar",DISPENSAR:"Dispensar",CONFIRMAR_NECESSIDADE:"Confirmar necessidade",VINCULAR_APLICACAO:"Vincular aplicação existente",PROGRAMAR_PROTOCOLO:"Programar protocolo"};
-const hoje=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 type Candidatas={itens:AplicacaoSanitaria[];total:number;pagina:number;porPagina:number};
 type PreviaProtocolo={itens:{id:string;nome:string;previstaPara:string|null;precisaoTemporal:"DIA"|"HORA"}[];total:number;pagina:number;porPagina:number;avisos:string[]};
 export function DecisoesAlerta({detalhe,propriedadeId,onAtualizado}:{detalhe:DetalheAlerta;propriedadeId:number;onAtualizado:()=>void;onFechar?:()=>void}){

@@ -6,7 +6,7 @@ import { temArea } from "../auth/papeis.js";
 import type { UsuarioContexto } from "../auth/sessao.js";
 import { podeVerValoresFinanceiros } from "../pecuaria/custos/permissoes.js";
 import { RebanhoError } from "../pecuaria/rebanho/regras.js";
-import { consultarRelatoriosAnteriores } from "../pecuaria/relatorios/anteriores.js";
+import { abrirLeituraAnteriores, consultarRelatoriosAnteriores } from "../pecuaria/relatorios/anteriores.js";
 import { consultarRelatoriosNutricaoCustos } from "../pecuaria/relatorios/nutricao-custos.js";
 import { consultarRelatoriosRebanho } from "../pecuaria/relatorios/rebanho.js";
 import { consultarRelatoriosSanidadeLeite } from "../pecuaria/relatorios/sanidade-leite.js";
@@ -53,7 +53,13 @@ export const fontesPorLote = new Set([
 // A validação do Leite limita a página a 100. Só coletas pagina no banco.
 // As outras três consultas já precisam ler todo o período para calcular o resumo.
 const limitePaginaLeite = new Set(["estoque", "ordenhas", "coletas", "vendas"]);
-async function consultar(id: string, q: Contexto, campos: string[], valores: boolean): Promise<Resultado> {
+async function consultar(
+  id: string,
+  q: Contexto,
+  campos: string[],
+  valores: boolean,
+  anteriores: typeof consultarRelatoriosAnteriores,
+): Promise<Resultado> {
   switch (id) {
     case "animais": {
       if (!campos.some((c) => c === "dataControleAtual" || c === "litrosControleAtual")) return animais(q, campos);
@@ -108,7 +114,7 @@ async function consultar(id: string, q: Contexto, campos: string[], valores: boo
   for (const ler of [
     consultarRelatoriosRebanho,
     consultarRelatoriosSanidadeLeite,
-    consultarRelatoriosAnteriores,
+    anteriores,
     consultarRelatoriosNutricaoCustos,
   ]) {
     const r = await ler(consulta);
@@ -163,11 +169,10 @@ export function provedorPecuaria(usuario: UsuarioContexto): Provedor {
         ...fontesReproducao,
       ]
     : [];
-  return {
-    fontes: fontes.map((f) => ({ ...f, aceitaLote: fontesPorLote.has(f.id) })),
-    modelos: permitido ? modelosPecuaria(valores) : [],
-    async consultar(id, q, campos) {
-      const f = fontes.find((f) => f.id === id);
+  const porId = new Map(fontes.map((f) => [f.id, f]));
+  const leitor = (anteriores: typeof consultarRelatoriosAnteriores): Provedor["consultar"] =>
+    async (id, q, campos) => {
+      const f = porId.get(id);
       if (
         !f ||
         !autorizado(q.usuario) ||
@@ -187,7 +192,7 @@ export function provedorPecuaria(usuario: UsuarioContexto): Provedor {
       if (f.dataEvento) colunas.add(f.dataEvento);
       const selecionadas = [...colunas];
       try {
-        const r = await consultar(id, q, campos, valores);
+        const r = await consultar(id, q, campos, valores, anteriores);
         return {
           ...r,
           linhas: r.linhas.slice(0, q.limite + 1).map((l) =>
@@ -213,6 +218,11 @@ export function provedorPecuaria(usuario: UsuarioContexto): Provedor {
         if (e instanceof RebanhoError) throw new ErroRelatorio(e.message);
         throw e;
       }
-    },
+    };
+  return {
+    fontes: fontes.map((f) => ({ ...f, aceitaLote: fontesPorLote.has(f.id) })),
+    modelos: permitido ? modelosPecuaria(valores) : [],
+    consultar: leitor(consultarRelatoriosAnteriores),
+    abrirLeitura: (ids) => leitor(abrirLeituraAnteriores(ids)),
   };
 }

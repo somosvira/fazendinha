@@ -44,9 +44,10 @@ export const folhaRoutes = new Hono()
   .use("/financeiro/folha/*", exigeContaFinanceira)
   .get("/financeiro/folha", validar("query", consultaFolhaSchema), async c => {
     try {
-      const { competencia, pagina } = c.req.valid("query");
-      const dados = await folha.consultarFolha(await escopoLeitura(c), competencia, pagina);
-      return c.json(podeVerValores(c) ? dados : folha.apenasSituacoesFolha(dados));
+      const { competencia, pagina, itens } = c.req.valid("query");
+      const propriedadeId = await escopoLeitura(c);
+      if (!podeVerValores(c)) return c.json(await folha.consultarSituacoesFolha(propriedadeId, competencia, pagina));
+      return c.json(await folha.consultarFolha(propriedadeId, competencia, pagina, itens));
     } catch (erro) { return falha(c, erro); }
   })
   .use("/financeiro/folha/*", exigePermissao("verValores"))

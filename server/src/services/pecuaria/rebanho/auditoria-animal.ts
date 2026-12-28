@@ -37,6 +37,8 @@ const REGISTROS: Record<string, { eixo: Eixo | null; nome: string }> = {
   // Finalidade gerencial não determina o eixo operacional do fato de origem.
   ClassificacaoCustoPecuaria: { eixo: null, nome: "Classificação de custo" },
   // Fatos do leite ainda sem eixo próprio na ficha: legíveis, sem inventar classificação.
+  AfericaoReferenciaLeite: { eixo: null, nome: "Aferição de leite na ficha" },
+  PeriodoFaseBezerreiro: { eixo: null, nome: "Período de fase do bezerreiro" },
   MedicaoLeite: { eixo: null, nome: "Medição de leite" }, AmostraQualidadeLeite: { eixo: null, nome: "Amostra de qualidade do leite" },
   ParcelaDestinoLeite: { eixo: null, nome: "Destino do leite" }, ParticipacaoBezerreiro: { eixo: null, nome: "Participação no bezerreiro" },
 };
@@ -52,7 +54,8 @@ const ACOES: Record<string, string> = {
   IDENTIFICACAO_COMPLETADA: "Identificação completada", NASCIMENTO_POR_PARTO: "Nascimento por parto",
   PARTICIPACAO_ADICIONADA: "Inclusão de participante", REMOCAO: "Remoção", EXECUCAO: "Execução", REPROGRAMACAO: "Reprogramação",
   VINCULO_POLITICA_CICLO: "Vínculo de política reprodutiva", CLASSIFICADA: "Classificação de custo",
-  INICIO_EFETIVO: "Início efetivo",
+  INICIO_EFETIVO: "Início efetivo", FASE: "Programação de fase", CANCELAMENTO: "Cancelamento",
+  EVIDENCIA_SUBSTITUIDA: "Substituição de evidência", REVISAO_REABERTA: "Reabertura da revisão",
 };
 function rotuloAcao(acao: string) {
   if (ACOES[acao]) return ACOES[acao];
@@ -121,6 +124,7 @@ export async function consultarAuditoriaAnimal(animalId: string, filtros: Audito
       itens: entradas.map((e) => {
         const justificativa = e.entidade === "ComposicaoRacial" && e.depois && typeof e.depois === "object" && !Array.isArray(e.depois)
           ? e.depois.justificativaExcecao : null;
+        const mesmoSitio = propriedadeId == null || e.propriedadeId === propriedadeId;
         const resumo = resumoAuditoria(e.entidade, e.acao);
         const resumoLegivel = REGISTROS[e.entidade] && resumo === `${e.entidade} — ${e.acao}`
           ? `${REGISTROS[e.entidade].nome} · ${rotuloAcao(e.acao)}` : resumo;
@@ -131,7 +135,7 @@ export async function consultarAuditoriaAnimal(animalId: string, filtros: Audito
           entidade: e.entidade, entidadeId: e.entidadeId, usuarioNome: e.usuario?.nome ?? null,
           resumo: typeof justificativa === "string" ? "Exceção na composição racial" : resumoLegivel,
           alteracoes: [
-            ...diferencas(e.entidade, snapshot(e.entidade, e.antes), snapshot(e.entidade, e.depois), {}, verValores && (propriedadeId == null || e.propriedadeId === propriedadeId)),
+            ...diferencas(e.entidade, snapshot(e.entidade, e.antes), snapshot(e.entidade, e.depois), {}, verValores && mesmoSitio, mesmoSitio),
             ...(typeof justificativa === "string" ? [{ campo: "justificativaExcecao", rotulo: "Justificativa", antes: null, depois: justificativa }] : []),
           ],
         };

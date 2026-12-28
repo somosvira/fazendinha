@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { alterarControle } from "../../../lib/controles.fixture";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AnimalResumo } from "../types";
 import { BuscaAnimais } from "./BuscaAnimais";
@@ -326,6 +326,26 @@ it("confirma somente um animal, mantém sexo/situação fixos e aguarda o chamad
   await waitFor(() => expect(onConfirmar).toHaveBeenCalledWith([segundo]));
   expect(p.onFechar).not.toHaveBeenCalled();
 });
+it("desmarcar a página mantém os animais que já estavam selecionados fora dela", async () => {
+  consultar.mockResolvedValue(resultado([segundo]));
+  const onConfirmar = vi.fn();
+  render(<BuscaAnimais {...props()} selecao={{ modo: "multipla", inicial: [animal], onConfirmar }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Selecionar página" }));
+  expect(screen.getByRole("button", { name: "Usar animais (2)" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Desmarcar página" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usar animais (1)" }));
+  await waitFor(() => expect(onConfirmar).toHaveBeenCalledWith([animal]));
+});
+
+it("permite voltar quando uma página chega vazia e o servidor ainda indica resultados", async () => {
+  consultar.mockImplementation(({ page }) => Promise.resolve(resultado(page === 2 ? [] : [animal], 21)));
+  render(<BuscaAnimais {...props()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Próxima" }));
+  await screen.findByText("Nenhum animal encontrado");
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Paginação dos animais" })).getByRole("button", { name: "Anterior" }));
+  expect(await screen.findByRole("button", { name: "Ver resumo de DEV-019" })).toBeTruthy();
+});
+
 it("mantém a seleção entre páginas e confirma IDs", async () => {
   consultar.mockImplementation(({ page }) => Promise.resolve(resultado(page === 2 ? [segundo] : [animal], 41)));
   const onConfirmar = vi.fn();

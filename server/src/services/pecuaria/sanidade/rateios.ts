@@ -1,7 +1,7 @@
 import { tentativaComAtribuicaoServico, aplicacaoComConsumoOuAtribuicao } from "../reproducao/atribuicoes-servico.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
-import { auditar, RebanhoError, travarAnimais } from "../rebanho/regras.js";
+import { RebanhoError } from "../rebanho/regras.js";
 import { confirmarProcedimentosServico } from "./servicos.js";
 import crypto from "node:crypto";
 type TipoRateio = "APLICACAO" | "EXAME" | "PROTOCOLO";

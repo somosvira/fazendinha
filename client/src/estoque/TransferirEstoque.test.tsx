@@ -7,8 +7,8 @@ import { uid } from "../lib/uid.fixture";
 import { TransferirEstoque } from "./TransferirEstoque";
 import { buscarPaginaProdutos } from "./api";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
-vi.mock("./api", () => ({ buscarPaginaProdutos: vi.fn().mockResolvedValue({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: false }], pagina: 1, porPagina: 10, total: 1 }) }));
-vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 3, nome: "Rio Novo" }, { id: 4, nome: "Serra" }]) }));
+vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), buscarPaginaProdutos: vi.fn().mockResolvedValue({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: false }], pagina: 1, porPagina: 10, total: 1 }) }));
+const sitios = [{ id: 3, nome: "Rio Novo" }, { id: 4, nome: "Serra" }];
 vi.mock("../pecuaria/rebanho/nutricao/api", () => ({ listarPartidasNutricionais: vi.fn().mockResolvedValue([]) }));
 vi.mock("../propriedadeScope", () => ({ getPropriedadeAtiva: () => 3, comPropriedade: (headers: unknown) => headers }));
 const fetchMock = vi.fn();
@@ -16,7 +16,7 @@ beforeEach(() => { vi.stubGlobal("fetch", fetchMock); fetchMock.mockResolvedValu
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 async function preparar() {
   const onSalvo = vi.fn();
-  render(<TransferirEstoque onSalvo={onSalvo} onFechar={vi.fn()} />);
+  render(<TransferirEstoque sitios={sitios} onSalvo={onSalvo} onFechar={vi.fn()} />);
   await selecionarProduto("Produto", "Vacina");
   await alterarControle(screen.getByLabelText("Sítio de destino"), { target: { value: "4" } });
   await alterarControle(screen.getByRole("spinbutton", { name: "Quantidade (mL)" }), { target: { value: "2" } });
@@ -69,6 +69,25 @@ describe("transferência de estoque", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/estoque/transferencias");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ produtoId: uid(1), origemId: 3, destinoId: 4, quantidade: "2", motivo: "Embalagem danificada" });
   });
+  it("uma falha de rede conserva a chave se só muda a formatação e a troca se mudar a quantidade", async () => {
+    const onSalvo = await preparar();
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new Error("Rede indisponível"));
+    const enviar = () => fireEvent.click(screen.getByRole("button", { name: "Confirmar transferência" }));
+    await alterarControle(screen.getByLabelText("Motivo"), { target: { value: "Remessa semanal" } });
+    enviar();
+    await screen.findByText("Falha de conexão. Confira sua internet e tente novamente.");
+    await alterarControle(screen.getByLabelText("Motivo"), { target: { value: " Remessa semanal " } });
+    await alterarControle(screen.getByLabelText("Quantidade (mL)"), { target: { value: "2.0" } });
+    enviar();
+    await screen.findByText("Rede indisponível");
+    await alterarControle(screen.getByLabelText("Quantidade (mL)"), { target: { value: "3" } });
+    enviar();
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const [primeiro, segundo, terceiro] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(primeiro.chave).toBeTruthy();
+    expect(segundo).toEqual(primeiro);
+    expect(terceiro.chave).not.toBe(primeiro.chave);
+  });
   it("erro de motivo retornado pela API permanece junto ao campo", async () => {
     await preparar();
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "Revise o motivo", campo: "motivo" }) });
@@ -100,7 +119,7 @@ describe("transferência de estoque", () => {
 
 it('Cancelar conserva o rascunho até confirmar o descarte', async () => {
   const fechar = vi.fn();
-  render(<TransferirEstoque onSalvo={vi.fn()} onFechar={fechar}/>);
+  render(<TransferirEstoque sitios={sitios} onSalvo={vi.fn()} onFechar={fechar}/>);
   await screen.findByRole('button', {name:'Produto'});
   fireEvent.change(screen.getByLabelText('Motivo'), {target:{value:'Embalagem danificada'}});
   fireEvent.click(screen.getByRole('button', {name:'Fechar'}));

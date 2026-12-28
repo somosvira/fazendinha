@@ -1,7 +1,6 @@
 import { useLayoutEffect, useEffect, useState } from "react";
 import { CalendarDays, ChartColumn, List } from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
-import "./visualizacao-consulta.css";
+import { SeletorOpcoes } from "./SeletorOpcoes";
 
 export type ModoConsulta = "visual" | "tabela";
 function chavePreferencia(chave: string, dominio: string) {
@@ -49,11 +48,8 @@ export function AlternarVisualizacaoConsulta(props: PropsAlternador) {
 
 function ControleVisualizacao({ modo, mudar, visual, rotulo }: PropsAlternador) {
   const Icone = visual === "Gráfico" ? ChartColumn : CalendarDays;
-  return <ToggleGroup type="multiple" role="group" value={[modo]} onValueChange={valores => {
-    const proximo = valores.find(valor => valor !== modo);
-    if (proximo === "visual" || proximo === "tabela") mudar(proximo);
-  }} aria-label={rotulo} className="consulta-visual-alternador">
-    <ToggleGroupItem value="visual" aria-label={visual} className="h-auto"><Icone size={16} aria-hidden /><span>{visual}</span></ToggleGroupItem>
-    <ToggleGroupItem value="tabela" aria-label="Tabela" className="h-auto"><List size={16} aria-hidden /><span>Tabela</span></ToggleGroupItem>
-  </ToggleGroup>;
+  return <SeletorOpcoes rotulo={rotulo} valor={modo} onChange={mudar} opcoes={[
+    { valor: "visual", texto: visual ?? "Calendário", icone: Icone },
+    { valor: "tabela", texto: "Tabela", icone: List },
+  ]} />;
 }

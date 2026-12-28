@@ -169,10 +169,14 @@ export async function modelosSalvos(e: Escopo, cursor?: string, incluir?: string
 }
 export async function biblioteca(e: Escopo, incluir?: string) {
   const propriedadeId = e.propriedadeId;
+  const [modelos, emissoes] = await Promise.all([
+    modelosSalvos(e, undefined, incluir),
+    historico(e, undefined, incluir),
+  ]);
   return {
     usuarioId: e.usuario.id,
-    ...(await modelosSalvos(e, undefined, incluir)),
-    ...(await historico(e, undefined, incluir)),
+    ...modelos,
+    ...emissoes,
     sitios: e.selecionados.map(({ nome, id }) => ({ nome, id })),
     propriedadeId,
     podeExportar: e.podeExportar,
@@ -204,6 +208,8 @@ const cadastrosFazenda = new Set([
 const posicoesEstoque = new Set(["est-lotes", "est-saldos"]);
 export async function consultar(e: Escopo, d: Definicao, paginas?: number[], porPagina = 25) {
   validar(d, e.catalogo);
+  if (e.propriedadeId == null && d.areaHa != null)
+    throw new ErroRelatorio("Selecione um sítio para informar a área e calcular a produção por hectare.");
   // Não unir por animal entre sítios diferentes. A posição de cada sítio é independente.
   const tabelas: Tabela[] = [];
   const orcamento = criarOrcamento();

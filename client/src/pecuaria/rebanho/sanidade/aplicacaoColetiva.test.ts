@@ -30,6 +30,49 @@ function editar(campos: Record<string, string>, iniciais: AjustesAplicacao = {})
 const entrada = (v: ValoresAplicacao) => entradaAplicacao("vaca", 1, v, cad);
 const erros = (v: ValoresAplicacao) => errosAplicacao(v, cad, "2026-09-05");
 
+it("volta a herdar a dose e a unidade juntas sem apagar outra exceção da matriz", () => {
+  const antes = editar({ dose: "2", via: "IM" });
+  const depois = editar({ dose: "3" }, antes);
+  expect(depois.vaca).toEqual({ via: "IM" });
+  const grupo = { ...comum, dose: "0.003", unidade: "L" };
+  for (const ajuste of [depois.vaca, undefined]) {
+    const linha = valoresEfetivos(grupo, ajuste);
+    expect(erros(linha)).toEqual({});
+    expect(entrada(linha)).toMatchObject({ dose: "0.003", unidadeDose: "L" });
+  }
+  expect(entrada(valoresEfetivos(grupo, antes.vaca))).toMatchObject({ dose: "2", unidadeDose: "ML" });
+});
+
+it("preserva o par colado nas duas ordens mesmo se só a unidade ou a dose diferir do grupo", () => {
+  for (const excecao of [editar({ dose: "3", unidade: "L" }), editar({ unidade: "L", dose: "3" })]) {
+    expect(excecao.vaca).toEqual({ unidade: "L", dose: "3" });
+    expect(editar({ dose: "3", unidade: "ML" }, excecao)).toEqual({});
+    expect(editar({ unidade: "ML", dose: "3" }, excecao)).toEqual({});
+  }
+  const ajuste = editar({ dose: "2", unidade: "ML" });
+  expect(ajuste.vaca).toEqual({ unidade: "ML", dose: "2" });
+  expect(editar({ unidade: "L" }, ajuste).vaca.dose).toBe("");
+});
+
+it("restaura a herança das carências do grupo sem converter zero em prazo desconhecido", () => {
+  const antes = editar({ leite: "72", carne: "0" });
+  const depois = editar({ leite: "0", carne: "12" }, antes);
+  expect(depois).toEqual({});
+  expect(entrada(valoresEfetivos(comum, depois.vaca))).toMatchObject({ carenciaLeiteHoras: 0, carenciaCarneHoras: 12 });
+  const grupo: ValoresAplicacao = { ...comum, estadoLeite: "NAO_INFORMADO", estadoCarne: "NAO_APLICAVEL", motivoCarne: "Conferido" };
+  expect(entrada(valoresEfetivos(grupo, depois.vaca))).toMatchObject({
+    estadoCarenciaLeite: "NAO_INFORMADO", carenciaLeiteHoras: null,
+    estadoCarenciaCarne: "NAO_APLICAVEL", carenciaCarneHoras: null, justificativaCarenciaCarne: "Conferido",
+  });
+  const editarMotivo = (valor: string, ajustes: AjustesAplicacao) =>
+    editarAplicacoes(ajustes, [{ id: "vaca", campo: "motivoCarne", valor }], grupo, cad);
+  const outroMotivo = editarMotivo("Outro motivo", {});
+  expect(entrada(valoresEfetivos(comum, outroMotivo.vaca))).toMatchObject({
+    estadoCarenciaCarne: "NAO_APLICAVEL", justificativaCarenciaCarne: "Outro motivo",
+  });
+  expect(editarMotivo("Conferido", outroMotivo)).toEqual({});
+});
+
 it("preserva a unidade e o estado das carências ajustadas ao mudar os padrões do grupo", () => {
   const a = editar({ dose: "2,5", leite: "72", carne: "0" });
   const v = valoresEfetivos({ ...comum, unidade: "L", estadoLeite: "NAO_INFORMADO", estadoCarne: "NAO_APLICAVEL" }, a.vaca);

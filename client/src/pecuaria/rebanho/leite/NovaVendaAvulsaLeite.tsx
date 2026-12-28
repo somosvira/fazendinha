@@ -17,13 +17,14 @@ export function NovaVendaAvulsaLeite({ sitio, config, produtos, onSalvar, onCanc
   const [produto, setProduto] = useState(""), [parceiro, setParceiro] = useState(""), [data, setData] = useState(dataInicial), [litros, setLitros] = useState(""), [valor, setValor] = useState(""), [condicao, setCondicao] = useState("A_PRAZO"), [vencimento, setVencimento] = useState(dataInicial);
   const recebimento = useRecebimentoLeite(config, sitio, condicao === "A_VISTA");
   const [saldo, setSaldo] = useState<EstoqueLeiteDTO | null>(null), [erro, setErro] = useState(""), [salvando, setSalvando] = useState(false);
+  const [revisaoSaldo, setRevisaoSaldo] = useState(0);
   const trava = useRef(false), vivo = useRef(true);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
   useEffect(() => {
     let ativa = true; setSaldo(null); setErro("");
     if (produto) void consultarLeite<EstoqueLeiteDTO>(`/estoque?produtoId=${encodeURIComponent(produto)}`, sitio).then(r => { if (ativa) setSaldo(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar o saldo."); });
     return () => { ativa = false; };
-  }, [produto, sitio]);
+  }, [produto, sitio, revisaoSaldo]);
   async function salvar() {
     if (trava.current || !saldo?.comercial.confiavel) return;
     setErro("");
@@ -59,9 +60,11 @@ export function NovaVendaAvulsaLeite({ sitio, config, produtos, onSalvar, onCanc
       {condicao === "A_PRAZO" ? <label>Vencimento<DatePicker required value={vencimento} onChange={(valor) => setVencimento(valor)} /></label> : <RecebimentoLeite recebimento={recebimento} rotulo="Conta de recebimento" disabled={salvando} />}
     </div>
     {produto && !saldo && !erro && <p role="status">Consultando saldo comercial…</p>}
-    {saldo && <p>{saldo.comercial.confiavel ? `Disponível para venda: ${formatarLitros(saldo.comercial.quantidadeLitros === null ? null : Number(saldo.comercial.quantidadeLitros))}.` : saldo.comercial.motivoNaoAferivel ?? "Saldo comercial não aferível. Confira as origens no Estoque."}</p>}
-    
+    {saldo && (saldo.comercial.confiavel ? <>
+      <p>Saldo comercial de {formatarLitros(saldo.comercial.quantidadeLitros === null ? null : Number(saldo.comercial.quantidadeLitros))}.</p>
+      <p className="text-sm text-muted-foreground">As carências das ordenhas serão verificadas na confirmação.</p>
+    </> : <p>{saldo.comercial.motivoNaoAferivel ?? "Saldo comercial não aferível. Confira as origens no Estoque."}</p>)}
     {erro && <p role="alert">{erro}</p>}
-
+    {produto && erro && !saldo && <Button type="button" variant="outline" onClick={() => setRevisaoSaldo(r => r + 1)}>Consultar saldo novamente</Button>}
   </fieldset></form></PainelCadastro>;
 }

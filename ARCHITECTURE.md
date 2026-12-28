@@ -4,7 +4,7 @@ O [system design](docs/system-design.md) complementa este documento com fronteir
 
 ## Organização
 
-Monorepo pnpm com `client` (React 18, Vite 6, TypeScript) e `server` (Hono, Prisma 6, Zod, TypeScript). Node 22+; versões exatas estão nos manifests e no `pnpm-lock.yaml`.
+Monorepo pnpm com `client` (React 18, Vite 6, TypeScript) e `server` (Hono, Prisma 6, Zod, TypeScript). Node 24+. As versões exatas estão nos manifests e no `pnpm-lock.yaml`.
 
 | Responsabilidade | Fonte no repositório |
 |---|---|
@@ -44,19 +44,21 @@ O [assistente de consulta](docs/assistente-consulta.md) usa OpenAI para interpre
 
 IA Terrano tem abas Conversa/Radar; Radar guarda snapshots privados por usuário, sítio, permissões e dia, com rotina diária no Worker e síntese opcional de fatos autorizados. A pesagem exige proposta assinada e confirmação explícita; conversas textuais têm persistência privada com revisão otimista. [Metas](docs/metas.md) usa `/api/metas`, autenticação própria e diário imutável de definições/medições, sem depender da flag ou chave da IA.
 
-O bot anterior, motor estruturado legado e WhatsApp conservam código. `ASSISTENTE_ATIVO=false` nos dois lados mantém esses canais e `/ia` suspensos; o servidor devolve `FEATURE_DISABLED`/503 para bot/WhatsApp. A configuração de credenciais não os reativa.
+O painel demonstrativo anterior foi retirado do cliente. O endereço antigo `/ia` continua levando à página padrão. O servidor mantém o bot anterior, o motor estruturado legado e o WhatsApp suspensos por `ASSISTENTE_ATIVO=false` e devolve `FEATURE_DISABLED`/503 para bot/WhatsApp. A configuração de credenciais não os reativa.
 
 ## Alertas persistidos e processamento temporal
 
 `services/alertas/` contém contratos, registro e publicação transacional/eventos. A fachada SQL de consulta agrupada pertence a `services/pecuaria/sanidade/alertas/consulta-alertas.ts`, sem dependência clínica no núcleo comum. `Alerta`/`EventoAlerta` no schema `public` conservam identidade por proprietário estável + produtor + tipo + ocorrência, revisão, autoria e snapshot inicial. O sítio operacional é um escopo mutável separado dessa identidade. Sanidade mantém regras/necessidades e programação no schema `pecuaria`; o núcleo não executa suas condições durante GET. O ledger de atendimento protege a exclusividade de aplicação/exame entre necessidades. Detalhe na origem revalida contexto; resumos registrados não incluem custos. Veja o [serviço de alertas sanitários](server/src/services/pecuaria/sanidade/alertas).
 
-`worker.ts` mantém `fetch` do Hono e implementa `scheduled` com Prisma Client próprio da invocação, encerrado ao final. O avaliador sanitário usa lotes, trava/lease e checkpoint confirmado com as publicações, expondo cobertura e falha nas consultas. `ALERTAS_CRON_ENABLED=false` é o padrão e `wrangler.jsonc` não configura cron de ambiente; o handler implementado não comprova agendamento habilitado, SLA ou deploy. Inativações de destinos sinalizam cobertura desatualizada para reconciliação em lotes. Cadastro/decisões têm endpoints, mas as interfaces de gestão e a liberação operacional mantêm seus gates próprios.
+`worker.ts` mantém `fetch` do Hono e implementa `scheduled` com Prisma Client próprio da invocação, encerrado ao final. O avaliador sanitário usa lotes, trava/lease e checkpoint confirmado com as publicações, expondo cobertura e falha nas consultas. `wrangler.jsonc` declara o cron geral a cada minuto e um cron específico de staging às 09h00, 09h15, 10h00 e 10h15 UTC. A configuração efetiva depende do ambiente publicado e das flags de cada rotina. `ALERTAS_CRON_ENABLED=false` é o padrão. Inativações de destinos sinalizam cobertura desatualizada para reconciliação em lotes. Cadastro/decisões têm endpoints, mas as interfaces de gestão e a liberação operacional mantêm seus gates próprios.
+
+Quando habilitado, o vigia de avisos reserva os fatos e grava todas as caixas na mesma transação. Só depois envia os avisos aos aparelhos. O estoque mínimo acompanha o saldo disponível e reavalia os lotes na virada do dia após a validade. Os links individuais e agrupados mantêm o sítio de origem quando o saldo ou a operação pertence a um sítio específico.
 
 ## Sessão, permissões e sítio
 
 Login, recuperação e definição de senha bloqueiam submissões concorrentes por instância e preservam campos após falhas. Convite/reset aguardam a validação do link antes de oferecer senha: HTTP 404 significa inválido/expirado; rede ou outras falhas oferecem nova tentativa sem afirmar que o token é inválido. O cliente de autenticação conserva o status HTTP no erro. Respostas de validação ou de criação de sessão de um link anterior são ignoradas quando o contexto muda ou desmonta. Essa proteção visual não substitui os gates nem a validade/uso único garantidos pelo servidor.
 
-`app.ts` monta health, WhatsApp e auth pública antes de `authMiddleware`; WhatsApp tem validação própria e também está sujeito à suspensão do assistente. Rotas protegidas resolvem sessão/usuário e aplicam gates. Áreas válidas: `financeiro` e `pecuaria`; estoque aceita qualquer uma delas. Flags e presets ficam em `services/auth/papeis.ts`.
+`app.ts` monta health, WhatsApp e auth pública antes de `authMiddleware`; WhatsApp tem validação própria e também está sujeito à suspensão do assistente. Rotas protegidas conferem sessão, validade, usuário e permissões no banco em cada requisição. A gravação de último uso e a renovação deslizante têm granularidade de 30 segundos, com renovação antecipada perto do vencimento. As áreas são `financeiro`, `pecuaria` e `leiloes`. Estoque exige Financeiro ou Pecuária. Flags e presets ficam em `services/auth/papeis.ts`.
 
 Pessoas e Folha de pagamento são parte da área Financeiro para contas pessoais ativas. A aba legada `pessoas` e a aba Compromissos não condicionam o acesso. A consulta sem `verValores` expõe apenas a situação dos itens da folha. Lançamentos monetários exigem também `lancar`. As análises do painel gerencial, do assistente e das metas mantêm as permissões próprias, inclusive `verSalarios`.
 
@@ -104,6 +106,8 @@ Os seletores de opção única usam o popup compartilhado `components/ui/select`
 
 Acessos usa uma lista pesquisável por nome/e-mail e filtrável por situação, ao lado do editor no desktop e acima dele em telas estreitas. As contagens ficam no cabeçalho da lista. O editor apresenta áreas, permissão de registro e visibilidade de valores da pessoa selecionada, com estados pressionados acessíveis nos controles e revogação em seção própria. A busca é local aos usuários autorizados retornados pela API e não modifica permissões; alterações continuam usando os endpoints e a confirmação de revogação existentes.
 
+Convites concorrentes para o mesmo e-mail são serializados. Desativar a conta invalida suas sessões e links pendentes na mesma transação. Reativá-la preserva a invalidação.
+
 O editor de permissões aguarda a resposta do servidor antes de apresentar a alteração como salva, bloqueando novos comandos durante essa gravação. Falhas preservam o estado anterior. Copiar um convite só anuncia sucesso após a confirmação do clipboard; quando indisponível ou negado, oferece orientação de cópia manual. Convites e modais legados ativos usam a primitiva Radix compartilhada para foco protegido, Escape e devolução do foco ao acionador. Datas iniciais financeiras seguem o calendário local compartilhado, sem converter a data do usuário para UTC.
 
 `DialogContent` e `SheetContent` também conservam o elemento que tinha foco antes da abertura quando o fluxo é controlado sem `Trigger` Radix. No fechamento, devolvem o foco a esse elemento se ainda estiver conectado/habilitado, respeitando um destino explícito do consumidor. Campos de texto e áreas de texto no conteúdo/diálogos usam 16px em larguras até 900px para leitura e prevenção de zoom de foco móvel; isso não substitui homologação em Safari/dispositivo físico.
@@ -129,7 +133,7 @@ No Rebanho, carregamentos de dados preservam cabeçalho e navegação da rota. A
 Modais comuns de `financeiro-ui.tsx` usam `data-fin-scroll="conteudo"` para conservar a rolagem vertical dentro da altura máxima. A decoração compartilhada de diálogos não pode cortar ações abaixo da dobra; formulários e detalhes auxiliares usam diálogos centrais com rolagem no corpo e ações acessíveis.
 
 
-O shell compartilha gutters simétricos de 24/20/16px conforme a largura. IA Terrano (`/assistente`) e Metas (`/metas`) têm itens próprios na sidebar, sem acionador flutuante. A sidebar centraliza os controles no trilho recolhido; o seletor de sítio mantém um único fundo nesse estado. Rebanho → Animais usa tabela compacta no desktop e lista no celular. Peso/GMD, idade e datas permanecem disponíveis nos DTOs e nas consultas correspondentes. Essas alterações não modificam rotas, filtros, serviços ou persistência.
+O shell compartilha gutters simétricos de 24/20/16px conforme a largura. Os itens de IA Terrano e Metas seguem ocultos durante a suspensão. A sidebar centraliza os controles no trilho recolhido; o seletor de sítio mantém um único fundo nesse estado. Rebanho → Animais usa tabela compacta no desktop e lista no celular. Peso/GMD, idade e datas permanecem disponíveis nos DTOs e nas consultas correspondentes. Essas alterações não modificam rotas, filtros, serviços ou persistência.
 
 ## Teclado nos checkboxes
 

@@ -3,12 +3,14 @@ import { abrirFiltrosConsulta, aplicarFiltrosConsulta } from "@/lib/controles.fi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CompromissosFinanceiros } from "./CompromissosFinanceiros";
-import { descartarRascunhoOperacao, listarCompromissos, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarCompromissos, listarContasAtivas, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
+import { navegarPara } from "../router";
 
 vi.mock("./novo-api", () => ({
   listarCompromissos: vi.fn().mockResolvedValue([]),
-  obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ contas: [], parceiros: [], categorias: [], centrosCusto: [], produtos: [] }),
+  obterConfiguracoesFinanceiras: vi.fn(),
+  listarContasAtivas: vi.fn(),
   obterRascunhoOperacao: vi.fn(),
   descartarRascunhoOperacao: vi.fn().mockResolvedValue(undefined),
   liquidarCompromisso: vi.fn(),
@@ -69,10 +71,12 @@ describe("CompromissosFinanceiros — criação", () => {
     expect(descartarRascunhoOperacao).not.toHaveBeenCalled();
   });
 
-  it("não oferece conta inativa ao liquidar um compromisso", async () => {
+  it("só pede as contas do sítio ao liquidar, permite repetir uma falha e não oferece conta inativa", async () => {
     vi.mocked(listarCompromissos).mockResolvedValue([{
       id: uid(11),
       seq: 11,
+      modoFinanceiro: "CONTAS",
+      propriedadeId: 4,
       tipo: "PAGAR",
       status: "PENDENTE",
       valorOriginal: "100",
@@ -85,19 +89,27 @@ describe("CompromissosFinanceiros — criação", () => {
       parceiro: null,
       operacao: { id: uid(5), numero: 5, tipo: "SERVICO", descricao: "Serviço veterinário" },
     }]);
-    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue({
-      contas: [
-        { id: uid(1), nome: "Conta ativa", tipo: "BANCO", instituicao: null, identificacao: null, saldoAbertura: "100", dataSaldoAbertura: "2026-09-01", saldoAtual: "100", incluirNoSaldoGeral: true, ativo: true, temMovimentos: false },
-        { id: uid(2), nome: "Conta inativa", tipo: "CAIXA", instituicao: null, identificacao: null, saldoAbertura: "0", dataSaldoAbertura: "2026-09-01", saldoAtual: "0", incluirNoSaldoGeral: true, ativo: false, temMovimentos: false },
-      ],
-      parceiros: [], categorias: [], centrosCusto: [], produtos: [],
-    });
+    vi.mocked(listarContasAtivas).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce([
+      { id: uid(1), nome: "Conta ativa", tipo: "BANCO", instituicao: null, identificacao: null, saldoAbertura: "100", dataSaldoAbertura: "2026-09-01", saldoAtual: "100", incluirNoSaldoGeral: true, ativo: true, temMovimentos: false },
+      { id: uid(2), nome: "Conta inativa", tipo: "CAIXA", instituicao: null, identificacao: null, saldoAbertura: "0", dataSaldoAbertura: "2026-09-01", saldoAtual: "0", incluirNoSaldoGeral: true, ativo: false, temMovimentos: false },
+    ]);
     render(<CompromissosFinanceiros onNav={vi.fn()} />);
 
     const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
     expect(tabela.getByText("(1/2) Serviço veterinário")).toBeTruthy();
+    expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
+    expect(listarContasAtivas).not.toHaveBeenCalled();
     fireEvent.click(tabela.getByRole("button", { name: "Registrar pagamento" }));
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Conta" }), { key: "Enter" });
+    const repetir = await screen.findByRole("button", { name: "Recarregar contas" });
+    expect(listarContasAtivas).toHaveBeenCalledWith(4, expect.any(AbortSignal));
+    const conta = screen.getByRole("combobox", { name: "Conta" });
+    expect(conta.hasAttribute("disabled")).toBe(true);
+    expect(tabela.getByText("(1/2) Serviço veterinário")).toBeTruthy();
+    fireEvent.click(repetir);
+    await waitFor(() => expect(conta.hasAttribute("disabled")).toBe(false));
+    expect(listarContasAtivas).toHaveBeenCalledTimes(2);
+    expect(listarCompromissos).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(conta, { key: "Enter" });
     expect(await screen.findByRole("option", { name: /Conta ativa/ })).toBeTruthy();
     expect(screen.queryByRole("option", { name: /Conta inativa/ })).toBeNull();
   });
@@ -199,6 +211,21 @@ const compromissosSelecao = [
   { id: uid(303), seq: 303, tipo: "PAGAR" as const, status: "CANCELADO" as const, valorOriginal: "150", valorLiquidado: "0", saldoPendente: "150", dataVencimento: "2026-09-10", vencido: false, numeroParcela: 1, totalParcelas: 1, parceiro: null, operacao: { id: uid(403), numero: 403, tipo: "SERVICO", descricao: "Despesa cancelada" } },
   { id: uid(304), seq: 304, tipo: "PAGAR" as const, status: "PENDENTE" as const, valorOriginal: "200", valorLiquidado: "0", saldoPendente: "200", dataVencimento: "2026-12-10", vencido: false, numeroParcela: 1, totalParcelas: 1, parceiro: null, operacao: { id: uid(404), numero: 404, tipo: "SERVICO", descricao: "Despesa futura" } },
 ];
+
+it("abre pelo aviso a parcela atualizada quando a tela de compromissos já está aberta", async () => {
+  vi.mocked(listarCompromissos).mockResolvedValueOnce([compromissosSelecao[0]]).mockResolvedValueOnce([
+    { ...compromissosSelecao[0], status: "LIQUIDADO", valorLiquidado: "100", saldoPendente: "0", vencido: false },
+  ]);
+  render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
+  await screen.findByRole("table", { name: "Compromissos financeiros" });
+  act(() => navegarPara("/financeiro/compromissos?compromisso=" + uid(301) + "&propriedadeId=2"));
+  const detalhe = within(await screen.findByRole("dialog", { name: "Detalhes do compromisso" }));
+  expect(detalhe.getByText("Despesa atrasada")).toBeTruthy();
+  expect(detalhe.getByText(/R\$\s*0,00/)).toBeTruthy();
+  expect(listarCompromissos).toHaveBeenCalledTimes(2);
+  act(() => navegarPara("/financeiro/compromissos?propriedadeId=2"));
+  expect(screen.queryByRole("dialog", { name: "Detalhes do compromisso" })).toBeNull();
+});
 
 it("no celular mantém o parceiro na ficha e separa o toque no saldo do pagamento", async () => {
   vi.stubGlobal("innerWidth", 320);

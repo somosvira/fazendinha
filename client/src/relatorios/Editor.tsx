@@ -1,8 +1,6 @@
 import {
   executarComGuardaNavegacao,
-  navegacaoJaAutorizada,
-  registrarGuardaHistorico,
-  registrarGuardaNavegacao,
+  protegerEdicaoNaPagina,
 } from "@/navegacaoGuardada";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -17,7 +15,6 @@ import {
   Trash2,
   CalendarDays,
   MapPin,
-  Printer,
   Maximize2,
   Pencil,
   FileCheck2,
@@ -29,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { baixarEmissao, type FormatoArquivo } from "./exportacao";
 import { usadaEmGrafico } from "./graficos";
 import { Estrela } from "./Biblioteca";
+import { OpcoesExportacao } from "./OpcoesExportacao";
 import { Campos } from "./Campos";
 import { Janelas, type Janela } from "./Janelas";
 import { Tabelas, Impressao } from "./Tabelas";
@@ -37,6 +35,9 @@ import {
   definicaoModelo,
   porFonte,
   contextoPeriodo,
+  horarioFazenda,
+  limiteInclusao,
+  requerSecao,
   usaPeriodo,
   reorganizar,
   secao,
@@ -132,7 +133,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
   }
   useEffect(() => {
     if (!protegerEdicao) return;
-    const liberar = registrarGuardaNavegacao(() => {
+    const liberar = protegerEdicaoNaPagina(() => {
       if (gravando.current) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
         pendente.current?.(false);
@@ -140,53 +141,14 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
         abrir({ tipo: "sair" });
       });
     });
-    const indiceAtual = () =>
-      (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index ??
-      -1;
-    const local = location.href,
-      estado = history.state,
-      indice = indiceAtual();
-    const proteger = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    const historico = (e: PopStateEvent) => {
-      if (location.href === local || navegacaoJaAutorizada()) return;
-      e.stopImmediatePropagation();
-      // O navegador já mudou a URL. Mantenha a edição montada até a confirmação.
-      const destino = location.href,
-        estadoDestino = history.state,
-        indiceDestino = indiceAtual();
-      history.replaceState(estado, "", local);
-      const navegacao = executarComGuardaNavegacao(() => {
-        history.replaceState(estadoDestino, "", destino);
-        window.dispatchEvent(new PopStateEvent("popstate", { state: estadoDestino }));
-      });
-      if (navegacao)
-        void navegacao.then((ok) => {
-          if (ok || liberarGuarda.current !== remover || location.href !== local) return;
-          // Cancelar o Voltar mantém o destino disponível para uma próxima tentativa.
-          if (indice >= 0 && indiceDestino >= 0 && indice !== indiceDestino) {
-            history.replaceState(estadoDestino, "", destino);
-            history.go(indice - indiceDestino);
-          } else if (e.isTrusted) {
-            history.replaceState(estadoDestino, "", destino);
-            history.pushState(estado, "", local);
-          }
-        });
-    };
     function remover() {
       if (liberarGuarda.current !== remover) return;
       liberarGuarda.current = undefined;
       liberar();
-      window.removeEventListener("beforeunload", proteger);
-      removerHistorico();
       pendente.current?.(false);
       pendente.current = undefined;
     }
     liberarGuarda.current = remover;
-    window.addEventListener("beforeunload", proteger);
-    const removerHistorico = registrarGuardaHistorico(historico);
     return remover;
   }, [protegerEdicao]);
 
@@ -216,7 +178,17 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             if (!ctl.signal.aborted) G(r);
           } else {
             const r = await api<{ tabelas: Tabela[] }>(c, "consulta", JSON.parse(pedido), ctl.signal);
-            if (!ctl.signal.aborted) B(r.tabelas);
+            if (ctl.signal.aborted) return;
+            // O recorte pode encolher entre duas páginas. Sem voltar para uma
+            // página válida a tabela fica vazia e pode até perder o paginador.
+            const validas = paginas.map((p, i) =>
+              Math.min(p, Math.max(1, Math.ceil((r.tabelas[i]?.total ?? 0) / tamanho))),
+            );
+            if (validas.some((p, i) => p !== paginas[i])) {
+              P(validas);
+              return;
+            }
+            B(r.tabelas);
           }
         } catch (e) {
           if (!ctl.signal.aborted) E((e as Error).message);
@@ -291,7 +263,8 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       mover(indice, j);
       return;
     }
-    if (f.id !== principal.id && !(f.porAnimal && principal.porAnimal)) {
+    if (limiteInclusao(c, d, indice, f)) return abrir({ tipo: "info", fonte: f, campo: k });
+    if (requerSecao(principal, f)) {
       abrir({ tipo: "vinculo", fonte: f, campo: k });
       return;
     }
@@ -412,9 +385,18 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
       if (formato) await arquivo(formato, r);
     });
   }
+  const estadoConsulta = erro ? (
+    <p className="cr-aviso" role="alert">
+      {erro} <button onClick={() => R((n) => n + 1)}>Tentar novamente</button>
+    </p>
+  ) : carregando ? (
+    <p role="status" className="cr-nota">
+      Consultando registros…
+    </p>
+  ) : null;
   const conteudo = (
     <Tabelas
-      {...{ c, d, tabelas, editor: editando, emitido: gravada, paginas, tamanho, mover, alterar }}
+      {...{ c, d, tabelas, editor: editando, emitido: gravada, paginas, tamanho, mover, alterar, carregando }}
       ir={(i, p) =>
         P((a) => Array.from({ length: Math.max(i + 1, a.length) }, (_, j) => (j === i ? p : (a[j] ?? 1))))
       }
@@ -475,29 +457,11 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
         <div className={gravada ? "cr-acoes cr-downloads" : "cr-acoes"}>
           {gravada ? (
             c.podeExportar && (
-              <>
-                {(
-                  [
-                    ["xlsx", "Excel"],
-                    ["pdf", "PDF"],
-                    ["csv", "CSV"],
-                  ] as const
-                ).map(([id, nome]) => (
-                  <Button
-                    key={id}
-                    variant="outline"
-                    disabled={!emitida || ocupado}
-                    onClick={() => agir(() => arquivo(id))}
-                  >
-                    <Download />
-                    Baixar {nome}
-                  </Button>
-                ))}
-                <Button disabled={!emitida || ocupado} onClick={() => agir(() => arquivo("imprimir"))}>
-                  <Printer />
-                  Imprimir
-                </Button>
-              </>
+              <OpcoesExportacao
+                modo="baixar"
+                bloqueado={!emitida || ocupado}
+                escolher={(id) => agir(() => arquivo(id))}
+              />
             )
           ) : editando ? (
             <>
@@ -609,7 +573,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             <div className="cr-contexto">
               <MapPin />
               {abrangencia} · {contextoPeriodo(c, d)}
-              {emitida && " · Emitido em " + new Date(emitida.criadoEm).toLocaleString("pt-BR")}
+              {emitida && " · Emitido em " + horarioFazenda.format(new Date(emitida.criadoEm))}
               {editando && principal?.porAnimal && (
                 <button onClick={() => abrir({ tipo: "linhas" })}>
                   Ajustar linhas
@@ -665,11 +629,7 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
                 </Button>
               </div>
             )}
-            {erro && (
-              <p className="cr-aviso" role="alert">
-                {erro} <button onClick={() => R((n) => n + 1)}>Tentar novamente</button>
-              </p>
-            )}
+            {janela?.tipo !== "ampliar" && estadoConsulta}
             {preparando && (
               <p role="status" className="cr-nota">
                 Preparando {preparando}…
@@ -678,11 +638,6 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
             {erroArquivo && (
               <p role="alert" className="cr-aviso">
                 {erroArquivo}
-              </p>
-            )}
-            {carregando && (
-              <p role="status" className="cr-nota">
-                Consultando registros…
               </p>
             )}
             {!total ? (
@@ -736,7 +691,12 @@ export function Editor({ onEdicao, c, inicial, item, voltar, atualizar, favorito
           abrangencia={abrangencia}
           salvo={item?.salvo}
           fechar={fechar}
-          ampliada={conteudo}
+          ampliada={
+            <>
+              {estadoConsulta}
+              {conteudo}
+            </>
+          }
         />
       )}
       {impressao && <Impressao c={c} {...impressao} d={impressao.definicao} />}

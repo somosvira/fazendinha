@@ -38,13 +38,23 @@ const incluirHistoricoItem = {
 
 type ItemHistorico = Prisma.ItemFolhaSalarialGetPayload<{ include: typeof incluirHistoricoItem }>;
 
+const liquidacoesSituacao = {
+  select: { valor: true, revogadoEm: true, transacao: { select: { status: true } } },
+} as const;
+type BaixaSituacao = Prisma.LiquidacaoGetPayload<typeof liquidacoesSituacao>;
+
+function apurarItem(status: string, valorDevido: Prisma.Decimal, baixas: BaixaSituacao[]) {
+  const { valorLiquidado, saldoExigivel } = valoresCompromisso({ status, valorOriginal: valorDevido, liquidacoes: baixas });
+  const situacao = status === "CANCELADO" ? status : statusObrigacao(valorDevido, valorLiquidado);
+  return { valorLiquidado, saldoExigivel, situacao };
+}
+
 function mostrarItem(item: ItemHistorico, operacaoFolhaId: string) {
   if (!item.compromisso) throw new Error("Item ativo sem compromisso");
   const { compromisso: c } = item;
   const adotado = c.operacaoId !== operacaoFolhaId;
   const liquidacoesDoItem = [...item.liquidacoes, ...c.liquidacoes];
-  const { valorLiquidado, saldoExigivel } = valoresCompromisso({ ...c, valorOriginal: item.valorDevido, liquidacoes: liquidacoesDoItem });
-  const situacao = c.status === "CANCELADO" ? c.status : statusObrigacao(item.valorDevido, valorLiquidado);
+  const { valorLiquidado, saldoExigivel, situacao } = apurarItem(c.status, item.valorDevido, liquidacoesDoItem);
   const podeCorrigir = situacao === "PENDENTE" && !adotado;
   const podeAlterarVencimento = podeCorrigir && (!c.folhaAgrupadaId || item.liquidacoes.length === 0);
   const baixas = liquidacoesDoItem.flatMap(l => {
@@ -132,7 +142,7 @@ const motivoConferencia = {
   OBRIGACAO_EXISTENTE: "Confira o compromisso de salário existente antes de criar outro.",
 };
 
-export async function consultarFolha(propriedadeId: number, competencia: string, pagina: number) {
+export async function consultarFolha(propriedadeId: number, competencia: string, pagina: number, incluirItens: "pagina" | "nenhum" = "pagina") {
   const { inicio, fim } = mesFolha(competencia);
   return prisma.$transaction(async tx => {
     const folha = await tx.folhaSalarial.findUnique({ where: { propriedadeId_competencia: { propriedadeId, competencia: inicio } } });
@@ -154,25 +164,52 @@ export async function consultarFolha(propriedadeId: number, competencia: string,
       remuneracaoBase: v.remuneracoes[0]?.valor.toFixed(2) ?? null, unidade: v.remuneracoes[0]?.unidade ?? null,
     }));
     if (!folha) return { folha: null, candidatos };
+    const parcelas = await consultarParcelasFolhaTx(tx, folha.id);
+    const resumo = { ...respostaFolha(folha), resumo: resumirParcelas(parcelas), parcelas };
+    // A tela carrega a equipe pelo vencimento selecionado, em outra consulta.
+    if (incluirItens === "nenhum") return { folha: resumo, candidatos };
     const where = { folhaId: folha.id, retiradoEm: null };
-    const [parcelas, itens, total] = await Promise.all([
-      consultarParcelasFolhaTx(tx, folha.id),
+    const [itens, total] = await Promise.all([
       tx.itemFolhaSalarial.findMany({ where, include: incluirHistoricoItem, orderBy: ordemItens, skip: (pagina - 1) * porPaginaFolha, take: porPaginaFolha }),
       tx.itemFolhaSalarial.count({ where }),
     ]);
-    return { folha: { ...respostaFolha(folha), resumo: resumirParcelas(parcelas), parcelas, itens: itens.map(item => mostrarItem(item, folha.operacaoId)), pagina, porPagina: porPaginaFolha, total }, candidatos };
+    return { folha: { ...resumo, itens: itens.map(item => mostrarItem(item, folha.operacaoId)), pagina, porPagina: porPaginaFolha, total }, candidatos };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
-/** Lista explícita para não expor totais, remunerações, candidatos ou operações. */
-export function apenasSituacoesFolha({ folha }: Awaited<ReturnType<typeof consultarFolha>>) {
-  return {
-    folha: null, candidatos: [],
-    situacoes: folha && {
-      pagina: folha.pagina, porPagina: folha.porPagina, total: folha.total,
-      itens: folha.itens.map(({ id, nome, funcao, vencimento, situacao }) => ({ id, nome, funcao, vencimento, situacao })),
-    },
-  };
+/** Sem acesso aos valores, basta calcular a situação dos itens da página.
+ * Uma baixa adotada pode estar no compromisso, sem vínculo com o item. */
+export async function consultarSituacoesFolha(propriedadeId: number, competencia: string, pagina: number) {
+  const { inicio } = mesFolha(competencia);
+  return prisma.$transaction(async tx => {
+    const folha = await tx.folhaSalarial.findUnique({
+      where: { propriedadeId_competencia: { propriedadeId, competencia: inicio } }, select: { id: true },
+    });
+    if (!folha) return { folha: null, candidatos: [], situacoes: null };
+
+    const where = { folhaId: folha.id, retiradoEm: null };
+    const [itens, total] = await Promise.all([
+      tx.itemFolhaSalarial.findMany({
+        where, orderBy: ordemItens, skip: (pagina - 1) * porPaginaFolha, take: porPaginaFolha,
+        select: {
+          id: true, nome: true, funcao: true, valorDevido: true, liquidacoes: liquidacoesSituacao,
+          compromisso: { select: {
+            status: true, dataVencimento: true,
+            liquidacoes: { ...liquidacoesSituacao, where: { itemFolhaId: null } },
+          } },
+        },
+      }),
+      tx.itemFolhaSalarial.count({ where }),
+    ]);
+    return { folha: null, candidatos: [], situacoes: {
+      pagina, porPagina: porPaginaFolha, total,
+      itens: itens.map(({ id, nome, funcao, valorDevido, compromisso, liquidacoes }) => {
+        if (!compromisso) throw new Error("Item ativo sem compromisso");
+        const { situacao } = apurarItem(compromisso.status, valorDevido, [...liquidacoes, ...compromisso.liquidacoes]);
+        return { id, nome, funcao, vencimento: diaFolha(compromisso.dataVencimento), situacao };
+      }),
+    } };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
 export async function consultarHistoricoVinculo(propriedadeId: number, vinculoId: string, pagina: number) {

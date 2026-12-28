@@ -45,7 +45,7 @@ export function whereOcorrencias(animalId: string | undefined, propriedadeId: nu
 }
 export async function listarOcorrencias(animalId: string | undefined, propriedadeId: number | null, filtro?: ConsultaSanitaria) {
   const lista = await prisma.ocorrenciaSanitaria.findMany({ where: whereOcorrencias(animalId, propriedadeId, filtro),
-    include: { doenca: { select: { id: true, nome: true } }, _count: { select: { aplicacoes: true, exames: true, execucoes: true } } },
+    include: { animal: { select: { id: true, brinco: true, nome: true } }, doenca: { select: { id: true, nome: true } }, _count: { select: { aplicacoes: true, exames: true, execucoes: true } } },
     orderBy: [{ inicio: "desc" }, { criadoEm: "desc" }, { id: "asc" }], ...limites(filtro) });
   return lista.map((o) => ({ ...o, doenca: { ...o.doenca, nome: o.doencaNomeSnapshot ?? o.doenca.nome } }));
 }

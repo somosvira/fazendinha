@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { TerranoSymbol } from "../TerranoLogo";
-import { fmtMoneyExact } from "../charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { rotuloSecao, secoesDoDocumento, rotuloSaldoContas, ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./rotulos";
 import type { BlocoCompromisso, RelatorioGerencialDTO, SecaoId } from "./types";
 

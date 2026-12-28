@@ -1,3 +1,4 @@
+import { hojeOperacional } from "../lib/diaOperacional";
 import { Leaf } from "lucide-react";
 import type { Vigencia } from "./api";
 import { Pill } from "@/financeiro/financeiro-ui";
@@ -5,7 +6,7 @@ import { LinkNutricional } from "./componentes";
 import { rotaOperacaoNutricional } from "./navegacao";
 import { formatarDataBR } from "../lib/rotulos";
 export function LinhaTempoDietas({ itens, vigenteId, programada, escrever, loteId }: { itens: Vigencia[]; vigenteId?: string; programada: Vigencia | null; escrever: boolean | undefined; loteId: string }) {
-  const hoje = Date.now(), dia = 86400000;
+  const hoje = Date.parse(hojeOperacional()), dia = 86_400_000;
   const inicio = Math.min(hoje, ...itens.map(v => new Date(v.desde).getTime()));
   const fim = Math.max(hoje, ...itens.flatMap(v => [new Date(v.desde).getTime(), ...(v.ate ? [new Date(v.ate).getTime()] : [])]));
   const amplitude = Math.max(dia, fim - inicio);

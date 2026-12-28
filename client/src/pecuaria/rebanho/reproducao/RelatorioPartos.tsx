@@ -108,7 +108,6 @@ export function RelatorioPartos({ propriedadeId, podeLancar, podeExportar = fals
     return () => { ativo = false; consultaAtual.current++; };
   }, [propriedadeId]);
   const visivel = snapshot?.propriedadeId === propriedadeId ? snapshot : null;
-  const periodoAlterado = !!visivel && (inicio !== visivel.periodo.inicio || fim !== visivel.periodo.fim);
   async function consultar() {
     ultimaOperacao.current = () => { void consultar(); };
     const sequencia = ++consultaAtual.current;

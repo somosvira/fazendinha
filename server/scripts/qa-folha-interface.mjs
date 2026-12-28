@@ -99,7 +99,7 @@ try {
   await pagina.getByText("Abrir operação", { exact: true }).click();
   await pagina.waitForURL(url => url.pathname.endsWith("/" + lote.operacaoId));
   // O histórico do navegador muda antes da renderização. A tela anterior ainda contém os dois nomes.
-  await pagina.getByRole("heading", { name: "Pagamento de folha salarial", level: 2, exact: true }).waitFor();
+  await pagina.getByRole("heading", { name: "Baixas por funcionário", level: 2, exact: true }).waitFor();
   assert.equal(await pagina.getByText(nomes[0], { exact: true }).count(), 0);
   await pagina.getByText(nomes[1], { exact: true }).first().waitFor();
   const movimentos = await prisma.movimentoConta.findMany({ where: { contaId: conta.id }, orderBy: { valor: "asc" } });

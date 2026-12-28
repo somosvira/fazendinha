@@ -4,7 +4,7 @@ import { prisma } from "../../db.js";
 import { exigirBancoIntegracaoPecuaria } from "../../lib/banco-pecuaria-integration.fixture.js";
 import { limparMovimentosValorizadosFixture } from "../../test/estoque-valorizado.fixture.js";
 import { normalizarNomeCatalogo } from "./catalogos.js";
-import { adotarProdutoCatalogoTx, buscarProdutos, resolverProdutoIdTx } from "./produtos-catalogo.js";
+import { adotarProdutoCatalogoTx, buscarProdutos, listarCatalogo, resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { buscaProdutosSchema } from "./produtos-catalogo.schemas.js";
 import { criarOperacao, estornarOperacao } from "../financeiro/operacoes.js";
 import { operacaoSchema } from "../financeiro/schemas.js";
@@ -57,6 +57,26 @@ comBanco("Adoção de item do catálogo com PostgreSQL", () => {
     if (ids.centro) await prisma.centroCusto.deleteMany({ where: { id: ids.centro } });
     await prisma.parceiro.deleteMany({ where: { id: { in: [ids.parceiro, ids.prestador] } } });
     if (ids.propriedade) await prisma.propriedade.deleteMany({ where: { id: ids.propriedade } });
+  });
+
+  it("busca literal por nome ou fabricante, com paginação e sem duplicar o item", async () => {
+    const nome = `Marca-Água${run}`;
+    const fabricante = await prisma.fabricanteProduto.create({ data: { codigoOrigem: run, nome, nomeNormalizado: normalizarNomeCatalogo(nome) } });
+    const item = await criarItem(`dose${run}10%`);
+    try {
+      await prisma.produtoCatalogo.update({ where: { id: item.id }, data: { fabricanteId: fabricante.id } });
+      await criarItem(`dose${run}100`);
+      const consulta = (busca: string) => listarCatalogo({ busca, pagina: 2, porPagina: 1 });
+      for (const termo of [`agua${run}`, `dose${run}10%`]) {
+        expect(await consulta(termo)).toMatchObject({ pagina: 1, total: 1, itens: [{ id: item.id }] });
+        expect((await buscarProdutos({ q: termo, limite: 10, origem: "catalogo" }))).toMatchObject({ total: 1, itens: [{ id: item.id }] });
+      }
+      expect(await consulta(`dose${run}1_0`)).toEqual({ pagina: 1, porPagina: 1, total: 0, itens: [] });
+      expect(await consulta(`dose${run}`)).toMatchObject({ pagina: 2, total: 2 });
+    } finally {
+      await prisma.produtoCatalogo.update({ where: { id: item.id }, data: { fabricanteId: null } });
+      await prisma.fabricanteProduto.delete({ where: { id: fabricante.id } });
+    }
   });
 
   it("duas adoções simultâneas do mesmo item resolvem para um único Produto", async () => {

@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Reproducao } from "./Reproducao";
+// Transforma a rotina antes de medir as interações do teste com o DOM.
+import "./ConteudoReproducao";
 import { obterReproducao, type AnimalReprodutivo, type PainelReprodutivo } from "./api";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 

@@ -244,6 +244,8 @@ Confira a data e a tentativa, depois preencha **Parto**, **Cuidados** e **Revis�
 
 No detalhe do parto, confira o registro, o desfecho, a assistência e os dados da matriz e das crias. Os dados de genética dependem da tentativa confirmada. A ficha exibe as retiradas de colostro registradas no Bezerreiro. Em **Ver pós-parto**, confira os dados complementares e as correções disponíveis.
 
+Se já houver colostro registrado, uma correção descritiva no parto mantém a versão usada pela coleta anterior. Uma nova coleta exige a versão vigente do parto. Confira a matriz, a data, o sítio e a lactação antes de confirmar.
+
 Um parto declarado como **Não, acrescenta um parto** também entra no cálculo automático da categoria. Relatos a conferir ou já incluídos no saldo inicial não acrescentam partos. Quando existe um parto válido vinculado, ele substitui a declaração na contagem. A categoria manual continua tendo prioridade.
 
 Antes de confirmar uma anulação, confira os efeitos e os impedimentos. Quando houve consumo de material, escolha explicitamente se deve manter o consumo ou devolver ao estoque.

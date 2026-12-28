@@ -90,10 +90,29 @@
 /* Celular: tudo numa linha só — menu, busca (encolhe), animal e perfil. */
 @media (max-width: 520px) {
   .app-header { padding-inline: 12px; }
-  .app-header-busca { flex: 1 1 0; min-height: 44px; padding-inline: 10px; font-size: 13px; }
+  .app-header-busca { flex: 1 1 44px; min-width: 44px; min-height: 44px; justify-content: center; padding-inline: 8px; font-size: 13px; container-type: inline-size; }
   .app-header-busca span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-header-perfil .group { padding-inline: 2px; }
   .app-header .consulta-visual-alternador > button > span:last-child { display: inline; }
   .app-header-escopo { padding-inline: 8px; max-width: 40vw; }
   .app-header-escopo-rotulo, .app-header-escopo--global span { display: none; }
+}
+/* O espaço da busca varia com o nome do sítio e as ações autorizadas. */
+@container (max-width: 140px) {
+  .app-header-busca span { display: none; }
+}
+
+/* Em 320px há espaço para o nome em duas linhas, mas não para mais um ícone. */
+@media (max-width: 365px) {
+  .app-header { padding-inline: 6px; gap: 4px; }
+  .app-header-escopo { gap: 2px; padding-inline: 4px; min-height: 44px; }
+  button.app-header-escopo > svg:first-child { display: none; }
+  .app-header-escopo strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

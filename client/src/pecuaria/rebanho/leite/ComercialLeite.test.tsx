@@ -11,7 +11,7 @@ import { ComercialLeite } from "./ComercialLeite";
 import { NovaEntregaComercialLeite } from "./NovaEntregaComercialLeite";
 import { NovoDemonstrativoLeite } from "./NovoDemonstrativoLeite";
 import { ComprovantesEntregaLeite } from "./ComprovantesEntregaLeite";
-import { consultarLeite, registrarLeite } from "./operacoes-api";
+import { consultarLeite } from "./operacoes-api";
 import {
   montarConferencia,
   novaConferencia,

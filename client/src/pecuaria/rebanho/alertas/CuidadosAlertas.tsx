@@ -17,5 +17,5 @@ export function CuidadosAlertas({grupos,onAbrir,individual=false}:{grupos:GrupoA
   {chave:"situacao",titulo:"Situação",larguraMinima:150,celula:situacao},
   {chave:"acoes",titulo:"Ações",larguraMinima:130,alinhamento:"direita",acoes:true,celula:g=><Button secondary onClick={()=>onAbrir(g)}>{individual?"Ver cuidado":"Ver animais"}</Button>},
  ];
- return <TabelaFinanceira iconeDe={g=>iconeDoCuidado(g.produtor,g.tipo)} colunas={colunas} itens={grupos} chaveDe={g=>g.chave} rotulo="Cuidados agrupados"/>;
+ return <TabelaFinanceira iconeDe={g=>iconeDoCuidado(g.produtor,g.tipo)} colunas={colunas} onAbrir={onAbrir} itens={grupos} chaveDe={g=>g.chave} rotulo="Cuidados agrupados"/>;
 }

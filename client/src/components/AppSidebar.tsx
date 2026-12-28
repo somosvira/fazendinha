@@ -14,14 +14,14 @@ import "./sidebar-clara.css";
 import { useContagensAvisos } from "../avisos/useContagensAvisos";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { PanelsTopLeft, Users, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, ChartColumn, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
+import { PanelsTopLeft, Users, Gavel, Files, Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, ChartColumn, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { TerranoSymbol } from "./TerranoLogo";
 import { VacaIcon } from "./icons/VacaIcon";
 import { BezerroIcon } from "./icons/BezerroIcon";
-import { temAcessoArea, temAcessoEstoque } from "@/lib/areas";
+import { temAcessoArea, temAcessoEstoque, type AreaId } from "@/lib/areas";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { quandoSalvo, type ResumoRascunho } from "@/financeiro/lib/rascunho";
 
@@ -35,7 +35,6 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
   lancar: <><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></>,
   caixinha: <><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M4 12h16M12 12v3"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></>,
   plano: <><path d="M4 6h16M4 12h16M4 18h10"/></>,
-  ia: <path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>,
   acessos: <><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></>,
   cadastros: <><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
   estoque: <><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M3 8l9 5 9-5"/></>,
@@ -48,9 +47,9 @@ const ICON_GERAL: Partial<Record<Tab, IconeNavegacao>> = { avisos: PanelsTopLeft
 
 const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { "financeiro-avisos": PanelsTopLeft, pessoas: Users, recorrentes: Files, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings };
 
-const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-avisos": PanelsTopLeft, "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-leite": Milk };
+const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-avisos": PanelsTopLeft, "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-leite": Milk, "lei-arremates": Gavel, "lei-condominios": Users };
 
-type AreaTrabalhoId = "pecuaria";
+type AreaTrabalhoId = "pecuaria" | "leiloes";
 type NavItem = { id: Tab; label: string };
 type AreaTrabalho = {
   id: AreaTrabalhoId;
@@ -79,6 +78,15 @@ const AREAS_TRABALHO: AreaTrabalho[] = [
       { id: "pec-leite", label: "Leite" },
       { id: "pec-reproducao", label: "Reprodução" },
       { id: "pec-visitas", label: "Visitas veterinárias" },
+    ],
+  },
+  {
+    id: "leiloes",
+    label: "Leilões",
+    permissao: "leiloes",
+    principais: [
+      { id: "lei-arremates", label: "Arremates e vendas" },
+      { id: "lei-condominios", label: "Condomínios" },
     ],
   },
 
@@ -207,6 +215,8 @@ export function TrabalhoAtivo({ resumo, ativo, onAbrir, onExcluir, vazio = "Nova
 const GROUP_ICON: Record<SidebarGroupId, JSX.Element> = {
   financeiro: <><path d="M12 2v20"/><path d="M17 6.5A4 4 0 0 0 13 4h-2a3.5 3.5 0 0 0 0 7h2a3.5 3.5 0 0 1 0 7h-2a4 4 0 0 1-4-2.5"/></>,
   pecuaria: <><path d="M7.5 8C5 8 3.5 6.5 3 4c2.8.2 4.7 1.2 6 3M16.5 8c2.5 0 4-1.5 4.5-4-2.8.2-4.7 1.2-6 3"/><path d="M7 9.5C7 6.5 9 5 12 5s5 1.5 5 4.5V15c0 3-2 5-5 5s-5-2-5-5z"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/><path d="M9.5 16c1.5-1 3.5-1 5 0"/></>,
+  // martelo de leilão (mesmo traço de lucide "gavel")
+  leiloes: <><path d="m14 13-8.381 8.38a1 1 0 0 1-3.001-3L11 9.999"/><path d="M15.973 4.027 18.5 6.5"/><path d="m16 16 6-6"/><path d="m21.5 10.5-8-8"/><path d="m8 8 6-6"/><path d="m8.5 7.5 8 8"/></>,
 };
 
 function GroupToggle({ id, label, isOpen, onToggle }: { id: SidebarGroupId; label: string; isOpen: boolean; onToggle: () => void }) {
@@ -266,7 +276,7 @@ function MoreToggle({ context, isOpen, onToggle }: { context: string; isOpen: bo
 
 export function AppSidebar({
   current, onNav, financeiro, isAdmin, areas, podeVer = () => true,
-  mobileOpen, onMobileToggle, propAtiva, onTrocarProp,
+  mobileOpen, onMobileToggle,
   colapsada, onToggleColapsar, trabalhoAtivo, trabalhoAtivoRelatorio, modoApp = false,
 }: {
   current: Tab; onNav: (t: Tab) => void; financeiro: { id: Tab; label: string }[];
@@ -288,7 +298,7 @@ export function AppSidebar({
   const mostraEstoque = temAcessoEstoque(areasEfetivas);
   const mostraRelatorios = !modoApp && podeVer("relatorios");
   const areasVisiveis = AREAS_TRABALHO.filter(
-    (area) => temAcessoArea(areasEfetivas, area.permissao as "pecuaria"),
+    (area) => temAcessoArea(areasEfetivas, area.permissao as AreaId),
   );
   const [openExtras, setOpenExtras] = useState<AreaTrabalhoId | null>(() => {
     try {

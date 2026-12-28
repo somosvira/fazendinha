@@ -50,3 +50,10 @@ it("intervalo do parceiro é independente dos prazos legados", () => {
     expect(patchParceiroSchema.safeParse({ intervaloPagamentoDias: valor }).success).toBe(false);
   }
 });
+
+describe("papel de sócio de condomínio", () => {
+  it("não vira tipo legado de fornecedor: parceiro só sócio fica OUTRO", () => {
+    expect(tipoLegado(["SOCIO_CONDOMINIO"])).toBe("OUTRO");
+    expect(tipoLegado(["SOCIO_CONDOMINIO", "FORNECEDOR"])).toBe("FORNECEDOR");
+  });
+});

@@ -201,8 +201,7 @@
 .cr-busca {
   flex: 1;
 }
-.cr-app .cr-busca input,
-.cr-app .cr-eixo select {
+.cr-app .cr-busca input {
   padding-left: 40px;
   padding-right: 35px;
 }
@@ -224,8 +223,14 @@
   left: auto;
   padding: 6px;
 }
-.cr-app .cr-eixo select {
+.cr-app .cr-eixo [data-slot="select-trigger"] {
   width: 228px;
+  min-height: 40px;
+  padding-left: 40px;
+  border: 1px solid #7a928d;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cr-txt);
   font-size: 15px;
   font-weight: 550;
 }
@@ -622,6 +627,13 @@
 .cr-scroll td:first-child {
   font-weight: 620;
 }
+.cr-scroll td.cr-numero,
+.cr-scroll th.cr-numero button {
+  text-align: right;
+}
+.cr-scroll th.cr-numero button {
+  justify-content: flex-end;
+}
 .cr-scroll :is(th, td):first-child {
   position: sticky;
   left: 0;
@@ -640,6 +652,7 @@
 }
 .cr-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 15px;
 }
 .cr-form label {
@@ -670,7 +683,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .cr-filtro {
-  grid-template-columns: 1.3fr 1fr 1fr 40px;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) 40px;
   align-items: center;
 }
 .cr-form :is([role="alert"]) {
@@ -763,8 +776,9 @@
   .cr-eixo {
     flex: 1;
   }
-  .cr-app .cr-eixo select {
+  .cr-app .cr-eixo [data-slot="select-trigger"] {
     width: 100%;
+    min-height: 44px;
   }
   .cr-titulo {
     flex-basis: 100%;
@@ -854,8 +868,11 @@
   }
   .cr-scroll th:first-child button {
     min-width: 76px;
-    text-align: left;
+    text-align: inherit;
     white-space: normal;
+  }
+  .cr-scroll th.cr-numero:first-child {
+    text-align: right;
   }
   .cr-scroll th[draggable]:first-child svg:first-child {
     display: none;

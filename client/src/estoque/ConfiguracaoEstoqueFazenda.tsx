@@ -7,7 +7,8 @@ import { ErrorBox, Panel } from "@/financeiro/financeiro-ui";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { EVENTO_CONFIGURACAO_GASTOS } from "@/financeiro/novo-api";
 import { ApiError, salvarConfiguracaoEstoque, type ModoEstoque } from "./api";
-import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
+import { EsqueletoFormulario } from "@/components/Esqueleto";
+import type { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 
 const ROTULOS_IMPEDIMENTOS: Record<string, string> = {
   MOVIMENTOS: "Há movimentos de estoque registrados.",
@@ -18,8 +19,8 @@ const ROTULOS_IMPEDIMENTOS: Record<string, string> = {
   APLICACOES_PENDENTES: "Há aplicações pendentes vinculadas ao estoque.",
 };
 
-export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar: boolean; onSalvo?: () => void }) {
-  const { dados, setDados, erro, carregando, recarregar } = useConfiguracaoEstoque();
+export function ConfiguracaoEstoqueFazenda({ podeEditar, consulta }: { podeEditar: boolean; consulta: ReturnType<typeof useConfiguracaoEstoque> }) {
+  const { dados, setDados, erro, carregando, recarregar } = consulta;
   const [escolha, setEscolha] = useState<ModoEstoque | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -41,7 +42,6 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
       setDados(atualizado);
       // O estoque único passa todos os sítios para o modo Gastos: o app reconfere os modos.
       if (atualizado.modo === "UNICO") window.dispatchEvent(new CustomEvent(EVENTO_CONFIGURACAO_GASTOS));
-      onSalvo?.();
       setEscolha(null);
       toast.success(atualizado.modo === "UNICO" ? "Estoque único ativado para todos os sítios." : "Estoque por sítio ativado.");
     } catch (falha) {
@@ -64,7 +64,7 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
     </div>
     <ErrorBox erro={erro ?? erroSalvar} />
     {erro && <Button type="button" variant="outline" onClick={recarregar}>Tentar novamente</Button>}
-    {carregando && <p role="status">{dados ? "Atualizando controle de estoque…" : "Carregando controle de estoque…"}</p>}
+    {carregando && (dados ? <p role="status">Atualizando controle de estoque…</p> : <EsqueletoFormulario label="Carregando controle de estoque" campos={5} />)}
     {dados && <form className="grid gap-4" onSubmit={evento => {
       evento.preventDefault();
       if (podeSalvar) setConfirmando(true);

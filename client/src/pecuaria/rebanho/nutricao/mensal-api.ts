@@ -1,4 +1,4 @@
-import { req, post } from "./api";
+import { compartilhada, req, post } from "./api";
 export type ModeloMensal = "AUTOMATICO" | "MANUAL" | "PROVISORIO";
 export type ConfiguracaoMensal = {
   id: string;
@@ -55,7 +55,7 @@ export type MesNutricional = {
 };
 const base = "/pecuaria/rebanho/nutricao/mensal";
 export const statusMensal = () =>
-  req<{ habilitada: boolean; automacao: boolean }>(base + "/status");
+  compartilhada("status-mensal", () => req<{ habilitada: boolean; automacao: boolean }>(base + "/status"), 0);
 export const processadosMensais = () =>
   req<Record<string, string>>(base + "/processados");
 export const configuracoesMensais = () =>

@@ -10,21 +10,24 @@ import { periodoDoAnoAtual } from "./lib/periodo";
 import { ICONES_TABELA } from "../components/iconesTabela";
 
 // O pai determina o período: ano atual no consolidado, período do extrato na conta.
-export function FluxoContasFinanceiras({ movimentos, consolidado = false, carregando, erro, periodo }: {
+export function FluxoContasFinanceiras({ movimentos, consolidado = false, visivel = true, carregando, erro, periodo }: {
   movimentos: MovimentoConta[];
   consolidado?: boolean;
+  visivel?: boolean;
   carregando: boolean;
   erro: string | null;
   escopo: string;
   periodo: { inicio: string; fim: string };
 }) {
+  const [tipoGrafico, setTipoGrafico] = useState<ChartType>("line");
+  const [valoresAbertos, setValoresAbertos] = useState(false);
+  // A aba continua montada para reter o tipo escolhido. Só medir e calcular o gráfico quando visível.
+  if (!visivel) return null;
   const { inicio, fim } = periodo;
   const datas = movimentos.map(m => m.transacao.data.slice(0, 10)).sort();
   const inicioEfetivo = inicio || datas[0] || periodoDoAnoAtual().inicio;
   const fimEfetivo = fim || datas[datas.length - 1] || periodoDoAnoAtual().fim;
   const diario = inicioEfetivo.slice(0, 7) === fimEfetivo.slice(0, 7);
-  const [tipoGrafico, setTipoGrafico] = useState<ChartType>("line");
-  const [valoresAbertos, setValoresAbertos] = useState(false);
   const dados = fluxoPeriodo(movimentos, inicioEfetivo, fimEfetivo, consolidado);
   const entradas = dados.reduce((soma, dia) => soma + Math.round(dia.entradas * 100), 0) / 100;
   const saidas = dados.reduce((soma, dia) => soma + Math.round(dia.saidas * 100), 0) / 100;

@@ -1,3 +1,4 @@
+export const chavesHistorico = ["animalId", "fatoId", "tentativaId", "acao"];
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { navegarPara } from "../../../router";
 

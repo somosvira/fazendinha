@@ -81,7 +81,7 @@ const { estado, db } = vi.hoisted(() => {
 });
 vi.mock("../transacao.js", () => ({ transacaoPecuaria: (executar: (tx: typeof db) => Promise<unknown>) => executar(db) }));
 vi.mock("../../../db.js", () => ({ prisma: db }));
-import { consultarFolha, listarCandidatos, salvarFolha } from "./producao.js";
+import { consultarFolha, conferirAnimaisOrigemGeralTx, listarCandidatos, salvarFolha } from "./producao.js";
 import { criarConfiguracao } from "./configuracoes.js";
 const uid = (numero: number) => `10000000-0000-4000-8000-${String(numero).padStart(12, "0")}`;
 const data = (dia: string) => new Date(`${dia}T00:00:00Z`);
@@ -99,18 +99,28 @@ beforeEach(() => {
   db.lactacaoAnimal.findMany.mockResolvedValue(animais.map((a, i) => ({ id: uid(i + 20), animalId: a.id, inicio: data("2026-01-01"), encerradaEm: null })));
 });
 describe("serviço de folha: fonte única, snapshots e retries", () => {
+  it("consulta só as origens solicitadas e considera encerramentos anteriores ao conferir lactação", async () => {
+    db.animal.findMany.mockResolvedValue([animais[0]]);
+    db.lactacaoAnimal.findMany.mockResolvedValue([{ id: uid(20), animalId: uid(1), inicio: data("2026-01-01"), encerradaEm: data("2026-09-30") }]);
+    await expect(conferirAnimaisOrigemGeralTx(db as unknown as Prisma.TransactionClient, 1, data("2026-10-01"), [uid(1)])).rejects.toThrow(/explicitamente encerrada/);
+    expect(db.animal.findMany.mock.calls[0][0].where).toEqual({ id: { in: [uid(1)] } });
+    expect(db.lactacaoAnimal.findMany.mock.calls[0][0].where).toEqual({ animalId: { in: [uid(1)] }, inicio: { lte: data("2026-10-01") } });
+  });
   it("prepara 500 vacas e três turnos em lote e consulta lactações uma vez", async () => {
     const plantel = Array.from({ length: 500 }, (_, i) => ({ ...animais[0], id: uid(i+1), brinco: String(i+1) }));
     db.animal.findMany.mockResolvedValue(plantel);
     db.lactacaoAnimal.findMany.mockResolvedValue(plantel.map((a,i) => ({ id: uid(2000+i), animalId: a.id, inicio: data("2026-01-01"), encerradaEm: null })));
     const salva = await salvarFolha(entrada(1, 0, medicoes()), 7);
     expect(salva.totais).toMatchObject({ esperadas: 1500, medidas: 6, litros: 54 });
+    expect(db.animal.findMany.mock.calls[0][0].select).toEqual({ id: true });
+    expect(db.animal.findMany.mock.calls[1][0].select.localizacoes.where.OR).toContainEqual({ ate: { gte: data("2026-10-01") } });
     expect(db.lactacaoAnimal.findMany).toHaveBeenCalledTimes(1);
     expect(db.participanteProducaoLeite.createManyAndReturn).toHaveBeenCalledTimes(1);
     expect(db.medicaoLeite.createMany).toHaveBeenCalledTimes(1);
   });
   it("expõe confirmação independente do produto e mantém null/listas vazias para medições livres", async () => {
     const previa = await consultarFolha(1, "2026-10-01");
+    expect(db.animal.findMany).toHaveBeenCalledTimes(1);
     expect(previa.animais.every(a => a.medicoes.every(m => m.confirmacaoEstoque === null))).toBe(true);
     expect(previa.sessoes.every(s => s.entradasEstoque.length === 0)).toBe(true);
     await salvarFolha(entrada(1, 0, medicoes()), 7);

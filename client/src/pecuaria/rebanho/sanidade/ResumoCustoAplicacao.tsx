@@ -1,4 +1,4 @@
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import type { ResumoCustos } from "../custos/api";
 
 const estados: Record<string, string> = { NAO_APLICAVEL: "Não se aplica", INCLUIDO_PACOTE: "Incluído no serviço", DESCONHECIDO: "Não apurado", OCULTO: "Valores ocultos" };

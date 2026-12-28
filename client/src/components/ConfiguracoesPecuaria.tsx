@@ -1,27 +1,34 @@
-import { ConfiguracaoPrevisaoParto } from "../pecuaria/rebanho/reproducao/ConfiguracaoPrevisaoParto";
-import { GestaoMensal } from "../pecuaria/rebanho/nutricao/GestaoMensal";
-import { ConfiguracoesBezerreiro } from "../pecuaria/rebanho/bezerreiro/ConfiguracoesBezerreiro";
-import { ConfiguracoesProducaoLeite } from "../pecuaria/rebanho/leite/ConfiguracoesProducaoLeite";
-import { ProgramacaoRetirada } from "../pecuaria/rebanho/leite/UIProgramacaoRetirada";
 import "../pecuaria/rebanho/leite/operacoes.css";
-import { ConfiguracaoAvisoSecagem } from "../pecuaria/rebanho/alertas/ConfiguracaoAvisoSecagem";
-import { RegrasAlertas } from "../pecuaria/rebanho/alertas/RegrasAlertas";
-import { ProgramacoesSanitariasConfig } from "../pecuaria/rebanho/sanidade/ProgramacoesSanitariasConfig";
 import { executarComGuardaNavegacao } from "../navegacaoGuardada";
-import { PaginaCadastroProtocolo } from "../pecuaria/rebanho/protocolos/PaginaCadastroProtocolo";
-import { CatalogoAvaliacaoConfig } from "../pecuaria/rebanho/reproducao/CatalogoAvaliacaoConfig";
-import { ConfiguracaoAlertasReprodutivos } from "../pecuaria/rebanho/reproducao/ConfiguracaoAlertasReprodutivos";
-import { ConfiguracaoReprodutiva } from "../pecuaria/rebanho/reproducao/ConfiguracaoReprodutiva";
 import { ConsultaPorSitio } from "../pecuaria/rebanho/reproducao/ConsultaPorSitio";
-import { Iatf } from "../pecuaria/rebanho/reproducao/Iatf";
-import { RegrasSanitarias } from "../pecuaria/rebanho/reproducao/RegrasSanitarias";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Beef, Dna, HeartPulse, Leaf, ChevronRight, Milk } from "lucide-react";
 import { LinkCadastro } from "./LinkCadastro";
-import { Cadastros, type AbaCadastroRebanho } from "../pecuaria/rebanho/telas/Cadastros";
-import { CadastrosSanitarios, type AbaCadastroSanitario } from "../pecuaria/rebanho/sanidade/CadastrosSanitarios";
+import type { AbaCadastroRebanho } from "../pecuaria/rebanho/telas/Cadastros";
+import type { AbaCadastroSanitario } from "../pecuaria/rebanho/sanidade/CadastrosSanitarios";
 import { BuscaLista } from "./BuscaLista";
 import { Empty } from "@/financeiro/financeiro-ui";
+import type { StatusConfiguracaoInicial } from "./configuracao-inicial/api";
+import { EIXO_DO_GRUPO } from "./configuracao-inicial/catalogo";
+import { EsqueletoPagina } from "./Esqueleto";
+
+// A lista de configurações não usa os formulários e tabelas das páginas internas.
+const ConfiguracaoPrevisaoParto = lazy(() => import("../pecuaria/rebanho/reproducao/ConfiguracaoPrevisaoParto").then(m => ({ default: m.ConfiguracaoPrevisaoParto })));
+const GestaoMensal = lazy(() => import("../pecuaria/rebanho/nutricao/GestaoMensal").then(m => ({ default: m.GestaoMensal })));
+const ConfiguracoesBezerreiro = lazy(() => import("../pecuaria/rebanho/bezerreiro/ConfiguracoesBezerreiro").then(m => ({ default: m.ConfiguracoesBezerreiro })));
+const ConfiguracoesProducaoLeite = lazy(() => import("../pecuaria/rebanho/leite/ConfiguracoesProducaoLeite").then(m => ({ default: m.ConfiguracoesProducaoLeite })));
+const ProgramacaoRetirada = lazy(() => import("../pecuaria/rebanho/leite/UIProgramacaoRetirada").then(m => ({ default: m.ProgramacaoRetirada })));
+const ConfiguracaoAvisoSecagem = lazy(() => import("../pecuaria/rebanho/alertas/ConfiguracaoAvisoSecagem").then(m => ({ default: m.ConfiguracaoAvisoSecagem })));
+const RegrasAlertas = lazy(() => import("../pecuaria/rebanho/alertas/RegrasAlertas").then(m => ({ default: m.RegrasAlertas })));
+const ProgramacoesSanitariasConfig = lazy(() => import("../pecuaria/rebanho/sanidade/ProgramacoesSanitariasConfig").then(m => ({ default: m.ProgramacoesSanitariasConfig })));
+const PaginaCadastroProtocolo = lazy(() => import("../pecuaria/rebanho/protocolos/PaginaCadastroProtocolo").then(m => ({ default: m.PaginaCadastroProtocolo })));
+const CatalogoAvaliacaoConfig = lazy(() => import("../pecuaria/rebanho/reproducao/CatalogoAvaliacaoConfig").then(m => ({ default: m.CatalogoAvaliacaoConfig })));
+const ConfiguracaoAlertasReprodutivos = lazy(() => import("../pecuaria/rebanho/reproducao/ConfiguracaoAlertasReprodutivos").then(m => ({ default: m.ConfiguracaoAlertasReprodutivos })));
+const ConfiguracaoReprodutiva = lazy(() => import("../pecuaria/rebanho/reproducao/ConfiguracaoReprodutiva").then(m => ({ default: m.ConfiguracaoReprodutiva })));
+const Iatf = lazy(() => import("../pecuaria/rebanho/reproducao/Iatf").then(m => ({ default: m.Iatf })));
+const RegrasSanitarias = lazy(() => import("../pecuaria/rebanho/reproducao/RegrasSanitarias").then(m => ({ default: m.RegrasSanitarias })));
+const Cadastros = lazy(() => import("../pecuaria/rebanho/telas/Cadastros").then(m => ({ default: m.Cadastros })));
+const CadastrosSanitarios = lazy(() => import("../pecuaria/rebanho/sanidade/CadastrosSanitarios").then(m => ({ default: m.CadastrosSanitarios })));
 
 
 const GRUPOS = [
@@ -37,7 +44,22 @@ const CONFIG_NUTRICAO = [
   { nome: "Modelo e prazo de fechamento", descricao: "Baixa diária, conferência mensal e exceções por lote.", href: "/configuracoes/pecuaria/nutricao/fechamento" },
   { nome: "Leite no bezerreiro", descricao: "Fases, ofertas diárias e referências do colostro.", href: "/configuracoes/pecuaria/producao/bezerreiro" },
 ] as const;
-export function ConfiguracoesPecuaria({ podeLancar, podeGerenciarAlertas = false, podeConfigurarSecagem = false }: { podeLancar: boolean; podeGerenciarAlertas?: boolean; podeConfigurarSecagem?: boolean }) {
+type Props = {
+  podeLancar: boolean;
+  podeGerenciarAlertas?: boolean;
+  podeConfigurarSecagem?: boolean;
+  statusInicial?: StatusConfiguracaoInicial | null;
+};
+
+export function ConfiguracoesPecuaria(props: Props) {
+  return (
+    <Suspense fallback={<EsqueletoPagina label="Carregando configuração da Pecuária" />}>
+      <ConteudoConfiguracoesPecuaria {...props} />
+    </Suspense>
+  );
+}
+
+function ConteudoConfiguracoesPecuaria({ podeLancar, podeGerenciarAlertas = false, podeConfigurarSecagem = false, statusInicial = null }: Props) {
  const [localizacao, setLocalizacao] = useState(() => window.location.pathname + window.location.search);
  const path = localizacao.split("?")[0];
  const [busca, setBusca] = useState("");
@@ -82,9 +104,14 @@ export function ConfiguracoesPecuaria({ podeLancar, podeGerenciarAlertas = false
  const corresponde = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").includes(termo);
  const grupos = GRUPOS.map(g => ({ ...g, itens: g.itens.filter(i => corresponde(`${g.nome} ${i.nome}${g.id === "reproducao" && i.id === "alertas" ? " aviso de secagem" : ""}`)) })).filter(g => g.itens.length);
  const nutricao = CONFIG_NUTRICAO.filter(c => corresponde(`Nutrição ${c.nome} ${c.descricao}`));
+ // Enquanto a configuração inicial está em andamento, cada grupo mostra se o eixo está concluído (#412).
+ const tagEixo = (grupo: string) => {
+   const eixo = statusInicial?.pendente ? statusInicial.eixos.find(e => e.id === EIXO_DO_GRUPO[grupo]) : undefined;
+   return eixo ? <span className={`ci-tag ${eixo.concluido ? "ok" : "pend"} ml-auto`}>{eixo.concluido ? "Concluído" : "Pendente"}</span> : null;
+ };
  return <><div className="pec-config-busca"><BuscaLista rotulo="Buscar configuração" placeholder="Buscar categoria, raça, protocolo…" valor={busca} onChange={setBusca} /></div><div className="pec-config-grid">
-  {grupos.map(({ icon: Icon, ...g }) => <section key={g.id} className="pec-config-grupo"><h2><span className="fin-section-icon"><Icon size={20} aria-hidden /></span>{g.nome}</h2>{g.itens.map(i => <LinkCadastro key={i.id} href={"href" in i && i.href ? i.href : "/configuracoes/pecuaria/"+g.id+"/"+i.id}><span>{i.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>)}
-  {nutricao.length > 0 && <section className="pec-config-grupo"><h2><span className="fin-section-icon"><Leaf size={20} aria-hidden /></span>Nutrição</h2>{nutricao.map(c => <LinkCadastro key={c.href} href={c.href}><span>{c.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>}
+  {grupos.map(({ icon: Icon, ...g }) => <section key={g.id} className="pec-config-grupo"><h2><span className="fin-section-icon"><Icon size={20} aria-hidden /></span>{g.nome}{tagEixo(g.id)}</h2>{g.itens.map(i => <LinkCadastro key={i.id} href={"href" in i && i.href ? i.href : "/configuracoes/pecuaria/"+g.id+"/"+i.id}><span>{i.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>)}
+  {nutricao.length > 0 && <section className="pec-config-grupo"><h2><span className="fin-section-icon"><Leaf size={20} aria-hidden /></span>Nutrição{tagEixo("nutricao")}</h2>{nutricao.map(c => <LinkCadastro key={c.href} href={c.href}><span>{c.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>}
   {!grupos.length && !nutricao.length && <Empty>Nenhuma configuração corresponde à busca.</Empty>}
  </div></>;
 }

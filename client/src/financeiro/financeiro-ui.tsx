@@ -5,7 +5,6 @@ import "./barra-consulta.css";
 import "./tabela-movel.css";
 import { useTelaPequena } from "./useTelaPequena";
 import { PaginacaoTerrano, type PaginacaoTerranoProps } from "@/components/PaginacaoTerrano";
-import { getHoje, getHojeISO } from "../lib/hoje";
 import { navegarPara } from "../router";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,21 +19,7 @@ type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
 import { ArrowDown, ArrowUp, Check, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export const brl = (valor: string | number | null | undefined) => valor == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(valor));
-export const dataBR = (valor: string) => new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(valor));
-export const hoje = getHojeISO;
-export const emDias = (dias: number) => { const d = getHoje(); d.setDate(d.getDate() + dias); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-export const mesAtual = () => getHojeISO().slice(0, 7);
-export const limitesMes = (mes: string) => { const [ano, numero] = mes.split("-").map(Number); return { inicio: `${mes}-01`, fim: new Date(Date.UTC(ano, numero, 0, 23, 59, 59)).toISOString() }; };
-
-export const TIPO_OPERACAO: Record<string, string> = {
-  COMPRA_ESTOQUE: "Compra para estoque", COMPRA_CONSUMO_DIRETO: "Compra para consumo direto", COMPRA_ANIMAIS: "Compra de animais",
-  SERVICO: "Serviço", VENDA: "Venda", APORTE: "Aporte", RETIRADA: "Retirada",
-  TRANSFERENCIA_FINANCEIRA: "Transferência", AJUSTE_ESTOQUE: "Ajuste de estoque",
-  TRANSFERENCIA_ESTOQUE: "Transferência de estoque", INVENTARIO_INICIAL: "Inventário inicial",
-  FOLHA_SALARIAL: "Folha salarial", PAGAMENTO_FOLHA_SALARIAL: "Pagamento de folha salarial",
-  BONIFICACAO: "Bonificação", DEVOLUCAO: "Devolução", PRODUCAO: "Produção própria",
-};
+export { brl, dataBR, hoje, emDias, mesAtual, limitesMes, TIPO_OPERACAO } from "./lib/formatacao";
 
 export const STATUS: Record<string, string> = {
   RASCUNHO: "Rascunho", CONFIRMADA: "Confirmada", CONFIRMADO: "Confirmado", CANCELADA: "Cancelada",
@@ -85,10 +70,26 @@ export function PageHeader({ titulo, descricao, acao, extra, contexto, children,
 // forwardRef (não ref-as-prop): um <Button> usado como `asChild` de um
 // PopoverTrigger/DialogTrigger do Radix precisa repassar a ref de verdade
 // para o <button> nativo, senão o Radix não consegue posicionar/focar nele.
-export const Button = forwardRef<HTMLButtonElement, { children: React.ReactNode; onClick?: () => void; type?: "button" | "submit"; disabled?: boolean; carregando?: boolean; danger?: boolean; secondary?: boolean; className?: string; /** id do form a submeter quando o botão vive fora dele (rodapé de painel) */ form?: string; /** associa o botão a uma mensagem de erro/ajuda (ex.: o alerta de confirmação) */ ariaDescribedby?: string; "aria-label"?: string } & Pick<React.AriaAttributes, "aria-pressed" | "aria-expanded">>(
-  ({ children, onClick, type = "button", disabled, carregando = false, danger, secondary, className = "", form, ariaDescribedby, "aria-pressed": pressionado, "aria-expanded": expandido, "aria-label": ariaLabel }, ref) => {
+type PropsBotao = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type"> & {
+  children: React.ReactNode;
+  type?: "button" | "submit";
+  onClick?: () => void;
+  carregando?: boolean;
+  danger?: boolean;
+  secondary?: boolean;
+  ariaDescribedby?: string;
+};
+
+export const Button = forwardRef<HTMLButtonElement, PropsBotao>(
+  ({ children, type = "button", disabled, carregando = false, danger, secondary, className = "", ariaDescribedby, ...props }, ref) => {
     const cor = secondary && !danger ? "border-border bg-card text-foreground hover:bg-muted hover:text-foreground" : "";
-    return <ShadcnButton aria-pressed={pressionado} aria-expanded={expandido} aria-label={ariaLabel} variant={danger ? "destructive" : secondary ? "outline" : "default"} ref={ref} type={type} form={form} onClick={onClick} disabled={disabled || carregando} aria-busy={carregando || undefined} aria-describedby={ariaDescribedby} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${cor} ${className}`}>{carregando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{children}</ShadcnButton>;
+    return <ShadcnButton {...props} ref={ref} variant={danger ? "destructive" : secondary ? "outline" : "default"}
+      type={type} disabled={disabled || carregando} aria-busy={carregando || props["aria-busy"]}
+      aria-describedby={ariaDescribedby ?? props["aria-describedby"]}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${cor} ${className}`}>
+      {carregando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+      {children}
+    </ShadcnButton>;
   },
 );
 Button.displayName = "Button";
@@ -222,6 +223,8 @@ export type ColunaTabela<T> = {
   /** célula com botões próprios: no cartão é renderizada FORA do botão que abre
    *  a linha (evita <button> dentro de <button>) */
   acoes?: boolean;
+  /** No cartão, mantém o rótulo e dá à célula toda a largura na linha seguinte. */
+  linhaInteira?: boolean;
   /** Celular: entra em texto corrido na linha abaixo do título, separado por "·", sem rótulo. */
   resumo?: boolean;
   /** Celular: aparece ao lado do título (ex.: selo de situação). */
@@ -343,6 +346,15 @@ function agrupar<T>(itens: T[], grupos?: Pick<GruposTabela<T>, "de">): { grupo: 
   return [...mapa].map(([grupo, lista]) => ({ grupo, itens: lista }));
 }
 
+// Desktop e celular precisam conservar exatamente a mesma ordem e os
+// mesmos agrupamentos. Evita calcular duas vezes os subgrupos de cada linha.
+function gruposDaConsulta<T>(itens: T[], grupos?: GruposTabela<T>) {
+  return agrupar(itens, grupos).map(grupo => ({
+    ...grupo,
+    subgrupos: grupos?.subgrupo ? agrupar(grupo.itens, grupos.subgrupo) : [],
+  }));
+}
+
 function useDetalhe<T>(chaveDe: (item: T) => React.Key, detalhe?: DetalheTabela<T>) {
   const [abertos, setAbertos] = useState<Set<React.Key>>(() => new Set());
   const aberto = (item: T) => detalhe?.aberto?.(item) ?? abertos.has(chaveDe(item));
@@ -363,7 +375,7 @@ function MensagemVazia({ vazio }: { vazio: React.ReactNode }) {
  *  ação ficam na linha do título e as demais viram pares rótulo e valor. As
  *  células podem ter botões e links, então a linha abre como a da tabela
  *  (clique e teclado no contêiner), sem um <button> em volta. */
-function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotuloLinha, rotulo, rodape, icone, iconeDe, grupos, detalhe, editavel, vazio }: {
+function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotuloLinha, rotulo, rodape, iconeDe, grupos, detalhe, editavel, vazio }: {
   colunas: ColunaTabela<T>[]; principal: ColunaTabela<T>; itens: T[]; chaveDe: (item: T) => React.Key; onAbrir?: (item: T) => void;
   podeAbrir?: (item: T) => boolean; classeLinha?: (item: T) => string; ancoraDe?: (item: T) => string; rotuloLinha?: (item: T) => string; rotulo: string;
   rodape?: Partial<Record<string, React.ReactNode>>; icone?: IconeItem; iconeDe?: (item: T) => IconeItem | undefined;
@@ -403,7 +415,7 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
     const aberto = comDetalhe && estadoDetalhe.aberto(item);
     const id = idDetalhe(rotulo, chaveDe(item));
     // Com muitos pares, a ação ao lado espremeria os campos: ela desce para uma linha própria.
-    const aoLado = comValor && botoes.length > 0 && pares.length <= 3;
+    const aoLado = comValor && botoes.length > 0 && pares.length <= 3 && !pares.some(({ c }) => c.linhaInteira);
     const blocoBotoes = botoes.length > 0 && <div className={`fin-lista-movel-acoes-linha ${comValor ? "fin-lista-movel-acoes-fim" : ""}`} data-linha-propria={(comValor && !aoLado) || undefined} {...isolar}>{botoes.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>;
     return <li key={chaveDe(item)} aria-label={rotuloLinha?.(item)} data-ancora={ancoraDe?.(item)} data-com-inicio={inicio.length > 0 || undefined} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
       {inicio.length > 0 && <div className="fin-lista-movel-inicio">{inicio.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>}
@@ -414,7 +426,7 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
         {linhaResumo.length > 0 && <p className="fin-lista-movel-resumo">{linhaResumo.map(({ c, conteudo }, i) => <Fragment key={c.chave}>{i > 0 && <span aria-hidden="true"> · </span>}<span>{conteudo}</span></Fragment>)}</p>}
         {pares.length > 0 && (editavel
           ? <div className="fin-lista-movel-formulario" {...isolar}>{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo-form">{c.titulo && <span className="fin-lista-movel-rotulo-form">{c.titulo}</span>}{conteudo}</div>)}</div>
-          : <dl className="fin-lista-movel-campos" data-ao-lado={aoLado || undefined}>{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo" data-sem-rotulo={!c.titulo || undefined}>{c.titulo && <dt>{c.titulo}</dt>}<dd>{conteudo}</dd></div>)}</dl>)}
+          : <dl className="fin-lista-movel-campos" data-ao-lado={aoLado || undefined}>{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo" data-linha-inteira={c.linhaInteira || undefined} data-sem-rotulo={!c.titulo || undefined}>{c.titulo && <dt>{c.titulo}</dt>}<dd>{conteudo}</dd></div>)}</dl>)}
         {comValor && blocoBotoes}
         {comDetalhe && !detalhe?.semAlternador && <button type="button" className="fin-lista-movel-alternar" aria-expanded={aberto} aria-controls={id} {...isolar} onClick={e => { e.stopPropagation(); estadoDetalhe.alternar(item); }}><ChevronRight size={16} aria-hidden className="fin-detalhe-seta" />{aberto ? "Ocultar detalhes" : detalhe?.rotulo?.(item) ?? "Ver detalhes"}</button>}
       </div>
@@ -424,9 +436,9 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
   if (itens.length === 0 && vazio != null) return <div className="fin-lista-movel-consulta fin-lista-movel-vazia"><MensagemVazia vazio={vazio} /></div>;
   return <div className="fin-lista-movel-consulta">
     {controles.length > 0 && <div className="fin-lista-movel-controles">{controles.map(c => <div key={c.chave}>{c.cabecalho}</div>)}</div>}
-    {agrupar(itens, grupos).map(({ grupo, itens: lista }) => <Fragment key={grupo ?? "lista"}>
+    {gruposDaConsulta(itens, grupos).map(({ grupo, itens: lista, subgrupos }) => <Fragment key={grupo ?? "lista"}>
       {grupo != null && grupos && <div className="fin-lista-movel-grupo"><strong>{grupos.titulo(grupo, lista)}</strong>{grupos.resumo && <span>{grupos.resumo(grupo, lista)}</span>}</div>}
-      {grupos?.subgrupo && agrupar(lista, grupos.subgrupo).length > 1 ? agrupar(lista, grupos.subgrupo).map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
+      {grupos?.subgrupo && subgrupos.length > 1 ? subgrupos.map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
         <div className="fin-lista-movel-subgrupo"><strong>{grupos.subgrupo!.titulo(sub!, subLista)}</strong>{grupos.subgrupo!.resumo && <span>{grupos.subgrupo!.resumo(sub!, subLista)}</span>}</div>
         <ul className="fin-lista-movel" aria-label={`${grupo != null ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo} · ${sub}`}>{subLista.map(linha)}</ul>
       </Fragment>)
@@ -520,6 +532,8 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
   const consultaRef = useRef<HTMLDivElement>(null);
   const tabelaRef = useRef<HTMLDivElement>(null);
   const barraRef = useRef<HTMLDivElement>(null);
+  const telaPequena = useTelaPequena(639);
+  const listaMovel = telaPequena && !documento && movel !== false;
   const [temRolagem, setTemRolagem] = useState(false);
   const estadoDetalhe = useDetalhe(chaveDe, detalhe);
   // Largura real da tabela renderizada — colunas com conteúdo longo podem
@@ -542,8 +556,10 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
     const observador = new ResizeObserver(atualizar);
     observador.observe(consulta);
     observador.observe(tabela);
+    const conteudo = tabela.querySelector("table");
+    if (conteudo) observador.observe(conteudo);
     return () => observador.disconnect();
-  }, [barraRolagemSuperior, larguraMinima, itens.length]);
+  }, [barraRolagemSuperior, larguraMinima, itens.length, listaMovel]);
   const sincronizarRolagem = (origem: "tabela" | "barra") => {
     const tabela = tabelaRef.current;
     const barra = barraRef.current;
@@ -557,9 +573,8 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
     else if (e.key === "ArrowLeft") { e.currentTarget.scrollLeft -= 96; e.preventDefault(); }
   };
   const tabelaRolavel = temRolagem;
-  const telaPequena = useTelaPequena(639);
   if (telaPequena && !documento && movel && !grupos && !detalhe && !editavel && !rodape) return itens.length === 0 && vazio != null ? <div className="fin-lista-movel-consulta fin-lista-movel-vazia"><MensagemVazia vazio={vazio} /></div> : <ListaMovel itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotuloLinha={rotuloLinha} rotulo={rotulo} movel={movel} />;
-  if (telaPequena && !documento && movel !== false) return <ListaMovelColunas colunas={colunas} principal={principal} itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotuloLinha={rotuloLinha} rotulo={rotulo} rodape={rodape} icone={icone} iconeDe={iconeDe} grupos={grupos} detalhe={detalhe} editavel={editavel} vazio={vazio} />;
+  if (listaMovel) return <ListaMovelColunas colunas={colunas} principal={principal} itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotuloLinha={rotuloLinha} rotulo={rotulo} rodape={rodape} icone={icone} iconeDe={iconeDe} grupos={grupos} detalhe={detalhe} editavel={editavel} vazio={vazio} />;
   const abreLinha = (item: T) => !documento && !!onAbrir && (podeAbrir?.(item) ?? true);
   const densa = compacta || documento;
   const celulaPrincipal = (item: T, coluna: ColunaTabela<T>) => {
@@ -587,7 +602,7 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
     {aberto && <TableRow className="fin-detalhe-painel-linha"><TableCell id={idDetalhe(rotulo, chaveDe(item))} colSpan={colunas.length} className="fin-detalhe-painel whitespace-normal">{painel}</TableCell></TableRow>}
     </Fragment>;
   });
-  const grupoLista = agrupar(itens, grupos);
+  const grupoLista = gruposDaConsulta(itens, grupos);
   return <div ref={consultaRef} className={`fin-consulta-responsiva ${documento ? "fin-documento" : ""}`} data-fin-editavel={editavel || undefined}>
     {documento && titulo && <div className="fin-documento-titulo">{titulo}</div>}
     {/* A largura disponível determina se todas as colunas cabem. */}
@@ -613,9 +628,9 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
         </TableHeader>
         {itens.length === 0 && vazio != null
           ? <TableBody><TableRow className="fin-tabela-vazia"><TableCell colSpan={colunas.length} className="whitespace-normal p-0"><MensagemVazia vazio={vazio} /></TableCell></TableRow></TableBody>
-          : grupoLista.map(({ grupo, itens: lista }) => <TableBody key={grupo ?? "linhas"} className="divide-y divide-border" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : undefined}>
+          : grupoLista.map(({ grupo, itens: lista, subgrupos }) => <TableBody key={grupo ?? "linhas"} className="divide-y divide-border" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : undefined}>
             {grupo != null && grupos && <TableRow className="fin-grupo-linha"><TableCell colSpan={colunas.length} className="fin-grupo-titulo whitespace-normal"><strong>{grupos.titulo(grupo, lista)}</strong>{grupos.resumo && <span>{grupos.resumo(grupo, lista)}</span>}</TableCell></TableRow>}
-            {grupos?.subgrupo && agrupar(lista, grupos.subgrupo).length > 1 ? agrupar(lista, grupos.subgrupo).map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
+            {grupos?.subgrupo && subgrupos.length > 1 ? subgrupos.map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
               <TableRow className="fin-subgrupo-linha"><TableCell colSpan={colunas.length} className="fin-subgrupo-titulo whitespace-normal"><strong>{grupos.subgrupo!.titulo(sub!, subLista)}</strong>{grupos.subgrupo!.resumo && <span>{grupos.subgrupo!.resumo(sub!, subLista)}</span>}</TableCell></TableRow>
               {linhas(subLista)}
             </Fragment>) : linhas(lista)}

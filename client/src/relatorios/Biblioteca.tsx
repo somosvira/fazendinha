@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Bell,
   Stethoscope,
@@ -32,10 +32,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 import { podeAcessarTab } from "@/navegacaoAuth";
 import type { UsuarioSessao } from "@/lib/auth";
 import { navegarPara } from "@/router";
-import { norm, titulo, definicaoModelo, type Item } from "./dados";
+import { norm, titulo, definicaoModelo, horarioFazenda, type Item } from "./dados";
 import type { Catalogo } from "./dados";
 const icones: Record<number, LucideIcon> = {
   1004: Tags,
@@ -123,9 +124,14 @@ export function Biblioteca({
   oculta: boolean;
 }) {
   const [busca, B] = useState(""),
-    [eixo, E] = useState(""),
+    [eixoEscolhido, E] = useState(""),
     [listaSimples, L] = useState(false),
     [recolhidos, R] = useState<string[]>([]);
+  const selecionada = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // Ao retornar do editor a faixa é recriada com a rolagem no início.
+    selecionada.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, [aba, oculta]);
   if (oculta) return null;
   function variacoesDe(i: Item): Item[] {
     const modelo = i.modelo;
@@ -149,6 +155,7 @@ export function Biblioteca({
   const faltaFavorito = aba === 2 && favoritos.some((chave) => !candidatos.some((item) => item.chave === chave));
   const temMais = aba === 4 ? c.proxima : (aba === 1 || aba === 3 || faltaFavorito) && c.proximosModelos;
   const eixos = [...new Set(itens.map((x) => x.eixo))];
+  const eixo = eixos.includes(eixoEscolhido) ? eixoEscolhido : "";
   const termos = norm(busca).split(/\s+/).filter(Boolean);
   function corresponde(i: Item) {
     const indice = norm(
@@ -175,7 +182,7 @@ export function Biblioteca({
       })
     : itens;
   const grupos = eixos.filter(
-    (a) => (!eixo || !eixos.includes(eixo) || eixo === a) && filtrados.some((i) => i.eixo === a),
+    (a) => (!eixo || eixo === a) && filtrados.some((i) => i.eixo === a),
   );
   const selecionar = (i: number) => {
     B("");
@@ -195,7 +202,7 @@ export function Biblioteca({
         {abas.map((a, i) => {
           const Icone = imagens[i];
           return (
-            <button key={a} aria-pressed={aba === i} onClick={() => selecionar(i)}>
+            <button key={a} ref={aba === i ? selecionada : undefined} aria-pressed={aba === i} onClick={() => selecionar(i)}>
               <Icone />
               {a}
               {i === 0 && <span>{c.modelos.length}</span>}
@@ -207,12 +214,12 @@ export function Biblioteca({
         <Busca valor={busca} alterar={B} rotulo="Buscar modelo ou campo" />
         <div className="cr-eixo">
           <ListFilter />
-          <select aria-label="Filtrar por eixo" value={eixo} onChange={(e) => E(e.target.value)}>
+          <SelectCampo aria-label="Filtrar por eixo" value={eixo} onValueChange={E} pesquisavel={false}>
             <option value="">Todos os eixos</option>
             {eixos.map((a) => (
-              <option key={a}>{a}</option>
+              <option key={a} value={a}>{a}</option>
             ))}
-          </select>
+          </SelectCampo>
         </div>
         <div className="cr-alternar">
           <button aria-pressed={!listaSimples} aria-label="Ver em grade" onClick={() => L(false)}>
@@ -297,7 +304,7 @@ export function Biblioteca({
                           )}
                           <small>
                             {m.emissao
-                              ? new Date(m.emissao.criadoEm).toLocaleString("pt-BR")
+                              ? horarioFazenda.format(new Date(m.emissao.criadoEm))
                               : m.def.descricao ||
                                 m.def.secoes.reduce((n, s) => n + s.colunas.length, 0) + " colunas"}
                           </small>

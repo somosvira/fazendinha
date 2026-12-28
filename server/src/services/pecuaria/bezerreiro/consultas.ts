@@ -59,7 +59,11 @@ export async function consultarCustosBezerreiro(propriedadeId:number,q:ConsultaB
  const grupos=ofertas.flatMap(o=>o.grupos),valores=await valoresMovimentosLeiteTx(tx,grupos.flatMap(g=>g.itemConsumo?.FornecimentoNutricionalLeite?.movimentos.map(m=>m.movimentoId)??[]));
  for(const g of grupos){const f=g.itemConsumo?.FornecimentoNutricionalLeite;if(!f)continue;const custos=f.movimentos.map(m=>valores.get(m.movimentoId)?.valorTotal??null),total=custos.length&&custos.every(v=>v!=null)?custos.reduce((n,v)=>n.plus(v!),D(0)):null,pesos=f.parcelas.map(p=>({id:p.animalId,peso:p.quantidadeLitros})),atribuidos=total==null?[]:distribuirQuantidade(total,pesos,2),ref=f.referencias[0],refs=ref?distribuirQuantidade(ref.valorTotal,pesos,2):[];for(const p of f.parcelas){const a=dados.get(p.animalId);if(!a)continue;a.litros=a.litros.plus(p.quantidadeLitros);if(total==null)a.pendencias++;else a.custo=a.custo.plus(atribuidos.find(x=>x.id===p.animalId)?.quantidade??0);if(ref)a.referencia=a.referencia.plus(refs.find(x=>x.id===p.animalId)?.quantidade??0);else a.pendenciasR07++;}}
  const colostros=await consultarCustosColostroTx(tx,propriedadeId,{de:q.de,ate:q.ate,animalIds:ids});for(const c of colostros){const a=dados.get(c.animalId);if(!a||!ps.some(p=>p.animalId===c.animalId&&textoDia(p.desde)<=c.data&&(!p.ate||textoDia(p.ate)>c.data)))continue;if(c.valorTotal==null)a.pendencias++;else a.custo=a.custo.plus(c.valorTotal);}
- const fontes=ids.length?await carregarFontesCustoTx(tx,propriedadeId,{animalIds:ids}):[];
+ const fontes = ids.length ? await carregarFontesCustoTx(tx, propriedadeId, {
+   animalIds: ids, incluirDiariasDoGrupo: true,
+   // Um fechamento pode acabar depois da consulta e ainda cobrir dias da permanência.
+   ...(q.de && q.ate ? { periodoFatos: { inicio: q.de, fim: q.ate }, fechamentosSobrepostos: true } : {}),
+ }) : [];
  const recorte=await recortarFontesCustosBezerreiroTx(tx,propriedadeId,fontes,ps,q),aplicaveis=recorte.fontes;
  // SANIDADE prevalece; cada ingrediente conserva a chave do componente no consolidador comum.
  const sanitarias=aplicaveis.filter(f=>f.classificacao?.finalidade==='SANIDADE');const outrosAlimentos=aplicaveis.filter(f=>f.tipo==='NUTRICAO'&&f.classificacao?.finalidade!=='SANIDADE');

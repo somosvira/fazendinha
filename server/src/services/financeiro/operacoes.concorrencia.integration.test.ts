@@ -4,10 +4,10 @@ import crypto from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "../../db.js";
 import { listarContas } from "./contas.js";
-import { estornarOperacao, estornarTransacao, criarOperacao, liquidarCompromisso } from "./operacoes.js";
+import { estornarOperacao, estornarTransacao, criarOperacao, liquidarCompromisso, transferir } from "./operacoes.js";
 import { FinanceiroError } from "./regras.js";
 import { operacaoSchema } from "./schemas.js";
-import { estornarMovimentoTx, listarSaldos } from "../estoque/estoque.js";
+import { estornarMovimentoTx, listarSaldos, ajustarContagem } from "../estoque/estoque.js";
 import { hojeFazendaDate } from "../pecuaria/rebanho/regras";
 
 const describeComBanco = process.env.FINANCE_DB_INTEGRATION === "1" ? describe : describe.skip;
@@ -80,6 +80,30 @@ afterAll(async () => {
 });
 
 describeComBanco("operações financeiras concorrentes com PostgreSQL", () => {
+  it("dois envios simultâneos da transferência geram um par de movimentos", async () => {
+    const f = await fixture();
+    const destino = await prisma.contaFinanceira.create({ data: {
+      nome: `Destino ${crypto.randomUUID()}`, tipo: "BANCO", propriedadeId: f.propriedadeId, saldoAbertura: 0, dataSaldoAbertura: hojeFazendaDate(),
+    } });
+    const dados = { chave: crypto.randomUUID(), contaOrigemId: f.contaId, contaDestinoId: destino.id, propriedadeId: f.propriedadeId, valor: 1000, data: hojeFazendaDate() };
+    const [a, b] = await Promise.all([transferir(dados), transferir(dados)]);
+    expect(a.id).toBe(b.id);
+    expect(await prisma.operacao.count({ where: { propriedadeId: f.propriedadeId, tipo: "TRANSFERENCIA_FINANCEIRA" } })).toBe(1);
+    expect(await prisma.movimentoConta.count({ where: { transacao: { propriedadeId: f.propriedadeId } } })).toBe(2);
+    await expect(transferir({ ...dados, propriedadeId: f.outraPropriedadeId })).rejects.toMatchObject({ code: "CONFLITO" });
+  });
+
+  it("dois envios simultâneos do ajuste gravam uma única diferença e o mesmo custo", async () => {
+    const f = await fixture();
+    await criarOperacao(entrada(f, "SEM_EFEITO_FINANCEIRO"));
+    const dados = { chave: crypto.randomUUID(), produtoId: f.produtoId, saldoEsperado: 10, diferenca: 1, propriedadeId: f.propriedadeId, observacao: "Conferência concorrente" };
+    const [a, b] = await Promise.all([ajustarContagem(dados), ajustarContagem(dados)]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ saldoAnterior: 10, quantidadeContada: 11, custoUnitario: 10, valorTotal: 10 });
+    expect(await prisma.movimentoEstoque.count({ where: { produtoId: f.produtoId, tipo: "AJUSTE" } })).toBe(1);
+    await expect(ajustarContagem({ ...dados, propriedadeId: f.outraPropriedadeId })).rejects.toMatchObject({ code: "CONFLITO" });
+  });
+
   it("exige nova ciência após movimento concorrente e preserva o reenvio idempotente", async () => {
     const f = await fixture();
     const dados = { ...entrada(f, "A_VISTA"), chave: crypto.randomUUID() };

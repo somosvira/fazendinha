@@ -16,6 +16,15 @@ it('reabre snapshot sem recalcular e carrega o período salvo nos filtros',async
 it('datas editadas mantêm o resultado até aplicar explicitamente',async()=>{render(<RelatorioPartos propriedadeId={7} podeLancar={false}/>);await screen.findAllByText('Nenhum parto válido neste período.');await abrirFiltros();const antes=vi.mocked(reqV4).mock.calls.length;fireEvent.change(screen.getByLabelText('Início (inclusive)'),{target:{value:'2026-08-01'}});expect(reqV4).toHaveBeenCalledTimes(antes)});
 it('retry de emissão preservada repete o ID sem consultar fatos vivos',async()=>{let falhou=false;vi.mocked(reqV4).mockImplementation(async path=>{if(path.includes('/partos?'))return snapshot;if(path.includes('/emissoes/antiga')){if(!falhou){falhou=true;throw Error('Falha na abertura')}return{id:'antiga',snapshot}}return[{id:'antiga',criadoEm:'2026-01-02T12:00:00Z'}]});render(<RelatorioPartos propriedadeId={7} podeLancar={false}/>);await screen.findAllByText('Nenhum parto válido neste período.');await acionarMenuRelatorio('Emissões anteriores');fireEvent.click(await screen.findByRole('button',{name:/Emitido em 02\/01\/2026/}));await screen.findByRole('alert');const antes=vi.mocked(reqV4).mock.calls.length;fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));await screen.findByText('Emissão preservada');expect(vi.mocked(reqV4).mock.calls.slice(antes)).toEqual([['/reproducao/relatorios/emissoes/antiga?propriedadeId=7',undefined,'GET',7]])});
 
+it('autoriza impressão e CSV sem exigir permissão para lançar',async()=>{
+  render(<RelatorioPartos propriedadeId={7} podeLancar={false} podeExportar/>);
+  await screen.findAllByText('Nenhum parto válido neste período.');
+  expect(screen.getByRole('button',{name:'Imprimir ficha'})).toHaveProperty('disabled', false);
+  fireEvent.keyDown(screen.getByRole('button',{name:'Exportar e gerenciar relatório'}),{key:'ArrowDown'});
+  expect(await screen.findByRole('menuitem',{name:'Exportar CSV'})).toBeTruthy();
+  expect(screen.queryByRole('menuitem',{name:'Preservar emissão'})).toBeNull();
+});
+
 it("ordena a consulta visual inteira sem reordenar o snapshot emitido", () => {
   const p: PartoRelatorio = { id: "p", versao: 1, matriz: { id: "a", brinco: "001", nome: null }, data: "2026-09-01", ocorridoEm: null, horarioEstimado: false, desfecho: "NASCIMENTO", tipo: "NORMAL", induzido: null, dificuldade: null, assistenciaDescricao: null, retencaoPlacenta: null, responsavel: null, observacao: null, lancador: null, criadoEm: "2026-09-01", ocorrenciasRetencaoPlacenta: [], pesosMatriz: [], escoresMatriz: [], crias: [] };
   const partos = Array.from({ length: 9 }, (_, i) => ({ ...p, id: `p${i}`, data: `2026-09-0${i + 1}`, matriz: { ...p.matriz, brinco: `Vaca ${i + 1}` } }));
@@ -27,13 +36,4 @@ it("ordena a consulta visual inteira sem reordenar o snapshot emitido", () => {
   expect(tabela.getAllByRole("row")[1].textContent).toContain("Vaca 1");
   expect(tabela.getByRole("columnheader", { name: "Matriz" }).getAttribute("aria-sort")).toBe("ascending");
   expect(partos.map(p => p.id)).toEqual(ids);
-});
-
-it('autoriza impressão e CSV sem exigir permissão para lançar',async()=>{
-  render(<RelatorioPartos propriedadeId={7} podeLancar={false} podeExportar/>);
-  await screen.findAllByText('Nenhum parto válido neste período.');
-  expect(screen.getByRole('button',{name:'Imprimir ficha'})).toHaveProperty('disabled', false);
-  fireEvent.keyDown(screen.getByRole('button',{name:'Exportar e gerenciar relatório'}),{key:'ArrowDown'});
-  expect(await screen.findByRole('menuitem',{name:'Exportar CSV'})).toBeTruthy();
-  expect(screen.queryByRole('menuitem',{name:'Preservar emissão'})).toBeNull();
 });

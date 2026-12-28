@@ -87,3 +87,46 @@ it("duas configurações alteradas exigem a confirmação de ambas antes de sair
   expect(within(aptidao).getByLabelText("PEV após primeiro parto (dias)")).toHaveProperty("value","42");
   expect(within(acompanhamento).getByText("Reconfirmação 1")).toBeTruthy();
 });
+
+it("não mostra uma política antiga quando o sítio muda durante a leitura", async () => {
+  let concluir!: (valor: PoliticaElegibilidade[]) => void;
+  vi.mocked(listarPoliticas).mockReturnValueOnce(new Promise(resolve => { concluir = resolve; }));
+  const { rerender } = render(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar />);
+  rerender(<ConfiguracaoReprodutiva propriedadeId={8} podeLancar />);
+  const campo = await screen.findByLabelText("PEV após primeiro parto (dias)");
+  await act(async () => concluir([{ ...politica, parametros: { ...politica.parametros, pevPrimiparasDias: 50 } }]));
+  expect(campo).toHaveProperty("value", "0");
+  expect(campo.isConnected).toBe(true);
+});
+
+it("uma gravação anterior não bloqueia nem substitui o formulário ao voltar ao sítio", async () => {
+  let concluir!: (valor: PoliticaElegibilidade) => void;
+  vi.mocked(criarPolitica).mockReturnValueOnce(new Promise(resolve => { concluir = resolve; }));
+  const { rerender } = render(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar />);
+  const salvar = await screen.findByRole("button", { name: "Salvar alterações" });
+  fireEvent.submit((salvar as HTMLButtonElement).form!);
+  rerender(<ConfiguracaoReprodutiva propriedadeId={8} podeLancar />);
+  await screen.findByLabelText("PEV após primeiro parto (dias)");
+  rerender(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar />);
+  const campo = await screen.findByLabelText("PEV após primeiro parto (dias)");
+  expect(campo.matches(":disabled")).toBe(false);
+  fireEvent.change(campo, { target: { value: "41" } });
+  await act(async () => concluir(politica));
+  expect(screen.getByLabelText("PEV após primeiro parto (dias)")).toHaveProperty("value", "41");
+  expect(screen.queryByText(/Alterações salvas/)).toBeNull();
+});
+
+it("preserva a política que o servidor confirmou mesmo se a atualização do histórico falhar", async () => {
+  const gravada = { ...politica, id: "p2", versao: 2, vigenteDesde: "2020-01-02",
+    parametros: { ...politica.parametros, pevPrimiparasDias: 42 } };
+  vi.mocked(criarPolitica).mockResolvedValueOnce(gravada);
+  vi.mocked(listarPoliticas).mockResolvedValueOnce([politica]).mockRejectedValueOnce(new Error("Sem rede"));
+  render(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar />);
+  const salvar = await screen.findByRole("button", { name: "Salvar alterações" });
+  fireEvent.change(screen.getByLabelText("PEV após primeiro parto (dias)"), { target: { value: "42" } });
+  fireEvent.submit((salvar as HTMLButtonElement).form!);
+  await screen.findByText(/Alterações salvas.*histórico/i);
+  expect(criarPolitica).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText("PEV após primeiro parto (dias)")).toHaveProperty("value", "42");
+  expect(screen.queryByText("Sem rede")).toBeNull();
+});

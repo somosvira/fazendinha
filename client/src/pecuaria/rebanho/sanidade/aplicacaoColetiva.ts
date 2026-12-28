@@ -153,6 +153,20 @@ export function editarAplicacoes(atuais: AjustesAplicacao, edicoes: EdicaoManejo
         delete a.tipoId;
         delete a.origem;
       }
+    } else if (campo === "dose" || campo === "unidade") {
+      produtoEditado.add(id);
+      if (campo === "dose") doseEditada.add(id);
+      // Na colagem o par pode vir em qualquer ordem. Trocar só a unidade exige redigitar a dose.
+      const unidade = campo === "unidade" ? novo : anterior.unidade;
+      const dose = campo === "dose" ? novo :
+        unidade !== anterior.unidade && !doseEditada.has(id) ? "" : anterior.dose;
+      if (a.medicamento === undefined && dose === comum.dose && unidade === comum.unidade) {
+        delete a.dose;
+        delete a.unidade;
+      } else {
+        a.dose = dose;
+        a.unidade = unidade;
+      }
     } else {
       if (vinculados.some(c => c === campo)) produtoEditado.add(id);
       if ((campo === "data" || campo === "hora" || campo === "partidaId") && anterior[campo] !== novo) {
@@ -173,7 +187,6 @@ export function editarAplicacoes(atuais: AjustesAplicacao, edicoes: EdicaoManejo
       }
       const chave = campo as keyof ValoresAplicacao;
       const especifico = (a.medicamento !== undefined && vinculados.some(c => c === chave)) ||
-        (campo === "dose" && a.unidade !== undefined && a.unidade !== comum.unidade) ||
         (a.origem !== undefined && (campo === "servicoId" || campo === "justificativa")) ||
         (campo === "externo" && a.responsavel !== undefined) ||
         (campo === "tipoId" && a.medicamento !== undefined) ||
@@ -182,16 +195,23 @@ export function editarAplicacoes(atuais: AjustesAplicacao, edicoes: EdicaoManejo
         ((campo === "carne" || campo === "motivoCarne") && a.estadoCarne !== undefined);
       if (!especifico && novo === comum[chave]) delete a[chave];
       else Object.assign(a, { [chave]: novo });
-      // A exceção também conserva o significado do valor, mesmo se o cabeçalho mudar.
-      if (campo === "dose") {
-        doseEditada.add(id);
-        if (a.dose !== undefined) a.unidade = anterior.unidade;
+      // O prazo e o estado devem voltar a herdar o cabeçalho juntos, inclusive no prazo zero.
+      if (campo === "leite" || campo === "estadoLeite") {
+        const estado = a.estadoLeite ?? comum.estadoLeite;
+        if (a.medicamento === undefined && estado === comum.estadoLeite && (a.leite ?? comum.leite) === comum.leite) {
+          delete a.estadoLeite;
+          delete a.leite;
+        } else a.estadoLeite = estado;
       }
-      if (campo === "unidade" && novo !== anterior.unidade && !doseEditada.has(id)) {
-        a.dose = "";
+      if (campo === "carne" || campo === "motivoCarne" || campo === "estadoCarne") {
+        const estado = a.estadoCarne ?? comum.estadoCarne;
+        const detalhe = estado === "NAO_APLICAVEL" ? "motivoCarne" : "carne";
+        if (a.medicamento === undefined && estado === comum.estadoCarne && (a[detalhe] ?? comum[detalhe]) === comum[detalhe]) {
+          delete a.estadoCarne;
+          delete a.carne;
+          delete a.motivoCarne;
+        } else a.estadoCarne = estado;
       }
-      if (campo === "leite" && a.leite !== undefined) a.estadoLeite = anterior.estadoLeite;
-      if ((campo === "carne" && a.carne !== undefined) || (campo === "motivoCarne" && a.motivoCarne !== undefined)) a.estadoCarne = anterior.estadoCarne;
       if (campo === "externo" && a.externo !== undefined) a.responsavel = anterior.responsavel;
     }
     if (campo === "medicamento") produtoEditado.add(id);

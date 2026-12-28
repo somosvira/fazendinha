@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "./App";
+import { definirModoAppParaTeste } from "./lib/modoApp";
 
 beforeEach(() => {
   localStorage.clear();
@@ -118,4 +119,93 @@ describe("App — gate de autenticação", () => {
     await waitFor(() => expect(location.pathname).toBe("/reset-password/token-fixture"));
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/reset-password/token-fixture");
   });
+});
+
+const proprietaria = { id: 712, nome: 'Ana Souza', papel: 'proprietario', email: 'teste@example.invalid', status: 'ATIVO', abas: ['dashboard', 'gastos', 'lancar', 'caixinha', 'cadastros', 'relatorio'], areas: ['financeiro', 'pecuaria'], flags: ['verValores', 'verSalarios', 'lancar', 'exportar', 'gerenciarAcessos'], dono: true };
+it.each([
+  ["", "2", "Retiro"],
+  ["&propriedadeId=1", "1", "Sede"],
+])("alinha o seletor e as consultas após entrar em estoque %s", async (query, esperado, nome) => {
+  const usuario = proprietaria;
+  history.replaceState(null, '', '/estoque?conferir=1' + query);
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  localStorage.setItem("terrano:sitio-ativo:712", "2");
+  const lista: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    const cab = new Headers(init?.headers).get('X-Propriedade-Id');
+    const p = String(url).split('?')[0];
+    if (p === '/api/estoque/saldos')
+      lista.push(String(cab));
+    const r: Record<string, unknown> = { '/api/auth/login': { usuario, token: 'teste' },
+      '/api/auth/me': { usuario },
+      '/api/propriedades': [{ id: 1, nome: 'Sede', ativo: true, principal: true }, { id: 2, nome: 'Retiro', ativo: true, principal: false }],
+      '/api/financeiro/configuracao-gastos/cobertura': { modosPorPropriedade: { 1: 'CONTAS', 2: 'CONTAS' } },
+      '/api/estoque/configuracao': { modo: 'POR_SITIO', versao: '1', impedimentos: [] },
+      '/api/estoque/saldos': [],
+      '/api/estoque/movimentos': { itens: [], total: 0 } };
+    return Response.json(p.endsWith('/rascunho') ? null : r[p] ?? []);
+  }));
+  render(<App />);
+  await waitFor(() => expect(location.pathname).toBe('/signin'));
+  fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: usuario.email } });
+  fireEvent.change(screen.getByLabelText("Senha", { exact: true }), { target: { value: 'simulacao' } });
+  fireEvent.click(screen.getByRole("button", { name: 'Entrar' }));
+  await waitFor(() => expect(lista.length).toBeGreaterThan(0), { timeout: 18000 });
+  const topo = await screen.findByRole('button', { name: /Sítio ativo:/ });
+  expect(topo.getAttribute("aria-label")).toContain(nome);
+  expect(new Set(lista)).toEqual(new Set([esperado]));
+  expect(sessionStorage.getItem("terrano:configuracao-inicial:verificada:712")).toBe("1");
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === "/api/configuracao-inicial")).toBe(false);
+}, 30000);
+
+it("sai localmente mesmo com a rede lenta e mantém a revogação durante a recarga", async () => {
+  localStorage.setItem("rionovo:auth-token", "anterior");
+  localStorage.setItem("rionovo:usuario", JSON.stringify(proprietaria));
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  history.replaceState(null, "", "/estoque");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  render(<App />);
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Menu da conta" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sair" }));
+  await screen.findByRole("heading", { name: "Entrar" });
+  expect(document.getElementById("main-content")).toBeNull();
+  expect(localStorage.getItem("rionovo:auth-token")).toBeNull();
+  expect(localStorage.getItem("rionovo:usuario")).toBeNull();
+  expect(fetch).toHaveBeenCalledWith("/api/auth/logout", expect.objectContaining({
+    method: "POST", keepalive: true, headers: expect.objectContaining({ authorization: "Bearer anterior" }),
+  }));
+});
+
+it("fecha a tela antiga quando outra aba muda a conta, sem revogar a nova sessão", async () => {
+  localStorage.setItem("rionovo:auth-token", "anterior");
+  localStorage.setItem("rionovo:usuario", JSON.stringify(proprietaria));
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  history.replaceState(null, "", "/estoque");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  render(<App />);
+  expect(document.getElementById("main-content")).toBeTruthy();
+  localStorage.setItem("rionovo:auth-token", "nova");
+  fireEvent(window, new StorageEvent("storage", { key: "rionovo:auth-token" }));
+  await screen.findByRole("heading", { name: "Entrar" });
+  expect(document.getElementById("main-content")).toBeNull();
+  expect(localStorage.getItem("rionovo:auth-token")).toBe("nova");
+});
+
+it("mantém o aviso de acesso sem repetir a navegação no app com perfil exclusivo de Leilões", async () => {
+  const usuario = { ...proprietaria, dono: false, papel: "personalizado", areas: ["leiloes"], flags: [], abas: [] };
+  localStorage.setItem("rionovo:auth-token", "teste");
+  localStorage.setItem("rionovo:usuario", JSON.stringify(usuario));
+  sessionStorage.setItem("terrano:intro:seen", "1");
+  history.replaceState(null, "", "/avisos");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  definirModoAppParaTeste(true);
+  try {
+    render(<App />);
+    expect(await screen.findByText("Ana não tem acesso a esta área")).toBeTruthy();
+    expect(location.pathname).toBe("/avisos");
+    expect(screen.queryByRole("button", { name: "Estoque" })).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/api/avisos"))).toBe(false);
+  } finally {
+    definirModoAppParaTeste(null);
+  }
 });

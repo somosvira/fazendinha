@@ -303,7 +303,6 @@ async function carregarProducao({
   gravar,
   animalId,
   ate,
-  factual,
   sitio,
   data,
   propriedadeId,
@@ -473,15 +472,10 @@ async function carregarProducao({
 }
 
 async function carregarExames({
-  ids,
   quer,
   gravar,
-  animalId,
-  ate,
   factual,
   sitio,
-  data,
-  propriedadeId,
 }: ConsultaFatos) {
   if (quer("scc", "fat", "protein", "exam", "examDate", "score")) {
     const exames = await prisma.exameAnimal.findMany({
@@ -545,7 +539,6 @@ async function carregarSanidade({
   gravar,
   animalId,
   ate,
-  factual,
   sitio,
   data,
   propriedadeId,
@@ -640,7 +633,6 @@ async function carregarSanidade({
 }
 
 async function carregarManejo({
-  ids,
   quer,
   gravar,
   animalId,
@@ -726,12 +718,7 @@ async function carregarGenealogia({
   ids,
   quer,
   gravar,
-  animalId,
   ate,
-  factual,
-  sitio,
-  data,
-  propriedadeId,
 }: ConsultaFatos) {
   if (quer("mother", "father", "donor", "recipient")) {
     const interna = { select: { brinco: true, nome: true } } as const,

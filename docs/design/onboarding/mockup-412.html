@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuração inicial · #412</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --papel:#f7f8fa; --folha:#fff; --tinta:#203c39; --tinta-2:#526863; --linha:#dfe7e5; --linha-forte:#7a928d;
+  --pasto:#006f68; --pasto-escuro:#005d57; --pasto-claro:#e0efec; --ouro:#009c91;
+  --atencao:#775930; --atencao-claro:#f6f0e5; --atencao-linha:#e6d3ad;
+  --info:#245e87; --info-claro:#e4efff; --sidebar:#dce8e5; --sage:#edf5f4;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Public Sans","Helvetica Neue",Arial,sans-serif;color:var(--tinta);background:var(--papel);font-size:14px;line-height:1.45}
+button{font:inherit}
+.estados{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--linha);padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.estados strong{margin-right:6px;color:var(--tinta-2);font-weight:600}
+.estados button{border:1px solid var(--linha-forte);background:#fff;border-radius:6px;padding:6px 10px;cursor:pointer;color:var(--tinta)}
+.estados button[aria-pressed=true]{background:var(--pasto);border-color:var(--pasto);color:#fff}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 53px)}
+.side{background:var(--sidebar);padding:18px 12px}
+.side .marca{font-weight:700;font-size:17px;margin:0 8px 18px}
+.side a{display:block;padding:8px 10px;border-radius:6px;color:var(--tinta);text-decoration:none;margin-bottom:2px}
+.side a.ativo{background:#2f7570;color:#fff}
+.side .sitio{margin:0 8px 16px;font-size:12px;color:var(--tinta-2)}
+main{padding:24px 32px 48px;min-width:0}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--tinta-2);margin:0 0 20px}
+.tela{display:none}.tela.on{display:block}
+.btn{border-radius:6px;padding:9px 14px;border:1px solid var(--linha-forte);background:#fff;color:var(--tinta);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn.prim{background:var(--pasto);border-color:var(--pasto);color:#fff}
+.btn.prim:hover{background:var(--pasto-escuro)}
+.btn.lev{border-color:transparent;background:transparent;color:var(--pasto);padding-inline:8px}
+.btn:focus-visible,.estados button:focus-visible,.passo:focus-visible{outline:3px solid #7fc4bd;outline-offset:2px}
+.tag{display:inline-flex;align-items:center;gap:5px;border-radius:4px;padding:2px 7px;font-size:12px;font-weight:600;white-space:nowrap}
+.tag.ok{background:var(--pasto-claro);color:var(--pasto-escuro)}
+.tag.pend{background:var(--atencao-claro);color:var(--atencao);border:1px solid var(--atencao-linha)}
+.tag.conf{background:var(--info-claro);color:var(--info)}
+.tag.na{background:#eef1f0;color:var(--tinta-2)}
+.tag.opc{background:#fff;color:var(--tinta-2);border:1px solid var(--linha)}
+
+/* Banner */
+.banner{display:flex;gap:16px;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--linha);border-left:4px solid var(--pasto);border-radius:8px;padding:14px 18px;margin:0 0 18px}
+.banner h2{font-size:15px;margin:0 0 4px}
+.banner p{margin:0;color:var(--tinta-2)}
+.banner .eixos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.barra{height:6px;background:var(--linha);border-radius:3px;overflow:hidden;width:160px;margin-top:6px}
+.barra i{display:block;height:100%;background:var(--pasto)}
+.abas{display:flex;gap:4px;border-bottom:1px solid var(--linha);margin:0 0 18px}
+.abas span{padding:8px 12px;color:var(--tinta-2)}
+.abas span.on{color:var(--pasto);border-bottom:2px solid var(--pasto);font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grupo{background:#fff;border:1px solid var(--linha);border-radius:8px;padding:14px 16px}
+.grupo h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.grupo div{padding:8px 0;border-top:1px solid var(--linha);display:flex;justify-content:space-between;color:var(--tinta)}
+
+/* Assistente */
+.assist{background:#fff;border:1px solid var(--linha);border-radius:8px;display:grid;grid-template-columns:260px 1fr;min-height:620px;overflow:hidden}
+.passos{border-right:1px solid var(--linha);background:var(--sage);padding:16px 10px}
+.passos .resumo{padding:0 8px 12px;border-bottom:1px solid var(--linha);margin-bottom:10px}
+.passos .resumo strong{display:block;font-size:22px}
+.passo{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:start;width:100%;text-align:left;background:none;border:0;padding:9px 8px;border-radius:6px;cursor:pointer;color:var(--tinta)}
+.passo .n{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--linha-forte);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--tinta-2);background:#fff}
+.passo.feito .n{background:var(--pasto);border-color:var(--pasto);color:#fff}
+.passo.atual{background:#fff;box-shadow:inset 3px 0 0 var(--pasto)}
+.passo small{display:block;color:var(--tinta-2);font-size:12px}
+.conteudo{display:flex;flex-direction:column;min-width:0}
+.cab{padding:20px 24px 14px;border-bottom:1px solid var(--linha)}
+.cab .linha1{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.cab h2{margin:0;font-size:20px}
+.cab p{margin:6px 0 0;color:var(--tinta-2);max-width:70ch}
+.seletor-sitio{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.seletor-sitio button{border:1px solid var(--linha-forte);border-radius:6px;background:#fff;padding:6px 10px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.seletor-sitio button[aria-pressed=true]{background:var(--pasto);color:#fff;border-color:var(--pasto)}
+.seletor-sitio button[aria-pressed=true] .tag{background:#fff}
+.corpo{padding:16px 24px;flex:1;overflow:auto}
+.aplica{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--papel);border:1px solid var(--linha);border-radius:8px;padding:10px 14px;margin-bottom:14px}
+.toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.toggle i{width:36px;height:20px;border-radius:10px;background:var(--pasto);position:relative;display:inline-block}
+.toggle i:after{content:"";position:absolute;top:2px;left:18px;width:16px;height:16px;border-radius:50%;background:#fff}
+.toggle.off i{background:var(--linha-forte)}.toggle.off i:after{left:2px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:var(--tinta-2);font-weight:600;padding:6px 10px;border-bottom:1px solid var(--linha)}
+td{padding:12px 10px;border-bottom:1px solid var(--linha);vertical-align:top}
+td .nome{font-weight:600}
+td .porque{color:var(--tinta-2);font-size:13px;margin-top:2px;max-width:56ch}
+td .usado{font-size:12px;color:var(--tinta-2);margin-top:6px}
+td .usado b{font-weight:600;color:var(--tinta)}
+td.acoes{text-align:right;white-space:nowrap}
+.secao{font-size:13px;font-weight:600;color:var(--tinta-2);margin:18px 0 4px}
+.rodape{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--linha);background:#fff;flex-wrap:wrap}
+.rodape .dir{display:flex;gap:8px}
+.nota{font-size:12px;color:var(--tinta-2)}
+
+/* Retorno */
+.retorno{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--pasto-claro);border:1px solid #b9d8d3;border-radius:8px;padding:10px 14px;margin-bottom:16px}
+.caminho{font-size:13px;color:var(--tinta-2);margin-bottom:10px}
+.form{background:#fff;border:1px solid var(--linha);border-radius:8px;padding:18px}
+.campos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.campo label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.campo span{display:block;border:1px solid var(--linha-forte);border-radius:6px;padding:8px 10px;background:#fff}
+
+/* Restrito */
+.vazio{background:#fff;border:1px dashed var(--linha-forte);border-radius:8px;padding:28px;text-align:center;color:var(--tinta-2)}
+
+.legenda{margin-top:28px;background:#fff;border:1px solid var(--linha);border-radius:8px;padding:16px 20px}
+.legenda h2{font-size:15px;margin:0 0 8px}
+.legenda ul{margin:0;padding-left:18px}
+.legenda li{margin:4px 0}
+
+@media (max-width:1080px){
+  .app{grid-template-columns:1fr}.side{display:none}
+  main{padding:16px}
+  .assist{grid-template-columns:1fr}
+  .passos{border-right:0;border-bottom:1px solid var(--linha);display:flex;gap:6px;overflow-x:auto;padding:10px}
+  .passos .resumo{display:none}
+  .passo{grid-template-columns:22px auto;min-width:max-content}
+  .passo small{display:none}
+  .grid,.campos{grid-template-columns:1fr}
+  .banner{flex-direction:column;align-items:flex-start}
+  td.acoes{white-space:normal}
+  thead{display:none}
+  tr{display:block;border-bottom:1px solid var(--linha);padding:8px 0}
+  td{display:block;border:0;padding:4px 0}
+  td.acoes{text-align:left}
+}
+</style>
+</head>
+<body>
+<div class="estados" role="toolbar" aria-label="Estados do mockup">
+  <strong>Estado:</strong>
+  <button data-t="assistente" aria-pressed="true">1. Assistente (primeiro acesso)</button>
+  <button data-t="retorno">2. Abriu uma configuração</button>
+  <button data-t="banner">3. Banner em Configurações</button>
+  <button data-t="concluido">4. Essenciais concluídos</button>
+  <button data-t="restrito">5. Perfil sem permissão</button>
+</div>
+
+<div class="app">
+  <nav class="side" aria-label="Menu">
+    <div class="marca">Terrano</div>
+    <div class="sitio">Sítio ativo: Rio Novo</div>
+    <a href="#">Início</a><a href="#">Financeiro</a><a href="#">Rebanho</a><a href="#">Estoque</a>
+    <a href="#" class="ativo">Configurações</a>
+  </nav>
+  <main>
+
+  <!-- 1. Assistente -->
+  <section class="tela on" id="assistente">
+    <h1>Configuração inicial</h1>
+    <p class="sub">Conheça e ajuste o que a fazenda precisa para os lançamentos saírem certos. Você pode sair a qualquer momento; o progresso fica salvo para a fazenda toda.</p>
+    <div class="assist">
+      <nav class="passos" aria-label="Eixos">
+        <div class="resumo"><span class="nota">Essenciais concluídos</span><strong>4 de 8 eixos</strong><div class="barra"><i style="width:50%"></i></div></div>
+        <button class="passo feito"><span class="n">✓</span><span>Sítios e acessos<small>Concluído</small></span></button>
+        <button class="passo feito"><span class="n">✓</span><span>Financeiro<small>Concluído</small></span></button>
+        <button class="passo feito"><span class="n">✓</span><span>Rebanho<small>Concluído</small></span></button>
+        <button class="passo atual" aria-current="step"><span class="n">4</span><span>Produção de leite<small>1 de 2 sítios</small></span></button>
+        <button class="passo"><span class="n">5</span><span>Reprodução<small>Política pendente</small></span></button>
+        <button class="passo"><span class="n">6</span><span>Sanidade<small>Doenças a conferir</small></span></button>
+        <button class="passo"><span class="n">7</span><span>Nutrição<small>Fechamento pendente</small></span></button>
+        <button class="passo feito"><span class="n">✓</span><span>Genética<small>Raças pré-carregadas</small></span></button>
+      </nav>
+      <div class="conteudo">
+        <div class="cab">
+          <div class="linha1">
+            <div>
+              <h2>Produção de leite</h2>
+              <p>Define quantas ordenhas há por dia e de onde vem o volume produzido. Essas escolhas organizam o Registro de ordenha, o estoque de leite e a conferência com o laticínio.</p>
+            </div>
+            <span class="tag pend">1 essencial pendente</span>
+          </div>
+          <div class="seletor-sitio" role="group" aria-label="Sítio">
+            <button aria-pressed="true">Rio Novo <span class="tag pend">Pendente</span></button>
+            <button aria-pressed="false">Boa Vista <span class="tag na">Não produz leite</span></button>
+          </div>
+        </div>
+        <div class="corpo">
+          <div class="aplica">
+            <span><strong>Este sítio produz leite</strong><br><span class="nota">Desligue para sítios só de recria ou corte. O eixo deixa de cobrar itens deste sítio.</span></span>
+            <span class="toggle" role="switch" aria-checked="true" tabindex="0"><i></i> Sim</span>
+          </div>
+          <table>
+            <thead><tr><th>O que configurar</th><th>Situação</th><th></th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="nome">Ordenhas e fonte da produção</div>
+                  <div class="porque">Quantas ordenhas por dia, horários, e se a produção vem da medição dos tanques ou do controle individual.</div>
+                  <div class="usado">Usado em <b>Registro de ordenha</b>, <b>Estoque de leite</b> e <b>Curva de lactação</b>.</div></td>
+                <td><span class="tag ok">Configurado</span><div class="nota" style="margin-top:4px">2 ordenhas · tanques<br>desde 01/12/2026</div></td>
+                <td class="acoes"><button class="btn lev">Revisar</button></td>
+              </tr>
+              <tr>
+                <td><div class="nome">Tanques</div>
+                  <div class="porque">A produção vem dos tanques; cadastre ao menos um com capacidade e tabela de conversão, se houver.</div>
+                  <div class="usado">Usado em <b>Medição geral</b> e <b>Retirada pelo laticínio</b>.</div></td>
+                <td><span class="tag pend">Pendente</span></td>
+                <td class="acoes"><button class="btn prim">Cadastrar tanque</button></td>
+              </tr>
+              <tr>
+                <td><div class="nome">Bezerreiro e colostro</div>
+                  <div class="porque">Fases do aleitamento com a oferta diária de leite e a referência de qualidade do colostro.</div>
+                  <div class="usado">Usado em <b>Alimentação do bezerreiro</b> e <b>Colostragem</b>.</div></td>
+                <td><span class="tag conf">Padrão pronto · conferir</span><div class="nota" style="margin-top:4px">3 fases pré-carregadas</div></td>
+                <td class="acoes"><button class="btn">Abrir</button> <button class="btn lev">Marcar como conferido</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="secao">Opcional — pode deixar para depois</div>
+          <table>
+            <tbody>
+              <tr>
+                <td><div class="nome">Rotina de coleta</div>
+                  <div class="porque">Dias e horários em que o laticínio retira o leite, para conferir o saldo do tanque.</div></td>
+                <td><span class="tag opc">Opcional</span></td>
+                <td class="acoes"><button class="btn">Abrir</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="rodape">
+          <button class="btn lev">Sair e continuar depois</button>
+          <div class="dir"><button class="btn">Voltar</button><button class="btn prim">Próximo eixo: Reprodução</button></div>
+        </div>
+      </div>
+    </div>
+    <p class="nota" style="margin-top:10px">Abre sozinho no primeiro acesso do proprietário ou de quem pode configurar, enquanto houver essencial pendente. “Sair e continuar depois” não abre de novo; a retomada fica pelo banner em Configurações.</p>
+  </section>
+
+  <!-- 2. Retorno -->
+  <section class="tela" id="retorno">
+    <div class="retorno">
+      <span><strong>Configuração inicial</strong> · Produção de leite · Rio Novo<br><span class="nota">Ao salvar, o item é marcado no assistente.</span></span>
+      <button class="btn prim">Voltar à configuração inicial</button>
+    </div>
+    <div class="caminho">Configurações da Pecuária › Produção de leite</div>
+    <h1>Tanques</h1>
+    <p class="sub">Tela de configuração existente, sem mudança. Só ganha a faixa acima quando aberta pelo assistente.</p>
+    <div class="form">
+      <strong>Novo tanque</strong>
+      <div class="campos">
+        <div class="campo"><label>Nome</label><span>Tanque 1</span></div>
+        <div class="campo"><label>Capacidade</label><span>2.000 L</span></div>
+        <div class="campo"><label>Vigente desde</label><span>01/12/2026</span></div>
+      </div>
+      <div style="margin-top:14px;text-align:right"><button class="btn prim">Salvar tanque</button></div>
+    </div>
+  </section>
+
+  <!-- 3. Banner -->
+  <section class="tela" id="banner">
+    <h1>Configurações</h1>
+    <div class="abas"><span>Categorias</span><span class="on">Pecuária</span><span>Sítios</span><span>Acessos</span></div>
+    <div class="banner">
+      <div>
+        <h2>Configuração inicial: faltam 4 eixos</h2>
+        <p>Os lançamentos já funcionam; estes itens deixam relatórios e alertas corretos.</p>
+        <div class="eixos"><span class="tag pend">Produção de leite · Rio Novo</span><span class="tag pend">Reprodução</span><span class="tag pend">Sanidade</span><span class="tag pend">Nutrição</span></div>
+      </div>
+      <div><button class="btn prim">Continuar configuração</button><div class="barra" style="margin-left:auto"><i style="width:50%"></i></div><div class="nota" style="text-align:right">4 de 8 eixos</div></div>
+    </div>
+    <h2 style="font-size:20px;margin:0 0 12px">Configurações da Pecuária</h2>
+    <div class="grid">
+      <div class="grupo"><h3>Produção de leite <span class="tag pend">Pendente</span></h3><div>Ordenhas, controle individual e tanques <span>›</span></div><div>Rotina de coleta <span>›</span></div><div>Bezerreiro e colostro <span>›</span></div></div>
+      <div class="grupo"><h3>Genética <span class="tag ok">Concluído</span></h3><div>Raças <span>›</span></div><div>Genitores externos <span>›</span></div><div>Materiais genéticos <span>›</span></div></div>
+      <div class="grupo"><h3>Sanidade <span class="tag pend">Pendente</span></h3><div>Alertas <span>›</span></div><div>Protocolos sanitários <span>›</span></div><div>Doenças <span>›</span></div></div>
+      <div class="grupo"><h3>Reprodução <span class="tag pend">Pendente</span></h3><div>Política reprodutiva e acompanhamento <span>›</span></div><div>Protocolos reprodutivos <span>›</span></div><div>Regras sanitárias e impactos em protocolos <span>›</span></div></div>
+    </div>
+  </section>
+
+  <!-- 4. Concluído -->
+  <section class="tela" id="concluido">
+    <h1>Configurações</h1>
+    <div class="abas"><span>Categorias</span><span class="on">Pecuária</span><span>Sítios</span><span>Acessos</span></div>
+    <p class="sub">Sem banner: os essenciais de todos os eixos estão concluídos. O assistente continua disponível para rever opcionais.</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;margin:0">Configurações da Pecuária</h2><button class="btn">Ver configuração inicial</button></div>
+    <div class="grid">
+      <div class="grupo"><h3>Produção de leite</h3><div>Ordenhas, controle individual e tanques <span>›</span></div><div>Rotina de coleta <span>›</span></div></div>
+      <div class="grupo"><h3>Genética</h3><div>Raças <span>›</span></div><div>Genitores externos <span>›</span></div></div>
+    </div>
+  </section>
+
+  <!-- 5. Restrito -->
+  <section class="tela" id="restrito">
+    <h1>Configurações</h1>
+    <div class="abas"><span class="on">Categorias</span></div>
+    <p class="sub">Operador sem permissão de configurar: não vê o assistente nem o banner, e o primeiro acesso vai direto ao Início. As telas continuam funcionando com os padrões da fazenda.</p>
+    <div class="vazio">Plano de contas (somente leitura para este perfil)</div>
+  </section>
+
+  <div class="legenda">
+    <h2>Proposta de essenciais por eixo</h2>
+    <ul>
+      <li><strong>Sítios e acessos</strong> (só administrador): ao menos um sítio ativo. Opcional: convidar pessoas.</li>
+      <li><strong>Financeiro</strong>: conferir categorias, grupos e centros de custo pré-carregados.</li>
+      <li><strong>Rebanho</strong>: conferir categorias de animais e motivos de baixa pré-carregados.</li>
+      <li><strong>Produção de leite</strong> (por sítio, pode marcar “não produz leite”): ordenhas e fonte da produção; tanques quando a produção vem dos tanques; conferir fases do bezerreiro. Opcional: rotina de coleta.</li>
+      <li><strong>Reprodução</strong> (por sítio): política reprodutiva e acompanhamento. Opcionais: protocolos, campos da avaliação, alertas, regras sanitárias.</li>
+      <li><strong>Sanidade</strong>: conferir as 28 doenças padrão. Opcionais: protocolos sanitários e alertas.</li>
+      <li><strong>Nutrição</strong> (por sítio): modelo e prazo de fechamento.</li>
+      <li><strong>Genética</strong>: raças já vêm pré-carregadas e contam como concluídas; genitores e materiais são opcionais.</li>
+    </ul>
+    <p class="nota">“Configurado” vem dos próprios dados (ex.: existe política vigente). Itens com padrão pré-carregado pedem um “Marcar como conferido”, gravado para a fazenda com quem e quando conferiu. Quem pode: dono ou perfil com lançar + cadastros (mesma regra de editar configurações hoje).</p>
+  </div>
+  </main>
+</div>
+<script>
+document.querySelectorAll(".estados button").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".estados button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  document.querySelectorAll(".tela").forEach(t=>t.classList.toggle("on",t.id===b.dataset.t));
+}));
+</script>
+</body>
+</html>

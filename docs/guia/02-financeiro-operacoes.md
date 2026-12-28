@@ -77,6 +77,12 @@ No modo Contas, uma compra totalmente paga no ato não precisa criar compromisso
 
 Se a lista de contas falhar ao registrar um pagamento ou recebimento, use **Recarregar contas** na própria janela. O valor, a data, a forma de pagamento e a nota fiscal selecionada ficam preenchidos.
 
+## Transferências e saldo disponível
+
+Em **Todos os sítios**, o saldo disponível soma as contas incluídas no saldo geral dos sítios que usam **Contas e extratos**. Quando parte dos sítios usa **Gastos**, a Visão geral informa essa cobertura junto ao saldo.
+
+Se a conexão cair ao transferir entre contas, repita a confirmação no mesmo formulário sem alterar os dados. Se o lançamento já foi concluído, o sistema devolve a transferência original. Depois de receber a confirmação, uma nova transferência com os mesmos dados gera outro lançamento. Ao fechar a página sem confirmação, confira o extrato antes de iniciar outra transferência.
+
 ## Conferir o saldo antes de pagar
 
 No modo **Contas**, em **Nova operação**, ao pagar uma compra ou serviço à vista ou em parte, selecione a **Conta financeira**. Com permissão para ver valores, confira o saldo atual da conta, o valor que sai agora e o saldo após o pagamento. No pagamento parcial, a projeção considera só a parcela paga no ato.

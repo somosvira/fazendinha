@@ -653,7 +653,7 @@ export async function prepararExecucaoTarefaTx(
     motivo?: string;
     cienciaRecalendarioLegado?: boolean;
   },
-  usuarioId: number | null,
+  _usuarioId: number | null,
   planejamentoFuturo = false,
   impactoConferido?: Awaited<ReturnType<typeof conferirImpactosTx>>,
 ) {

@@ -77,6 +77,23 @@ describe("Sanidade coletiva em página", () => {
     expect(reqSanidade).not.toHaveBeenCalled();
   });
 
+  it("mantém a quarta casa decimal do exame na revisão e no envio das coletas", async () => {
+    const { onSalvo } = abrir("exame");
+    await screen.findByLabelText("Tipo de exame");
+    await selecionar("Tipo de exame", "numero");
+    colar(dupla("A").getByLabelText("Resultado (kg)"), "7,1253\n7,1254");
+    clicar("Revisar coletas");
+    const [a, b] = document.querySelectorAll("details");
+    expect(a.textContent).toContain("7,1253 kg");
+    expect(b.textContent).toContain("7,1254 kg");
+    clicar("Confirmar coletas");
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1));
+    expect(envios("/exames/coletivos")[0].itens).toMatchObject([
+      { animalId: "A", resultadoNumero: 7.1253 },
+      { animalId: "B", resultadoNumero: 7.1254 },
+    ]);
+  });
+
   it("conserva datas e número zero, deixa uma coleta aguardando e valida o recibo por animal", async () => {
     const { onSalvo } = abrir("exame");
     await screen.findByLabelText("Tipo de exame");

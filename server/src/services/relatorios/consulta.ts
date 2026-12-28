@@ -121,7 +121,7 @@ function validar(def: Definicao, c: Catalogo) {
     const filtros = s.filtros.map((regra) => {
       const i = regra.indice;
       if (!campos[i]) throw new ErroRelatorio("Coluna de filtro inválida.");
-      return { indice: i, atende: prepararFiltro(regra, tipos[i], campos[i].nome) };
+      return { indice: i, atende: prepararFiltro(regra, tipos[i], campos[i]) };
     });
     return { tipos, filtros };
   });
@@ -152,6 +152,7 @@ const normalizar = (v: Valor) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+const rotuloBooleano = (v: Valor) => typeof v === "boolean" ? (v ? "Sim" : "Não") : v;
 const dataLocal = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Sao_Paulo",
   year: "numeric",
@@ -193,14 +194,22 @@ type ChaveComparacao = ReturnType<typeof chaveComparacao>;
 const colacao = new Intl.Collator("pt-BR", { numeric: true });
 function comparar(x: NonNullable<ChaveComparacao>, y: NonNullable<ChaveComparacao>, tipo: Tipo) {
   if (x === y) return 0;
+  // Resultado pode reunir medições numéricas e opções textuais. Agrupar por
+  // tipo mantém uma ordem transitiva sem transformar o código "001" em 1.
+  if (tipo === "texto" && (typeof x === "number" || typeof y === "number")) {
+    if (typeof x !== typeof y) return typeof x === "number" ? -1 : 1;
+    return x < y ? -1 : 1;
+  }
   // A ordem natural mantém “Brinco 2” antes de “Brinco 10”, mas "001" e "1" são identificadores distintos.
   if (tipo === "texto") return colacao.compare(String(x), String(y)) || (x < y ? -1 : 1);
   return x < y ? -1 : 1;
 }
-function prepararFiltro(f: Filtro, tipo: Tipo, nome: string): (v: Valor) => boolean {
+function prepararFiltro(f: Filtro, tipo: Tipo, campo: Campo): (v: Valor) => boolean {
   if (f.op === "vazio") return vazio;
   if (f.op === "informado") return (v) => !vazio(v);
   if (!f.valor.trim()) throw new ErroRelatorio("Preencha os valores dos filtros.");
+  // A coluna Resultado admite medições e opções. Só converter a busca em linhas com número real.
+  const resultadoMisto = tipo === "texto" && campo.id === "resultado";
   if (f.op === "contem") {
     const busca = normalizar(f.valor);
     return (v) => {
@@ -209,22 +218,28 @@ function prepararFiltro(f: Filtro, tipo: Tipo, nome: string): (v: Valor) => bool
         const dia = data(v, true);
         return dia != null && (dia.includes(busca) || dia.split("-").reverse().join("/").includes(busca));
       }
-      if (tipo === "numero") return String(v).replace(",", ".").includes(busca.replace(",", "."));
-      const texto = typeof v === "boolean" ? (v ? "Sim" : "Não") : v;
-      return normalizar(texto).includes(busca);
+      if (tipo === "numero" || (resultadoMisto && typeof v === "number"))
+        return String(v).replace(",", ".").includes(busca.replace(",", "."));
+      return normalizar(rotuloBooleano(v)).includes(busca);
     };
   }
   const alvo = chaveComparacao(f.valor, tipo, true);
   if (alvo === null || (tipo === "data" && !z.string().date().safeParse(alvo).success)) {
     const esperado = tipo === "numero" ? "um número válido" : tipo === "data" ? "uma data válida" : "Sim ou Não";
-    throw new ErroRelatorio("Informe " + esperado + " para " + nome + ".");
+    throw new ErroRelatorio("Informe " + esperado + " para " + campo.nome + ".");
   }
+  const medida = resultadoMisto ? chaveComparacao(f.valor, "numero") : null;
+  const respostaSimNao = resultadoMisto && alvo !== "true" && alvo !== "false";
   return (v) => {
-    const x = chaveComparacao(v, tipo, true);
+    const numerico = resultadoMisto && typeof v === "number";
+    const tipoLinha = numerico ? "numero" : tipo;
+    const x = chaveComparacao(respostaSimNao ? rotuloBooleano(v) : v, tipoLinha, true);
     if (x === null) return false;
-    if (f.op === "igual") return x === alvo;
-    if (f.op === "diferente") return x !== alvo;
-    const n = comparar(x, alvo, tipo);
+    const esperado = numerico ? medida : alvo;
+    if (f.op === "diferente") return x !== esperado;
+    if (esperado === null) return false;
+    if (f.op === "igual") return x === esperado;
+    const n = comparar(x, esperado, tipoLinha);
     switch (f.op) {
       case "maior":
         return n > 0;
@@ -411,6 +426,7 @@ async function executar(
   // Limites por requisição no Worker. Recusar o recorte inteiro evita resultados parciais.
   let celulasLidas = 0;
   const dados = new Map<string, Resultado>();
+  const leitores = new Map<Provedor, Provedor["consultar"]>();
   for (const [id, set] of campos) {
     const { provedor, fonte } = catalogo.get(id)!;
     // Os provedores também devolvem as chaves internas. Limitar a leitura antes de alocar as linhas.
@@ -420,7 +436,12 @@ async function executar(
     const limite = Math.min(ctx.limite, Math.floor((2_000_000 - celulasLidas) / largura));
     if (limite < 1)
       throw new ErroRelatorio("Muitos dados para uma consulta. Reduza o período ou o número de colunas.", 413);
-    const r = await provedor.consultar(id, { ...ctx, limite }, [...set]);
+    let ler = leitores.get(provedor);
+    if (!ler) {
+      ler = provedor.abrirLeitura?.(new Set(campos.keys())) ?? provedor.consultar;
+      leitores.set(provedor, ler);
+    }
+    const r = await ler(id, { ...ctx, limite }, [...set]);
     if (r.linhas.length > limite || (r.total ?? 0) > r.linhas.length)
       throw new ErroRelatorio(
         "O recorte de " + fonte.nome + " é grande demais. Reduza o período para consultar todos os registros.",
@@ -500,6 +521,7 @@ async function executar(
     // colunas somente para as linhas da página, ou para a emissão solicitada.
     const selecionadas: { r: Linha; chave: ChaveComparacao }[] = [];
     const ordem = s.ordem;
+    const ordenarResposta = ordem && tipos[ordem.indice] === "texto" && s.colunas[ordem.indice].campo === "resultado";
     function projetar(r: Linha) {
       const linha = leitores.map((ler) => ler(r));
       orcamento.linha(linha, linhas.length);
@@ -525,8 +547,13 @@ async function executar(
           }
         }
       }
-      if (ordem) selecionadas.push({ r, chave: chaveComparacao(leitores[ordem.indice](r), tipos[ordem.indice]) });
-      else if (!paginas || (total >= offset && total < offset + porPagina)) projetar(r);
+      if (ordem) {
+        const v = leitores[ordem.indice](r);
+        const chave = ordenarResposta && typeof v === "number"
+          ? v
+          : chaveComparacao(ordenarResposta ? rotuloBooleano(v) : v, tipos[ordem.indice]);
+        selecionadas.push({ r, chave });
+      } else if (!paginas || (total >= offset && total < offset + porPagina)) projetar(r);
       total++;
     }
     if (ordem) {

@@ -125,7 +125,7 @@ describeComBanco("protocolo e exame com PostgreSQL", () => {
     expect(tarefa.exame?.id).toBe(segundo.id);
     expect(tarefa.exames).toHaveLength(2);
     expect(await listarExames(animal.id, origem)).toEqual([expect.objectContaining({ id: primeiro.id, status: "ANULADO", tarefaId })]);
-    await expect(desfazerLocalizacao(animal.id, null)).rejects.toThrow(/sítio de fatos/);
+    await expect(desfazerLocalizacao(animal.id, (await prisma.localizacaoAnimal.findFirstOrThrow({ where: { animalId: animal.id, ate: null } })).id, null)).rejects.toThrow(/sítio de fatos/);
     await expect(darBaixa({ animalId: animal.id, tipo: "MORTE", data: "2026-09-09" }, null)).rejects.toThrow(/antecede fatos/);
     await expect(editar(animal.id, { dataEntrada: "2026-09-11" }, null)).rejects.toThrow();
     await darBaixa({ animalId: animal.id, tipo: "MORTE", data: "2026-09-20" }, null);

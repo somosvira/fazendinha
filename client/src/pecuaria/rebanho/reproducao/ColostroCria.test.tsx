@@ -11,7 +11,7 @@ vi.mock("./api",()=>({reqV4:vi.fn()}));
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 it("registra fornecimento à cria com unidade explícita, Brix zero e retry idempotente",async()=>{
   const post=vi.fn().mockRejectedValueOnce(new Error("Tente novamente")).mockResolvedValueOnce({});
-  vi.mocked(reqV4).mockImplementation((path,body)=>body?post(body):Promise.resolve([]));
+  vi.mocked(reqV4).mockImplementation((_path,body)=>body?post(body):Promise.resolve([]));
   render(<ColostroCria criaId="cria" propriedadeId={1} dataParto="2026-10-13" podeLancar onMudou={vi.fn()}/>);
   await screen.findByText("Nenhum fornecimento informado.");
   fireEvent.click(screen.getByRole("button",{name:"Adicionar fornecimento"}));
@@ -29,7 +29,7 @@ it("registra fornecimento à cria com unidade explícita, Brix zero e retry idem
 });
 it("corrige com versão e motivo sem transformar mL em litros informados",async()=>{
   const item={id:"f",versao:3,status:"VALIDO",data:"2026-10-13",ocorridoEm:null,horarioEstimado:false,quantidadeLitros:"1.5",unidadeInformada:"ML",metodoQualidade:null,qualidadeBrix:null,qualidadeClassificacao:null,tipo:null,forma:null,responsavel:null,observacao:null};
-  vi.mocked(reqV4).mockImplementation((path,body)=>Promise.resolve(body?{}:[item]));
+  vi.mocked(reqV4).mockImplementation((_path,body)=>Promise.resolve(body?{}:[item]));
   render(<ColostroCria criaId="cria" propriedadeId={1} dataParto="2026-10-13" podeLancar onMudou={vi.fn()}/>);
   fireEvent.click(await screen.findByRole("button",{name:"Corrigir fornecimento"}));
   expect((screen.getByLabelText("Quantidade (opcional)") as HTMLInputElement).value).toBe("1500");

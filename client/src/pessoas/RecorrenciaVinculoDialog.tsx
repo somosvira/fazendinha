@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
-import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
+import { PainelCadastro } from "../financeiro/PainelCadastro";
 import { Button, ErrorBox, hoje, mesAtual } from "../financeiro/financeiro-ui";
 import { useGravacaoFolha } from "../financeiro/folha/ui";
 import { deslocarMes } from "@/lib/calendario";
@@ -17,15 +17,20 @@ export function RecorrenciaVinculoDialog({ pessoa, vinculo, onClose, onSalva }: 
 }) {
   const id = useId();
   const proximaCompetencia = `${deslocarMes(mesAtual(), 1)}-01`;
-  const [habilitada, setHabilitada] = useState(vinculo.recorrenciaFolha?.habilitada ?? true);
-  const [valor, setValor] = useState(vinculo.recorrenciaFolha?.valorLiquido ?? "");
-  const [vigencia, setVigencia] = useState(vinculo.admissao > proximaCompetencia ? vinculo.admissao : proximaCompetencia);
+  const [inicial] = useState(() => ({
+    habilitada: vinculo.recorrenciaFolha?.habilitada ?? true,
+    valor: vinculo.recorrenciaFolha?.valorLiquido ?? "",
+    vigencia: vinculo.admissao > proximaCompetencia ? vinculo.admissao : proximaCompetencia,
+  }));
+  const [habilitada, setHabilitada] = useState(inicial.habilitada);
+  const [valor, setValor] = useState(inicial.valor);
+  const [vigencia, setVigencia] = useState(inicial.vigencia);
   const gravacao = useGravacaoFolha();
   const valorLimpo = valor.trim();
   const agrupado = /^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(valorLimpo);
   const centavos = paraCentavos(agrupado ? valorLimpo.replaceAll(".", "") : valorLimpo);
   const valorValido = !habilitada || !valor.trim() || (centavos != null && centavos > 0);
-  const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
+  const alterada = habilitada !== inicial.habilitada || valor !== inicial.valor || vigencia !== inicial.vigencia;
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -35,10 +40,12 @@ export function RecorrenciaVinculoDialog({ pessoa, vinculo, onClose, onSalva }: 
     if (resultado) onSalva();
   }
 
-  return <DialogFinanceiro titulo="Participação na folha" eyebrow={`${pessoa.nome} · ${vinculo.propriedadeNome}`} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
-    <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={id} carregando={gravacao.ocupado} disabled={!vigencia || !valorValido}>Salvar participação</Button>
-  </div>}>
+  return <PainelCadastro aberto titulo="Participação na folha" subtitulo={`${pessoa.nome} · ${vinculo.propriedadeNome}`}
+    bloqueado={gravacao.ocupado} detectarAlteracoes={false} alteracoesExternas={alterada}
+    onFechar={() => { if (!gravacao.emCurso.current) onClose(); }} rodape={fechar => <>
+      <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
+      <Button type="submit" form={id} carregando={gravacao.ocupado} disabled={!vigencia || !valorValido}>Salvar participação</Button>
+    </>}>
     <form id={id} className="space-y-4" onSubmit={salvar}>
       <ErrorBox erro={gravacao.erro} />
       <ConfirmacaoCiencia id={`${id}-habilitada`} checked={habilitada} disabled={gravacao.ocupado} onChange={ativa => {
@@ -54,5 +61,5 @@ export function RecorrenciaVinculoDialog({ pessoa, vinculo, onClose, onSalva }: 
         <DatePicker aria-label="Início da vigência" value={vigencia} onChange={setVigencia} min={vinculo.admissao} max={vinculo.saida ?? undefined} required disabled={gravacao.ocupado} />
       </label>
     </form>
-  </DialogFinanceiro>;
+  </PainelCadastro>;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, podeVerTipo, type Destinatario, type Fato } from "./mensagens.js";
+import { destinoAcessivel, destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, podeVerTipo, type Destinatario, type Fato } from "./mensagens.js";
+import { PAPEIS } from "../auth/papeis.js";
 
 const marco: Destinatario = { id: 1, dono: true, areas: [], flags: [], desligadas: [] };
 const fato = (n: number, extra: Partial<Fato> = {}): Fato => ({
@@ -38,6 +39,13 @@ it("abre um avulso no sítio certo conforme as abas da pessoa", () => {
 });
 
 describe("rajadas", () => {
+  it("escolhe o estoque no resumo e só mantém o sítio se os excedentes forem do mesmo local", () => {
+    const lista = (ultimo: number) => montarAvisos([1, 1, 1, 1, 2, ultimo].map((id, i) =>
+      fato(i, { tipo: "estoque", autorId: 100 + i, url: "/estoque/produtos/p?propriedadeId=" + id })));
+    expect(lista(2).at(-1)?.url).toBe("/estoque?propriedadeId=2");
+    expect(lista(1).at(-1)?.url).toBe("/estoque");
+  });
+
   it("até dois lançamentos saem um a um", () => {
     expect(montarAvisos([fato(1), fato(2)]).map((a) => a.titulo)).toEqual(["Compra · R$ 100,00", "Compra · R$ 200,00"]);
   });
@@ -76,6 +84,27 @@ describe("rajadas", () => {
   });
 });
 
+describe("destino por permissão", () => {
+  const url = "/financeiro/operacoes/abc?propriedadeId=5&foco=operacao";
+  const destino = (rota: string, ...abas: string[]) => destinoAcessivel({ tipo: "financeiro", url: rota }, { dono: false, abas });
+  it("o gestor consulta a visão geral no sítio de origem e quem tem operações mantém o foco", () => {
+    expect(destino(url, ...PAPEIS.gestor.abas)).toBe("/financeiro?propriedadeId=5");
+    expect(destino(url, "lancar")).toBe(url);
+    expect(destinoAcessivel({ tipo: "financeiro", url }, { dono: true, abas: [] })).toBe(url);
+    expect(destino(url, "gastos")).toBe("/financeiro/compromissos?propriedadeId=5");
+    expect(destino(url, "caixinha")).toBe("/financeiro/contas?propriedadeId=5");
+    expect(destino(url, "relatorio")).toBe("/financeiro/relatorios?propriedadeId=5");
+    expect(destino(url)).toBeNull();
+  });
+  it("mantém o vínculo do avulso autorizado e evita um resumo financeiro sem acesso à visão geral", () => {
+    const balanco = "/financeiro/balanco?lancamento=abc&propriedadeId=2";
+    expect(destino(balanco, "caixinha")).toBe(balanco);
+    expect(destino(balanco, "dashboard")).toBe("/financeiro?propriedadeId=2");
+    expect(destino("/financeiro?propriedadeId=3", "lancar")).toBe("/financeiro/operacoes?propriedadeId=3");
+    expect(destino("/financeiro/contas?propriedadeId=4", "dashboard")).toBe("/financeiro?propriedadeId=4");
+  });
+});
+
 describe("tipo do aviso na caixa", () => {
   it("cada aviso leva o tipo do fato; o resumo dos excedentes fica com o mais restrito", () => {
     const fatos = [
@@ -102,4 +131,14 @@ describe("tipo do aviso na caixa", () => {
 it("abre a tela do aviso com o item em foco", () => {
   expect(destinoComFoco("/financeiro/operacoes/abc", "compromisso-9")).toBe("/financeiro/operacoes/abc?foco=compromisso-9");
   expect(destinoComFoco("/estoque/produtos/p1", "movimento-3", { aba: "movimentos" })).toBe("/estoque/produtos/p1?aba=movimentos&foco=movimento-3");
+});
+
+it("não mistura sítios numa rajada e preserva o escopo na lista de destino", () => {
+  const fatos = [1, 1, 1, 2].map((id, i) => fato(i, {
+    url: destinoComFoco(`/financeiro/operacoes/${i}`, "operacao", { propriedadeId: String(id) }),
+  }));
+  expect(montarAvisos(fatos).map(a => a.url)).toEqual([
+    "/financeiro/operacoes?propriedadeId=1",
+    "/financeiro/operacoes/3?propriedadeId=2&foco=operacao",
+  ]);
 });

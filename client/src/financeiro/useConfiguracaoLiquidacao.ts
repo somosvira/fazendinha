@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listarPropriedades } from "../api/propriedades";
-import { EVENTO_CONFIGURACAO_GASTOS, obterConfiguracaoGastos, obterConfiguracoesFinanceiras, type CoberturaModosFinanceiros, type ConfiguracaoGastos, type Conta } from "./novo-api";
+import { EVENTO_CONFIGURACAO_GASTOS, listarContasAtivas, obterConfiguracaoGastos, obterConfiguracoesFinanceiras, type CoberturaModosFinanceiros, type ConfiguracaoGastos, type Conta } from "./novo-api";
 import { modoDoSitio } from "./lib/modo-financeiro";
 import { contasVisiveis, erroPrivacidadeFinanceira, modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 
@@ -57,27 +57,33 @@ export function useConfiguracaoLiquidacao(cobertura: CoberturaModosFinanceiros, 
   };
 }
 
-export function useContasParaLiquidacao(contas: Conta[], sitio: number | null, modo: ReturnType<typeof useConfiguracaoLiquidacao>["modo"]) {
+export function useContasParaLiquidacao(contas: Conta[] | undefined, sitio: number | null, modo: ReturnType<typeof useConfiguracaoLiquidacao>["modo"]) {
   const privacidade = usePrivacidadeFinanceira();
   const revisao = revisaoFinanceira(privacidade, sitio);
   const usuario = privacidade?.usuario;
   const [tentativa, setTentativa] = useState(0);
   const [consulta, setConsulta] = useState<{ sitio: number | null; usuario?: string; revisao: number; tentativa: number; contas: Conta[]; erro: string | null } | null>(null);
-  const consultar = modo === "CONTAS" && revisao > 0;
+  // A lista de compromissos não precisa de cadastros. Ao abrir a baixa,
+  // consulte apenas as contas ativas do sítio do compromisso.
+  const sobDemanda = contas === undefined;
+  const consultar = modo === "CONTAS" && (sobDemanda || revisao > 0);
   useEffect(() => {
     if (!consultar) return;
     const controle = new AbortController();
-    obterConfiguracoesFinanceiras(sitio, controle.signal, "nenhum").then(dados => {
-      if (!Array.isArray(dados.contas)) throw new Error("Resposta inválida ao consultar contas financeiras");
-      if (!controle.signal.aborted) setConsulta({ sitio, usuario, revisao, tentativa, contas: dados.contas, erro: null });
+    const pedido = sobDemanda
+      ? listarContasAtivas(sitio, controle.signal)
+      : obterConfiguracoesFinanceiras(sitio, controle.signal, "nenhum").then(dados => dados.contas);
+    pedido.then(ativas => {
+      if (!Array.isArray(ativas)) throw new Error("Resposta inválida ao consultar contas financeiras");
+      if (!controle.signal.aborted) setConsulta({ sitio, usuario, revisao, tentativa, contas: ativas, erro: null });
     }).catch(() => {
       if (!controle.signal.aborted) setConsulta({ sitio, usuario, revisao, tentativa, contas: [], erro: "Não foi possível carregar as contas financeiras." });
     });
     return () => controle.abort();
-  }, [consultar, sitio, usuario, revisao, tentativa]);
+  }, [consultar, sobDemanda, sitio, usuario, revisao, tentativa]);
   const atual = consultar && consulta?.sitio === sitio && consulta.usuario === usuario && consulta.revisao === revisao && consulta.tentativa === tentativa ? consulta : null;
   return {
-    contas: contasVisiveis(revisao ? atual?.contas ?? [] : contas, privacidade, sitio, revisao),
+    contas: contasVisiveis(sobDemanda || revisao ? atual?.contas ?? [] : contas, privacidade, sitio, revisao),
     erro: atual?.erro ?? null,
     carregando: consultar && !atual,
     recarregar: () => setTentativa(valor => valor + 1),

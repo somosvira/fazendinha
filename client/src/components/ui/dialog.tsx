@@ -1,3 +1,4 @@
+import { useLayoutEffectNoNavegador } from "@/lib/useLayoutEffectNoNavegador";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
@@ -33,7 +34,7 @@ DialogOverlay.displayName = "DialogOverlay";
  */
 function useRolagemDialogo() {
   const [no, setNo] = React.useState<HTMLElement | null>(null);
-  React.useLayoutEffect(() => {
+  useLayoutEffectNoNavegador(() => {
     if (!no || typeof ResizeObserver === "undefined") return;
     const medir = () => {
       const estilo = getComputedStyle(no);

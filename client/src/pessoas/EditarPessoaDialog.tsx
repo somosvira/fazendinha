@@ -3,7 +3,7 @@ import { useCadastroParceiro } from "../financeiro/FormParceiro";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
 import { Button, hoje } from "../financeiro/financeiro-ui";
-import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
+import { PainelCadastro } from "../financeiro/PainelCadastro";
 import { SelectCampo } from "../financeiro/SelectCampo";
 import { deCentavos, paraCentavos } from "../financeiro/lib/parcelas";
 import { useGravacaoFolha } from "../financeiro/folha/ui";
@@ -29,9 +29,10 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
   const vinculo = "vinculo" in edicao ? edicao.vinculo : undefined;
   const cadastro = useCadastroParceiro(null, true);
   const [funcao, setFuncao] = useState(vinculo?.funcao ?? "");
-  const [admissao, setAdmissao] = useState(vinculo?.admissao ?? hoje());
+  const [dataInicial] = useState(hoje);
+  const [admissao, setAdmissao] = useState(vinculo?.admissao ?? dataInicial);
   const [saida, setSaida] = useState(vinculo?.saida ?? "");
-  const [inicio, setInicio] = useState(hoje);
+  const [inicio, setInicio] = useState(dataInicial);
   const [valor, setValor] = useState("");
   const [unidade, setUnidade] = useState<UnidadeRemuneracao>("MES");
   const gravacao = useGravacaoFolha();
@@ -44,7 +45,9 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
   const mudouSaida = saidaAtual !== vinculo?.saida;
   const semAlteracao = editando && !mudouFuncao && !mudouSaida;
 
-  const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
+  const alterado = editando ? !semAlteracao : !!valor || unidade !== "MES" || (remuneracao
+    ? inicio !== dataInicial
+    : !!funcao || !!saida || admissao !== dataInicial || cadastro.alteracoesExternas);
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (semAlteracao) return;
@@ -80,11 +83,13 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
     if (salvo) onSalva(salvo);
   }
 
-  return <DialogFinanceiro titulo={titulos[edicao.tipo]} onClose={fechar} rodape={<div className="flex flex-wrap items-center justify-end gap-2">
-    {(gravacao.erro || cadastro.mensagem) && <p role="alert" className="mr-auto text-sm text-destructive">{gravacao.erro || cadastro.mensagem}</p>}
-    <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={semAlteracao || (remuneracao && (!inicio || !centavos))}>Salvar</Button>
-  </div>}>
+  return <PainelCadastro aberto titulo={titulos[edicao.tipo]} bloqueado={gravacao.ocupado}
+    onFechar={() => { if (!gravacao.emCurso.current) onClose(); }} erroRodape={gravacao.erro || cadastro.mensagem}
+    detectarAlteracoes={edicao.tipo === "cadastro"} alteracoesExternas={alterado}
+    rodape={fechar => <>
+      <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
+      <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={semAlteracao || (remuneracao && (!inicio || !centavos))}>Salvar</Button>
+    </>}>
     <form ref={cadastro.formulario} id={idForm} onSubmit={salvar} className="space-y-4 p-5">
 
       {edicao.tipo === "cadastro" && <>
@@ -120,5 +125,5 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
       </div>}
       {edicao.tipo === "cadastro" && cadastro.complementos}
     </form>
-  </DialogFinanceiro>;
+  </PainelCadastro>;
 }

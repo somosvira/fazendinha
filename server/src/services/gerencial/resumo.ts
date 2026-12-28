@@ -32,7 +32,6 @@ export async function obterResumoGerencial(u:UsuarioContexto,propriedadeId:numbe
   if(!p.acesso)throw new Error("SEM_ACESSO_GERENCIAL");
   const hojeTexto=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(agora);
   const hoje=new Date(`${hojeTexto}T00:00:00Z`);
-  const principalId=await propriedadePrincipalId();
   return prisma.$transaction(async tx=>{
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;
     const escopo=propriedadeId==null?{}:{id:propriedadeId};
@@ -42,20 +41,26 @@ export async function obterResumoGerencial(u:UsuarioContexto,propriedadeId:numbe
     // no adapter PostgreSQL local e conserva o mesmo snapshot no Neon.
     const caixa=p.caixa?await consultarCaixaTx(tx,propriedadeId,inicio,fim):null;
     const compromissos=p.caixa?await consultarCompromissosTx(tx,propriedadeId,hoje):null;
-    const estoque=p.estoque?await consultarEstoqueTx(tx,propriedadeId,principalId,hoje):null;
+    const estoque=p.estoque?await consultarEstoqueTx(tx,propriedadeId,await propriedadePrincipalId(tx),hoje):null;
     const nutricao=p.nutricao?await consultarNutricaoTx(tx,propriedadeId,inicio,fim):null;
     const demandas=p.clinico?await tx.demandaAcompanhamentoReprodutivo.count({where:{...(propriedadeId==null?{}:{propriedadeOrigemId:propriedadeId}),estado:"PENDENTE",previstaPara:{lte:hoje}}}):null;
-    const fontes: FonteCusto[][]=[];
-    if(p.custos) for(const sitio of sitios) fontes.push(await carregarFontesCustoTx(tx,sitio.id));
-    // Somente fatos originais: vínculos preparatórios não geram um segundo gasto.
-    const componentes=fontes?.flat().filter(f=>f.data>=textoDia(inicio)&&f.data<=textoDia(fim)).flatMap(componentesDaFonte)??[];
+    const periodoFatos = { inicio: textoDia(inicio), fim: textoDia(fim) };
+    const fontes: FonteCusto[] = [];
+    if (p.custos) {
+      for (const sitio of sitios) {
+        const doSitio = await carregarFontesCustoTx(tx, sitio.id, { periodoFatos });
+        for (const fonte of doSitio) fontes.push(fonte);
+      }
+    }
+    // Somente fatos originais. A nutrição rateada é acrescentada uma vez abaixo.
+    const componentes = fontes.flatMap(componentesDaFonte);
     for(const f of nutricao?.fontes??[])componentes.push({chave:`nutricao:${f.participacaoId}:${f.itemId}`,fonteId:f.participacaoId,tipoFonte:"NUTRICAO",animalId:f.animalId,data:textoDia(fim),descricao:"Nutrição rateada no período",estadoFato:"CONFIRMADO",participacaoId:null,
       finalidade:f.finalidade as "REPRODUCAO"|"SANIDADE"|"ROTINA"|null,natureza:"MATERIAL",estado:f.custoConhecido==null?"DESCONHECIDO":"CONHECIDO",valor:f.custoConhecido==null?null:new Prisma.Decimal(f.custoConhecido),origemId:f.movimentoEstoqueId});
     const custosBase=p.custos?consolidarCustos(componentes):null;
     // Índices do sítio de cada fonte: procurar na lista inteira por componente ficava quadrático com um ano de nutrição.
     // Primeira ocorrência vence, como no find original.
     const sitioNutricao=new Map<string,number>();for(const f of nutricao?.fontes??[])if(!sitioNutricao.has(f.participacaoId))sitioNutricao.set(f.participacaoId,f.propriedadeId);
-    const sitioFonte=new Map<string,number>();for(const f of fontes.flat()){const k=`${f.tipo}:${f.id}`;if(!sitioFonte.has(k))sitioFonte.set(k,f.propriedadeId);}
+    const sitioFonte=new Map<string,number>();for(const f of fontes){const k=`${f.tipo}:${f.id}`;if(!sitioFonte.has(k))sitioFonte.set(k,f.propriedadeId);}
     const custos=custosBase?{...sinalizarLacunasNutricao(custosBase,nutricao?.lacunas.length??0),
       componentes:custosBase.componentes.map(c=>({...c,propriedadeId:c.tipoFonte==="NUTRICAO"?sitioNutricao.get(c.fonteId)!:sitioFonte.get(`${c.tipoFonte}:${c.fonteId}`)!}))}:null;
     const finalidades=["REPRODUCAO","SANIDADE","ROTINA",null].map(finalidade=>({finalidade:finalidade??"SEM_CLASSIFICACAO",...sinalizarLacunasNutricao(consolidarCustos(componentes.filter(c=>c.finalidade===finalidade)),nutricao?.lacunas.length??0)}));

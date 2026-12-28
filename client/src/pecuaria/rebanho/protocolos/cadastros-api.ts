@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import type { ConfiguracaoAcompanhamentoV2 } from "../reproducao/acompanhamento-api";
 import { comPropriedade } from "../../../propriedadeScope";
 export type FinalidadeProtocoloCadastro = "SANITARIO" | "PRE_SINCRONIZACAO" | "IATF" | "TETF";
@@ -16,7 +17,7 @@ export type CadastroProtocoloMeta = {
 };
 export async function reqCadastroProtocolo<T>(caminho: string): Promise<T> {
   const resposta = await fetch(`/api/pecuaria/rebanho/protocolos/cadastros${caminho}`, { headers: comPropriedade() });
-  const dados = await resposta.json().catch(() => ({}));
+  const dados = await lerRespostaJson(resposta);
   if (!resposta.ok) throw new Error(dados.error ?? `Erro HTTP ${resposta.status}`);
   return dados as T;
 }

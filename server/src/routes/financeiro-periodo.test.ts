@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  dashboard: vi.fn(), realizados: vi.fn(), balanco: vi.fn(), paginaBalanco: vi.fn(), detalheBalanco: vi.fn(), compromissos: vi.fn(), leitura: vi.fn(),
+  dashboard: vi.fn(), resumo: vi.fn(), realizados: vi.fn(), balanco: vi.fn(), paginaBalanco: vi.fn(), detalheBalanco: vi.fn(), compromissos: vi.fn(), leitura: vi.fn(),
 }));
-vi.mock("../services/financeiro/dashboard.js", () => ({ obterDashboard: mocks.dashboard }));
+vi.mock("../services/financeiro/dashboard.js", () => ({ obterDashboard: mocks.dashboard, obterResumoDashboard: mocks.resumo }));
 vi.mock("../services/financeiro/lancamentos-realizados.js", () => ({
   consultarPaginaBalanco: mocks.paginaBalanco, listarRealizadosDoPeriodo: mocks.realizados, listarLancamentosBalanco: mocks.balanco, obterDetalheLancamentoBalanco: mocks.detalheBalanco,
 }));
@@ -32,6 +32,13 @@ it.each(["dashboard", "compromissos"])("%s passa período inclusivo e escopo aut
   expect(response.status).toBe(200);
   if (route === "dashboard") expect(mocks.dashboard).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), false);
   else expect(mocks.compromissos).toHaveBeenCalledWith(8, { inicio: new Date("2026-09-12T00:00:00Z"), fim: new Date("2026-09-15T23:59:59.999Z") }, false);
+});
+it("só omite a base quando solicitado e preserva o período, o sítio e a restrição salarial", async () => {
+  mocks.resumo.mockResolvedValue({ saldoGeral: null });
+  const response = await app.request("/financeiro/dashboard?inicio=2026-09-12&fim=2026-09-15&base=0");
+  expect(await response.json()).toEqual({ saldoGeral: null });
+  expect(mocks.resumo).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), false);
+  expect(mocks.dashboard).not.toHaveBeenCalled();
 });
 it("realizados usa o mesmo período inclusivo e escopo do painel", async () => {
   const response = await app.request("/financeiro/lancamentos-realizados?inicio=2026-09-12&fim=2026-09-15");

@@ -5,9 +5,11 @@ import type { PedidoArquivo, RespostaArquivo } from "./exportacao";
 self.onmessage = async ({ data: { catalogo, resultado, formato } }: MessageEvent<PedidoArquivo>) => {
   try {
     const bytes =
-      formato === "xlsx"
-        ? (await import("./excel")).gerarExcel(catalogo, resultado)
-        : (await import("./pdf")).gerarPdf(catalogo, resultado);
+      formato === "csv"
+        ? new TextEncoder().encode((await import("./dados")).textoCSV(catalogo, resultado))
+        : formato === "xlsx"
+          ? (await import("./excel")).gerarExcel(catalogo, resultado)
+          : (await import("./pdf")).gerarPdf(catalogo, resultado);
     self.postMessage({ bytes } satisfies RespostaArquivo, { transfer: [bytes.buffer] });
   } catch (erro) {
     self.postMessage({

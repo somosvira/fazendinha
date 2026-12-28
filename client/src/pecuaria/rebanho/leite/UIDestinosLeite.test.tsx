@@ -7,7 +7,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
 } from "@testing-library/react";
 import { DestinosLeite } from "./UIDestinosLeite";
 import { consultarLeite } from "./operacoes-api";

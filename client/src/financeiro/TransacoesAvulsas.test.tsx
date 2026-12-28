@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { alterarControle, opcoesDoCampo } from "../lib/controles.fixture";
+import { guardarPropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
 import { TransacoesAvulsas } from "./TransacoesAvulsas";
 import { criarTransacaoAvulsa, estornarTransacao, listarTransacoesAvulsas, obterConfiguracaoGastos, type TransacaoAvulsa } from "./novo-api";
@@ -39,13 +40,17 @@ beforeEach(() => {
   document.documentElement.scrollTo = vi.fn();
   window.scrollTo = vi.fn();
 });
-afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
+afterEach(() => { cleanup(); setPropriedadeAtiva(null); guardarPropriedadesConhecidas([]); });
 
 it("no celular distingue estorno e original e abre a ficha em modo de consulta", async () => {
   vi.stubGlobal("innerWidth", 360);
   try {
     history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
-    const original = { ...transacao, id: "original", seq: 11, status: "REVERTIDA", descricao: "Conserto anterior", revertidaPor: { id: estorno.id } };
+    guardarPropriedadesConhecidas([
+      { id: 4, nome: "Sede", principal: true, ativo: true },
+      { id: 8, nome: "Boa Esperança", principal: false, ativo: true },
+    ]);
+    const original = { ...transacao, propriedadeId: 8, id: "original", seq: 11, status: "REVERTIDA", descricao: "Conserto anterior", revertidaPor: { id: estorno.id } };
     const itens = [transacao, { ...estorno, descricao: null, reversaoDeId: original.id }, original];
     vi.mocked(listarTransacoesAvulsas).mockImplementation(async filtro => {
       const resultado = itens.filter(item => !filtro.transacao || item.id === filtro.transacao);
@@ -56,16 +61,37 @@ it("no celular distingue estorno e original e abre a ficha em modo de consulta",
     expect(lista.getByRole("button", { name: /Estorno #13/ })).toBeTruthy();
     expect(lista.getByRole("button", { name: /Conserto anterior/ }).closest("li")?.textContent).toContain("Revertida");
     expect(lista.queryByText("Sicredi")).toBeNull();
+    expect(lista.getByRole("button", { name: /Conserto anterior/ }).closest("li")?.textContent).toContain("Boa Esperança");
     const pagamento = within(lista.getByRole("button", { name: /Conserto da bomba/ }).closest("li")!);
+    expect(pagamento.getByText("Sede")).toBeTruthy();
     const data = pagamento.getByText("30/09/2026");
     expect(data.closest(".fin-linha-contexto")?.contains(pagamento.getByText("Pagamento"))).toBe(true);
     fireEvent.click(pagamento.getByText(/R\$\s*115,00/));
     const ficha = within(await screen.findByRole("dialog", { name: "Pagamento #12" }));
     expect(ficha.getByText("Banco de referência: Sicredi")).toBeTruthy();
+    expect(ficha.getByText("Sede")).toBeTruthy();
     expect(ficha.queryByRole("button", { name: "Estornar transação" })).toBeNull();
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("aguarda o fim da digitação e descarta a resposta da busca anterior", async () => {
+  history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
+  let concluir!: (dados: { itens: TransacaoAvulsa[]; total: number }) => void;
+  vi.mocked(listarTransacoesAvulsas)
+    .mockReturnValueOnce(new Promise(resolve => { concluir = resolve; }))
+    .mockResolvedValueOnce({ itens: [transacao], total: 1 });
+  render(<TransacoesAvulsas config={null} podeLancar={false} podeCriar={false} />);
+  const busca = screen.getByRole("searchbox", { name: "Buscar transações avulsas" });
+  for (const termo of ["con", "cons", "conserto"]) fireEvent.change(busca, { target: { value: termo } });
+  expect(listarTransacoesAvulsas).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(listarTransacoesAvulsas).mock.calls[0][1]?.aborted).toBe(true);
+  await screen.findByText("Conserto da bomba");
+  expect(listarTransacoesAvulsas).toHaveBeenCalledTimes(2);
+  expect(listarTransacoesAvulsas).toHaveBeenLastCalledWith(expect.objectContaining({ busca: "conserto" }), expect.any(AbortSignal));
+  await act(async () => concluir({ itens: [], total: 0 }));
+  expect(screen.getByText("Conserto da bomba")).toBeTruthy();
 });
 
 it("abre o avulso exato pela URL, estorna no sítio correto e mantém links para ambos os registros", async () => {

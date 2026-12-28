@@ -87,8 +87,10 @@ export type ProdutoCatalogoResumo = ReturnType<typeof resumoCatalogo>;
 function filtroBusca(busca: string): Prisma.ProdutoCatalogoWhereInput {
   const termo = normalizarNomeCatalogo(busca);
   if (!termo) return {};
-  const doItem = inicioDePalavra("nomeNormalizado", termo).OR ?? [];
-  return { OR: [...doItem, ...doItem.map(c => ({ fabricante: c }))] };
+  const nome = inicioDePalavra("nomeNormalizado", termo);
+  // Uma relação por fabricante. Repeti-la em cada separador faz o Prisma gerar
+  // nove junções com a mesma tabela tanto na contagem quanto na busca.
+  return { OR: [nome, { fabricante: { is: nome } }] };
 }
 const ordemCatalogo = [{ nomeNormalizado: "asc" as const }, { apresentacao: "asc" as const }, { id: "asc" as const }];
 
@@ -103,10 +105,12 @@ export async function listarCatalogo(input: ConsultaCatalogoProdutos) {
     };
     const total = await tx.produtoCatalogo.count({ where });
     const pagina = Math.min(input.pagina, Math.max(1, Math.ceil(total / input.porPagina)));
-    const [itens, categorias] = await Promise.all([
-      tx.produtoCatalogo.findMany({ where, include: { ...includeResumo, produtoDaFazenda: { select: { id: true } } }, orderBy: ordemCatalogo, skip: (pagina - 1) * input.porPagina, take: input.porPagina }),
-      categoriasComUso(tx),
-    ]);
+    if (!total) return { itens: [], total, pagina, porPagina: input.porPagina };
+    const itens = await tx.produtoCatalogo.findMany({
+      where, include: { ...includeResumo, produtoDaFazenda: { select: { id: true } } },
+      orderBy: ordemCatalogo, skip: (pagina - 1) * input.porPagina, take: input.porPagina,
+    });
+    const categorias = await categoriasComUso(tx);
     return { itens: itens.map((i) => ({ ...resumoCatalogo(i, categorias), produtoId: i.produtoDaFazenda?.id ?? null })), total, pagina, porPagina: input.porPagina };
   }, { isolationLevel: "RepeatableRead" });
 }
@@ -144,12 +148,14 @@ export async function buscarProdutos(input: BuscaProdutos) {
     return prisma.$transaction(async (tx) => {
       const total = input.origem === "meus" ? await tx.produto.count({ where: meusWhere }) : await tx.produtoCatalogo.count({ where: catalogoWhere });
       const pagina = Math.min(input.pagina ?? 1, Math.max(1, Math.ceil(total / porPagina)));
+      if (!total) return { itens: [], total, pagina, porPagina };
       const skip = (pagina - 1) * porPagina;
       if (input.origem === "meus") {
         const itens = await tx.produto.findMany({ where: meusWhere, include: includeProduto, orderBy: [{ nome: "asc" }, { id: "asc" }], skip, take: porPagina });
         return { itens: itens.map(produtoDTO), total, pagina, porPagina };
       }
-      const [itens, categorias] = await Promise.all([tx.produtoCatalogo.findMany({ where: catalogoWhere, include: includeResumo, orderBy: ordemCatalogo, skip, take: porPagina }), categoriasComUso(tx)]);
+      const itens = await tx.produtoCatalogo.findMany({ where: catalogoWhere, include: includeResumo, orderBy: ordemCatalogo, skip, take: porPagina });
+      const categorias = await categoriasComUso(tx);
       return { itens: itens.map(i => resumoCatalogo(i, categorias)), total, pagina, porPagina };
     }, { isolationLevel: "RepeatableRead" });
   }

@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { useEffect, useLayoutEffect, useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { alterarControle } from "@/lib/controles.fixture";
 import type { UsuarioSessao } from "@/lib/auth";
 import { executarComGuardaNavegacao, instalarGuardaHistorico } from "@/navegacaoGuardada";
 import { setPropriedadeAtiva } from "@/propriedadeScope";
 import { navegarPara } from "@/router";
 import CentralRelatorios from "./CentralRelatorios";
 import { Impressao } from "./Tabelas";
+import { Janelas } from "./Janelas";
 import type { Catalogo, Definicao, Resultado, Salvo, Valor } from "./dados";
 import type { PedidoArquivo, RespostaArquivo } from "./exportacao";
 
@@ -180,16 +182,6 @@ function abrir(caminho: string, anterior?: string, extras: Partial<Catalogo> = {
   return { requisicao, salvos, emitidas };
 }
 
-beforeAll(() => {
-  // O jsdom não implementa a rolagem até a nova seção.
-  if (!("scrollIntoView" in HTMLElement.prototype)) {
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
-    return () => {
-      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-    };
-  }
-});
-
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -231,6 +223,38 @@ function simularDownloads(falhaInicial?: string) {
 }
 
 describe("Central de relatórios", () => {
+  it("retorna à página válida quando os registros da última página saem do recorte", async () => {
+    const { requisicao } = abrir(modelo);
+    requisicao.mockResolvedValueOnce(Response.json({
+      tabelas: [{ linhas: [["B-125", "Amora"]], total: 11, avisos: [] }],
+    }));
+    const proxima = await screen.findByLabelText("Próxima");
+    requisicao.mockResolvedValueOnce(Response.json({
+      tabelas: [{ linhas: [], total: 1, avisos: [] }],
+    }));
+    fireEvent.click(proxima);
+    await waitFor(() => expect(screen.getByRole("table").getAttribute("aria-busy")).toBe("true"));
+    await screen.findByRole("cell", { name: "Amora" }, { timeout: 3000 });
+    expect(screen.queryByLabelText("Próxima")).toBeNull();
+    const paginas = requisicao.mock.calls.filter(([url]) => url.endsWith("/consulta"))
+      .map(([, init]) => JSON.parse(String(init.body)).paginas);
+    expect(paginas).toEqual([[], [2], [1]]);
+  });
+
+  it("mostra espera, falha e nova tentativa dentro da tabela ampliada", async () => {
+    const { requisicao } = abrir(modelo);
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Ampliar tabela" }));
+    const ampliada = within(await screen.findByRole("dialog"));
+    requisicao.mockResolvedValueOnce(Response.json({ error: "Consulta interrompida" }, { status: 503 }));
+    fireEvent.click(ampliada.getByRole("button", { name: "Brinco" }));
+    expect((await ampliada.findByRole("status")).textContent).toContain("Consultando");
+    expect((await ampliada.findByRole("alert")).textContent).toContain("Consulta interrompida");
+    fireEvent.click(ampliada.getByRole("button", { name: "Tentar novamente" }));
+    await ampliada.findByRole("cell", { name: "Amora" });
+    expect(ampliada.queryByRole("alert")).toBeNull();
+  });
+
   it("guarda no modelo privado o gráfico de duas medidas e protege as colunas usadas ao reabrir", async () => {
     vi.stubGlobal("ResizeObserver", class {
       constructor(private notificar: (entradas: { contentRect: DOMRect }[]) => void) {}
@@ -241,7 +265,7 @@ describe("Central de relatórios", () => {
       disconnect = vi.fn();
     });
     const { salvos } = abrir("/relatorios/novo?fonte=leite", undefined, { fontes: [...catalogo.fontes, leite] });
-    await screen.findByRole("cell", { name: "41" });
+    expect((await screen.findByRole("cell", { name: "41" })).classList.contains("cr-numero")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar gráfico" }));
     const configurar = within(screen.getByRole("dialog", { name: "Adicionar gráfico" }));
     const titulo = "Produção e entrega mensais";
@@ -363,6 +387,74 @@ describe("Central de relatórios", () => {
     );
   });
 
+  it.each([
+    { secoes: 1, colunas: 200, fonte: 1, aviso: /200 colunas/ },
+    { secoes: 40, colunas: 1, fonte: 2, aviso: /40 seções/ },
+    { secoes: 1, colunas: 200, fonte: 2, aviso: null },
+    { secoes: 40, colunas: 1, fonte: 1, aviso: null },
+  ])("confere se a fonte $fonte cabe no relatório com $secoes seções de $colunas colunas", ({ secoes, colunas, fonte, aviso }) => {
+    const f = catalogo.fontes[fonte];
+    const d: Definicao = {
+      versao: 1, nome: "Rebanho", descricao: "", inicio: "2026-01-01", fim: "2026-10-31",
+      secoes: Array.from({ length: secoes }, () => ({
+        fonte: "animais", filtros: [],
+        colunas: Array.from({ length: colunas }, () => ({ fonte: "animais", campo: "nome" })),
+      })),
+    };
+    render(<Janelas c={catalogo} d={d} janela={{ tipo: "info", fonte: f, campo: f.campos[0] }}
+      indice={0} ocupado={false} erro="" abrangencia="" ampliada={null} alterar={vi.fn()} fechar={vi.fn()}
+      selecionar={vi.fn()} adicionar={vi.fn()} salvar={vi.fn()} excluir={vi.fn()} emitir={vi.fn()} sair={vi.fn()} />);
+    const adicionar = screen.queryByRole("button", { name: "Adicionar coluna" });
+    if (aviso) {
+      expect(adicionar).toBeNull();
+      expect(screen.getByRole("alert").textContent).toMatch(aviso);
+    } else expect(adicionar).toBeTruthy();
+  });
+
+  it("reabre filtros de data, booleano e zero nos controles sem alterar a definição salva", () => {
+    const c = { ...catalogo, fontes: [{ ...leite, campos: [
+      ...leite.campos,
+      { id: "descartado", nome: "Descartado", tipo: "booleano" },
+    ] }] };
+    const d: Definicao = {
+      versao: 1, nome: "Produção", descricao: "", inicio: "2026-01-01", fim: "2026-10-31",
+      secoes: [{
+        fonte: "leite",
+        colunas: ["descartado", "registro", "litros"].map((campo) => ({ fonte: "leite", campo })),
+        filtros: [
+          { indice: 0, op: "igual", valor: "false" },
+          { indice: 1, op: "igual", valor: "23/05/2026" },
+          { indice: 2, op: "igual", valor: "0" },
+        ],
+      }],
+    };
+    const alterar = vi.fn();
+    render(<Janelas c={c} d={d} janela={{ tipo: "filtros" }}
+      indice={0} ocupado={false} erro="" abrangencia="" ampliada={null} alterar={alterar} fechar={vi.fn()}
+      selecionar={vi.fn()} adicionar={vi.fn()} salvar={vi.fn()} excluir={vi.fn()} emitir={vi.fn()} sair={vi.fn()} />);
+    const campos = screen.getAllByLabelText<HTMLInputElement | HTMLSelectElement>("Valor do filtro");
+    expect(campos.map((el) => el.value)).toEqual(["Não", "2026-05-23", "0"]);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    expect(alterar).toHaveBeenCalledWith(d);
+  });
+
+  it.each([null, 7])("só pede área para arrobas quando há sítio selecionado (%s)", (propriedadeId) => {
+    const alterar = vi.fn();
+    const d: Definicao = {
+      versao: 1, modelo: 62, nome: "Produção", descricao: "", inicio: "2026-01-01", fim: "2026-10-31",
+      secoes: [{ fonte: "arrobas", colunas: [{ fonte: "arrobas", campo: "porHa" }], filtros: [] }],
+    };
+    render(<Janelas c={{ ...catalogo, propriedadeId }} d={d} janela={{ tipo: "periodo" }}
+      indice={0} ocupado={false} erro="" abrangencia="" ampliada={null} alterar={alterar} fechar={vi.fn()}
+      selecionar={vi.fn()} adicionar={vi.fn()} salvar={vi.fn()} excluir={vi.fn()} emitir={vi.fn()} sair={vi.fn()} />);
+    if (propriedadeId == null) {
+      expect(screen.queryByLabelText("Área considerada (ha)")).toBeNull();
+      expect(screen.getByText(/Selecione um sítio para informar a área/)).toBeTruthy();
+    } else fireEvent.change(screen.getByLabelText("Área considerada (ha)"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+    expect(alterar).toHaveBeenCalledWith(propriedadeId == null ? d : { ...d, areaHa: 20 });
+  });
+
   it("reaplicar o mesmo período preserva dados, emissão e saída sem confirmação indevida", async () => {
     const { requisicao } = abrir(modelo, undefined, { podeExportar: true });
     await screen.findByRole("cell", { name: "Amora" });
@@ -422,6 +514,26 @@ describe("Central de relatórios", () => {
     } finally {
       localStorage.removeItem("terrano:central:favoritos:5:7");
     }
+  });
+  it("reabre a emissão, imprime as linhas guardadas e retorna ao histórico selecionado", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    const imprimir = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.querySelector(".cr-papel table")?.textContent).toContain("Amora");
+    });
+    const { emitidas } = abrir(modelo, undefined, { podeExportar: true });
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar em Emissões" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar ao resultado" }));
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Emissões" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Animais ativos/ }));
+    await screen.findByRole("cell", { name: "Amora" });
+    fireEvent.click(screen.getByRole("button", { name: "Imprimir" }));
+    await waitFor(() => expect(imprimir).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Relatórios" }));
+    expect(await screen.findByRole("button", { name: "Emissões", pressed: true })).toBeTruthy();
+    expect(emitidas).toHaveLength(1);
   });
   it("carrega páginas do histórico e oculta o catálogo se perder acesso ao voltar", async () => {
     const { requisicao } = abrir("/relatorios", undefined, { proxima: "anterior", podeExportar: true });
@@ -488,6 +600,30 @@ describe("Central de relatórios", () => {
     expect(screen.getByText("Coluna 1 · é igual a Matriz")).toBeTruthy();
     expect(screen.getByText("Nota de origem")).toBeTruthy();
   });
+  it("filtra os modelos por eixo, combina a busca e volta a todos sem alterar o acesso", async () => {
+    abrir("/relatorios", undefined, {
+      modelos: [
+        ...catalogo.modelos,
+        { id: 1011, nome: "Saldos por produto", descricao: "", fonte: "est-saldos", campos: ["produto"] },
+      ],
+    });
+    const eixo = await screen.findByRole("combobox", { name: "Filtrar por eixo" });
+    expect(eixo.textContent).toBe("Todos os eixos");
+    await alterarControle(eixo, { target: { value: "Estoque" } });
+    expect(screen.queryByText("Animais ativos")).toBeNull();
+    expect(screen.getByText("Saldos por produto")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar modelo ou campo" }), { target: { value: "Brinco" } });
+    expect(screen.getByText("Nenhum relatório encontrado")).toBeTruthy();
+    await alterarControle(eixo, { target: { value: "" } });
+    expect(eixo.textContent).toBe("Todos os eixos");
+    expect(screen.getByText("Animais ativos")).toBeTruthy();
+    expect(screen.queryByText("Saldos por produto")).toBeNull();
+    expect(screen.queryByRole("button", { name: /financeiros em PDF/i })).toBeNull();
+    await alterarControle(eixo, { target: { value: "Rebanho" } });
+    fireEvent.click(screen.getByRole("button", { name: "Meus relatórios" }));
+    expect(eixo.textContent).toBe("Todos os eixos");
+  });
+
   it("localiza o modelo pelo campo e abre a rota do catálogo sem oferecer a área financeira", async () => {
     abrir("/relatorios");
     const busca = await screen.findByRole("textbox", { name: "Buscar modelo ou campo" });
@@ -683,6 +819,16 @@ describe("Central de relatórios", () => {
       expect(screen.queryByText("B-125")).toBeNull();
     },
   );
+
+  it("libera o menu temporário se a fonte do novo relatório não puder ser aberta", async () => {
+    const onEdicao = vi.fn();
+    history.replaceState(null, "", "/relatorios/novo?fonte=indisponivel");
+    setPropriedadeAtiva(7);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(catalogo)));
+    render(<CentralRelatorios propriedadeId={7} usuario={usuario} locationRevision={0} onEdicao={onEdicao} />);
+    await screen.findByRole("heading", { name: "Esta fonte não está disponível para o seu acesso." });
+    expect(onEdicao).toHaveBeenCalledWith(false);
+  });
 
   it.each([
     [

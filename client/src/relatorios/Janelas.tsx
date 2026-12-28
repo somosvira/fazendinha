@@ -7,13 +7,9 @@ import {
   LockKeyhole,
   Users,
   ListFilter,
-  Plus,
   ArrowUp,
   ArrowDown,
   FileCheck2,
-  FileSpreadsheet,
-  FileText,
-  Table2,
   PanelsTopLeft,
   Rows3,
   Info,
@@ -25,10 +21,8 @@ import { Button } from "@/components/ui/button";
 import {
   agregacoes,
   campo,
-  titulo,
-  operacoes,
-  opcoesFiltro,
   contextoPeriodo,
+  limiteInclusao,
   periodo,
   porFonte,
   reorganizar,
@@ -37,12 +31,13 @@ import {
   type Campo,
   type Catalogo,
   type Definicao,
-  type Filtro,
   type Fonte,
   type Salvo,
   type Secao,
 } from "./dados";
 
+import { OpcoesExportacao } from "./OpcoesExportacao";
+import { FiltrosRelatorio } from "./FiltrosRelatorio";
 import { ConfigurarGrafico } from "./ConfigurarGrafico";
 import { usadaEmGrafico } from "./graficos";
 import type { FormatoArquivo } from "./exportacao";
@@ -199,23 +194,7 @@ export function Janelas({
             {abrangencia} · {contextoPeriodo(c, d)}
           </p>
           <p>Escolha um formato para baixar. O relatório completo ficará salvo em Emissões.</p>
-          <div className="cr-formatos">
-            {(
-              [
-                ["xlsx", "Excel editável", "Tabelas e gráficos editáveis (.xlsx)", FileSpreadsheet],
-                ["pdf", "PDF", "Relatório pronto para imprimir (.pdf)", FileText],
-                ["csv", "CSV", "Somente os dados das tabelas (.csv)", Table2],
-              ] as const
-            ).map(([id, nome, descricao, Icone]) => (
-              <button key={id} className="cr-opcao" disabled={ocupado} onClick={() => emitir(id)}>
-                <Icone />
-                <span>
-                  <b>{nome}</b>
-                  <small>{descricao}</small>
-                </span>
-              </button>
-            ))}
-          </div>
+          <OpcoesExportacao modo="emitir" bloqueado={ocupado} escolher={emitir} />
         </>,
         "Guardar em Emissões",
         () => emitir(),
@@ -328,7 +307,9 @@ export function Janelas({
               ))}
             </div>
           )}
-          {ha && (
+          {ha && (c.propriedadeId == null ? (
+            <small>Selecione um sítio para informar a área e calcular a produção por hectare.</small>
+          ) : (
             <label>
               Área considerada (ha)
               <input
@@ -339,7 +320,7 @@ export function Janelas({
                 onChange={(e) => D({ ...def, areaHa: e.target.value ? Number(e.target.value) : undefined })}
               />
             </label>
-          )}
+          ))}
         </>,
         "Aplicar período",
         () => {
@@ -463,7 +444,8 @@ export function Janelas({
     case "info": {
       const f = w.fonte,
         k = w.campo,
-        existe = d.secoes[indice]?.colunas.some((x) => x.fonte === f.id && x.campo === k.id);
+        existe = d.secoes[indice]?.colunas.some((x) => x.fonte === f.id && x.campo === k.id),
+        limite = !existe && limiteInclusao(c, d, indice, f);
       return modal(
         k.nome,
         Info,
@@ -477,8 +459,9 @@ export function Janelas({
             {k.unidade ? " · " + k.unidade : ""}
           </p>
           {f.aviso && <small>{f.aviso}</small>}
+          {limite && <p role="alert">{limite}</p>}
         </>,
-        existe ? undefined : "Adicionar coluna",
+        existe || limite ? undefined : "Adicionar coluna",
         () => {
           fechar();
           selecionar(f, k);
@@ -597,122 +580,14 @@ export function Janelas({
       );
     }
     case "filtros": {
-      const modificar = (indice: number, r: Partial<Filtro & { i: number }>) =>
-        F(filtros.map((f, j) => (indice === j ? { ...f, ...r } : f)));
       return modal(
         "Filtros do relatório",
         ListFilter,
-        <>
-          <p>Mostrar os registros que atendem a todos os critérios de cada seção.</p>
-          {filtros.map((f, n) => {
-            const col = d.secoes[f.i].colunas[f.indice],
-              tipo = col.agregacao === "contagem" ? "numero" : campo(c, col).tipo,
-              opcoes = opcoesFiltro(col);
-            const escolha = opcoes && ["igual", "diferente"].includes(f.op);
-            return (
-              <div key={n} className="cr-filtro">
-                <select
-                  aria-label="Campo"
-                  value={f.i + ":" + f.indice}
-                  onChange={(e) => {
-                    const [i, j] = e.target.value.split(":").map(Number);
-                    modificar(n, { i, indice: j, op: "igual", valor: "" });
-                  }}
-                >
-                  {d.secoes.flatMap((s, i) =>
-                    s.colunas.map((x, j) => (
-                      <option key={i + ":" + j} value={i + ":" + j}>
-                        {d.secoes.length > 1 ? "Seção " + (i + 1) + " · " : ""}
-                        {titulo(c, x)}
-                      </option>
-                    )),
-                  )}
-                </select>
-                <select
-                  aria-label="Condição"
-                  value={f.op}
-                  onChange={(e) => modificar(n, { op: e.target.value as Filtro["op"], valor: "" })}
-                >
-                  {Object.entries(operacoes)
-                    .filter(
-                      ([a]) =>
-                        a === f.op ||
-                        tipo !== "booleano" ||
-                        ["igual", "diferente", "informado", "vazio"].includes(a),
-                    )
-                    .map(([a, t]) => (
-                      <option key={a} value={a}>
-                        {t}
-                      </option>
-                    ))}
-                </select>
-                {f.op !== "informado" && f.op !== "vazio" ? (
-                  escolha && opcoes ? (
-                    <select
-                      aria-label="Valor do filtro"
-                      value={f.valor}
-                      onChange={(e) => modificar(n, { valor: e.target.value })}
-                    >
-                      <option value="">Escolha</option>
-                      {f.valor && !Object.hasOwn(opcoes, f.valor) && <option value={f.valor}>{f.valor}</option>}
-                      {Object.entries(opcoes).map(([codigo, rotulo]) => (
-                        <option key={codigo} value={codigo}>
-                          {rotulo}
-                        </option>
-                      ))}
-                    </select>
-                  ) : tipo === "booleano" ? (
-                    <select
-                      aria-label="Valor do filtro"
-                      value={f.valor}
-                      onChange={(e) => modificar(n, { valor: e.target.value })}
-                    >
-                      <option value="">Escolha</option>
-                      <option>Sim</option>
-                      <option>Não</option>
-                    </select>
-                  ) : (
-                    <input
-                      aria-label="Valor do filtro"
-                      type={tipo === "data" && f.op !== "contem" ? "date" : "text"}
-                      inputMode={tipo === "numero" ? "decimal" : undefined}
-                      maxLength={300}
-                      placeholder="Valor do filtro"
-                      value={f.valor}
-                      onChange={(e) => modificar(n, { valor: e.target.value })}
-                    />
-                  )
-                ) : (
-                  <span />
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Remover filtro"
-                  onClick={() => F(filtros.filter((_, i) => i !== n))}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            );
-          })}
-          <div className="cr-intervalos">
-            <Button
-              variant="outline"
-              onClick={() => F([...filtros, { i: indice, indice: 0, op: "igual", valor: "" }])}
-            >
-              <Plus />
-              Adicionar filtro
-            </Button>
-            {filtros.length > 0 && (
-              <Button variant="ghost" onClick={() => F([])}>
-                Limpar todos
-              </Button>
-            )}
-          </div>
-        </>,
+        <FiltrosRelatorio {...{ c, d, indice, filtros }} atualizar={(novos) => { F(novos); M(""); }} />,
         "Aplicar filtros",
         () => {
+          if (d.secoes.some((_, i) => filtros.filter((f) => f.i === i).length > 50))
+            return M("Use até 50 filtros por seção.");
           if (filtros.some((f) => !["informado", "vazio"].includes(f.op) && !f.valor.trim()))
             return M("Preencha os valores ou remova os critérios vazios.");
           aplicar({

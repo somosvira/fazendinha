@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { equivalenciaProduto, fatorEmbalagem, nomeEmbalagem, quantidadeBaseDeEmbalagens, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
+import { custoMedioPrincipal, equivalenciaProduto, fatorEmbalagem, nomeEmbalagem, quantidadeBaseDeEmbalagens, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
 
 const frasco = {
   unidade: "ML",
@@ -9,6 +9,14 @@ const frasco = {
 } as const;
 
 describe("unidades de produto", () => {
+  it("mostra o custo da embalagem pelo valor físico e preserva unidade base e valores ocultos", () => {
+    const lote = { ...frasco, fatorCaixa: "1000", saldo: "2000", valor: "25.96", saldoDisponivel: 1000, custoMedio: "0.013" };
+    expect(custoMedioPrincipal(lote)).toBeCloseTo(12.98, 8);
+    expect(custoMedioPrincipal({ ...lote, unidadePrincipal: "BASE" })).toBe(0.013);
+    expect(custoMedioPrincipal({ ...lote, custoMedio: null })).toBeNull();
+    expect(custoMedioPrincipal({ ...lote, custoMedio: "0", valor: "0" })).toBe(0);
+  });
+
   it("decompõe a quantidade em embalagens inteiras e saldo físico", () => {
     expect(quantidadePrincipal(frasco, "475")).toBe("4 frascos + 75 mL");
     expect(quantidadePrincipal(frasco, 75)).toBe("75 mL");

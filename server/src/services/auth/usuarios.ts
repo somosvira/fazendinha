@@ -1,7 +1,6 @@
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
 import { aplicarPreset, normalizarAreas } from "./papeis.js";
-import { revogarSessoesDoUsuario } from "./sessao.js";
 import { gerarLinkConvite } from "./contas.js";
 
 export type UsuarioDTO = {
@@ -52,32 +51,33 @@ export async function atualizarUsuario(
   id: number,
   patch: { papel?: string; abas?: string[]; areas?: string[]; flags?: string[]; status?: "PENDENTE" | "ATIVO" | "INATIVO" },
 ): Promise<UsuarioDTO> {
-  const atual = await prisma.usuario.findUnique({ where: { id } });
-  if (!atual) throw new UsuarioError("NAO_ENCONTRADO", "usuário não encontrado");
-  // Espelha a proteção de revogarUsuario: o dono não pode ser desativado nem
-  // por essa rota, senão um admin não-dono poderia trocar o status do
-  // proprietário para INATIVO via PATCH e travar o acesso dele.
-  if (atual.dono && patch.status && patch.status !== "ATIVO")
-    throw new UsuarioError("DONO_IRREVOGAVEL", "o acesso do proprietário não pode ser desativado");
-  const u = await prisma.usuario.update({
-    where: { id },
-    data: {
-      papel: patch.papel ?? undefined,
-      abas: patch.abas ?? undefined,
-      areas: patch.areas ? normalizarAreas(patch.areas) : undefined,
-      flags: patch.flags ?? undefined,
-      status: patch.status ?? undefined,
-    },
+  const u = await prisma.$transaction(async tx => {
+    const atual = await tx.usuario.findUnique({ where: { id }, select: { dono: true } });
+    if (!atual) throw new UsuarioError("NAO_ENCONTRADO", "usuário não encontrado");
+    if (atual.dono && patch.status && patch.status !== "ATIVO")
+      throw new UsuarioError("DONO_IRREVOGAVEL", "o acesso do proprietário não pode ser desativado");
+    const salvo = await tx.usuario.update({
+      where: { id },
+      data: {
+        papel: patch.papel ?? undefined,
+        abas: patch.abas ?? undefined,
+        areas: patch.areas ? normalizarAreas(patch.areas) : undefined,
+        flags: patch.flags ?? undefined,
+        status: patch.status ?? undefined,
+      },
+    });
+    if (patch.status && patch.status !== "ATIVO") {
+      // Reativar a conta no futuro não pode restaurar sessões e convites antigos.
+      await tx.sessao.deleteMany({ where: { usuarioId: id } });
+      await tx.tokenAcesso.deleteMany({ where: { usuarioId: id, usadoEm: null } });
+    }
+    return salvo;
   });
   return usuarioDTO(u);
 }
 
 export async function revogarUsuario(id: number): Promise<void> {
-  const u = await prisma.usuario.findUnique({ where: { id } });
-  if (!u) throw new UsuarioError("NAO_ENCONTRADO", "usuário não encontrado");
-  if (u.dono) throw new UsuarioError("DONO_IRREVOGAVEL", "o acesso do proprietário é irrevogável");
-  await prisma.usuario.update({ where: { id }, data: { status: "INATIVO" } });
-  await revogarSessoesDoUsuario(id);
+  await atualizarUsuario(id, { status: "INATIVO" });
 }
 
 export async function garantirDonoBootstrap(): Promise<void> {

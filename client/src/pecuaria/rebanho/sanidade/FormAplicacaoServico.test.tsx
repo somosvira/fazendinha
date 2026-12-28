@@ -13,6 +13,7 @@ import { listarPartidasNutricionais } from "../nutricao/api";
 import { buscarFichaAnimal } from "../api";
 import { getPropriedadeAtiva, setPropriedadeAtiva } from "../../../propriedadeScope";
 
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: async () => ({ itens: [] }) }));
 vi.mock("../protocolos/api",async original=>({...await original<typeof import("../protocolos/api")>(),reqProtocolo:vi.fn()}));
 vi.mock("./api", async original => ({
   ...await original<typeof import("./api")>(),
@@ -98,6 +99,30 @@ describe("aplicações na planilha de Sanidade", () => {
     expect(screen.getByLabelText("A · Aurora", { selector: "summary" }).textContent).toContain("2 mL · SC");
     expect(screen.getByLabelText("B · Brisa", { selector: "summary" }).textContent).toContain("3 mL · IV");
     expect(reqSanidade).not.toHaveBeenCalled();
+  });
+
+  it("confere e envia em litros as duas linhas ao restaurar a quantidade comum antes de mudar a unidade", async () => {
+    const { onSalvo } = await abrir();
+    const quantidade = comuns().getByLabelText("Quantidade comum");
+    fireEvent.change(quantidade, { target: { value: "3" } });
+    const celula = linha("A").getByLabelText(/^Quantidade/);
+    fireEvent.change(celula, { target: { value: "2" } });
+    fireEvent.change(celula, { target: { value: "3" } });
+    await alterarControle(comuns().getByLabelText("Unidade"), { target: { value: "L" } });
+    expect(quantidade).toHaveProperty("value", "");
+    fireEvent.change(quantidade, { target: { value: "0.003" } });
+    clicar("Revisar aplicações");
+    for (const resumo of ["A · Aurora", "B · Brisa"]) {
+      expect(screen.getByLabelText(resumo, { selector: "summary" }).textContent).toContain("0,003 L");
+    }
+    vi.mocked(reqSanidade).mockImplementation(async caminho => caminho === "/aplicacoes/coletivas"
+      ? { aplicacoes: animais.map(a => ({ id: "registro-" + a.id, animalId: a.id })) }
+      : { exigeConfirmacao: false });
+    clicar("Salvar 2 aplicações");
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1));
+    expect(cargaAplicacao().itens).toMatchObject(animais.map(a => ({
+      animalId: a.id, produtoId: "produto", dose: "0.003", unidadeDose: "L",
+    })));
   });
 
   it("revisa e envia os dados de cada animal quando só o segundo usa outro medicamento", async () => {

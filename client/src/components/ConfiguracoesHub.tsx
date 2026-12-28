@@ -1,16 +1,21 @@
 import { ChevronRight, Wallet, Landmark, MapPin, Users, Settings, Tags, Contact } from "lucide-react";
 import { paginasConfiguracao, type PaginaConfiguracao } from "../financeiro/paginasConfiguracao";
 import { BuscaLista } from "./BuscaLista";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { CONFIG_FINANCEIRO, isSubrotaFinanceira, navegarPara } from "../router";
 import { LinkCadastro } from "./LinkCadastro";
 import { ConfiguracoesPecuaria } from "./ConfiguracoesPecuaria";
 import type { Tab } from "./Shell";
 import { SubTabs, type SubTab } from "./SubTabs";
 import { EmptyState } from "./EmptyState";
-import { Acessos } from "./Acessos";
+import { EsqueletoCartoes, EsqueletoLinhas, EsqueletoPagina } from "./Esqueleto";
 import { PageHeader } from "../financeiro/financeiro-ui";
-import { Sitios } from "./configuracoes/Sitios";
+import { ConfiguracaoInicial } from "./configuracao-inicial/ConfiguracaoInicial";
+import { BannerConfiguracaoInicial, useStatusConfiguracaoInicial } from "./configuracao-inicial/BannerConfiguracaoInicial";
+import { ROTA_CONFIGURACAO_INICIAL } from "./configuracao-inicial/catalogo";
+
+const Acessos = lazy(() => import("./Acessos").then(m => ({ default: m.Acessos })));
+const Sitios = lazy(() => import("./configuracoes/Sitios").then(m => ({ default: m.Sitios })));
 
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
@@ -29,7 +34,23 @@ const SUB_BY_TAB: Partial<Record<Tab, ConfSub>> = {
   acessos: "acessos",
 };
 
-export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, podeCategorias = false, podeCadastros = false, mostraContas = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false }: {
+// O aviso pode ocupar quase meia tela no celular ou nem existir. Mostrar os
+// cartões junto dele evita deslocar um atalho que a pessoa já ia tocar.
+// Se a leitura opcional demorar, liberar os atalhos mesmo assim.
+function useAguardarProgresso(carregando: boolean) {
+  const [demorou, setDemorou] = useState(false);
+  useEffect(() => {
+    if (!carregando) {
+      setDemorou(false);
+      return;
+    }
+    const id = setTimeout(() => setDemorou(true), 750);
+    return () => clearTimeout(id);
+  }, [carregando]);
+  return carregando && !demorou;
+}
+
+export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, podeCategorias = false, podeCadastros = false, mostraContas = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false, onSelecionarSitio }: {
   tab: Tab;
   pessoasHref?: string;
   folhaHref?: string;
@@ -42,6 +63,7 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
   podePecuaria?: boolean;
   podeLancarPecuaria?: boolean;
   podeGerenciarAlertas?: boolean;
+  onSelecionarSitio?: (id: number | null) => void;
 }) {
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => { const sync = () => setPath(window.location.pathname); window.addEventListener("popstate", sync); return () => window.removeEventListener("popstate", sync); }, []);
@@ -51,6 +73,13 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
     ...(pessoasHref || folhaHref || podeCadastros || podeCategorias ? [{ id: "financeiro" as const, label: "Financeiro", icon: Wallet }] : []),
     ...(isAdmin ? [{ id: "sitios" as const, label: "Sítios", icon: MapPin }, { id: "acessos" as const, label: "Acessos", icon: Users }] : []),
   ];
+  const mostrarProgresso = /^\/(configuracoes(\/pecuaria)?|acessos|configuracoes\/sitios|financeiro\/configuracoes\/categorias)\/?$/.test(path);
+  const statusInicial = useStatusConfiguracaoInicial(mostrarProgresso && tabs.length > 0);
+  const aguardando = useAguardarProgresso(statusInicial === undefined);
+  // Configuração inicial (#412): página própria, sem as sub-abas.
+  if (path.startsWith(ROTA_CONFIGURACAO_INICIAL)) {
+    return <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracaoInicial onSelecionarSitio={onSelecionarSitio} /></div>;
+  }
   // Sem acesso à área pedida, abre a primeira disponível para o perfil.
   const pedida = isSubrotaFinanceira("config", path) ? "financeiro" : path.startsWith("/configuracoes/pecuaria") ? "pecuaria" : SUB_BY_TAB[tab];
   const atual: ConfSub | null = tabs.some((t) => t.id === pedida) ? pedida! : tabs[0]?.id ?? null;
@@ -88,8 +117,13 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
       {!/^\/configuracoes\/pecuaria\/.+/.test(path) && <><div className="shell-wide pagina-financeira configuracoes-cabecalho" style={{ paddingBottom: 0 }}><PageHeader titulo="Configurações" /></div>
       <div className="configuracoes-navegacao px-[var(--gutter)] pt-2">
         <SubTabs tabs={tabs} active={atual} ariaLabel="Áreas de configurações" variant="financeiro" onSelect={(id) => id === "financeiro" ? navegarPara(CONFIG_FINANCEIRO) : id === "pecuaria" ? navegarPara("/configuracoes/pecuaria") : onNav(TAB_BY_SUB[id])} />
-      </div></>}
-      {atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
+      </div>
+      {aguardando ? (
+        <EsqueletoCartoes label="Carregando progresso da configuração inicial" className="px-[var(--gutter)] pt-4" />
+      ) : statusInicial === undefined ? (
+        <EsqueletoLinhas linhas={1} label="Carregando progresso da configuração inicial" className="px-[var(--gutter)] pt-4" />
+      ) : statusInicial?.podeConfigurar && statusInicial.pendente && <div className="px-[var(--gutter)] pt-4"><BannerConfiguracaoInicial status={statusInicial} /></div>}</>}
+      {!aguardando && atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
         <div className="pec-config-busca">
           <BuscaLista rotulo="Buscar configuração" placeholder="Buscar configuração" valor={busca} onChange={setBusca} />
         </div>
@@ -101,9 +135,15 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
         </div>
         {!grupos.length && <EmptyState titulo="Nenhuma configuração encontrada" descricao="Tente outro termo de busca." />}
       </div>}
-      {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
-      {atual === "sitios" && isAdmin && <Sitios />}
-      {atual === "acessos" && isAdmin && <Acessos />}
+      {!aguardando && atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} statusInicial={statusInicial} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
+      {/* As listas já consultam em paralelo. O aviso não desloca uma ação visível ao chegar. */}
+      {isAdmin && (atual === "sitios" || atual === "acessos") && (
+        <div style={{ display: aguardando ? "none" : "contents" }}>
+          <Suspense fallback={<EsqueletoPagina label={atual === "sitios" ? "Carregando sítios" : "Carregando acessos"} />}>
+            {atual === "sitios" ? <Sitios /> : <Acessos />}
+          </Suspense>
+        </div>
+      )}
     </>
   );
 }

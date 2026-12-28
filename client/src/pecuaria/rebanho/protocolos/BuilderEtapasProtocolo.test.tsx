@@ -49,16 +49,24 @@ it("pagina 11 procedimentos em 10+1 e conserva edições e página ao trocar de 
   expect(editor().getByLabelText("Nome acao-0")).toHaveProperty("value", "Preservada");
 });
 
-it("mantém o nó e o foco da ação vizinha ao remover pelo teclado", () => {
-  render(<Editor iniciais={[acao(0), acao(1), acao(2)]} />);
+it("mantém identidade, foco e edições ao remover pelo teclado e paginar", () => {
+  render(<Editor iniciais={Array.from({ length: 12 }, (_, i) => acao(i))} />);
   const vizinha = screen.getByLabelText("Nome acao-1");
+  fireEvent.change(vizinha, { target: { value: "Vizinha editada" } });
   const remover = screen.getByRole("button", { name: "Remover procedimento 1" });
   remover.focus();
   // Click é o evento nativo de ativação do botão também produzido por Enter/Espaço.
   fireEvent.click(remover);
   expect(screen.getByLabelText("Nome acao-1")).toBe(vizinha);
   expect(document.activeElement).toBe(vizinha);
-  expect(editor().getAllByLabelText(/^Nome acao-/)).toHaveLength(2);
+  expect(editor().getAllByLabelText(/^Nome acao-/)).toHaveLength(10);
+  fireEvent.click(editor().getByRole("button", { name: "Próxima" }));
+  expect(editor().getAllByLabelText(/^Nome acao-/)).toHaveLength(1);
+  fireEvent.change(editor().getByLabelText("Nome acao-11"), { target: { value: "Última editada" } });
+  fireEvent.click(editor().getByRole("button", { name: "Anterior" }));
+  expect(editor().getByLabelText("Nome acao-1")).toHaveProperty("value", "Vizinha editada");
+  fireEvent.click(editor().getByRole("button", { name: "Próxima" }));
+  expect(editor().getByLabelText("Nome acao-11")).toHaveProperty("value", "Última editada");
 });
 
 it("remove só a etapa selecionada e move o foco para sua vizinha", () => {

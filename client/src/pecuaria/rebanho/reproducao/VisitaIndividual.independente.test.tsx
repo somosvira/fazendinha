@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ req: vi.fn(), confirmar: vi.fn(), salvar: vi.fn(), sugestoes: vi.fn() }));
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: async () => ({ itens: [] }) }));
 vi.mock("./api", () => ({ reqV4: mocks.req, obterReproducao: vi.fn() }));
 vi.mock("./visitas-api", async original => ({ ...await original<typeof import("./visitas-api")>(), confirmarVisita: mocks.confirmar, salvarRascunhoVisita: mocks.salvar, obterSugestoesVisita: mocks.sugestoes }));
 vi.mock("./FormReproducao", () => ({ FormReproducao: () => null }));

@@ -16,12 +16,11 @@ const mocks = vi.hoisted(() => {
     programacaoIatf: lista(), protocolo: lista(), protocoloIatf: lista(), participanteIatf: lista(),
     avaliacaoReprodutiva: lista(), interpretacaoReprodutiva: lista(), demandaAcompanhamentoReprodutivo: lista(), gestacaoAnimal: lista(), tentativaReprodutiva: lista(), auditoriaPecuaria: { create: vi.fn() },
   };
-  return { tx, estados: vi.fn(), contextos: vi.fn(), retornos: vi.fn(), aptidoes: vi.fn() };
+  return { tx, estados: vi.fn(), retornos: vi.fn(), aptidoes: vi.fn() };
 });
 vi.mock("../../../db.js", () => ({ prisma: { ...mocks.tx, $transaction: (f: (tx: typeof mocks.tx) => unknown) => f(mocks.tx) } }));
 vi.mock("./elegibilidade.js", async original => ({ ...await original<typeof import("./elegibilidade.js")>(), obterElegibilidadesNaDataTx: mocks.aptidoes }));
-vi.mock("./registros.js", async original => ({ ...await original<typeof import("./registros.js")>(), obterEstadosReprodutivosTx: mocks.estados }));
-vi.mock("./contexto-animal.js", async original => ({ ...await original<typeof import("./contexto-animal.js")>(), obterContextosAnimaisNaDataTx: mocks.contextos }));
+vi.mock("./estados.js", async original => ({ ...await original<typeof import("./estados.js")>(), obterEstadosComContextoTx: mocks.estados }));
 vi.mock("./contexto-retorno.js", async original => ({ ...await original<typeof import("./contexto-retorno.js")>(), carregarRetornosNaDataTx: mocks.retornos }));
 import { adicionarAtividadeTx, sugestoesVisita, tarefaParticipanteVisita } from "./visitas.js";
 import { atividadeSchema } from "./schemas.js";
@@ -44,8 +43,8 @@ beforeEach(() => {
   mocks.tx.tarefaProtocolo.findMany.mockResolvedValue([tarefa()]);
   mocks.tx.animal.findMany.mockResolvedValue([{ id: animalId, sexo: "F", dataNascimento: new Date("2020-01-01"), atualizadoEm: new Date("2026-01-01") }]);
   mocks.tx.localizacaoAnimal.findMany.mockResolvedValue([{ animalId, propriedadeId: 2, lote: null }]);
-  mocks.estados.mockResolvedValue(new Map([[animalId, { situacao: "VAZIA", partos: 1, tentativasCiclo: 0, restricoes: [] }]]));
-  mocks.contextos.mockResolvedValue(new Map()); mocks.retornos.mockResolvedValue(new Map());
+  mocks.estados.mockResolvedValue({ estados: new Map([[animalId, { situacao: "VAZIA", partos: 1, tentativasCiclo: 0, restricoes: [] }]]), temporais: new Map() });
+  mocks.retornos.mockResolvedValue(new Map());
 });
 
 describe("parâmetros sanitários nos três retornos de visita", () => {

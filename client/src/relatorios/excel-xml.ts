@@ -79,6 +79,7 @@ export const estilo = {
   data: 6,
   dataHora: 7,
   resumo: 8,
+  custoUnitario: 9,
 } as const;
 
 export function estilos() {
@@ -109,12 +110,14 @@ export function estilos() {
     xf(0, 0, 165),
     xf(0, 0, 166),
     xf(4, 3, 0, true),
+    xf(0, 0, 167),
   ];
   return `<styleSheet xmlns="${ns.folha}">
-    <numFmts count="3">
+    <numFmts count="4">
       <numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00;-&quot;R$&quot; #,##0.00"/>
       <numFmt numFmtId="165" formatCode="dd/mm/yyyy"/>
       <numFmt numFmtId="166" formatCode="dd/mm/yyyy hh:mm:ss"/>
+      <numFmt numFmtId="167" formatCode="&quot;R$&quot; #,##0.00##;-&quot;R$&quot; #,##0.00##"/>
     </numFmts>
     <fonts count="${fontes.length}">${fontes.join("")}</fonts>
     <fills count="${fundos.length + 2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fundos.join("")}</fills>

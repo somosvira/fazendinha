@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProdutoDTO } from "../../../estoque/api";
 import { hoje } from "../../../financeiro/financeiro-ui";
-import { carregarPessoasResponsaveis, podeEscolherResponsavel } from "../components/CampoResponsavel";
+import { usePessoasResponsaveis, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { listarPartidasNutricionais, type PartidaNutricional } from "../nutricao/api";
 import { entradaAplicacao, errosAplicacao, situacaoLote, valoresEfetivos, type AjustesAplicacao, type CadastrosAplicacao, type ValoresAplicacao } from "./aplicacaoColetiva";
 import { colunasAplicacao } from "./colunasAplicacao";
@@ -54,16 +54,7 @@ function useLotesAdicionais(ids: string[], propriedadeId: number) {
 export function useAplicacaoColetiva({ animais, propriedadeId, comum, ajustes, produtos, tipos, servicos, compras,
   catalogo, partidas, errosApi }: DadosGrade) {
   const [tentou, setTentou] = useState(false);
-  const [pessoas, setPessoas] = useState<CadastrosAplicacao["pessoas"]>([]);
-  const livre = !!animais && podeEscolherResponsavel();
-  useEffect(() => {
-    if (!livre) return;
-    let vivo = true;
-    carregarPessoasResponsaveis().then(p => { if (vivo) setPessoas(p); }).catch(() => {
-      // CampoResponsavel, no cabeçalho, apresenta a falha da mesma consulta.
-    });
-    return () => { vivo = false; };
-  }, [livre]);
+  const { pessoas = [] } = usePessoasResponsaveis(!!animais && podeEscolherResponsavel());
   const porProduto = new Map(produtos.filter(p => p.usoSanitario && p.ativo !== false).map(p => [p.id, p]));
   const valores = (animais ?? []).map(a => valoresEfetivos(comum, ajustes[a.id]));
   const estoque = comum.origem === "BAIXA_ESTOQUE" ? comum.medicamento : "";

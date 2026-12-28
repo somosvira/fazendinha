@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { comPropriedade } from "../propriedadeScope";
-import { chaveConsulta, gravarConsulta, lerConsulta, limparConsultasEstoque } from "./cacheConsulta";
+import { limparConsultasEstoque } from "./cacheConsulta";
+import { useConsultaEstoque } from "./useConsultaEstoque";
 import { ApiError, type Categoria, type CentroCusto, type Parceiro, type Produto } from "../financeiro/novo-api";
 import type { UnidadeMedida } from "../lib/unidades";
 import type { ApresentacaoEmbalagem, EmbalagemConferida, EmbalagemItem } from "./embalagem";
@@ -17,9 +18,13 @@ async function req<T>(path: string, init?: RequestInit, escopo?: number | null):
   const envelope = comPropriedade(headers);
   if (escopo === null) delete envelope["X-Propriedade-Id"];
   else if (escopo != null) envelope["X-Propriedade-Id"] = String(escopo);
-  const res = await fetch(`/api${path}`, { ...init, headers: envelope });
-  // Escrita no Estoque (mesmo recusada, o saldo pode ter mudado por outro caminho): o cache recomeça.
-  if (init?.method && init.method !== "GET" && !path.endsWith("/previa")) limparConsultasEstoque();
+  const res = await fetch(`/api${path}`, { ...init, headers: envelope }).catch((erro: unknown) => {
+    if (erro instanceof TypeError) throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
+    throw erro;
+  }).finally(() => {
+    // A escrita pode ter sido confirmada mesmo se a resposta se perdeu.
+    if (init?.method && init.method !== "GET" && !path.endsWith("/previa")) limparConsultasEstoque();
+  });
   if (!res.ok) {
     const b: any = await res.json().catch(() => null);
     let msg = `HTTP ${res.status}`;
@@ -67,7 +72,7 @@ export interface SaldoDTO extends UnidadesProduto, DisponibilidadeDTO, Conferenc
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
   custoMedio: number | null;
-  /** saldo × custoMedio (0 quando custoMedio é null). */
+  /** Valor residual em reais, independente do arredondamento do custo médio. */
   valor: number | null; minimoEstoque: number | null; abaixoMinimo: boolean;
   rastrearPartidas?: boolean;
   apresentacao?: string | null;
@@ -109,6 +114,13 @@ export type BaixaEstoqueInput = {
   partidas?: { partidaId: string; quantidade: string; cienciaValidadeDesconhecida?: boolean }[];
 } & ({ unidadeInformada: "BASE" } | { unidadeInformada: "EMBALAGEM"; embalagemConferida: EmbalagemConferida })
   & ({ tipo: "CONSUMO_INTERNO"; centroCustoId: string } | { tipo: "PERDA"; motivoPerda: MotivoPerdaEstoque });
+type TransferenciaEstoqueInput = {
+  chave: string; produtoId: string; origemId: number; destinoId: number;
+  quantidade: string; data: string; motivo: string;
+  partidas?: { partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }[];
+};
+export const transferirEstoque = (input: TransferenciaEstoqueInput) =>
+  req<{ operacaoId: string }>("/estoque/transferencias", { method: "POST", body: JSON.stringify(input) }, input.origemId);
 export type BaixaEstoqueResult = { id: string; quantidade: string; saldoApos: string };
 export const registrarBaixaEstoque = (input: BaixaEstoqueInput) =>
   req<BaixaEstoqueResult>("/estoque/baixas", { method: "POST", body: JSON.stringify(input) }, input.origemId ?? null);
@@ -164,29 +176,9 @@ export type PaginaMovimentos = { itens: MovimentoDTO[]; total: number };
 export const listarMovimentos = (f?: FiltroMovimentos) => req<PaginaMovimentos>(`/estoque/movimentos${qs(f)}`, undefined, f?.propriedadeId);
 export const registrarMovimento = (p: MovimentoInput) => req<MovimentoResult>(`/estoque/movimentos`, { method: "POST", body: JSON.stringify(p) });
 
-// Descarta uma resposta que chegou depois de o filtro/parâmetro já ter mudado
-// (ou o hook ter desmontado) — sem isso, uma busca sem filtro que só termina
-// depois de uma busca já filtrada sobrescreveria a lista filtrada.
+const SEM_SALDOS: SaldoDTO[] = [];
 export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number | null }) {
-  const key = JSON.stringify(f ?? {});
-  const [data, setData] = useState<SaldoDTO[]>(() => lerConsulta<SaldoDTO[]>(chaveConsulta("saldos", key)) ?? []);
-  const [loading, setLoading] = useState(() => !lerConsulta(chaveConsulta("saldos", key)));
-  const [erro, setErro] = useState<string | null>(null);
-  const idRef = useRef(0);
-  const buscar = useCallback(() => {
-    const id = ++idRef.current;
-    const chave = chaveConsulta("saldos", key);
-    const guardado = lerConsulta<SaldoDTO[]>(chave);
-    // Com o último resultado na mão, mostra ele e atualiza por baixo, sem esqueleto.
-    if (guardado) { setData(guardado); setLoading(false); } else setLoading(true);
-    setErro(null);
-    listarSaldos(f).then((d) => { gravarConsulta(chave, d); if (id === idRef.current) setData(d); })
-      .catch((e) => { if (id === idRef.current) setErro(e.message); })
-      .finally(() => { if (id === idRef.current) setLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  useEffect(() => { buscar(); return () => { idRef.current++; }; }, [buscar]);
-  return { data, loading, erro, recarregar: buscar };
+  return useConsultaEstoque("saldos", f ?? {}, listarSaldos, SEM_SALDOS);
 }
 
 // ── Cadastros (Produtos + referências financeiras) ─────────────────────────
@@ -316,9 +308,12 @@ export const listarPartidasProduto = (produtoId: string, propriedadeId?: number 
 // Mesmo POST /estoque/ajustes do formulário de operação; aqui com `diferenca`
 // (somar/retirar) e, para produto sem valor registrado, o custo documentado.
 export type AjusteConferenciaInput = {
+  chave?: string;
   produtoId: string; saldoEsperado: number; observacao: string;
   diferenca?: number; quantidadeContada?: number;
   custoUnitario?: number; referenciaValor?: string; evidenciaValor?: string;
+  medidaEmbalagem?: { unidade: UnidadeMedida; fator: string };
+  custoEmbalagem?: { valor: number; unidade: UnidadeMedida; fator: string };
   /** Produto com lotes: o lote que recebe ou perde a diferença (lote novo vai só com a validade). */
   partidas?: Array<{ partidaId: string; quantidade: number } | { validade: string | null; quantidade: number }>;
 };
@@ -331,7 +326,7 @@ export type PreviaAjusteDTO = {
   estimado: boolean;
   valorTotal: number | null; custoUnitario: number | null; impedimento: string | null;
 };
-export const previaAjusteEstoque = (input: Pick<AjusteConferenciaInput, "produtoId" | "saldoEsperado" | "diferenca" | "quantidadeContada" | "custoUnitario">, signal?: AbortSignal) =>
+export const previaAjusteEstoque = (input: Pick<AjusteConferenciaInput, "produtoId" | "saldoEsperado" | "diferenca" | "quantidadeContada" | "custoUnitario" | "custoEmbalagem" | "medidaEmbalagem" | "partidas">, signal?: AbortSignal) =>
   req<PreviaAjusteDTO>("/estoque/ajustes/previa", { method: "POST", body: JSON.stringify(input), signal });
 export const confirmarAjusteConferencia = (input: AjusteConferenciaInput) =>
   req<AjusteConferenciaResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });

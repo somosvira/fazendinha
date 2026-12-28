@@ -15,11 +15,29 @@ export function faseParticipacao(participacao: Participacao, data = hojeOperacio
 export const ofertasConfiguracao = (c: Configuracao): OfertaProgramada[] => [...new Map(c.fases.flatMap(f => f.ofertas).map(o => [o.identidadeId, o])).values()].sort((a,b) => a.ordem-b.ordem);
 export function volumePrevisto(grupo: Previsao['grupos'][number], identidade: string): number {
   if (!identidade) return Number(grupo.litrosDia);
-  return Math.round(grupo.participantes.reduce((total, p) => total + Number(p.litrosDia) * Number(p.ofertas.find(o => o.identidadeId === identidade)?.percentual ?? 0) / 100, 0) * 1000) / 1000;
+  // A baixa reparte os mililitros por animal. Os restos maiores recebem
+  // 1 mL e o id da versão desempata, como em aleitamento.calc.ts.
+  let total = 0;
+  for (const p of grupo.participantes) {
+    const ml = Math.round(Number(p.litrosDia) * 1000);
+    const pesos = p.ofertas.map(o => Math.round(Number(o.percentual) * 10_000));
+    const soma = pesos.reduce((a, b) => a + b, 0);
+    if (!soma) continue;
+    const partes = p.ofertas.map((oferta, i) => {
+      const numerador = ml * pesos[i];
+      return { oferta, inteira: Math.floor(numerador / soma), resto: numerador % soma };
+    });
+    const faltam = ml - partes.reduce((n, parte) => n + parte.inteira, 0);
+    partes.sort((a, b) => b.resto - a.resto ||
+      (a.oferta.id ?? a.oferta.identidadeId).localeCompare(b.oferta.id ?? b.oferta.identidadeId));
+    const i = partes.findIndex(parte => parte.oferta.identidadeId === identidade);
+    if (i !== -1) total += partes[i].inteira + (i < faltam ? 1 : 0);
+  }
+  return total / 1000;
 }
 export function validarOfertas(ofertas: OfertaProgramada[], litrosDia: number): string | null {
   if (new Set(ofertas.map(o => o.identidadeId)).size !== ofertas.length) return 'Cada oferta precisa ter identidade própria.';
-  if (ofertas.some(o => !Number.isFinite(Number(o.percentual)) || Number(o.percentual) < 0 || Number(o.percentual) > 100)) return 'Informe percentuais entre 0 e 100.';
+  if (ofertas.some(o => !Number.isFinite(Number(o.percentual)) || Number(o.percentual) <= 0 || Number(o.percentual) > 100)) return 'Informe percentuais maiores que zero e até 100.';
   if (litrosDia > 0 && (!ofertas.length || Math.abs(ofertas.reduce((n,o) => n+Number(o.percentual),0)-100) > .00001)) return 'Distribua exatamente 100% entre as ofertas de leite.';
   return null;
 }

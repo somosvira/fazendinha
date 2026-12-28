@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { CartaoConsulta, LinhaTempoConsulta } from "./ConsultaVisual";
-import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "./VisualizacaoConsulta";
 afterEach(cleanup);
 beforeEach(() => { localStorage.clear(); window.history.replaceState(null, "", "/financeiro/operacoes?status=CONFIRMADA#lista"); });
 it("separa ação de navegação e seleção do cartão", () => {

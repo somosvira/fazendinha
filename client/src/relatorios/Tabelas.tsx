@@ -10,8 +10,10 @@ import {
   resumoFiltro,
   criterios,
   contextoPeriodo,
+  horarioFazenda,
   porFonte,
   titulo,
+  tituloComUnidade,
   valor,
   type Catalogo,
   type Definicao,
@@ -54,6 +56,7 @@ export function Tabelas({
   c,
   d,
   tabelas,
+  carregando,
   editor,
   emitido,
   paginas,
@@ -68,6 +71,7 @@ export function Tabelas({
   c: Catalogo;
   d: Definicao;
   tabelas: Tabela[];
+  carregando: boolean;
   editor: boolean;
   emitido: boolean;
   paginas: number[];
@@ -89,6 +93,9 @@ export function Tabelas({
             pagina = paginas[indice] ?? 1;
           if (n > 0 && tabelas[i]?.fazenda) return null;
           const campos = s.colunas.map((col) => campo(c, col));
+          const alinhamento = s.colunas.map((col, j) =>
+            col.agregacao === "contagem" || campos[j].tipo === "numero" ? "cr-numero" : undefined,
+          );
           const linhas = emitido ? t?.linhas.slice((pagina - 1) * tamanho, pagina * tamanho) : t?.linhas;
           const cabecalho = (j: number) => {
             if (editor) return configurar(i, j);
@@ -147,7 +154,7 @@ export function Tabelas({
                 );
               })}
               <div className="cr-scroll" tabIndex={0} aria-label={"Tabela de " + f.nome}>
-                <table>
+                <table aria-busy={carregando}>
                   <thead>
                     <tr>
                       {s.colunas.map((col, j) => {
@@ -164,6 +171,7 @@ export function Tabelas({
                           <th
                             scope="col"
                             key={j}
+                            className={alinhamento[j]}
                             aria-sort={ord === "asc" ? "ascending" : ord === "desc" ? "descending" : undefined}
                             {...(editor ? arrastavel(j, (de, para) => mover(i, de, para), i) : {})}
                           >
@@ -185,7 +193,9 @@ export function Tabelas({
                     {linhas?.map((r, k) => (
                       <tr key={k}>
                         {s.colunas.map((col, j) => (
-                          <td key={j}>{valor(r[j], campos[j], col)}</td>
+                          <td key={j} className={alinhamento[j]}>
+                            {valor(r[j], campos[j], col)}
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -243,7 +253,7 @@ export function Impressao({
       <h1>{d.nome}</h1>
       <p>
         {tabelas.every((t) => t.fazenda) ? "Toda a fazenda" : c.sitios[0].nome} · {contextoPeriodo(c, d)} ·{" "}
-        {new Date(criadoEm).toLocaleString("pt-BR")}
+        {horarioFazenda.format(new Date(criadoEm))}
       </p>
       {d.secoes.map((s, i) => (
         <div key={i}>
@@ -273,7 +283,7 @@ export function Impressao({
                     {dividida && <th scope="col">Linha</th>}
                     {colunas.map(({ j, col }) => (
                       <th scope="col" key={j}>
-                        {titulo(c, col)}
+                        {tituloComUnidade(c, col)}
                       </th>
                     ))}
                   </tr>

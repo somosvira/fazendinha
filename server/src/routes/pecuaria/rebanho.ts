@@ -95,6 +95,7 @@ function falha(c: Context, erro: unknown) {
   return c.json({ error: "Erro inesperado ao processar a solicitação" }, 500);
 }
 
+const desfazerLinhaSchema = z.object({ linhaId: z.string().trim().min(1).max(128) }).strict();
 const idParam = zValidator("param", z.object({ id: z.string().uuid() }), (resultado, c) => {
   if (!resultado.success) return c.json({ error: "Identificador inválido", code: "NAO_ENCONTRADO" }, 404);
 });
@@ -224,14 +225,14 @@ export const rebanhoRouter = new Hono()
       return c.json(await animais.mudarDestino({ ...body, animalId: c.req.valid("param").id }, usuarioId(c), await resolverEscopoLeitura(c)));
     } catch (e) { return falha(c, e); }
   })
-  .post("/animais/:id/localizacao/desfazer", idParam, async (c) => {
+  .post("/animais/:id/localizacao/desfazer", idParam, validar(desfazerLinhaSchema), async (c) => {
     try {
-      return c.json(await animais.desfazerLocalizacao(c.req.valid("param").id, usuarioId(c), await resolverEscopoLeitura(c)));
+      return c.json(await animais.desfazerLocalizacao(c.req.valid("param").id, c.req.valid("json").linhaId, usuarioId(c), await resolverEscopoLeitura(c)));
     } catch (e) { return falha(c, e); }
   })
-  .post("/animais/:id/destino/desfazer", idParam, async (c) => {
+  .post("/animais/:id/destino/desfazer", idParam, validar(desfazerLinhaSchema), async (c) => {
     try {
-      return c.json(await animais.desfazerDestino(c.req.valid("param").id, usuarioId(c), await resolverEscopoLeitura(c)));
+      return c.json(await animais.desfazerDestino(c.req.valid("param").id, c.req.valid("json").linhaId, usuarioId(c), await resolverEscopoLeitura(c)));
     } catch (e) { return falha(c, e); }
   })
   .post("/animais/:id/baixa", idParam, validar(baixaSchema), async (c) => {

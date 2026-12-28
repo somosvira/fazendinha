@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { RodadasAnimal } from "./RodadasAnimal";
 import { HistoricoSanitario } from "./HistoricoSanitario";
 import { listarRodadas } from "./rodadas-api";

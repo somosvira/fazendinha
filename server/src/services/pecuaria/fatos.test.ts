@@ -371,3 +371,33 @@ it("a mudança da localização não pode invalidar o sítio da secagem depois d
   db.localizacaoAnimal.findMany.mockResolvedValue([local]);
   await expect(conferirHistoricoDosFatos(tx, [animal.id])).rejects.toMatchObject({ code: "CONFLITO" });
 });
+
+describe("cronologia de coberturas e administração", () => {
+  const data = dia("2026-09-10");
+  const evidencia = { OR: [{ status: "VALIDO" }, { consumoMantido: true, OR: [{ administracaoMantida: true }, { administracaoMantida: null }] }] };
+  it("inclui a matriz e o touro de cobertura válida posterior, sem exigir presença do doador de sêmen", async () => {
+    db.tentativaReprodutiva.count.mockResolvedValue(1);
+    await expect(conferirFatosNaBaixa(tx, animal.id, data)).rejects.toMatchObject({ code: "CONFLITO", campo: "data" });
+    expect(db.tentativaReprodutiva.count).toHaveBeenCalledWith({ where: {
+      status: "VALIDO", data: { gt: data }, OR: [{ animalId: animal.id }, { tipo: "COBERTURA", touroId: animal.id }],
+    } });
+  });
+  it("revalida o sítio do touro em transferência sem tratá-lo como matriz", async () => {
+    const cobertura = { touroId: animal.id, data, propriedadeId: local.propriedadeId, origem: "MANUAL" };
+    db.tentativaReprodutiva.findMany.mockImplementation(async ({ where }) => where.touroId ? [cobertura] : []);
+    await conferirHistoricoDosFatos(tx, [animal.id]);
+    expect(db.tentativaReprodutiva.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { tipo: "COBERTURA", status: "VALIDO", touroId: { in: [animal.id] } },
+    }));
+    db.localizacaoAnimal.findMany.mockResolvedValue([{ ...local, propriedadeId: 2 }]);
+    await expect(conferirHistoricoDosFatos(tx, [animal.id])).rejects.toThrow(/sítio de fatos/);
+  });
+  it("considera na baixa e na transferência as doses válidas, confirmadas ou em revisão e exclui o descarte", async () => {
+    db.aplicacaoProduto.count.mockResolvedValue(1);
+    await expect(conferirFatosNaBaixa(tx, animal.id, data)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(db.aplicacaoProduto.count).toHaveBeenCalledWith({ where: { animalId: animal.id, ...evidencia, data: { gt: data } } });
+    db.aplicacaoProduto.findMany.mockResolvedValue([{ animalId: animal.id, propriedadeId: 2, data, origem: "MANUAL" }]);
+    await expect(conferirHistoricoDosFatos(tx, [animal.id])).rejects.toThrow(/sítio de fatos/);
+    expect(db.aplicacaoProduto.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { animalId: { in: [animal.id] }, ...evidencia } }));
+  });
+});

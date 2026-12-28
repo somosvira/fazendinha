@@ -226,3 +226,11 @@ it("tentativa e exame externos entram no protocolo uma vez pelo vínculo factual
   );
   expect(tx.$executeRaw).not.toHaveBeenCalled();
 });
+
+it("limita a consulta de vínculos da ficha à matriz escolhida no sítio", async () => {
+  const { tx } = criarTx();
+  await consultarCustosTx(banco(tx), 1, consulta({ animalId: ids.animal }), true);
+  expect(tx.vinculoPreparoTentativa.findMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: expect.objectContaining({ encerradoEm: null, tentativa: { propriedadeId: 1, animalId: ids.animal } }),
+  }));
+});

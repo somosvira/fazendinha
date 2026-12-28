@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../../lib/respostaJson";
 import { comPropriedade } from '../../../propriedadeScope';
 import { RebanhoApiError } from '../api';
 /** `propriedadeId` null = Consolidado (só nas consultas que aceitam todos os sítios). */
@@ -7,7 +8,7 @@ export async function consultarBezerreiro<T>(path: string, propriedadeId: number
     headers: {...comPropriedade(body === undefined ? {} : {'content-type': 'application/json'}), ...(propriedadeId != null ? {'X-Propriedade-Id': String(propriedadeId)} : {})},
     ...(body === undefined ? {} : {body: JSON.stringify(body)}),
   });
-  const dados: unknown = await resposta.json().catch(() => null);
+  const dados: unknown = await lerRespostaJson(resposta, body === undefined ? "GET" : "POST");
   if (!resposta.ok) {
     const erro = dados && typeof dados === 'object' ? dados as {error?: string; code?: string; campo?: string} : null;
     throw new RebanhoApiError(erro?.error ?? `Não foi possível consultar o bezerreiro (HTTP ${resposta.status}).`, resposta.status, erro?.code, erro?.campo);

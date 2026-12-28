@@ -1,5 +1,4 @@
 import { DatePicker } from "../../../components/DatePicker";
-import { AjudaCampo } from "../../../components/Dica";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { UNIDADES } from "../../../lib/unidades";
 export type ReferenciasCustoCadastro = { material?: {valorUnitario:string;unidade:string;origem:string;data:string}; servico?: {valorUnitario:string;unidade:"POR_ATENDIMENTO";origem:string;data:string} };

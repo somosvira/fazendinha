@@ -79,3 +79,11 @@ describe("identificação dos modais da ficha", () => {
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: acao })));
     });
 });
+
+it("conserva a dica explícita de uma ação ao mover o ponteiro sobre o rodapé", () => {
+  render(<ModalTerrano titulo="Conferência" icone={Scale} onFechar={vi.fn()}
+    rodape={<button data-slot="button" title="Confirmar todas as linhas">Confirmar</button>} />);
+  const acao = screen.getByRole("button", { name: "Confirmar" });
+  fireEvent.pointerOver(acao);
+  expect(acao.title).toBe("Confirmar todas as linhas");
+});

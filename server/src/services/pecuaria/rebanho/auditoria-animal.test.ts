@@ -220,6 +220,42 @@ describe("auditoria individual: filtros, cobertura e projeção", () => {
     expect(r.itens[0].alteracoes).toEqual([{ campo: "observacao", rotulo: "Observação", antes: null, depois: "Inicio efetivo do ciclo informado no documento" }]);
   });
 
+  it("mostra correção para prazo zero, grau de retenção e volume da ficha só no sítio de origem", async () => {
+    mocks.tx.auditoriaPecuaria.findMany.mockImplementation(async q => q.include ? [
+      { ...entrada, entidade: "AplicacaoProduto", acao: "CARENCIA_CORRIGIDA",
+        antes: { estadoCarenciaLeite: "NAO_INFORMADO", carenciaLeiteHoras: null, valorProdutoAtribuido: 54 },
+        depois: { estadoCarenciaLeite: "INFORMADO", carenciaLeiteHoras: 0, valorProdutoAtribuido: 80, via: "Não inferir nova via" } },
+      { ...entrada, entidade: "PartoAnimal", acao: "CORRECAO", antes: { grauRetencaoPlacenta: 1 }, depois: { grauRetencaoPlacenta: 2 } },
+      { ...entrada, entidade: "AfericaoReferenciaLeite", acao: "CORRECAO",
+        antes: { litros: "12.000" }, depois: { litros: "13.275", contexto: { segredo: "SEGREDO" } } },
+    ] : opcoes);
+    const { itens } = await consultarAuditoriaAnimal("animal-1", { page: 1, pageSize: 20 }, false, 1);
+    expect(itens[0].alteracoes).toMatchObject([
+      { campo: "estadoCarenciaLeite", antes: "Não informado", depois: "Informado" },
+      { campo: "carenciaLeiteHoras", antes: null, depois: "0" },
+    ]);
+    expect(itens[1].alteracoes).toMatchObject([{ campo: "grauRetencaoPlacenta", antes: "1", depois: "2" }]);
+    expect(itens[2]).toMatchObject({ registro: "Aferição de leite na ficha", alteracoes: [{ campo: "litros", antes: "12", depois: "13.275" }] });
+    expect(JSON.stringify(itens)).not.toMatch(/SEGREDO|valorProduto|inferir nova via/);
+    const outra = await consultarAuditoriaAnimal("animal-1", { page: 1, pageSize: 20 }, true, 2);
+    expect(outra.itens.flatMap(i => i.alteracoes)).toEqual([]);
+  });
+
+  it("conserva a distinção entre substituição de evidência e reabertura da revisão", async () => {
+    mocks.tx.auditoriaPecuaria.findMany.mockImplementation(async q => q.include ? [
+      { ...entrada, entidade: "AplicacaoProduto", acao: "EVIDENCIA_SUBSTITUIDA",
+        antes: { administracaoMantida: null }, depois: { administracaoMantida: false, substitutoId: "referência privada" } },
+      { ...entrada, entidade: "AplicacaoProduto", acao: "REVISAO_REABERTA",
+        antes: { administracaoMantida: false }, depois: { administracaoMantida: null } },
+    ] : opcoes);
+    const { itens } = await consultarAuditoriaAnimal("animal-1", { page: 1, pageSize: 20 }, false, 1);
+    expect(itens).toMatchObject([
+      { acaoRotulo: "Substituição de evidência", alteracoes: [{ campo: "administracaoMantida", antes: null, depois: "não" }] },
+      { acaoRotulo: "Reabertura da revisão", alteracoes: [{ campo: "administracaoMantida", antes: "não", depois: null }] },
+    ]);
+    expect(JSON.stringify(itens)).not.toContain("referência privada");
+  });
+
   it("outro sítio e animal inexistente falham antes de consultar auditoria ou facetas", async () => {
     await expect(buscarAuditoriaAnimal("animal-1", 2)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
     mocks.prisma.animal.findUnique.mockResolvedValue(null);

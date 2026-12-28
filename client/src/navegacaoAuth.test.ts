@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { definirModoAppParaTeste } from "./lib/modoApp";
 import type { UsuarioSessao } from "./lib/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, returnToInterna, urlSigninPara } from "./navegacaoAuth";
 
@@ -202,6 +203,24 @@ it("consulta da Pecuária mantém relatórios financeiros e recusa atalhos de la
   }
 });
 
+it("abre arremates para uma conta restrita a Leilões", () => {
+  const usuario = { ...usuarioPecuaria, areas: ["leiloes"], flags: ["restringirGestao"] } satisfies UsuarioSessao;
+  expect(destinoDepoisDoLogin("/financeiro/operacoes", usuario)).toBe("/leiloes/arremates");
+  const novo = "/leiloes/arremates/novo";
+  expect(destinoDepoisDoLogin(novo, usuario)).toBe("/leiloes/arremates");
+  expect(podeAcessarCaminho(usuario, novo)).toBe(false);
+  expect(podeAcessarCaminho({ ...usuario, flags: ["lancar"] }, novo)).toBe(true);
+  expect(podeAcessarCaminho({ ...usuarioFinanceiro, flags: ["lancar"] }, novo)).toBe(false);
+});
+
+it("resolve o link antigo de Categorias com os filtros e a permissão de cadastros", () => {
+  const antigo = "/financeiro/configuracoes/categorias?busca=Sal";
+  expect(podeAcessarCaminho(usuarioFinanceiro, antigo)).toBe(false);
+  const cadastro = { ...usuarioFinanceiro, abas: ["cadastros"] };
+  expect(podeAcessarCaminho(cadastro, antigo)).toBe(true);
+  expect(destinoDepoisDoLogin(antigo, cadastro)).toBe("/financeiro/configuracoes?busca=Sal&aba=categorias");
+});
+
 describe("acesso aos avisos gerenciais", () => {
   it("permite consultar sem Gestão e preserva os eixos do perfil", () => {
     const perfil = { ...usuarioPecuaria, flags: ["restringirGestao"] };
@@ -212,6 +231,32 @@ describe("acesso aos avisos gerenciais", () => {
     expect(podeAcessarCaminho(perfil, "/financeiro/avisos")).toBe(false);
     expect(podeAcessarCaminho(perfil, "/avisos?filtro=financeiro")).toBe(false);
     expect(podeAcessarCaminho(perfil, "/pecuaria/avisos?filtro=estoque")).toBe(false);
+  });
+
+  it("respeita a área de Leilões no retorno dos links de avisos e relatórios", () => {
+    const leiloes = { ...usuarioPecuaria, areas: ["leiloes"], flags: ["restringirGestao"] };
+    for (const caminho of ["/avisos", "/estoque/avisos", "/financeiro/avisos", "/pecuaria/avisos", "/relatorios"]) {
+      expect(podeAcessarCaminho(leiloes, caminho)).toBe(false);
+      expect(destinoDepoisDoLogin(caminho, leiloes)).toBe("/leiloes/arremates");
+    }
+    const misto = { ...leiloes, areas: ["leiloes", "pecuaria"] };
+    const aviso = "/avisos?filtro=pecuaria&visao=kanban";
+    expect(destinoDepoisDoLogin(aviso, misto)).toBe(aviso);
+    expect(destinoDepoisDoLogin("/relatorios", misto)).toBe("/relatorios");
+    expect(destinoDepoisDoLogin("/leiloes/arremates", misto)).toBe("/leiloes/arremates");
+  });
+
+  it("volta para Estoque ao negar avisos pecuários no app de quem só tem Pecuária", () => {
+    vi.stubGlobal("window", {});
+    definirModoAppParaTeste(true);
+    try {
+      expect(destinoDepoisDoLogin("/pecuaria/avisos", usuarioPecuaria)).toBe("/estoque");
+      expect(destinoDepoisDoLogin("/avisos?filtro=pecuaria", usuarioPecuaria)).toBe("/estoque");
+      expect(destinoDepoisDoLogin("/estoque/avisos", usuarioPecuaria)).toBe("/estoque/avisos");
+    } finally {
+      definirModoAppParaTeste(null);
+      vi.unstubAllGlobals();
+    }
   });
 
   it("exige aba Compromissos e valores para os avisos financeiros", () => {

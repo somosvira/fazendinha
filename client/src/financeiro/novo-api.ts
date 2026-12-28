@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../lib/respostaJson";
 import { comPropriedade } from "../propriedadeScope";
 import { mensagemErroHttp } from "../lib/erroHttp";
 import type { RelatorioGerencialDTO } from "../components/relatorio-gerencial/types";
@@ -6,6 +7,7 @@ import { getUsuario } from "../lib/auth";
 import { removerCachesRascunhoUsuario } from "./cacheCadastroAnimal";
 import { consultarRascunhoRelatorio, prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import type { UnidadeMedida } from "../lib/unidades";
+import { limparConsultasEstoque } from "../estoque/cacheConsulta";
 import type { ApresentacaoEmbalagem, EmbalagemSnapshot } from "../estoque/embalagem";
 import type { UnidadesProduto } from "../estoque/unidadesProduto";
 import type { DistribuicaoPartida } from "../estoque/SelecaoPartidas";
@@ -58,7 +60,7 @@ export function linkProcedimentoServico(item: ProcedimentoServico, retorno?: str
 }
 
 export type TipoConta = "BANCO" | "CAIXA" | "APLICACAO";
-export type PapelParceiro = "CLIENTE" | "FORNECEDOR" | "PRESTADOR_SERVICO" | "FUNCIONARIO" | "PROPRIETARIO" | "OUTRO";
+export type PapelParceiro = "CLIENTE" | "FORNECEDOR" | "PRESTADOR_SERVICO" | "FUNCIONARIO" | "PROPRIETARIO" | "OUTRO" | "SOCIO_CONDOMINIO";
 export type TipoBancario = "CORRENTE" | "POUPANCA" | "PAGAMENTO";
 export type DadosConta = {
   tipoBancario?: TipoBancario | null; agencia?: string | null; numeroConta?: string | null; digito?: string | null;
@@ -210,7 +212,10 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
     if (erro instanceof Error && erro.name === "AbortError") throw erro;
     throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
   });
-  const corpo = await resposta.json().catch(() => ({}));
+  const corpo = await lerRespostaJson(resposta, init?.method).catch((erro: unknown) => {
+    if (erro instanceof Error && erro.name !== "AbortError") throw new ApiError(erro.message, 0);
+    throw erro;
+  });
   if (!resposta.ok) throw new ApiError(typeof corpo.error === "string" ? corpo.error : mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes, corpo.saldos);
   return corpo as T;
 }
@@ -291,7 +296,14 @@ export function listarLancamentosBalanco(inicio: string, fim: string, propriedad
 export const obterDetalheLancamentoBalanco = (id: string, propriedadeId: number | null, signal?: AbortSignal) =>
   req<DetalheLancamentoBalanco>(`/financeiro/lancamentos-realizados/${encodeURIComponent(id)}`, { signal, cache: "no-store" }, propriedadeId);
 
-export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
+export type ResumoDashboardFinanceiro = Omit<DashboardFinanceiro, "base">;
+export function obterDashboardFinanceiro(inicio: string, fim: string, opcoes: { base: false }): Promise<ResumoDashboardFinanceiro>;
+export function obterDashboardFinanceiro(inicio?: string, fim?: string): Promise<DashboardFinanceiro>;
+export function obterDashboardFinanceiro(inicio?: string, fim?: string, opcoes?: { base: false }) {
+  const parametros = new URLSearchParams(inicio && fim ? { inicio, fim } : {});
+  if (opcoes?.base === false) parametros.set("base", "0");
+  return req<ResumoDashboardFinanceiro>(`/financeiro/dashboard${parametros.size ? `?${parametros}` : ""}`);
+}
 type RecorteProdutosConfiguracao = "nenhum" | "cadastro";
 
 export async function obterConfiguracoesFinanceiras(
@@ -329,12 +341,17 @@ export async function obterOperacao(id: string) {
   return operacao;
 }
 export const listarCompromissos = (periodo?: { inicio: string; fim: string }) => req<Compromisso[]>(`/financeiro/compromissos${periodo?.inicio && periodo.fim ? `?${new URLSearchParams(periodo)}` : ""}`);
+export async function listarContasAtivas(propriedadeId: number | null, signal: AbortSignal) {
+  const contas = await req<Conta[]>("/financeiro/contas", { signal }, propriedadeId);
+  if (!Array.isArray(contas)) throw new ApiError("Não foi possível carregar as contas financeiras.", 502);
+  return contas;
+}
 export const obterExtratoConta = (id: string) => req<MovimentoConta[]>(`/financeiro/contas/${id}/extrato`);
-export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId);
-export type AjusteEstoqueInput = { produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
+export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId).finally(limparConsultasEstoque);
+export type AjusteEstoqueInput = { chave?: string; produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
 export type AjusteEstoqueResultado = { id: string; operacaoId: string; saldoAnterior: number; quantidadeContada: number; diferenca: number };
 /** Ajuste por contagem de estoque: o servidor recalcula o saldo, recusa (CONFLITO/409) se ele mudou desde `saldoEsperado` e cria a Operacao AJUSTE_ESTOQUE + movimento físico. */
-export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteEstoqueResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });
+export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteEstoqueResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) }).finally(limparConsultasEstoque);
 export const simularParcelasOperacao = (input: unknown) => req<SimulacaoParcelas>("/financeiro/operacoes/simulacao-parcelas", { method: "POST", body: JSON.stringify(input) });
 // As quatro chamadas abaixo publicam o resultado em `rascunhoAtivo`, que alimenta
 // o atalho "Trabalho ativo" da sidebar e a própria tela de operações.
@@ -359,7 +376,7 @@ export const confirmarRascunhoOperacao = (versao?: number, chave?: string, cienc
   const { rascunho } = estadoRascunhoAtivo();
   const rascunhoId = propriedadeId == null || rascunho?.propriedadeId === propriedadeId ? rascunho?.id : undefined;
   const publicar = prepararPublicacaoRascunho("escrita");
-  return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }, propriedadeId).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
+  return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }, propriedadeId).finally(limparConsultasEstoque).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
 };
 export const listarRelatoriosFinanceiros = () => req<RelatorioFinanceiro[]>("/financeiro/relatorios");
 export const obterRascunhoRelatorioFinanceiro = () =>
@@ -423,7 +440,7 @@ export const removerDocumentoRascunho = (id: string, propriedadeId?: number) =>
 export const atualizarDocumentoRascunho = (id: string, input: { tipo?: string; numero?: string | null }, propriedadeId?: number) => req<DocumentoFinanceiro>(`/financeiro/operacoes/rascunho/documentos/${id}`, { method: "PATCH", body: JSON.stringify(input) }, propriedadeId);
 export const anexarDocumentoOperacao = (operacaoId: string, input: { arquivo: File; tipo: string; numero?: string }, propriedadeId?: number) =>
   enviarDocumentoDireto(`/financeiro/operacoes/${operacaoId}/documentos/intencao`, `/financeiro/operacoes/${operacaoId}/documentos/confirmacao-upload`, input, propriedadeId);
-export const estornarOperacao = (id: string, motivo: string, propriedadeId?: number) => req<Operacao>(`/financeiro/operacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId);
+export const estornarOperacao = (id: string, motivo: string, propriedadeId?: number) => req<Operacao>(`/financeiro/operacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId).finally(limparConsultasEstoque);
 export const estornarTransacao = (id: string, motivo: string, propriedadeId?: number) => req<TransacaoOperacao>(`/financeiro/transacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId);
 export const liquidarCompromisso = (id: string, input: LiquidacaoInput, propriedadeId?: number) => req(`/financeiro/compromissos/${id}/liquidacoes`, {
   method: "POST", body: JSON.stringify(input),
@@ -433,9 +450,9 @@ export type TransacaoAvulsa = Omit<TransacaoOperacao, "movimentos" | "revertidaP
   reversaoDeId?: string | null; revertidaPor?: { id: string } | null;
 };
 export type ConsultaTransacaoAvulsa = { itens: TransacaoAvulsa[]; total: number };
-export function listarTransacoesAvulsas(filtros: { pagina?: number; busca?: string; inicio?: string; fim?: string; transacao?: string }) {
+export function listarTransacoesAvulsas(filtros: { pagina?: number; busca?: string; inicio?: string; fim?: string; transacao?: string }, signal?: AbortSignal) {
   const query = new URLSearchParams(Object.entries(filtros).filter(([, valor]) => valor != null && valor !== "").map(([chave, valor]) => [chave, String(valor)]));
-  return req<ConsultaTransacaoAvulsa>(`/financeiro/transacoes?${query}`);
+  return req<ConsultaTransacaoAvulsa>(`/financeiro/transacoes?${query}`, { signal });
 }
 export type TransacaoAvulsaInput = VinculoLiquidacao & { tipo: "PAGAMENTO" | "RECEBIMENTO"; chave?: string; valor: number; data: string; descricao: string; parceiroId?: string; formaPagamento?: string };
 export const criarTransacaoAvulsa = (input: TransacaoAvulsaInput, propriedadeId?: number) => req<TransacaoOperacao>("/financeiro/transacoes", {
@@ -452,12 +469,12 @@ export const criarCategoria = (input: CategoriaInput) => req<Categoria>("/financ
 export const atualizarCategoria = (id: string, input: Partial<CategoriaInput> & { ativo?: boolean }) => req<Categoria>(`/financeiro/categorias/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export const criarCentroCusto = (input: CentroCustoInput) => req<CentroCusto>("/financeiro/centros-custo", { method: "POST", body: JSON.stringify(input) });
 export const atualizarCentroCusto = (id: string, input: Partial<CentroCustoInput> & { ativo?: boolean }) => req<CentroCusto>(`/financeiro/centros-custo/${id}`, { method: "PATCH", body: JSON.stringify(input) });
-export const criarProduto = (input: ProdutoInput) => req<Produto>("/financeiro/produtos", { method: "POST", body: JSON.stringify(input) });
-export const atualizarProduto = (id: string, input: Partial<ProdutoInput> & { ativo?: boolean }) => req<Produto>(`/financeiro/produtos/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+export const criarProduto = (input: ProdutoInput) => req<Produto>("/financeiro/produtos", { method: "POST", body: JSON.stringify(input) }).finally(limparConsultasEstoque);
+export const atualizarProduto = (id: string, input: Partial<ProdutoInput> & { ativo?: boolean }) => req<Produto>(`/financeiro/produtos/${id}`, { method: "PATCH", body: JSON.stringify(input) }).finally(limparConsultasEstoque);
 export const transferir = (input: unknown) => req("/financeiro/transferencias", { method: "POST", body: JSON.stringify(input) });
 
 export type MovimentoGeral = MovimentoConta & { contaId: string; conta: { id: string; nome: string; instituicao: string | null; propriedadeId?: number | null } };
-export const obterExtratoGeral = () => req<MovimentoGeral[]>("/financeiro/extrato-geral");
+export const obterExtratoGeral = (signal?: AbortSignal) => req<MovimentoGeral[]>("/financeiro/extrato-geral", { signal });
 
 export type AnaliseCategorias = {
   base: string; total: string;

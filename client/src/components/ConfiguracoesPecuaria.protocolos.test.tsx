@@ -9,7 +9,8 @@ it("Voltar da página de novo protocolo aguarda confirmação e cancelar preserv
   const lista = "/configuracoes/pecuaria/sanidade/protocolos";
   window.history.replaceState(null, "", nova);
   render(<ConfiguracoesPecuaria podeLancar />);
-  expect(screen.getByRole("heading", { name: "Novo protocolo", level: 1 })).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Carregando configuração da Pecuária" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Novo protocolo", level: 1 }, { timeout: 10000 })).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /Começar do zero/ }));
   fireEvent.change(screen.getByLabelText("Nome do protocolo"), { target: { value: "Edição em campo" } });
@@ -22,10 +23,10 @@ it("Voltar da página de novo protocolo aguarda confirmação e cancelar preserv
   window.history.pushState(null, "", lista);
   fireEvent(window, new PopStateEvent("popstate"));
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sair sem salvar" }));
-  await screen.findByRole("heading", { name: "Protocolos sanitários", level: 1 });
+  await screen.findByRole("heading", { name: "Protocolos sanitários", level: 1 }, { timeout: 5000 });
   expect(window.location.pathname).toBe(lista);
   expect(screen.queryByLabelText("Nome do protocolo")).toBeNull();
-});
+}, 20000);
 
 it("abre somente as configurações de Reprodução e preserva o sítio nos destinos", () => {
   window.history.replaceState(null, "", "/configuracoes/pecuaria/reproducao?sitio=7");

@@ -31,6 +31,29 @@ export const includeOperacaoConfirmada = { itens: true, compromissos: compromiss
   versaoComercialLeite: { select: versaoComercialLeitePublica },
   documentos: { select: { id: true, tipo: true, nome: true, numero: true, mimeType: true, tamanhoBytes: true, createdAt: true } }, parceiro: true } as const;
 
+/** ReadCommitted: o segundo envio lê o recibo só depois do commit do primeiro.
+ * A chave é por ação. Uma mudança de autor, sítio ou conteúdo nunca reutiliza o recibo. */
+export async function reservarConfirmacaoTx(
+  tx: Prisma.TransactionClient,
+  acao: "TRANSFERENCIA_CONFIRMADA" | "AJUSTE_CONTAGEM",
+  input: { chave?: string; propriedadeId: number; usuarioId?: number | null },
+  conflito: () => Error,
+) {
+  if (!input.chave) return null;
+  const entidade = acao === "TRANSFERENCIA_CONFIRMADA" ? "TransacaoFinanceira" : "Operacao";
+  const identidade = { chave: input.chave, hash: hashConfirmacao(input), propriedadeId: input.propriedadeId };
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`confirmacao:${acao}:${input.chave}`}))`;
+  const anterior = await tx.auditoriaFinanceira.findFirst({ where: {
+    entidade, acao, estadoPosterior: { path: ["chave"], equals: input.chave },
+  } });
+  if (anterior) {
+    const salvo = anterior.estadoPosterior as { hash: string; propriedadeId: number };
+    const autor = input.usuarioId && input.usuarioId > 0 ? input.usuarioId : null;
+    if (salvo.hash !== identidade.hash || salvo.propriedadeId !== input.propriedadeId || anterior.usuarioId !== autor) throw conflito();
+  }
+  return { identidade, anterior };
+}
+
 export async function conferirReenvioOperacaoTx(tx: Prisma.TransactionClient, input: { chave?: string; propriedadeId: number; usuarioId?: number | null }) {
   if (!input.chave) return null;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fin-confirmacao:${input.chave}`}))`;

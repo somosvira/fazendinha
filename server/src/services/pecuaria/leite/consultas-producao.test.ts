@@ -1,20 +1,25 @@
 import { Prisma } from "@prisma/client";
 import { beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ estadoPopulacao: "ELEGIVEIS", declarados: vi.fn(), plantel: vi.fn(), count: vi.fn(), dias: vi.fn(), folha: vi.fn(), gerais: vi.fn(), sitios: vi.fn() }));
+const m = vi.hoisted(() => ({ populacao: vi.fn(), estadoPopulacao: "ELEGIVEIS", elegiveis: [] as string[], declarados: vi.fn(), plantel: vi.fn(), count: vi.fn(), dias: vi.fn(), folha: vi.fn(), gerais: vi.fn(), sitios: vi.fn() }));
 vi.mock("../../../db.js", () => ({ prisma: { $transaction: async (f: (tx: unknown) => unknown) => f({ totalDiarioLeite: { findMany: m.declarados }, medicaoLeite: { count: m.count }, diaProducaoLeite: { findMany: m.dias }, propriedade: { findMany: m.sitios } }) } }));
 vi.mock("./indicadores-plantel.js", () => ({ consultarPlantelLeiteTx: m.plantel }));
 vi.mock("./producao.js", () => ({ folhaLeiteDTO: m.folha }));
-vi.mock("./populacao-periodo.js", () => ({ consultarPopulacaoPeriodoLeiteTx: async (_tx: unknown, _id: number, inicio: string, fim: string) => {
-  const dias = []; for(let t=Date.parse(inicio);t<=Date.parse(fim);t+=86400000) dias.push({data:new Date(t).toISOString().slice(0,10),estado:m.estadoPopulacao,elegiveis:[],pendentes:[]}); return dias;
-} }));
+vi.mock("./populacao-periodo.js", () => ({ consultarPopulacaoPeriodoLeiteTx: m.populacao }));
 vi.mock("./producao-geral-consulta.js", () => ({ linhasProducaoGeralTx: m.gerais }));
 import { combinarEstadosDia, consultarProducaoLeite } from "./consultas-producao.js";
 const filtro = { inicio: "2026-10-31", fim: "2026-11-01", pagina: 1, tamanho: 1 };
 beforeEach(() => {
   vi.resetAllMocks();
+  m.populacao.mockImplementation(async (_tx: unknown, _id: number, inicio: string, fim: string) => {
+    const dias = [];
+    for (let t = Date.parse(inicio); t <= Date.parse(fim); t += 86_400_000) {
+      dias.push({ data: new Date(t).toISOString().slice(0, 10), estado: m.estadoPopulacao, elegiveis: m.elegiveis, pendentes: [] });
+    }
+    return dias;
+  });
   m.declarados.mockResolvedValue([]);
   m.plantel.mockResolvedValue(new Map([filtro.inicio, filtro.fim].map(data => [data, { data, vacasLactantes: 4, emRevisao: false, horarioEstimado: false }])));
-  m.estadoPopulacao="ELEGIVEIS"; m.gerais.mockResolvedValue([]); m.count.mockResolvedValue(3); m.dias.mockResolvedValue(["outubro", "novembro"]);
+  m.elegiveis = []; m.estadoPopulacao="ELEGIVEIS"; m.gerais.mockResolvedValue([]); m.count.mockResolvedValue(3); m.dias.mockResolvedValue(["outubro", "novembro"]);
   m.folha.mockImplementation((dia: string) => ({ dataOperacional: dia === "outubro" ? "2026-10-31" : "2026-11-01", sessoes: [{ posicaoId: "manhã", nome: "Manhã" }], animais: [{ animalId: "a", finalidade: { estado: "COMPROVADA" }, brinco: "123", nome: null, medicoes: [{ posicaoId: "manhã", estado: "MEDIDO", litros: dia === "outubro" ? 10 : 20, confirmacaoEstoque: dia === "outubro" ? null : { natureza: "COMERCIAL" } }, { posicaoId: "tarde", estado: "PENDENTE", litros: null, confirmacaoEstoque: null }] }] }));
 });
 it("conserva litros por dia e mês sem confirmação e pagina só o detalhe", async () => {
@@ -146,4 +151,73 @@ it("prioriza o declarado por sítio, inclusive zero, e conserva o medido para co
   m.declarados.mockResolvedValueOnce([{ data: new Date(filtro.inicio), litros: new Prisma.Decimal(0) }]);
   const zero = await consultarProducaoLeite(2, { ...filtro, fim: filtro.inicio });
   expect(zero.grupos[0]).toMatchObject({ litros: 40, litrosDeclarados: 0, mediaPorVaca: 0 });
+});
+
+it("mostra os litros conhecidos mas não publica a média quando falta uma matriz da população individual", async () => {
+  m.elegiveis = ["a", "b"];
+  m.dias.mockResolvedValue(["individual"]);
+  m.folha.mockReturnValue({
+    dataOperacional: filtro.inicio, configuracao: { fonteProducao: "INDIVIDUAL" },
+    sessoes: [{ posicaoId: "manha", nome: "Manhã" }],
+    animais: [{ animalId: "a", finalidade: { estado: "COMPROVADA" }, brinco: "123", nome: null,
+      medicoes: [{ posicaoId: "manha", estado: "MEDIDO", litros: 15, confirmacaoEstoque: { natureza: "COMERCIAL" } }] }],
+  });
+  const r = await consultarProducaoLeite(2, { ...filtro, fim: filtro.inicio });
+  expect(r.coberturaCompleta).toBe(false);
+  expect(r.ritmo[0]).toMatchObject({ estado: "PARCIAL", esperadas: 2, medidas: 1, pendentes: 1, litros: 15 });
+  expect(r.grupos[0]).toMatchObject({ completa: false, mediaPorVacaOrdenhada: null, mediaPorVaca: null, litros: 15 });
+  expect(r.totais).toMatchObject({ completa: false, esperadas: 2, pendentes: 1, litros: 15 });
+  expect(r.total).toBe(1);
+  m.sitios.mockResolvedValue([{ id: 2, nome: "Sítio" }]);
+  const geral = await consultarProducaoLeite(null, { ...filtro, fim: filtro.inicio });
+  expect(geral.coberturaCompleta).toBe(false);
+  expect(geral.totais).toMatchObject({ completa: false, esperadas: 2, pendentes: 1, litros: 15 });
+});
+
+const doisDias = { ...filtro, inicio: "2026-10-30", fim: "2026-10-31", agrupamento: "MES" as const };
+
+function simularFolhasCompletas() {
+  m.elegiveis = ["a"];
+  m.folha.mockImplementation((data: string) => ({
+    dataOperacional: data, configuracao: { fonteProducao: "INDIVIDUAL" },
+    sessoes: [{ posicaoId: "manha", nome: "Manhã" }],
+    animais: [{ animalId: "a", finalidade: { estado: "COMPROVADA" }, brinco: "123", nome: null,
+      medicoes: [{ posicaoId: "manha", estado: "MEDIDO", litros: 12, confirmacaoEstoque: null }] }],
+  }));
+}
+
+it("mantém parcial o período do sítio com dia elegível sem folha, sem inventar medições ou afetar o outro sítio", async () => {
+  simularFolhasCompletas();
+  m.sitios.mockResolvedValue([{ id: 2, nome: "Sede" }, { id: 3, nome: "Arrendado" }]);
+  m.dias.mockImplementation(async ({ where }: { where: { propriedadeId: number } }) =>
+    where.propriedadeId === 2 ? [doisDias.inicio] : [doisDias.inicio, doisDias.fim]);
+
+  const sitio = await consultarProducaoLeite(2, doisDias);
+  expect(sitio.ritmo.map(d => d.estado)).toEqual(["COMPLETA", "SEM_FOLHA"]);
+  expect(sitio.coberturaCompleta).toBe(false);
+  expect(sitio.totais).toMatchObject({ completa: false, litros: 12, medidas: 1, esperadas: 1, pendentes: 0 });
+  const geral = await consultarProducaoLeite(null, doisDias);
+  expect(geral.ritmo[1]).toMatchObject({ estado: "PARCIAL", completa: false, litros: 12 });
+  expect(geral.coberturaCompleta).toBe(false);
+  expect(geral.grupos[0]).toMatchObject({ completa: false, litros: 36 });
+  expect(geral.totais).toMatchObject({ completa: false, litros: 36, medidas: 3 });
+  expect("porSitio" in geral && geral.porSitio).toMatchObject([
+    { propriedadeId: 2, completa: false, litros: 12, pendentes: 0 },
+    { propriedadeId: 3, completa: true, litros: 24, pendentes: 0 },
+  ]);
+});
+
+it("não exige folha em dia comprovadamente sem animais elegíveis", async () => {
+  simularFolhasCompletas();
+  m.sitios.mockResolvedValue([{ id: 2, nome: "Sede" }]);
+  m.dias.mockResolvedValue([doisDias.fim]);
+  m.populacao.mockResolvedValue([
+    { data: doisDias.inicio, estado: "SEM_ANIMAIS_ELEGIVEIS", elegiveis: [], pendentes: [] },
+    { data: doisDias.fim, estado: "ELEGIVEIS", elegiveis: ["a"], pendentes: [] },
+  ]);
+  const geral = await consultarProducaoLeite(null, doisDias);
+  expect(geral.coberturaCompleta).toBe(true);
+  expect(geral.grupos[0]).toMatchObject({ completa: true, litros: 12 });
+  expect(geral.totais).toMatchObject({ completa: true, litros: 12, esperadas: 1 });
+  expect("porSitio" in geral && geral.porSitio[0]).toMatchObject({ completa: true, litros: 12 });
 });

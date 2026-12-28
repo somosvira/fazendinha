@@ -17,6 +17,12 @@ A busca também aceita o nome ou número de uma variação. Por exemplo, **Baixa
 7. Para incluir um gráfico, use **+ Gráfico** na tabela. Escolha o tipo, o campo do eixo horizontal, o cálculo e até quatro campos em **Valores**. Clique em **Aplicar gráfico** para ver a prévia acima da tabela. **Editar** permite ajustar ou remover esse gráfico. Se quiser reutilizar a configuração, salve o modelo novamente.
 8. Em **Gerar relatório**, escolha **Excel editável**, **PDF** ou **CSV**. Para baixar em outro momento, use **Guardar em Emissões**. As quatro opções guardam o resultado completo para o autor. Reabrir um modelo consulta os dados atuais. Reabrir uma emissão recupera os números e os pontos do gráfico na data da execução. Cada novo download de uma emissão verifica novamente as permissões.
 
+### Precisão dos valores e área do sítio
+
+Em **Análise de resultados**, a igualdade aceita ponto ou vírgula em medições numéricas. Por exemplo, `7,1254` encontra a mesma medição que `7.1254`. As opções de texto preservam os zeros à esquerda. Custos médios e valores unitários exibem até quatro casas decimais. Totais em reais usam centavos.
+
+Em **Produção de arrobas e desfrute**, selecione um sítio e informe a área total em hectares no período da consulta. **Todos os sítios** mostra a produção de cada sítio e deixa em branco a área e a produção por hectare.
+
 ### Exemplo de produção de leite
 
 Em **Leite · ordenhas**, inclua **Data operacional** e **Volume total (L)**. Para acompanhar o volume diário, selecione **Linha**, use a data no eixo, agrupe por **Dia** e escolha **Soma** do volume total. Cada ponto soma as ordenhas com volume registrado naquele dia. Para comparar o volume com o leite comercial, selecione também **Leite comercial (L)**. Use **Mês** para ver a evolução mensal. A média é calculada sobre os valores preenchidos da tabela, por exemplo, litros por ordenha.

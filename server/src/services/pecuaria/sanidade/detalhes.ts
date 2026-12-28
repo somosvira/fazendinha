@@ -1,3 +1,4 @@
+import { emRevisaoAvulsaTx } from "./regularizacao-avulsa.js";
 import { calcularPrazoCarencia } from "./carencia.calc.js";
 import { custoAplicacao } from "./custo-aplicacao.js";
 import { situacaoTarefaComum } from "../protocolos/situacao.js";
@@ -41,7 +42,7 @@ export async function obterAplicacao(id: string, propriedadeId: number | null) {
   const { itemCompraDireta, classificacaoCusto: _classificacao, ...historico } = fato;
   const soma = itemCompraDireta ? await prisma.aplicacaoProduto.aggregate({ where: { itemCompraDiretaId: itemCompraDireta.id, status: "VALIDO" }, _sum: { quantidadeCompraDireta: true } }) : null;
   const quantidadeDestinada = soma?._sum.quantidadeCompraDireta ?? new Prisma.Decimal(0);
-  return { ...historico, prazosRegistrados: { leite: calcularPrazoCarencia([fato], "LEITE"), carne: calcularPrazoCarencia([fato], "CARNE") }, resumoCusto: custoAplicacao(fato), ...loteAplicacaoDTO(fato), estorno: fato.movimentoEstoque?.revertidoPor ?? null, compraDireta: itemCompraDireta ? {
+  return { ...historico, emRevisaoAvulsa: await emRevisaoAvulsaTx(prisma, fato), prazosRegistrados: { leite: calcularPrazoCarencia([fato], "LEITE"), carne: calcularPrazoCarencia([fato], "CARNE") }, resumoCusto: custoAplicacao(fato), ...loteAplicacaoDTO(fato), estorno: fato.movimentoEstoque?.revertidoPor ?? null, compraDireta: itemCompraDireta ? {
     ...itemCompraDireta, quantidade: itemCompraDireta.quantidade.toString(),
     quantidadeDestinada: quantidadeDestinada.toString(), quantidadeDisponivel: itemCompraDireta.quantidade.minus(quantidadeDestinada).toString(),
   } : null };

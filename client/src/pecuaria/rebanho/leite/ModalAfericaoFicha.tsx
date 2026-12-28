@@ -1,3 +1,4 @@
+import { DatePicker } from "@/components/DatePicker";
 import { ChartLine, Check, History, Milk } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { ModalTerrano, type ModalTerranoProps } from "@/components/ModalTerrano";
@@ -126,7 +127,6 @@ export function RegistrarAfericaoFicha({ animalId, propriedadeId, contexto, inic
   const [confirmada, setConfirmada] = useState(false);
   const tentativa = useRef<{ dados: string; chave: string } | null>(null);
   const enviando = useRef(false);
-  const campoData = useRef<HTMLInputElement>(null);
   const campoVolume = useRef<HTMLInputElement>(null);
   const formulario = useId();
   const noDia = itens.filter(item => item.data === data && item.propriedadeId === propriedadeId && afericaoMedida(item));
@@ -138,7 +138,7 @@ export function RegistrarAfericaoFicha({ animalId, propriedadeId, contexto, inic
     if (enviando.current || (avisarDuplicidade && !confirmada)) return;
     if (!dataValida) {
       setErro({ mensagem: !data ? "Informe a data da aferição." : data > hoje ? "Escolha uma data até hoje." : `A lactação começou em ${formatBRDateISO(inicio)}.`, campo: "data" });
-      campoData.current?.focus();
+      document.getElementById(formulario + "-data")?.focus();
       return;
     }
     const litros = lerVolume(volume);
@@ -178,8 +178,8 @@ export function RegistrarAfericaoFicha({ animalId, propriedadeId, contexto, inic
     </GradeReprodutiva>
     <form id={formulario} onSubmit={salvar} noValidate className="ficha-producao-form">
       <div className="ficha-producao-campos">
-        <label>Data da aferição *<Input ref={campoData} type="date" min={inicio} max={hoje} value={data} required aria-invalid={erro?.campo === "data"}
-          onChange={e => { setData(e.target.value); setDuplicidade(false); setConfirmada(false); setErro(null); }}/></label>
+        <label>Data da aferição *<DatePicker abrirNoCampo id={formulario + "-data"} aria-label="Data da aferição" min={inicio} max={hoje} value={data} required aria-invalid={erro?.campo === "data"}
+          onChange={valor => { setData(valor); setDuplicidade(false); setConfirmada(false); setErro(null); }}/></label>
         <CampoVolume valor={volume} aoMudar={valor => { setVolume(valor); setErro(null); }} inputRef={campoVolume} invalido={erro?.campo === "volume"}/>
       </div>
       {erro && <p role="alert" className="ficha-producao-erro">{erro.mensagem}</p>}

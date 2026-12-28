@@ -1,6 +1,5 @@
 import { SecaoRecolhivel } from "../components/SecaoRecolhivel";
 import { Check, Clock3, X, Minus, UserMinus } from "lucide-react";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui/table";
 import { Dica, AjudaCampo } from "../../../components/Dica";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../../components/ui/button";

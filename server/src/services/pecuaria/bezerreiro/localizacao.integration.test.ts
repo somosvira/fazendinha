@@ -97,7 +97,7 @@ suite('localização e participação com PostgreSQL autorizado', () => {
     else movimentoId = (await movimentar({ animalIds: ids, propriedadeId: sitio, data: '2026-01-03' }, null)).movimentacaoId;
     const perfil = await registrarPerfil({ chave: randomUUID(), propriedadeId: sitio, loteId: origem.id }, null);
     expect(await prisma.participacaoBezerreiro.count({ where: { animalId: { in: ids } } })).toBe(0);
-    if (modo === 'individual') await desfazerLocalizacao(ids[0], null);
+    if (modo === 'individual') await desfazerLocalizacao(ids[0], (await prisma.localizacaoAnimal.findFirstOrThrow({ where: { animalId: ids[0], ate: null } })).id, null);
     else if (modo === 'coletiva') await desfazerMovimentacao(movimentoId!, 'Revisão da saída coletiva', null);
     else await estornarBaixa(ids[0], { motivo: 'Animal localizado novamente' }, null);
     for (const id of ids) {

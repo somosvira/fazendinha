@@ -1,3 +1,4 @@
+import { lerRespostaJson } from "../../lib/respostaJson";
 // Fetch tipado de /api/pecuaria/rebanho/*, no padrão de client/src/financeiro/novo-api.ts.
 // Contrato: server/src/routes/pecuaria/rebanho.ts + services/pecuaria/rebanho/{schemas,mappers}.ts.
 
@@ -81,7 +82,7 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
   if (propriedadeId === null) delete headers["X-Propriedade-Id"];
   else if (propriedadeId) headers["X-Propriedade-Id"] = String(propriedadeId);
   const resposta = await fetch(`/api/pecuaria/rebanho${path}`, { ...init, headers });
-  const corpo = await resposta.json().catch(() => ({}));
+  const corpo = await lerRespostaJson(resposta, init?.method);
   if (!resposta.ok) throw new RebanhoApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status, corpo.code, corpo.campo);
   return corpo as T;
 }
@@ -181,12 +182,12 @@ export const mudarDestinoAnimal = (id: string, input: MudarDestinoInput) =>
   req<AnimalFicha>(`/animais/${id}/destino`, { method: "POST", body: JSON.stringify(input) });
 
 /** "Desfazer última movimentação": fecha a linha aberta e reabre a anterior. */
-export const desfazerLocalizacaoAnimal = (id: string) =>
-  req<AnimalFicha>(`/animais/${id}/localizacao/desfazer`, { method: "POST" });
+export const desfazerLocalizacaoAnimal = (id: string, linhaId: string) =>
+  req<AnimalFicha>(`/animais/${id}/localizacao/desfazer`, { method: "POST", body: JSON.stringify({ linhaId }) });
 
 /** "Desfazer última mudança de destino": idem, para aptidão/papel reprodutivo. */
-export const desfazerDestinoAnimal = (id: string) =>
-  req<AnimalFicha>(`/animais/${id}/destino/desfazer`, { method: "POST" });
+export const desfazerDestinoAnimal = (id: string, linhaId: string) =>
+  req<AnimalFicha>(`/animais/${id}/destino/desfazer`, { method: "POST", body: JSON.stringify({ linhaId }) });
 
 export const darBaixaAnimal = (id: string, input: BaixaInput) =>
   req<AnimalFicha>(`/animais/${id}/baixa`, { method: "POST", body: JSON.stringify(input) });

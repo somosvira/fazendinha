@@ -1,3 +1,4 @@
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
 import { RebanhoError } from "../rebanho/regras.js";
 import { contextoAnimalLeite, lactacaoVigenteLeite, type AnimalContextoLeite, type LactacaoContextoLeite } from "./populacao.calc.js";
 
@@ -8,12 +9,7 @@ export function preSelecionarOrigensGerais(
   propriedadeId: number,
   data: Date,
 ) {
-  const porAnimal = new Map<string, LactacaoContextoLeite[]>();
-  for (const lactacao of lactacoes) {
-    const proprias = porAnimal.get(lactacao.animalId) ?? [];
-    proprias.push(lactacao);
-    porAnimal.set(lactacao.animalId, proprias);
-  }
+  const porAnimal = agruparPorAnimal(lactacoes);
   return animais.flatMap(animal => {
     const proprias = porAnimal.get(animal.id) ?? [];
     const vigentes = proprias.filter(l => lactacaoVigenteLeite(l, data));

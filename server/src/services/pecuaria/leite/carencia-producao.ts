@@ -1,3 +1,4 @@
+import { comEvidenciaAdministracao } from "../sanidade/evidencia.js";
 import { consultarAplicacoesTabletPendentes } from "../sanidade/tablet-pendencias.js";
 import { z } from "zod";
 import { conferirAnimaisOrigemGeralTx } from "./producao.js";
@@ -38,7 +39,7 @@ export function classificarCarenciaProducao(input: { data: Date; horario?: strin
 }
 export async function conferirCarenciaProducaoTx(tx: Prisma.TransactionClient, input: { data: Date; horario?: string | null; animalIds: string[] }) {
   const aplicacoes = await tx.aplicacaoProduto.findMany({ where: { animalId: { in: input.animalIds }, data: { lte: input.data },
-    OR: [{ status: "VALIDO" }, { consumoMantido: true, OR: [{ administracaoMantida: true }, { administracaoMantida: null }] }] },
+    ...comEvidenciaAdministracao },
     select: { id: true, animalId: true, data: true, aplicadaEm: true, precisaoTemporal: true, estadoCarenciaLeite: true, carenciaLeiteHoras: true,
       aptidaoCarenciaSnapshot: true, consumoMantido: true, administracaoMantida: true }, orderBy: [{ animalId: "asc" }, { data: "asc" }, { id: "asc" }] });
   const pendentes = await consultarAplicacoesTabletPendentes(tx, input.data, { animalIds: input.animalIds });

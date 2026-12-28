@@ -3,25 +3,27 @@ import { Prisma } from "@prisma/client";
 import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({
-  contasFindMany: vi.fn(), movimentosFindMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn(), auditoria: vi.fn(), transaction: vi.fn(),
-  candidatasFindMany: vi.fn(), propriedade: vi.fn(), configuracao: vi.fn(), executarSql: vi.fn(),
+  variacoes: vi.fn(), ultimas: vi.fn(), permitidas: vi.fn(), movimentosFindMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn(), auditoria: vi.fn(), transaction: vi.fn(),
+  contasFindMany: vi.fn(), propriedade: vi.fn(), configuracao: vi.fn(), executarSql: vi.fn(),
 }));
 
 vi.mock("../../db.js", () => {
   const tx = {
-    $executeRaw: mocks.executarSql,
-    contaFinanceira: { findFirst: mocks.findFirst, findMany: mocks.candidatasFindMany, update: mocks.update, create: mocks.create },
-    movimentoConta: { count: mocks.count, findMany: mocks.movimentosFindMany },
+    $executeRaw: mocks.executarSql, $queryRaw: mocks.ultimas,
+    transacaoFinanceira: { findMany: mocks.permitidas },
+    contaFinanceira: { findFirst: mocks.findFirst, findMany: mocks.contasFindMany, update: mocks.update, create: mocks.create },
+    movimentoConta: { count: mocks.count, groupBy: mocks.variacoes },
     auditoriaFinanceira: { create: mocks.auditoria },
     propriedade: { findUniqueOrThrow: mocks.propriedade, findUnique: mocks.configuracao },
   };
   mocks.transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(tx));
-  return { prisma: { contaFinanceira: { findMany: mocks.contasFindMany, findFirst: mocks.findFirst }, movimentoConta: { findMany: mocks.movimentosFindMany }, $transaction: mocks.transaction } };
+  return { prisma: { contaFinanceira: { findFirst: mocks.findFirst }, movimentoConta: { findMany: mocks.movimentosFindMany }, $transaction: mocks.transaction } };
 });
 
 import { atualizarConta, criarConta, listarContas, listarExtrato, listarExtratoGeral } from "./contas.js";
 import { ContasSemelhantesError } from "./contas-semelhantes.js";
 import { FinanceiroError } from "./regras.js";
+import { transacaoSemDadosSalariais } from "./folha.regras.js";
 
 const anterior = { id: uid(1), propriedadeId: 1, nome: "Caixa", tipo: "CAIXA", saldoAbertura: new Prisma.Decimal(50), dataSaldoAbertura: new Date("2026-01-01T00:00:00Z"), ativo: true };
 const p2002 = (target: string[]) => new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "6", meta: { target } });
@@ -53,8 +55,10 @@ describe("contas financeiras", () => {
     mocks.update.mockImplementation(async ({ data }) => ({ ...anterior, ...data }));
     mocks.create.mockResolvedValue({ ...anterior, id: uid(3), saldoAbertura: new Prisma.Decimal(25) });
     mocks.movimentosFindMany.mockResolvedValue([]);
+    mocks.variacoes.mockResolvedValue([]);
+    mocks.ultimas.mockResolvedValue([]);
     mocks.executarSql.mockResolvedValue(0);
-    mocks.candidatasFindMany.mockResolvedValue([]);
+    mocks.contasFindMany.mockResolvedValue([]);
     mocks.propriedade.mockResolvedValue({ nome: "Fazenda Horizonte" });
     mocks.configuracao.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: [] });
   });
@@ -151,34 +155,80 @@ describe("contas financeiras", () => {
     expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { ativo: false } }));
   });
 
-  it("calcula saldo atual e temMovimentos a partir do razão", async () => {
-    mocks.contasFindMany.mockResolvedValue([
-      { ...anterior, movimentos: [{ direcao: "ENTRADA", valor: new Prisma.Decimal(100) }, { direcao: "SAIDA", valor: new Prisma.Decimal(30) }] },
-      { ...anterior, id: uid(2), movimentos: [] },
+  it("resume o razão por conta, distingue estorno integral de conta sem histórico e usa uma única leitura consistente", async () => {
+    mocks.contasFindMany.mockResolvedValue([anterior, { ...anterior, id: uid(2) }, { ...anterior, id: uid(3) }]);
+    mocks.variacoes.mockResolvedValue([
+      { contaId: uid(1), direcao: "ENTRADA", _sum: { valor: new Prisma.Decimal("100.12") } },
+      { contaId: uid(3), direcao: "SAIDA", _sum: { valor: new Prisma.Decimal("33.68") } },
+      { contaId: uid(1), direcao: "SAIDA", _sum: { valor: new Prisma.Decimal("30.10") } },
+      { contaId: uid(3), direcao: "ENTRADA", _sum: { valor: new Prisma.Decimal("33.68") } },
     ]);
-    const [com, sem] = await listarContas(1, true);
-    expect(mocks.contasFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 1, propriedade: { modoFinanceiro: "CONTAS" } } }));
-    expect(com.saldoAtual.toNumber()).toBe(120); expect(com.temMovimentos).toBe(true);
-    expect(sem.saldoAtual.toNumber()).toBe(50); expect(sem.temMovimentos).toBe(false);
+    const ultima = { descricao: "Estorno", tipo: "REVERSAO", data: anterior.dataSaldoAbertura, propriedadeId: 1 };
+    mocks.ultimas.mockResolvedValue([{ id: uid(8), contaId: uid(3), ...ultima }]);
+    const [com, sem, estornada] = await listarContas(1, true);
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "RepeatableRead" });
+    expect(mocks.contasFindMany).toHaveBeenCalledWith({
+      where: { propriedadeId: 1, propriedade: { modoFinanceiro: "CONTAS" } },
+      orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
+    });
+    expect(mocks.variacoes).toHaveBeenCalledWith({
+      by: ["contaId", "direcao"], where: { contaId: { in: [uid(1), uid(2), uid(3)] } }, _sum: { valor: true },
+    });
+    const consulta: Prisma.Sql = mocks.ultimas.mock.calls[0][0];
+    expect(consulta.sql).toContain('DISTINCT ON (m."contaId")');
+    expect(consulta.sql).toContain('ORDER BY m."contaId", t.data DESC, m.seq DESC');
+    expect(consulta.values).toEqual([uid(1), uid(2), uid(3)]);
+    expect(com.saldoAtual.toString()).toBe("120.02");
+    expect(com.temMovimentos).toBe(true);
+    expect(com.ultimaOperacao).toBeNull();
+    expect(sem.saldoAtual.toNumber()).toBe(50);
+    expect(sem.temMovimentos).toBe(false);
+    expect(estornada.saldoAtual.toNumber()).toBe(50);
+    expect(estornada.temMovimentos).toBe(true);
+    expect(estornada.ultimaOperacao).toEqual(ultima);
+    expect(mocks.permitidas).not.toHaveBeenCalled();
+  });
+
+  it("restringe a descrição salarial sem ocultar o efeito no saldo nem expor uma operação anterior", async () => {
+    mocks.contasFindMany.mockResolvedValue([anterior, { ...anterior, id: uid(2) }]);
+    mocks.variacoes.mockResolvedValue([{ contaId: uid(1), direcao: "SAIDA", _sum: { valor: new Prisma.Decimal(45) } }]);
+    mocks.ultimas.mockResolvedValue([
+      { contaId: uid(1), id: uid(8), descricao: "Folha" },
+      { contaId: uid(2), id: uid(9), descricao: "Venda" },
+    ]);
+    mocks.permitidas.mockResolvedValue([{ id: uid(9) }]);
+    const [privada, aberta] = await listarContas(null, false, false);
+    expect(mocks.permitidas).toHaveBeenCalledWith({
+      where: { id: { in: [uid(8), uid(9)] }, ...transacaoSemDadosSalariais }, select: { id: true },
+    });
+    expect(privada.ultimaOperacao).toBeNull();
+    expect(privada.saldoAtual.toNumber()).toBe(5);
+    expect(aberta.ultimaOperacao?.descricao).toBe("Venda");
+  });
+
+  it("dispensa todas as consultas do razão quando nenhuma conta atende ao escopo", async () => {
+    await expect(listarContas(1)).resolves.toEqual([]);
+    expect(mocks.variacoes).not.toHaveBeenCalled();
+    expect(mocks.ultimas).not.toHaveBeenCalled();
   });
 
   it("bloqueia criação e alteração da conta no sítio em modo Gastos", async () => {
     mocks.configuracao.mockResolvedValue({ modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Horizonte"] });
     await expect(criarConta(novaBancaria)).rejects.toMatchObject({ code: "CONFLITO" });
     await expect(atualizarConta(uid(1), 1, { ativo: false })).rejects.toMatchObject({ code: "CONFLITO" });
-    expect(mocks.candidatasFindMany).not.toHaveBeenCalled();
+    expect(mocks.contasFindMany).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it("mostra candidata inativa no escopo da escrita e audita a confirmação sem persistir o token", async () => {
-    mocks.candidatasFindMany.mockResolvedValue([{ ...bancaria, ativo: false, digito: null }]);
+    mocks.contasFindMany.mockResolvedValue([{ ...bancaria, ativo: false, digito: null }]);
     const aviso = await obterAviso(criarConta(novaBancaria));
     expect(aviso).toEqual({
       token: expect.stringMatching(/^[a-f0-9]{64}$/), propriedadeNome: "Fazenda Horizonte",
       contas: [{ id: bancaria.id, nome: "Custeio", ativo: false, digito: null, instituicao: "Banco Horizonte", agencia: "0001", numeroConta: "12345", correspondencia: "DIGITO_AUSENTE" }],
     });
-    expect(mocks.candidatasFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 1, tipo: "BANCO" }) }));
+    expect(mocks.contasFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 1, tipo: "BANCO" }) }));
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.auditoria).not.toHaveBeenCalled();
     await criarConta({ ...novaBancaria, confirmacaoContaSemelhante: aviso.token });
@@ -193,14 +243,14 @@ describe("contas financeiras", () => {
   });
 
   it("reapresenta o aviso se a autoria, o sítio, a identidade ou as candidatas mudarem", async () => {
-    mocks.candidatasFindMany.mockResolvedValue([bancaria]);
+    mocks.contasFindMany.mockResolvedValue([bancaria]);
     const { token } = await obterAviso(criarConta(novaBancaria));
     const enviar = (mudancas: Partial<typeof novaBancaria>) => criarConta({ ...novaBancaria, ...mudancas, confirmacaoContaSemelhante: token });
     for (const mudancas of [{ usuarioId: 8 }, { propriedadeId: 2 }, { digito: "" }]) {
       expect((await obterAviso(enviar(mudancas))).token).not.toBe(token);
     }
     expect((await obterAviso(criarConta({ ...novaBancaria, usuarioId: null, confirmacaoContaSemelhante: token }))).token).not.toBe(token);
-    mocks.candidatasFindMany.mockResolvedValue([{ ...bancaria, ativo: false }, { ...bancaria, id: uid(5), nome: "Nova candidata" }]);
+    mocks.contasFindMany.mockResolvedValue([{ ...bancaria, ativo: false }, { ...bancaria, id: uid(5), nome: "Nova candidata" }]);
     const reavaliado = await obterAviso(enviar({}));
     expect(reavaliado.token).not.toBe(token);
     expect(reavaliado.contas.map(({ id, ativo }) => [id, ativo])).toEqual([[bancaria.id, false], [uid(5), true]]);
@@ -208,7 +258,7 @@ describe("contas financeiras", () => {
   });
 
   it("recusa confirmação desatualizada quando a lista esvazia ou a identidade deixa de se aplicar", async () => {
-    mocks.candidatasFindMany.mockResolvedValueOnce([bancaria]).mockResolvedValue([]);
+    mocks.contasFindMany.mockResolvedValueOnce([bancaria]).mockResolvedValue([]);
     const { token: confirmacaoContaSemelhante } = await obterAviso(criarConta(novaBancaria));
     const confirmado = { ...novaBancaria, confirmacaoContaSemelhante };
     for (const dados of [confirmado, { ...confirmado, tipo: "CAIXA" as const }]) {
@@ -224,15 +274,15 @@ describe("contas financeiras", () => {
     const alvo = { ...bancaria, id: uid(5), ativo: false };
     mocks.findFirst.mockResolvedValue(alvo);
     mocks.update.mockImplementation(async ({ data }) => ({ ...alvo, ...data }));
-    mocks.candidatasFindMany.mockResolvedValue([bancaria]);
+    mocks.contasFindMany.mockResolvedValue([bancaria]);
     await atualizarConta(alvo.id, 1, { nome: "Custeio antigo", agencia: "0.001" }, 7);
-    expect(mocks.candidatasFindMany).not.toHaveBeenCalled();
+    expect(mocks.contasFindMany).not.toHaveBeenCalled();
     mocks.update.mockClear();
 
     const avisoCriacao = await obterAviso(criarConta(novaBancaria));
     const aviso = await obterAviso(atualizarConta(alvo.id, 1, { ativo: true, confirmacaoContaSemelhante: avisoCriacao.token }, 7));
     expect(aviso.token).not.toBe(avisoCriacao.token);
-    expect(mocks.candidatasFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 1, id: { not: alvo.id } }) }));
+    expect(mocks.contasFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 1, id: { not: alvo.id } }) }));
     expect(mocks.update).not.toHaveBeenCalled();
     await atualizarConta(alvo.id, 1, { ativo: true, confirmacaoContaSemelhante: aviso.token }, 7);
     expect(mocks.update).toHaveBeenCalledWith({ where: { id: alvo.id }, data: { ativo: true } });
@@ -243,9 +293,9 @@ describe("contas financeiras", () => {
   it("confere uma correção parcial apenas para a conta do sítio efetivo", async () => {
     const alvo = { ...bancaria, id: uid(5), digito: "9" };
     mocks.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(alvo);
-    mocks.candidatasFindMany.mockResolvedValue([bancaria]);
+    mocks.contasFindMany.mockResolvedValue([bancaria]);
     await expect(atualizarConta(alvo.id, 2, { digito: "0" }, 7)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
-    expect(mocks.candidatasFindMany).not.toHaveBeenCalled();
+    expect(mocks.contasFindMany).not.toHaveBeenCalled();
     expect((await obterAviso(atualizarConta(alvo.id, 1, { digito: "0" }, 7))).contas[0].id).toBe(bancaria.id);
     expect(mocks.update).not.toHaveBeenCalled();
   });
@@ -264,7 +314,7 @@ describe("contas financeiras", () => {
       }
       return 0;
     });
-    mocks.candidatasFindMany.mockImplementation(async () => candidatas);
+    mocks.contasFindMany.mockImplementation(async () => candidatas);
     mocks.create.mockImplementationOnce(async () => {
       primeiraNaGravacao.concluir();
       await podeGravar.promessa;
@@ -274,7 +324,7 @@ describe("contas financeiras", () => {
     const primeira = criarConta(novaBancaria);
     const segunda = obterAviso(criarConta({ ...novaBancaria, nome: "Segunda conta" }));
     await Promise.all([primeiraNaGravacao.promessa, chegouNaTrava.promessa]);
-    expect(mocks.candidatasFindMany).toHaveBeenCalledTimes(1);
+    expect(mocks.contasFindMany).toHaveBeenCalledTimes(1);
     podeGravar.concluir();
     await primeira;
     podeConsultar.concluir();

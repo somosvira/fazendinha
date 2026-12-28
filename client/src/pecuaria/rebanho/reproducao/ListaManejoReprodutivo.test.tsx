@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { Reproducao } from "./Reproducao";
+// Transforma a rotina antes de medir as interações do teste com o DOM.
+import "./ProgramacoesReproducao";
 import { ListaManejoReprodutivo } from "./ListaManejoReprodutivo";
 import { listarAnimais, listarLotes } from "../api";
 import { obterSugestoesVisita } from "./visitas-api";
@@ -12,7 +14,7 @@ import type { AnimalResumo } from "../types";
 vi.mock("../api", () => ({ listarAnimais: vi.fn(), listarLotes: vi.fn() }));
 vi.mock("./api", async original => ({
   ...await original<typeof import("./api")>(),
-  obterReproducao: vi.fn().mockResolvedValue({ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }),
+  obterMatrizesProgramacao: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("./Iatf", () => ({ Iatf: ({ onCancelarProgramacao }: { onCancelarProgramacao?: () => void }) =>
   <button onClick={onCancelarProgramacao}>Voltar da programação</button> }));

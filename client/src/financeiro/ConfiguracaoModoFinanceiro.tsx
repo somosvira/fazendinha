@@ -2,9 +2,11 @@ import { chaveNomeBanco, normalizarNomeBanco } from "./lib/bancoReferencia";
 import { useEffect, useRef, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
+import { ConfiguracaoEstoqueFazenda } from "../estoque/ConfiguracaoEstoqueFazenda";
 import { useConfiguracaoEstoque } from "../estoque/useConfiguracaoEstoque";
 import { X } from "lucide-react";
 import { useToast } from "../components/Toast";
+import { EsqueletoFormulario } from "@/components/Esqueleto";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,7 +57,7 @@ function FormModoFinanceiro({ alvos, podeEditar, onSalvo, somenteGastos = false 
     <ErrorBox erro={erro} />
     {erro
       ? <Button variant="outline" onClick={() => { setErro(null); setTentativa(v => v + 1); }}>Tentar novamente</Button>
-      : <p role="status">Carregando modo de operação…</p>}
+      : <EsqueletoFormulario label="Carregando modo de operação" />}
   </>;
 
   const nomeDigitado = normalizarNomeBanco(novoBanco);
@@ -174,24 +176,27 @@ function FormModoFinanceiro({ alvos, podeEditar, onSalvo, somenteGastos = false 
   </form>;
 }
 
-export function ConfiguracaoModoFinanceiro({ podeEditar, onSalvo, revisaoEstoque = 0 }: { podeEditar: boolean; onSalvo: () => void; revisaoEstoque?: number }) {
+export function ConfiguracaoModoFinanceiro({ podeEditar, onSalvo }: { podeEditar: boolean; onSalvo: () => void }) {
   const { data: sitios, loading } = usePropriedades();
-  const { dados: configuracaoEstoque, recarregar } = useConfiguracaoEstoque();
-  const recarregarEstoque = useRef(recarregar);
-  recarregarEstoque.current = recarregar;
-  useEffect(() => { if (revisaoEstoque) recarregarEstoque.current(); }, [revisaoEstoque]);
+  // As duas seções precisam concordar sobre o escopo, inclusive logo após salvar.
+  const consulta = useConfiguracaoEstoque(true, { exigirAtual: true });
+  const configuracaoEstoque = consulta.dados;
+  const revisaoEstoque = configuracaoEstoque?.versao;
   const ativo = getPropriedadeAtiva();
   const [selecionado, setSelecionado] = useState("");
   // Estoque único: a fazenda opera como uma só, então o modo vale para todos os sítios.
   const estoqueUnico = configuracaoEstoque?.modo === "UNICO";
   const daFazenda = ativo == null && sitios.length > 1 && estoqueUnico;
   const sitio = sitios.find(item => item.id === (ativo ?? (sitios.length === 1 ? sitios[0].id : Number(selecionado))));
-  return <Panel className="space-y-4 p-4 sm:p-5">
-    <div><h2 className="text-lg font-semibold">{daFazenda ? "Modo de operação da fazenda" : "Modo de operação do sítio"}</h2><p className="text-sm text-ink-3">{daFazenda ? `Vale para ${sitios.map(s => s.nome).join(", ")}.` : sitio ? sitio.nome : "Selecione o sítio que você quer configurar."}</p></div>
-    {!daFazenda && ativo == null && sitios.length > 1 && <label className="block text-sm font-medium">Sítio<SelectCampo aria-label="Sítio" className={SELECT} value={selecionado} onValueChange={setSelecionado}><option value="">Selecione</option>{sitios.map(item => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}</SelectCampo></label>}
-    {loading && !sitios.length ? <p role="status">Carregando sítios…</p> : !sitios.length ? <p role="alert">Não foi possível carregar os sítios ativos.</p> : null}
-    {daFazenda
-      ? <FormModoFinanceiro key={`fazenda:${sitios.map(s => s.id).join(",")}:${revisaoEstoque}`} alvos={sitios.map(s => ({ id: s.id, nome: s.nome }))} podeEditar={podeEditar} onSalvo={onSalvo} somenteGastos />
-      : sitio && <FormModoFinanceiro key={`${sitio.id}:${estoqueUnico}:${revisaoEstoque}`} alvos={[{ id: sitio.id, nome: sitio.nome }]} podeEditar={podeEditar} onSalvo={onSalvo} somenteGastos={estoqueUnico} />}
-  </Panel>;
+  return <div className="grid gap-4">
+    <ConfiguracaoEstoqueFazenda podeEditar={podeEditar} consulta={consulta} />
+    {configuracaoEstoque && <Panel className="space-y-4 p-4 sm:p-5">
+      <div><h2 className="text-lg font-semibold">{daFazenda ? "Modo de operação da fazenda" : "Modo de operação do sítio"}</h2><p className="text-sm text-ink-3">{daFazenda ? `Vale para ${sitios.map(s => s.nome).join(", ")}.` : sitio ? sitio.nome : "Selecione o sítio que você quer configurar."}</p></div>
+      {!daFazenda && ativo == null && sitios.length > 1 && <label className="block text-sm font-medium">Sítio<SelectCampo aria-label="Sítio" className={SELECT} value={selecionado} onValueChange={setSelecionado}><option value="">Selecione</option>{sitios.map(item => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}</SelectCampo></label>}
+      {loading && !sitios.length ? <p role="status">Carregando sítios…</p> : !sitios.length ? <p role="alert">Não foi possível carregar os sítios ativos.</p> : null}
+      {daFazenda
+        ? <FormModoFinanceiro key={`fazenda:${sitios.map(s => s.id).join(",")}:${revisaoEstoque}`} alvos={sitios.map(s => ({ id: s.id, nome: s.nome }))} podeEditar={podeEditar} onSalvo={onSalvo} somenteGastos />
+        : sitio && <FormModoFinanceiro key={`${sitio.id}:${estoqueUnico}:${revisaoEstoque}`} alvos={[{ id: sitio.id, nome: sitio.nome }]} podeEditar={podeEditar} onSalvo={onSalvo} somenteGastos={estoqueUnico} />}
+    </Panel>}
+  </div>;
 }

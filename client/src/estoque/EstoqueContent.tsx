@@ -1,5 +1,7 @@
+import { ModalTerrano } from "@/components/ModalTerrano";
+import { executarComGuardaNavegacao } from "@/navegacaoGuardada";
 import { quantidadeLancada } from "./historicoProduto";
-import { fatorEmbalagem, quantidadePrincipal, nomeEmbalagem, usaEmbalagemPrincipal } from "./unidadesProduto";
+import { custoMedioPrincipal, fatorEmbalagem, quantidadePrincipal, nomeEmbalagem, usaEmbalagemPrincipal } from "./unidadesProduto";
 import { ReferenciaCatalogoPorEndereco, SeletorCatalogoProduto } from "./CatalogosProdutos";
 // Abas antigas dos cadastros auxiliares (fabricantes, classificações, princípios ativos) abrem o Catálogo.
 const emEstoque = (s: SaldoDTO) => s.saldo !== 0 || !!s.abaixoMinimo;
@@ -21,7 +23,7 @@ import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColuna
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, PanelsTopLeft, BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, SlidersHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
@@ -30,33 +32,44 @@ import { rotuloUnidade } from "../lib/unidades";
 import { embalagemDoItem, unidadeDeContagem } from "./embalagem";
 import { UnidadeContagem } from "./EquivalenciaSaldo";
 import { iconeDoProduto } from "./iconeProduto";
-import { fmtMoneyExact } from "@/components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
-import { TransferirEstoque } from "./TransferirEstoque";
-import { BaixaEstoque, type BaixaSalva, type ProdutoInicialBaixa } from "./BaixaEstoque";
-import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
-import { FormProduto } from "../financeiro/FormProduto";
+import type { BaixaSalva, ProdutoInicialBaixa } from "./BaixaEstoque";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
-import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
+import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type PaginaMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
 import {
   abrirAjusteEstoque, destinoDoMovimento, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
-import { ConferenciaEstoque } from "./ConferenciaEstoque";
 import { Dica } from "@/components/Dica";
-import { AjusteOperacaoEstoque } from "./AjusteOperacaoEstoque";
-import { chaveConsulta, gravarConsulta, lerConsulta } from "./cacheConsulta";
+import { useConsultaEstoque } from "./useConsultaEstoque";
 import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
-import { EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
+import { Skeleton } from "../components/ui/skeleton";
+import { Esqueleto, EsqueletoMetricasCorpo, EsqueletoFormulario, EsqueletoPagina, EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 import { somenteConsulta } from "../lib/modoApp";
 
 const qtd = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const CAMPO = "h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 py-2 text-sm";
+
+const TransferirEstoque = lazy(() => import("./TransferirEstoque").then(m => ({ default: m.TransferirEstoque })));
+const BaixaEstoque = lazy(() => import("./BaixaEstoque").then(m => ({ default: m.BaixaEstoque })));
+const FormProduto = lazy(() => import("../financeiro/FormProduto").then(m => ({ default: m.FormProduto })));
+const MovimentoEstoqueModal = lazy(() => import("./MovimentoEstoqueModal").then(m => ({ default: m.MovimentoEstoqueModal })));
+const ConferenciaEstoque = lazy(() => import("./ConferenciaEstoque").then(m => ({ default: m.ConferenciaEstoque })));
+const AjusteOperacaoEstoque = lazy(() => import("./AjusteOperacaoEstoque").then(m => ({ default: m.AjusteOperacaoEstoque })));
+
+function AbrirFormulario({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
+  return <Suspense fallback={
+    <ModalTerrano icone={Package} titulo={titulo} onFechar={onFechar}>
+      <EsqueletoFormulario label="Carregando formulário" />
+    </ModalTerrano>
+  }>{children}</Suspense>;
+}
 
 const TIPO_MOV: Record<MovimentoDTO["tipo"], { rotulo: string; tom: "green" | "amber" | "blue" }> = {
   ENTRADA: { rotulo: "Entrada", tom: "green" }, SAIDA: { rotulo: "Saída", tom: "amber" }, AJUSTE: { rotulo: "Ajuste", tom: "blue" },
@@ -71,7 +84,38 @@ const hrefMaterialGenetico = (id: string) => `/pecuaria/rebanho/cadastros?aba=ma
 
 type Ordem = "nome" | "categoria" | "valor";
 
-/** Link para outra tela do app sem recarregar a página: o que já foi carregado (e o cache) continua valendo. */
+function coberturaMinima(s: SaldoDTO) {
+  return s.minimoEstoque != null && s.minimoEstoque > 0
+    ? (s.saldoDisponivel ?? s.saldo) / s.minimoEstoque : Infinity;
+}
+
+function compararPrioridade(a: SaldoDTO, b: SaldoDTO) {
+  return Number(b.saldo < 0) - Number(a.saldo < 0) || coberturaMinima(a) - coberturaMinima(b) || a.nome.localeCompare(b.nome, "pt-BR");
+}
+
+// Os indicadores resumem todos os saldos retornados para o sítio e o centro de custo. Busca e filtros locais afetam apenas a lista.
+function resumirIndicadores(saldos: SaldoDTO[]) {
+  let valorTotal = 0, valoresPendentes = 0, valoresConhecidos = 0;
+  let nNegativos = 0, nAbaixoMin = 0, nEmEstoque = 0;
+  let prioridadeReposicao: SaldoDTO | undefined;
+  for (const s of saldos) {
+    if (s.saldo < 0) nNegativos++;
+    if (s.saldo > 0) nEmEstoque++;
+    if (s.abaixoMinimo) nAbaixoMin++;
+    if ((s.abaixoMinimo || s.saldo < 0) && (!prioridadeReposicao || compararPrioridade(s, prioridadeReposicao) < 0)) {
+      prioridadeReposicao = s;
+    }
+    // Um cadastro vazio não documenta custo. Saldo positivo a custo zero, sim.
+    if (s.saldo === 0) continue;
+    if (s.valor == null) valoresPendentes++;
+    else if (s.saldo > 0) {
+      valoresConhecidos++;
+      valorTotal += Math.max(0, s.valor);
+    }
+  }
+  return { valorTotal, valoresPendentes, valoresConhecidos, nNegativos, nAbaixoMin, nEmEstoque, prioridadeReposicao };
+}
+
 const detalhesExtras = (s: SaldoDTO) => motivosForaDoDisponivel(s).length > 0 || !!s.consumoVirtual;
 
 /** Por que parte do saldo físico não está disponível: lote vencido, sem validade, fora de lote ou embalagem aberta. */
@@ -106,28 +150,10 @@ function IconeAbaixoMinimo({ size = 16 }: { size?: number }) {
   return <TriangleAlert data-testid="icone-abaixo-minimo" size={size} aria-hidden="true" className="shrink-0 text-[var(--fin-pendente)]" />;
 }
 
-// Descarta a resposta de uma busca que já foi superada por outro filtro/página.
+const SEM_MOVIMENTOS: PaginaMovimentos = { itens: [], total: 0 };
 function useMovimentos(f: FiltroMovimentos, habilitada = true) {
-  const key = JSON.stringify(f);
-  const inicial = () => lerConsulta<{ itens: MovimentoDTO[]; total: number }>(chaveConsulta("movimentos", key));
-  const [data, setData] = useState<MovimentoDTO[]>(() => inicial()?.itens ?? []);
-  const [total, setTotal] = useState(() => inicial()?.total ?? 0);
-  const [loading, setLoading] = useState(() => !inicial());
-  const [erro, setErro] = useState<string | null>(null);
-  const idRef = useRef(0);
-  const recarregar = useCallback(() => {
-    const id = ++idRef.current;
-    const chave = chaveConsulta("movimentos", key);
-    const guardado = lerConsulta<{ itens: MovimentoDTO[]; total: number }>(chave);
-    if (guardado) { setData(guardado.itens); setTotal(guardado.total); setLoading(false); } else setLoading(true);
-    setErro(null);
-    listarMovimentos(f).then((r) => { gravarConsulta(chave, r); if (id === idRef.current) { setData(r.itens); setTotal(r.total); } })
-      .catch((e) => { if (id === idRef.current) setErro(e.message); })
-      .finally(() => { if (id === idRef.current) setLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  useEffect(() => { if (!habilitada) return; recarregar(); return () => { idRef.current++; }; }, [habilitada, recarregar]);
-  return { data, total, loading, erro, recarregar };
+  const { data, ...consulta } = useConsultaEstoque("movimentos", f, listarMovimentos, SEM_MOVIMENTOS, habilitada);
+  return { ...consulta, data: data.itens, total: data.total };
 }
 
 export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, podeVerAvisos = false }: { podeVerAvisos?: boolean; centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
@@ -172,6 +198,13 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
   const podeCadastrarProduto = !somenteConsulta() && (!usuario || !!usuario.dono || usuario.flags.includes("lancar"));
   const abaPedida = urlEstoque.get("aba");
   const aba = catalogo ?? (abaPedida === "reposicao" ? "reposicao" : abaPedida === "produtos" ? "produtos" : abaPedida === "movimentacoes" || movimentoId ? "movimentacoes" : "produtos");
+  // O ajuste é uma operação financeira: exige a área financeiro e a permissão `lancar`.
+  const podeAjustar = podeAjustarEstoque();
+  // Conferência rápida: mesma rota, sem sair do Estoque; o voltar devolve a lista como estava.
+  const conferindo = podeAjustar && urlEstoque.get("conferir") === "1";
+  // Ajustar quantidade: o formulário de operação de ajuste, aberto aqui mesmo no Estoque.
+  const ajustando = podeAjustar && urlEstoque.get("ajustar") === "1";
+  const noHistorico = aba === "movimentacoes" && !conferindo && !ajustando;
   const naReposicao = aba === "reposicao";
   const mudarAba = (valor: string) => {
     if (valor === "avisos" && podeVerAvisos) {
@@ -237,14 +270,16 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
     const t = setTimeout(() => { setBuscaMovAplicada(buscaMov.trim()); setPaginaMov(1); }, 300);
     return () => clearTimeout(t);
   }, [buscaMov]);
-  const movimentos = useMovimentos({ movimentoId: movimentoId || undefined, propriedadeId: sitioMovimento, q: movimentoId ? undefined : buscaMovAplicada, origem: movimentoId ? undefined : origemMov, centroCustoId: movimentoId ? undefined : centroMov, de: movimentoId ? undefined : periodoMov.inicio, ate: movimentoId ? undefined : periodoMov.fim, pagina: paginaMov, porPagina: porPaginaMov }, !movimentoId || !sitioHistorico || !carregandoModo);
+  // Histórico e últimas entradas só são exibidos juntos na aba Movimentações.
+  const consultarHistorico = noHistorico && (!movimentoId || !sitioHistorico || !carregandoModo);
+  const movimentos = useMovimentos({ movimentoId: movimentoId || undefined, propriedadeId: sitioMovimento, q: movimentoId ? undefined : buscaMovAplicada, origem: movimentoId ? undefined : origemMov, centroCustoId: movimentoId ? undefined : centroMov, de: movimentoId ? undefined : periodoMov.inicio, ate: movimentoId ? undefined : periodoMov.fim, pagina: paginaMov, porPagina: porPaginaMov }, consultarHistorico);
   const historicoRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (aba !== "movimentacoes" || !movimentoId || movimentos.loading) return;
+    if (!consultarHistorico || !movimentoId || movimentos.loading) return;
     historicoRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
     historicoRef.current?.focus({ preventScroll: true });
-  }, [aba, movimentoId, movimentos.loading]);
-  const entradas = useMovimentos({ tipo: "ENTRADA", propriedadeId: estoqueUnico ? sitioMovimento : sitioEfetivo, porPagina: 100 });
+  }, [consultarHistorico, movimentoId, movimentos.loading]);
+  const entradas = useMovimentos({ tipo: "ENTRADA", propriedadeId: estoqueUnico ? sitioMovimento : sitioEfetivo, porPagina: 100 }, consultarHistorico);
   const [paginaSaldos, setPaginaSaldos] = useState(1);
   const [porPaginaSaldos, setPorPaginaSaldos] = useState(ITENS_POR_PAGINA);
   const [busca, setBusca] = useState("");
@@ -258,12 +293,6 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
   const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [cadastrandoProduto, setCadastrandoProduto] = useState(false);
-  // O ajuste é uma operação financeira: exige a área financeiro e a permissão `lancar`.
-  const podeAjustar = podeAjustarEstoque();
-  // Conferência rápida: mesma rota, sem sair do Estoque; o voltar devolve a lista como estava.
-  const conferindo = podeAjustar && urlEstoque.get("conferir") === "1";
-  // Ajustar quantidade: o formulário de operação de ajuste, aberto aqui mesmo no Estoque.
-  const ajustando = podeAjustar && urlEstoque.get("ajustar") === "1";
   const comConferencia = (ativa: boolean) => { const p = new URLSearchParams(consultaUrl); p.delete("produto"); if (ativa) p.set("conferir", "1"); else p.delete("conferir"); const q = p.toString(); return `${window.location.pathname}${q ? `?${q}` : ""}`; };
   const hrefConferencia = comConferencia(true), hrefSemConferencia = comConferencia(false);
   const podeDarBaixa = !!configuracao && podeDarBaixaEstoque();
@@ -309,13 +338,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
   // Total encolheu (estorno, novo filtro no servidor): volta à última página existente.
   useEffect(() => { if (!movimentos.loading && paginaMov > totalPaginasMov) setPaginaMov(totalPaginasMov); }, [movimentos.loading, paginaMov, totalPaginasMov]);
   const filtrosMovAtivos = buscaMovAplicada !== "" || origemMov !== "" || centroMov !== "" || periodoMov.inicio !== "" || periodoMov.fim !== "";
-  const valorTotal = useMemo(() => saldos.data.reduce((soma, s) => soma + Math.max(0, s.valor ?? 0), 0), [saldos.data]);
-  const valoresPendentes = saldos.data.filter(s => s.valor == null).length;
-  const valoresConhecidos = saldos.data.length - valoresPendentes;
-  const nNegativos = useMemo(() => saldos.data.filter((s) => s.saldo < 0).length, [saldos.data]);
-  const nAbaixoMin = useMemo(() => saldos.data.filter((s) => s.abaixoMinimo).length, [saldos.data]);
-  const nEmEstoque = useMemo(() => saldos.data.filter((s) => s.saldo > 0).length, [saldos.data]);
-  const prioridadeReposicao = saldosVisiveis.filter(s => s.abaixoMinimo || s.saldo < 0).sort((a, b) => Number(b.saldo < 0) - Number(a.saldo < 0) || ((a.minimoEstoque ?? 0) > 0 ? (a.saldoDisponivel ?? a.saldo) / a.minimoEstoque! : Infinity) - ((b.minimoEstoque ?? 0) > 0 ? (b.saldoDisponivel ?? b.saldo) / b.minimoEstoque! : Infinity) || a.nome.localeCompare(b.nome, "pt-BR"))[0];
+  const { valorTotal, valoresPendentes, valoresConhecidos, nNegativos, nAbaixoMin, nEmEstoque, prioridadeReposicao } =
+    useMemo(() => resumirIndicadores(saldos.data), [saldos.data]);
   const unidadePorProduto = useMemo(() => new Map(saldos.data.map((s) => [s.produtoId, s.unidadeContagem || rotuloUnidade(s.unidade)] as const)), [saldos.data]);
 
   // Últimas entradas: o movimento de ENTRADA (compra/inventário/bonificação/produção,
@@ -334,7 +358,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
     return lista;
   }, [entradas.data, saldos.data]);
 
-  const recarregarTudo = () => { saldos.recarregar(); movimentos.recarregar(); entradas.recarregar(); };
+  const recarregarTudo = () => {
+    saldos.recarregar();
+    if (consultarHistorico) { movimentos.recarregar(); entradas.recarregar(); }
+  };
 
   const colunaSitio = useColunaSitio();
   const valorSaldo = (s: SaldoDTO) => <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{s.temMovimentacao === false ? "Sem entrada" : quantidadePrincipal(s, s.saldoDisponivel ?? s.saldo)}</strong>;
@@ -372,9 +399,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
     ...(verValores ? [
       { chave: "valor", titulo: "Valor", alinhamento: "direita" as const, celula: (s: SaldoDTO) => <strong>{s.valor != null && s.custoMedio != null ? brl(s.valor) : "—"}</strong> },
       { chave: "medio", titulo: "Custo médio", alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
-        if (s.custoMedio == null) return "—";
-        const porEmbalagem = usaEmbalagemPrincipal(s) && fatorEmbalagem(s) > 1;
-        return porEmbalagem ? `${fmtMoneyExact(s.custoMedio * fatorEmbalagem(s))}/${nomeEmbalagem(s, 1)}` : `${fmtMoneyExact(s.custoMedio)}/${s.unidadeContagem || rotuloUnidade(s.unidade)}`;
+        const custo = custoMedioPrincipal(s);
+        if (custo == null) return "—";
+        const porEmbalagem = usaEmbalagemPrincipal(s) && fatorEmbalagem(s) !== 1;
+        return `${fmtMoneyExact(custo)}/${porEmbalagem ? nomeEmbalagem(s, 1) : s.unidadeContagem || rotuloUnidade(s.unidade)}`;
       } },
     ] : []),
     ...(podeDarBaixa || podeAjustar ? [{ chave: "acoes", titulo: "Ações", acoes: true, alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
@@ -437,7 +465,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
   const acao = <div className="estoque-cabecalho-acoes flex flex-wrap gap-2">
     {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline" aria-label="Movimentar estoque"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar<span className="estoque-rotulo-extra"> estoque</span><ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
-      {podeAjustar && configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
+      {podeAjustar && configuracao?.modo === "POR_SITIO" && ativos.length > 1 && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
       {podeAjustar && <DropdownMenuItem onSelect={() => navegarPara(hrefConferencia)}>Conferir estoque</DropdownMenuItem>}
       {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
       {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}
@@ -456,13 +484,15 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
   ];
   if (ajustando) {
     const retorno = urlEstoque.get("returnTo");
-    return <AjusteOperacaoEstoque produtoId={urlEstoque.get("produto") ?? undefined} retorno={retorno?.startsWith("/estoque") ? retorno : "/estoque"} />;
+    return <Suspense fallback={<EsqueletoPagina label="Carregando ajuste do estoque" />}>
+      <AjusteOperacaoEstoque produtoId={urlEstoque.get("produto") ?? undefined} retorno={retorno?.startsWith("/estoque") ? retorno : "/estoque"} />
+    </Suspense>;
   }
   if (conferindo) {
     const produtoConferido = urlEstoque.get("produto");
     const rotuloVoltar = produtoConferido ? "Voltar ao produto" : "Voltar ao Estoque";
     const voltar = <Botao variant="outline" className="conferencia-voltar" aria-label={rotuloVoltar}
-      onClick={() => navegarPara(produtoConferido ? `/estoque/produtos/${encodeURIComponent(produtoConferido)}` : hrefSemConferencia)}>
+      onClick={() => void executarComGuardaNavegacao(() => navegarPara(produtoConferido ? `/estoque/produtos/${encodeURIComponent(produtoConferido)}` : hrefSemConferencia))}>
       {celular ? <ArrowLeft aria-hidden size={18} /> : rotuloVoltar}
     </Botao>;
     const precisaSitio = !estoqueUnico && configuracao != null && !sitioEfetivo;
@@ -470,9 +500,9 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
       <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
       {precisaSitio
         ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
-        : <ConferenciaEstoque saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
+        : <Suspense fallback={<EsqueletoTabela label="Carregando conferência" />}><ConferenciaEstoque key={`${sitioEfetivo}:${produtoConferido}`} saldos={saldos.data} carregando={saldos.loading || carregandoModo} erro={erroModo ?? saldos.erro}
             sitioNome={estoqueUnico ? "Estoque da fazenda" : sitioEfetivo ? nomeSitio(sitioEfetivo) : null} onConfirmado={() => saldos.recarregar()}
-            produtoIds={produtoConferido ? [produtoConferido] : undefined} />}
+            produtoIds={produtoConferido ? [produtoConferido] : undefined} /></Suspense>}
     </PaginaFinanceira>;
   }
   const valorEmEstoque = saldos.loading ? "…" : saldos.erro || (valoresPendentes > 0 && valoresConhecidos === 0) ? "Indisponível" : brl(valorTotal);
@@ -491,18 +521,25 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
     {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span><button type="button" className={LINK_MODAL} onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId, unidade: baixaSalva.unidade })}>Ver baixa registrada</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    <div className="dashboard-indicadores estoque-indicadores" data-detalhado={prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
-      <IndicadorFinanceiro label={celular ? "Em estoque" : "Produtos em estoque"} icon={Package}
-        valorFormatado={saldos.loading ? "…" : celular ? `${nEmEstoque} de ${saldos.data.length}` : String(nEmEstoque)}
-        detalhe={celular ? undefined : saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
-      <IndicadorFinanceiro label={valorParcial ? "Valor conhecido (parcial)" : celular ? "Valor" : "Valor em estoque"} icon={Wallet} tom="neutro"
-        valorFormatado={valorEmEstoque}
-        detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : celular ? undefined : "Saldo valorizado dos produtos"} />
-      <IndicadorFinanceiro label={celular && !prioridadeReposicao ? "Abaixo mín." : "Abaixo do mínimo"} icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
-        valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
-        onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
-        detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${quantidadePrincipal(prioridadeReposicao, Math.max(0, prioridadeReposicao.minimoEstoque - (prioridadeReposicao.saldoDisponivel ?? prioridadeReposicao.saldo)))}` : ` · saldo ${quantidadePrincipal(prioridadeReposicao, prioridadeReposicao.saldo)}`}` : celular ? undefined : "Nenhum produto no limite"} />
-    </div>
+    {celular && saldos.loading && !saldos.data.length ? (
+      <Esqueleto label="Carregando resumo do estoque" className="mt-2.5 mb-1">
+        <EsqueletoMetricasCorpo quantidade={2} />
+        <Skeleton className="h-8 w-full" />
+      </Esqueleto>
+    ) : (
+      <div className="dashboard-indicadores estoque-indicadores" data-detalhado={prioridadeReposicao || valoresPendentes > 0 || valorEmEstoque.length > 12 ? "" : undefined}>
+        <IndicadorFinanceiro label={celular ? "Em estoque" : "Produtos em estoque"} icon={Package}
+          valorFormatado={saldos.loading ? "…" : celular ? `${nEmEstoque} de ${saldos.data.length}` : String(nEmEstoque)}
+          detalhe={celular ? undefined : saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto cadastrado" : "produtos cadastrados"}`} />
+        <IndicadorFinanceiro label={valorParcial ? "Valor conhecido (parcial)" : celular ? "Valor" : "Valor em estoque"} icon={Wallet} tom="neutro"
+          valorFormatado={valorEmEstoque}
+          detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : celular ? undefined : "Saldo valorizado dos produtos"} />
+        <IndicadorFinanceiro label={celular && !prioridadeReposicao ? "Abaixo mín." : "Abaixo do mínimo"} icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
+          valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
+          onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
+          detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${quantidadePrincipal(prioridadeReposicao, Math.max(0, prioridadeReposicao.minimoEstoque - (prioridadeReposicao.saldoDisponivel ?? prioridadeReposicao.saldo)))}` : ` · saldo ${quantidadePrincipal(prioridadeReposicao, prioridadeReposicao.saldo)}`}` : celular ? undefined : "Nenhum produto no limite"} />
+      </div>
+    )}
     <Tabs className="estoque-consulta-abas" value={aba} onValueChange={mudarAba}>
       <TabsList aria-label="Consultas de estoque">
         <TabsTrigger value="produtos" aria-label={produtosNaAba}><Package aria-hidden="true" />{celular ? "Produtos" : produtosNaAba}</TabsTrigger>
@@ -590,7 +627,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
     <section className="estoque-entradas mt-3 rounded-xl border border-border bg-card" aria-label="Últimas entradas">
       <h2 className="flex items-center gap-2 px-4 pt-4 text-base font-semibold"><PackagePlus size={17} aria-hidden="true" />Últimas entradas</h2>
       <div className="border-t border-border p-4">
-        {entradas.loading && ultimasEntradas.length === 0 ? <EsqueletoLinhas label="Carregando entradas" className="mt-3" />
+        {(entradas.loading || saldos.loading) && ultimasEntradas.length === 0 ? <EsqueletoLinhas label="Carregando entradas" className="mt-3" />
+          : entradas.erro || saldos.erro ? <Empty>Não foi possível consultar as últimas entradas: {entradas.erro ?? saldos.erro} <Button secondary onClick={entradas.erro ? entradas.recarregar : saldos.recarregar}>Tentar novamente</Button></Empty>
           : ultimasEntradas.length === 0 ? <p className="mt-3 text-xs text-ink-3">Nenhuma entrada registrada ainda.</p>
           : <ul className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">{ultimasEntradas.map((m) => {
               const destino = destinoDoMovimento(m);
@@ -607,12 +645,20 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
     </Tabs>
     <ReferenciaCatalogoPorEndereco />
 
-    {baixa && configuracao && <BaixaEstoque modo={configuracao.modo} produtoInicial={baixa.produto} sitioInicial={sitioEfetivo}
+    {baixa && configuracao && <AbrirFormulario titulo="Dar baixa" onFechar={() => setBaixa(null)}>
+      <BaixaEstoque modo={configuracao.modo} produtoInicial={baixa.produto} sitioInicial={sitioEfetivo}
       tipoInicial={baixa.perda ? "PERDA" : "CONSUMO_INTERNO"} onFechar={() => setBaixa(null)}
-      onSalvo={salva => { setBaixa(null); setBaixaSalva(salva); recarregarTudo(); }} />}
-    {transferindo && configuracao?.modo === "POR_SITIO" && <TransferirEstoque onFechar={() => setTransferindo(false)} onSalvo={() => { setTransferindo(false); recarregarTudo(); }} />}
-    {cadastrandoProduto && podeCadastrarProduto && <FormProduto produto={null} onFechar={() => setCadastrandoProduto(false)} onSalvo={(salvo) => { setCadastrandoProduto(false); setProdutoCriado(salvo); recarregarTudo(); }} />}
-    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade}
-      nomeSitio={id => propriedades.find(sitio => sitio.id === id)?.nome} onEstornado={() => { setBaixaSalva(null); recarregarTudo(); }} onFechar={() => setMovimentoAberto(null)} />}
+      onSalvo={salva => { setBaixa(null); setBaixaSalva(salva); recarregarTudo(); }} />
+    </AbrirFormulario>}
+    {transferindo && configuracao?.modo === "POR_SITIO" && <AbrirFormulario titulo="Transferir estoque entre sítios" onFechar={() => setTransferindo(false)}>
+      <TransferirEstoque sitios={ativos} onFechar={() => setTransferindo(false)} onSalvo={() => { setTransferindo(false); recarregarTudo(); }} />
+    </AbrirFormulario>}
+    {cadastrandoProduto && podeCadastrarProduto && <AbrirFormulario titulo="Novo produto" onFechar={() => setCadastrandoProduto(false)}>
+      <FormProduto produto={null} onFechar={() => setCadastrandoProduto(false)} onSalvo={(salvo) => { setCadastrandoProduto(false); setProdutoCriado(salvo); recarregarTudo(); }} />
+    </AbrirFormulario>}
+    {movimentoAberto && <AbrirFormulario titulo="Movimento de estoque" onFechar={() => setMovimentoAberto(null)}>
+      <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade}
+      nomeSitio={id => propriedades.find(sitio => sitio.id === id)?.nome} onEstornado={() => { setBaixaSalva(null); recarregarTudo(); }} onFechar={() => setMovimentoAberto(null)} />
+    </AbrirFormulario>}
   </PaginaFinanceira>;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RascunhoOperacao } from "../novo-api";
-import { brl } from "../financeiro-ui";
+import { brl } from "./formatacao";
 import { quandoSalvo, resumoRascunho } from "./rascunho";
 import { uid } from "../../lib/uid.fixture";
 

@@ -1,3 +1,4 @@
+import { useBuscaEstavel } from "./useBuscaEstavel";
 import { chaveNomeBanco } from "./lib/bancoReferencia";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Landmark, List, Receipt } from "lucide-react";
@@ -33,7 +34,6 @@ import "./balanco.css";
 
 const ROTA_BALANCO = "/financeiro/balanco";
 const FILTROS_INICIAIS = { banco: "", tipo: "" };
-const ATRASO_BUSCA_MS = 300;
 const LIMITE_BUSCA = 240;
 const ORDENAVEIS: (CampoOrdenacao & { chave: OrdemBalanco })[] = [
   { chave: "data", rotulo: "Data", tipo: "data" },
@@ -110,17 +110,6 @@ function useDadosBalanco<T>(chave: string | null, carregar: (signal: AbortSignal
     erro: atual?.erro,
     tentar: () => setTentativa(valor => valor + 1),
   };
-}
-
-function useBuscaEstavel(busca: string) {
-  const normalizada = busca.trim();
-  const [estavel, setEstavel] = useState(normalizada);
-  useEffect(() => {
-    if (estavel === normalizada) return;
-    const espera = window.setTimeout(() => setEstavel(normalizada), ATRASO_BUSCA_MS);
-    return () => window.clearTimeout(espera);
-  }, [estavel, normalizada]);
-  return estavel === normalizada ? estavel : null;
 }
 
 function useFiltrosBalanco({ bancos, busca, banco, tipo, aoEditar, ordenacao }: {
@@ -380,8 +369,13 @@ export default function Balanco({ propriedadeId, podeAbrirOperacao }: {
   const base = useMemo(() => {
     const base = pequena ? COLUNAS_CELULAR : COLUNAS;
     if (!sitios) return base;
-    const sitio: ColunaTabela<LancamentoBalanco> = { chave: "sitio", titulo: "Sítio", larguraMinima: 100, celula: item => sitios.get(item.propriedadeId) ?? "Não informado" };
-    return pequena ? base : [base[0], sitio, ...base.slice(1)];
+    const nomeSitio = (item: LancamentoBalanco) => sitios.get(item.propriedadeId) ?? `Sítio ${item.propriedadeId}`;
+    if (pequena) return [
+      { ...base[0], celula: (item: LancamentoBalanco) => <>{base[0].celula(item)}<small className="balanco-sub">{nomeSitio(item)}</small></> },
+      ...base.slice(1),
+    ];
+    const sitio: ColunaTabela<LancamentoBalanco> = { chave: "sitio", titulo: "Sítio", larguraMinima: 100, celula: nomeSitio };
+    return [base[0], sitio, ...base.slice(1)];
   }, [pequena, sitios]);
   const colunas = podeAbrirOperacao ? base.map(coluna => coluna.chave === "operacao" ? {
     ...coluna, celula: (item: LancamentoBalanco) => <>{coluna.celula(item)}

@@ -12,8 +12,8 @@ if (process.env.CI !== "true" || !qaDatabase || !/^qa249_test_[a-f0-9]{16}$/.tes
 
 vi.mock("../../src/db.js", async () => {
   const { PrismaClient } = await import("@prisma/client");
-  const { PrismaPg } = await import("@prisma/adapter-pg");
-  return { prisma: new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) }) };
+  const { criarAdaptadorPg } = await import("../../src/lib/adaptador-pg.js");
+  return { prisma: new PrismaClient({ adapter: criarAdaptadorPg(process.env.DATABASE_URL!) }) };
 });
 
 let db: PrismaClient;

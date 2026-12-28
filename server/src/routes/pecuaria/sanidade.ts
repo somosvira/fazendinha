@@ -1,3 +1,4 @@
+import { regularizacaoAvulsaSchema, regularizarAvulsa, substitutasAvulsas } from "../../services/pecuaria/sanidade/regularizacao-avulsa.js";
 import * as tablet from "../../services/pecuaria/sanidade/tablet.js";
 import type { Flag } from "../../services/auth/papeis.js";
 import { detalheErroProduto } from "../../services/estoque/produtos-catalogo.js";
@@ -6,7 +7,6 @@ import { preverImpactos, revisarImpactoParticipacao } from "../../services/pecua
 import { previaImpactoSchema, confirmacaoImpactoSchema, revisarImpactoSchema } from "../../services/pecuaria/reproducao/impactos.schemas.js";
 import { AlertaError } from "../../services/alertas/erros.js";
 import { paginaSubstitutosTarefa } from "../../services/pecuaria/protocolos/substitutos.js";
-import { referenciasCustoSchema } from "../../services/pecuaria/custos/referencias-planejadas.js";
 import { ValorizacaoError } from "../../services/estoque/valorizacao.calc.js";
 import { regularizacaoSchema } from "../../services/pecuaria/reproducao/schemas.js";
 import { regularizarTarefaSanitaria, substitutosTarefaComum } from "../../services/pecuaria/protocolos/regularizacao.js";
@@ -15,7 +15,7 @@ import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { EstoqueError } from "../../services/estoque/estoque.js";
-import { Prisma, UnidadeMedida } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "../../services/propriedade.js";
 import { getUsuario } from "../../middleware/permissao.js";
@@ -375,7 +375,27 @@ export const sanidadeRouter = new Hono()
       return c.json(await aplicacoes.carenciaAnimal(c.req.param("id"), await resolverEscopoLeitura(c), c.req.valid("query").dataReferencia));
     } catch (e) { return falha(c, e); }
   })
-  .post("/aplicacoes/:id/anulacao", validar(z.object({ motivo: z.string().trim().min(5).max(500), propriedadeId: z.number().int().positive(), destinoConsumo: z.enum(["DEVOLVER_ESTOQUE", "MANTER_CONSUMO"]), administracaoMantida: z.boolean().nullable().optional() })), async (c) => {
+  .get("/aplicacoes/:id/substitutos", async c => {
+    try {
+      const usuario = getUsuario(c);
+      if (!usuario || usuario.id < 1) return c.json({ error: "Entre com sua conta para regularizar a administração" }, 401);
+      if (!temArea(usuario, "pecuaria") || !temPermissao(usuario, "lancar")) return c.json({ error: "Sem permissão para lançar" }, 403);
+      const { propriedadeId: solicitado, paginado: _paginado, ...consulta } = c.req.query();
+      const propriedadeId = await resolverEscopoEscrita(c, z.coerce.number().int().positive().parse(solicitado));
+      return c.json(await substitutasAvulsas(uuid.parse(c.req.param("id")), propriedadeId, consulta));
+    } catch (e) { return falha(c, e); }
+  })
+  .post("/aplicacoes/:id/regularizacao", validar(regularizacaoAvulsaSchema), async c => {
+    try {
+      const usuario = getUsuario(c);
+      if (!usuario || usuario.id < 1) return c.json({ error: "Entre com sua conta para regularizar a administração" }, 401);
+      if (!temArea(usuario, "pecuaria") || !temPermissao(usuario, "lancar")) return c.json({ error: "Sem permissão para lançar" }, 403);
+      const body = c.req.valid("json");
+      const propriedadeId = await resolverEscopoEscrita(c, body.propriedadeId);
+      return c.json(await regularizarAvulsa(uuid.parse(c.req.param("id")), { ...body, propriedadeId }, usuario.id));
+    } catch (e) { return falha(c, e); }
+  })
+  .post("/aplicacoes/:id/anulacao", validar(z.object({ motivo: z.string().trim().min(5).max(500), propriedadeId: z.number().int().positive(), destinoConsumo: z.enum(["DEVOLVER_ESTOQUE", "MANTER_CONSUMO", "SOMENTE_EVIDENCIA"]), administracaoMantida: z.boolean().nullable().optional() })), async (c) => {
     try {
       if (!uuid.safeParse(c.req.param("id")).success) return c.json({ error: "Aplicação inválida", code: "VALIDACAO" }, 422);
       const body = c.req.valid("json");

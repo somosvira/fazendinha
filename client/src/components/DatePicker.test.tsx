@@ -156,3 +156,9 @@ describe("DatePicker somenteIcone", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
+
+it("abre no primeiro dia permitido se a data mínima ainda está no futuro", async () => {
+  render(<DatePicker aria-label="Vencimento" value="" min="2098-03-02" max="2098-03-05" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir calendário" }));
+  expect((await screen.findByRole("button", { name: "2 de março de 2098" }) as HTMLButtonElement).disabled).toBe(false);
+});

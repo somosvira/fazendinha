@@ -134,6 +134,23 @@ it("a Agenda aponta para o exame ou para a demanda da ficha, mantendo sítio e r
   expect(links[1].searchParams.get("demandaId")).toBe("demanda");
 });
 
+it("a Agenda separa programações e dias da mesma etapa e deixa as tarefas sem previsão fora da grade", async () => {
+  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7&agendaMes=2026-12");
+  const tarefa = { origem: "TAREFA_IATF", etapaNome: "D7", status: "PENDENTE", propriedadeId: 7, data: "2026-12-17", programacaoId: "p1", programacaoNome: "Rodada A" };
+  vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
+    { ...tarefa, origemId: "t1", animalId: "a" },
+    { ...tarefa, origemId: "t2", animalId: "b", programacaoId: "p2", programacaoNome: "Rodada B" },
+    { ...tarefa, origemId: "t3", animalId: "c", data: "2026-12-18" },
+    { ...tarefa, origemId: "t4", animalId: "d", status: "PREVISAO_PENDENTE", data: null },
+  ] });
+  const { container } = render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7} />);
+  await screen.findByRole("region", { name: "Calendário da agenda reprodutiva" });
+  const eventos = (dia: number) => [...container.querySelectorAll(`[data-dia="2026-12-${dia}"] .agenda-mensal-evento`)].map(e => e.textContent);
+  expect(eventos(17)).toEqual(expect.arrayContaining([expect.stringContaining("1 animal · Rodada A"), expect.stringContaining("1 animal · Rodada B")]));
+  expect(eventos(18)).toHaveLength(1);
+  expect(container.querySelectorAll(".agenda-mensal-grade .agenda-mensal-evento")).toHaveLength(3);
+});
+
 it("a Agenda abre no calendário do mês, agrupa os animais por manejo e leva o dia para a lista", async () => {
   window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7&agendaMes=2026-12");
   vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [

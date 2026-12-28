@@ -4,6 +4,10 @@ import type { FonteCusto } from '../custos/custos.calc.js';
 
 const f = vi.hoisted(() => ({ tx: {} as Record<string, unknown>, fontes: vi.fn(), colostros: vi.fn(), valores: vi.fn() }));
 vi.mock('../../../db.js', () => ({ prisma: { $transaction: (executar: (tx: unknown) => unknown) => executar(f.tx) } }));
+vi.mock('../../../env.js', async (original) => ({
+  env: { ...(await original<typeof import('../../../env.js')>()).env, NUTRICAO_MENSAL_ENABLED: true },
+}));
+vi.mock('../leite/nutricao.js', () => ({ consultarFornecimentosNutricionaisTx: async () => new Map() }));
 vi.mock('../custos/custos.js', () => ({ carregarFontesCustoTx: f.fontes }));
 vi.mock('./colostro.js', () => ({ consultarCustosColostroTx: f.colostros, brixOrigem: vi.fn() }));
 vi.mock('../../estoque/leite.js', () => ({ valoresMovimentosLeiteTx: f.valores }));
@@ -36,6 +40,33 @@ beforeEach(() => {
 });
 
 describe('custos do bezerreiro: identidade e categorias exclusivas', () => {
+  it('soma apenas a parcela da cria na diária efetivada durante sua permanência', async () => {
+    const servico = await vi.importActual<typeof import('../custos/custos.js')>('../custos/custos.js');
+    f.fontes.mockImplementationOnce(servico.carregarFontesCustoTx);
+    const vazio = () => ({ findMany: vi.fn().mockResolvedValue([]) });
+    const diaria = (dia: number, custoLiquido: string) => ({
+      data: new Date(Date.UTC(2026, 9, dia)), situacao: 'EFETIVADO',
+      participantes: [1, 9].map(n => ({ id: id(dia * 10 + n), animalId: id(n), classificacaoCusto: null })),
+      itens: [{ id: id(dia), produtoId: id(4), nome: 'Ração', unidade: 'kg', confirmada: '8', custoLiquido, movimentos: [] }],
+    });
+    const consumoDiario = { findMany: vi.fn().mockResolvedValue([diaria(19, '100.00'), diaria(20, '40.01')]) };
+    const fechamentoConsumo = vazio();
+    f.tx = { ...tx, tentativaReprodutiva: vazio(), aplicacaoProduto: vazio(), exameAnimal: vazio(),
+      participacaoProtocolo: vazio(), manejoAnimal: vazio(), fechamentoConsumo, consumoDiario };
+
+    const r = await consultarCustosBezerreiro(7, filtro, true);
+    expect(r.totalConhecido).toBe('20.01');
+    expect(r.alimentacao).toMatchObject({ custoConhecido: '20.01', pendencias: 0 });
+    expect(r.porAnimal).toMatchObject([{ animalId: id(1), custoAlimentarAtribuido: '20.01' }]);
+    expect(fechamentoConsumo.findMany.mock.calls[0][0].where).toMatchObject({
+      propriedadeId: 7, status: 'CONFIRMADO', inicio: { lt: new Date('2026-10-29') }, fim: { gte: new Date('2026-10-01') },
+    });
+    expect(consumoDiario.findMany.mock.calls[0][0].where).toMatchObject({
+      mes: { propriedadeId: 7 }, situacao: 'EFETIVADO', participantes: { some: { animalId: { in: [id(1)] } } },
+      data: { gte: new Date('2026-10-01'), lt: new Date('2026-10-29') },
+    });
+  });
+
   it('conta R$10 de Nutrição classificada SANIDADE uma única vez na sanidade', async () => {
     f.fontes.mockResolvedValue([fonte({ classificacao: sanidade })]);
     const r = await consultarCustosBezerreiro(7, filtro, true);

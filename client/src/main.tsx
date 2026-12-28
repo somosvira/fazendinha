@@ -16,6 +16,13 @@ import "./styles/terrano-intro.css";
 import "./financeiro/celular.css";
 import "./styles/typescale.css"; // override de escala tipográfica — carregado por último (legibilidade 60+)
 
+// A fonte editorial é complementar. Falta de rede externa não deve adiar o login.
+const fonte = document.querySelector<HTMLLinkElement>("#fonte-editorial");
+if (fonte) {
+  if (fonte.sheet) fonte.media = "all";
+  else fonte.addEventListener("load", () => { fonte.media = "all"; }, { once: true });
+}
+
 // Antes do App ler a URL: a entrada /app do celular vira /financeiro em modo app.
 prepararModoApp();
 // Gravação sem sítio em "Todos os sítios": pergunta o sítio e reenvia o mesmo pedido.

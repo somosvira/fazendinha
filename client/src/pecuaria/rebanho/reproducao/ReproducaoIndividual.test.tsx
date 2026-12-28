@@ -703,3 +703,15 @@ it("conserva a consulta sem gestação e oferece as tentativas no rodapé", asyn
  const tentativas = await screen.findByRole("dialog", { name: "Tentativas no ciclo" });
  expect(within(tentativas).queryByRole("button", { name: "Registrar tentativa" })).toBeNull();
 });
+
+it("retira o ciclo anterior se falhar a atualização da mesma matriz e permite consultar novamente", async () => {
+ vi.mocked(obterReproducao).mockResolvedValueOnce(painel())
+   .mockRejectedValueOnce(new Error("Falha na atualização do ciclo")).mockResolvedValueOnce(painel());
+ const { rerender } = render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
+ await screen.findByText("Tentativas no ciclo");
+ rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar recarregarToken={1}/>);
+ await screen.findByText("Falha na atualização do ciclo");
+ expect(screen.queryByText("Tentativas no ciclo")).toBeNull();
+ fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+ await screen.findByText("Tentativas no ciclo");
+});

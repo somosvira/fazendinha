@@ -136,6 +136,7 @@
 .fin-lista-movel-campo { display: contents; }
 .fin-lista-movel-campo dt { color: var(--muted-foreground); font-size: 13px; }
 .fin-lista-movel-campo dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.fin-lista-movel-campo[data-linha-inteira] > *,
 .fin-lista-movel-campo[data-sem-rotulo] dd { grid-column: 1 / -1; }
 .fin-lista-movel-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
 .fin-lista-movel-controles:empty { display: none; }
@@ -174,6 +175,12 @@
 .fin-lista-movel-acoes-linha:has(:is(button, a) ~ :is(button, a)) { order: 10; grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; margin-top: 6px; padding-inline-start: var(--fin-lista-recuo, 0); }
 .fin-lista-movel-acoes-linha[data-linha-propria] { grid-column: 1 / -1; justify-content: flex-start; margin-top: 6px; padding-inline-start: var(--fin-lista-recuo, 0); }
 .fin-lista-movel-corpo:has(> .fin-lista-movel-acoes-linha :is(button, a) ~ :is(button, a)) .fin-lista-movel-campos[data-ao-lado] { grid-column: 1 / -1; }
+/* Uma ação longa ao lado da ficha quebrava datas e nomes em fragmentos. */
+@media (max-width: 479px) {
+  .fin-lista-movel-campos[data-ao-lado],
+  .fin-lista-movel-acoes-linha.fin-lista-movel-acoes-fim { grid-column: 1 / -1; }
+  .fin-lista-movel-acoes-linha.fin-lista-movel-acoes-fim { margin-top: 6px; }
+}
 /* O botão desenha 32px, mas a área de toque continua com 44px. */
 .fin-lista-movel-consulta .fin-lista-movel-acoes-linha :is(button, a) { position: relative; min-height: 32px; height: 32px; padding-inline: 10px; font-size: 13px; }
 .fin-lista-movel-consulta .fin-lista-movel-acoes-linha :is(button, a)::after { content: ""; position: absolute; inset: -6px 0; }

@@ -252,3 +252,11 @@ describe('alimentação coletiva do bezerreiro', () => {
     expect(r.itens[0].grupos[0]).toMatchObject({ custoProducao: null, referencia: null }); expect(f.valores).not.toHaveBeenCalled();
   });
 });
+
+it("aceita 13,330 L na primeira oferta de dez animais e exige justificar 13,332 L", async () => {
+  f.participantes.mockResolvedValue(Array.from({ length: 10 }, (_, i) => participante(i + 1, "4", ["33.33", "66.67"])));
+  const comVolume = (quantidadeLitros: string) => confirmar(1, { grupos: [{ coleiraId: coleira.id, quantidadeLitros }] });
+  await expect(confirmarOferta(await comVolume("13.332"), 7)).rejects.toThrow(/Justifique o fornecimento/);
+  expect(f.baixa).not.toHaveBeenCalled();
+  await expect(confirmarOferta(await comVolume("13.330"), 7)).resolves.toMatchObject({ status: "CONFIRMADO" });
+});

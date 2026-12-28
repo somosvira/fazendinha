@@ -251,6 +251,7 @@ export function CatalogoAvaliacaoConfig({
       )}
       <Button
         variant="outline"
+        className="h-auto max-w-full whitespace-normal"
         onClick={() =>
           navegarPara(
             `/configuracoes/pecuaria/reproducao/tipos-exame?sitio=${propriedadeId}`,

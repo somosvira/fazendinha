@@ -11,9 +11,11 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); history.replaceState(null, "", 
 it("consulta produção e custos no mesmo recorte com turnos históricos e ausência distinta de zero", async () => {
   history.replaceState(null, "", "/?leiteSecao=producao&producaoData=2026-10-31&producaoVisao=mes");
   render(<ConsultasProducaoLeite podeExportar />);
+  expect(screen.getByRole("status", { name: "Consultando produção" }).getAttribute("aria-busy")).toBe("true");
   await screen.findByRole("table", { name: "Volumes de produção" });
+  expect(screen.queryByRole("status", { name: "Consultando produção" })).toBeNull();
   expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("agrupamento=MES"), 2);
-  expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-10-01&fim=2026-10-31", 2);
+  expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-10-01&fim=2026-10-31&formato=resumo", 2);
   expect(screen.getAllByText("Noturna")[0]).toBeTruthy();
   const produzido = within(screen.getByRole("article", { name: "Leite produzido" }));
   expect(produzido.getByText("Não apurado")).toBeTruthy();
@@ -32,7 +34,7 @@ it("cancelar edição de filtros não consulta; aplicar muda os dois recortes e 
   expect((screen.getByLabelText("Data de produção") as HTMLInputElement).value).toBe("31/10/2026");
   fireEvent.change(screen.getByLabelText("Data de produção"), { target: { value: "2026-09-15" } });
   fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
-  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-09-01&fim=2026-09-30", 2));
+  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-09-01&fim=2026-09-30&formato=resumo", 2));
   expect(location.search).toContain("leiteSecao=producao");
 });
 it("separa classificação pendente das três naturezas e envia o contrato legado", async () => {
@@ -90,4 +92,19 @@ it("a análise com apenas a planilha mostra volume declarado e média do plantel
   expect(tabela.queryByText("Sem registros")).toBeNull();
   fireEvent.click(produzido.getByRole("button", { name: "Consultar produção" }));
   expect(await screen.findByText("Total declarado na planilha")).toBeTruthy();
+});
+
+it("distingue cobertura parcial de medições pendentes na produção por sítio", async () => {
+  const original = vi.mocked(consultarLeite).getMockImplementation()!;
+  vi.mocked(consultarLeite).mockImplementation(async (caminho, sitio) => caminho.startsWith("/consultas-producao") ? {
+    ...producao, consolidado: true, porSitio: [
+      { propriedadeId: 2, nome: "Sede", completa: false, litros: 12, pendentes: 0 },
+      { propriedadeId: 3, nome: "Arrendado", completa: false, litros: 15, pendentes: 2 },
+    ],
+  } : original(caminho, sitio));
+  render(<ConsultasProducaoLeite />);
+  const tabela = within(await screen.findByRole("table", { name: "Produção por sítio" }));
+  expect(tabela.getByText("Parcial")).toBeTruthy();
+  expect(tabela.getByText("Parcial · 2 pendentes")).toBeTruthy();
+  expect(tabela.queryByText(/0 pendentes/)).toBeNull();
 });

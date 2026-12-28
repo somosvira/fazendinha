@@ -9,33 +9,27 @@ on:
   pull_request:
     branches: [main, staging]
   workflow_dispatch:
+    inputs:
+      somente_homologacao:
+        description: Rodar apenas a homologação no navegador
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A conferência manual isolada não publica nem migra bancos compartilhados.
+  # Ela pode testar uma correção enquanto a bateria completa termina.
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.somente_homologacao && 'homologacao' || 'ci' }}-${{ github.ref }}
   # Nunca interromper migrations/publicação em andamento por um novo push.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: build + test
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: fazendinha_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d fazendinha_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/fazendinha_test
       DIRECT_URL: postgresql://ci:ci@localhost:5432/fazendinha_test
@@ -43,12 +37,14 @@ jobs:
       FINANCE_DB_INTEGRATION: "1"
       PECUARIA_DB_INTEGRATION: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # histórico completo: `vitest --changed` compara com a base do PR ou com o push anterior
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4 # lê packageManager (pnpm@10.7.1) do package.json
-      - uses: actions/setup-node@v4
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci fazendinha_test
+      - uses: pnpm/action-setup@v6 # lê packageManager (pnpm@10.7.1) do package.json
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -57,6 +53,13 @@ jobs:
       - run: pnpm --filter rionovo-server exec prisma generate
       - name: Build (server + client)
         run: pnpm -r run build
+      - name: Conferir a remoção do painel demonstrativo no pacote web
+        run: |
+          test -d client/dist/assets
+          if grep -rFl --include='*.js' 'rioNovo.ia.memoria.v1' client/dist/assets; then
+            echo 'O pacote ainda contém o painel demonstrativo antigo'
+            exit 1
+          fi
       - name: Voltar em Nova operação e folha em desktop e celular
         env:
           R2_ACCOUNT_ID: folha-ci-inerte
@@ -119,22 +122,9 @@ jobs:
         run: pnpm --filter rionovo-server run test:import:pecuaria:stg $ALCANCE --passWithNoTests
 
   financeiro-integration:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: financeiro (bateria de invariantes, banco real)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: fazendinha
-          POSTGRES_PASSWORD: fazendinha
-          POSTGRES_DB: fazendinha_local
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U fazendinha -d fazendinha_local"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       # scripts/qa-financeiro.mjs exige esse nome de banco e host local — ele
       # cria um banco temporário por execução (isolado do fazendinha_local "de
@@ -142,9 +132,11 @@ jobs:
       DATABASE_URL: postgresql://fazendinha:fazendinha@localhost:5432/fazendinha_local
       DIRECT_URL: postgresql://fazendinha:fazendinha@localhost:5432/fazendinha_local
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # lê packageManager (pnpm@10.7.1) do package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 17 fazendinha fazendinha_local
+      - uses: pnpm/action-setup@v6 # lê packageManager (pnpm@10.7.1) do package.json
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -158,28 +150,17 @@ jobs:
         run: pnpm --filter rionovo-server run test:financeiro:integration
 
   equivalencia-baseline:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: equivalência da baseline e upgrade
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci postgres
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -190,22 +171,9 @@ jobs:
         run: scripts/validar-estoque-unico.sh
 
   seed-unificada:
+    if: github.event_name != 'workflow_dispatch' || !inputs.somente_homologacao
     name: baseline + seed unificada (retomada e idempotência)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: fazendinha_seedatev3
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d fazendinha_seedatev3"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/fazendinha_seedatev3
       DIRECT_URL: postgresql://ci:ci@localhost:5432/fazendinha_seedatev3
@@ -216,9 +184,11 @@ jobs:
       R2_BUCKET_NOTAS: seed-ci-inerte
       STORAGE_NAMESPACE: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci fazendinha_seedatev3
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -254,6 +224,94 @@ jobs:
       - name: Verificar retomada e concorrência da carga operacional de catálogo
         run: python3 server/prisma/import-stg/catalogo-operacional/testar_local.py --ci
 
+  homologacao:
+    name: homologação no navegador com a seed completa
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/fazendinha_seedatev3
+      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/fazendinha_seedatev3
+      NODE_ENV: test
+      R2_ACCOUNT_ID: seed-ci-inerte
+      R2_ACCESS_KEY_ID: seed-ci-inerte
+      R2_SECRET_ACCESS_KEY: seed-ci-inerte
+      R2_BUCKET_NOTAS: seed-ci-inerte
+      STORAGE_NAMESPACE: test
+    steps:
+      - uses: actions/checkout@v7
+      - name: Iniciar PostgreSQL de teste
+        run: bash scripts/postgres-ci.sh 16 ci fazendinha_seedatev3
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter rionovo-server exec prisma generate
+      - run: printf 'DATABASE_URL=%s\nDIRECT_URL=%s\n' "$DATABASE_URL" "$DIRECT_URL" > server/.env
+      - run: pnpm --filter rionovo-server exec prisma migrate deploy
+      - run: pnpm --filter rionovo-server run seed
+      # Apenas o bundle do navegador usa o modo de entrega. Em NODE_ENV=test
+      # o React remonta efeitos no StrictMode, duplicando leituras na medição.
+      - run: pnpm --filter rionovo-client exec vite build
+        env:
+          NODE_ENV: production
+      - name: Homologar fluxos com API e banco descartável
+        id: navegador
+        env:
+          NUTRICAO_MENSAL_ENABLED: "true"
+        run: |
+          (cd server && exec node --import tsx src/index.ts) > "$RUNNER_TEMP/api.log" 2>&1 &
+          api=$!
+          pnpm --filter rionovo-client exec vite preview --host 127.0.0.1 --port 41875 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
+          web=$!
+          trap 'kill "$api" "$web" 2>/dev/null || true' EXIT
+          for tentativa in $(seq 1 45); do
+            if curl --silent --fail http://127.0.0.1:41875/ > /dev/null && curl --silent http://127.0.0.1:41873/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          pnpm --filter rionovo-server exec tsx --tsconfig ../client/tsconfig.json scripts/qa-homologacao.mjs
+      - name: Conferir vínculos e permissões no banco descartável
+        if: always() && !cancelled() && steps.navegador.outcome != 'skipped'
+        env:
+          IA_DB_INTEGRATION: "1"
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/scripts/qa-integridade.sql
+          # Apenas o PostgreSQL deste job. O app e as integrações externas ficam desligados.
+          # Papel existente, sem login, para testar a recusa de SET ROLE.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE ROLE fazendinha NOLOGIN'
+          senha=$(openssl rand -hex 20)
+          echo "::add-mask::$senha"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE terrano_ia LOGIN PASSWORD '$senha'"
+          export DATABASE_IA_URL="postgresql://terrano_ia:$senha@127.0.0.1:5432/fazendinha_seedatev3"
+          pnpm --filter rionovo-server exec vitest run src/services/assistente/consulta-livre.integration.test.ts
+      - name: Validar o fechamento mensal e a carga de nutrição em volume
+        if: always() && !cancelled() && steps.navegador.outcome != 'skipped'
+        env:
+          NUTRICAO_MENSAL_ENABLED: "true"
+          PECUARIA_DB_INTEGRATION: "1"
+          NUTRICAO_VOLUME_INTEGRATION: "1"
+        run: |
+          # O teste de volume exige um banco vazio exclusivo do CI.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE qa_volume_c1'
+          export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/qa_volume_c1
+          export DIRECT_URL="$DATABASE_URL"
+          pnpm --filter rionovo-server exec prisma migrate deploy
+          # A integração mensal exige fazendinha_test e não pode compartilhar
+          # as fixtures de volume. Copiar o esquema antes de popular a base.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE fazendinha_test TEMPLATE qa_volume_c1'
+          pnpm --filter rionovo-server exec vitest run src/services/pecuaria/nutricao/volume.integration.test.ts
+          export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/fazendinha_test
+          export DIRECT_URL="$DATABASE_URL"
+          pnpm --filter rionovo-server exec vitest run src/services/pecuaria/nutricao/mensal.integration.test.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: homologacao
+          path: ${{ runner.temp }}/homologacao/
+          retention-days: 7
+
   deploy:
     name: deploy (${{ github.ref_name == 'main' && 'producao' || 'staging' }})
     needs: [ci, financeiro-integration, seed-unificada, equivalencia-baseline]
@@ -264,9 +322,9 @@ jobs:
       name: ${{ github.ref_name == 'main' && 'producao' || 'staging' }}
       url: ${{ github.ref_name == 'main' && 'https://fazendinha-producao.somosvirasudo.workers.dev' || 'https://fazendinha-stg.somosvirasudo.workers.dev' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm

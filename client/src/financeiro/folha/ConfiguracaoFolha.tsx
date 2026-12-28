@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { Button as UiButton } from "@/components/ui/button";
 import { useTelaPequena } from "../useTelaPequena";
 import "../configuracoes-financeiras.css";
+import { EsqueletoFormulario } from "@/components/Esqueleto";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../financeiro-ui";
 import { SelectCampo } from "../SelectCampo";
@@ -63,7 +64,7 @@ export function ConfiguracaoFolha({ propriedadeId, podeLancar, voltar, children 
       {celular && <UiButton variant="ghost" className="fin-voltar-cadastro" aria-label="Voltar para Configurações" onClick={voltar}><ArrowLeft aria-hidden /></UiButton>}
     </PageHeader>
     <Panel>
-      <EstadoLeitura {...leitura} />
+      {leitura.carregando ? <EsqueletoFormulario label="Carregando configurações da folha" campos={5} className="p-5" /> : <EstadoLeitura {...leitura} />}
       {propriedadeId == null && <Empty>Selecione um sítio para configurar a folha.</Empty>}
       {propriedadeId != null && leitura.dados && <PreferenciasFolha key={propriedadeId} sitio={propriedadeId} configuracao={leitura.dados} podeLancar={podeLancar} />}
     </Panel>

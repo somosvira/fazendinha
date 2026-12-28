@@ -55,17 +55,39 @@ function preparar() {
   return { c, r, terminate, postMessage, workers, create, downloads, ctl: new AbortController() };
 }
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 describe("Download de emissões", () => {
+  it("baixa o CSV pequeno sem worker, com nome compatível e liberação da URL temporária", async () => {
+    vi.useFakeTimers();
+    const { c, r, workers, create, downloads, ctl } = preparar();
+    c.fontes.push({
+      id: "ordenhas", nome: "Ordenhas", eixo: "Leite", linha: "Ordenha", porAnimal: false,
+      temData: true, campos: [{ id: "litros", nome: "Litros", tipo: "numero" }], padrao: ["litros"],
+    });
+    r.definicao.nome = "Leite: dezembro/2026?";
+    await baixarEmissao(c, r, "csv", ctl.signal);
+    expect(downloads).toEqual(["Terrano - Leite- dezembro-2026-.csv"]);
+    expect(workers).toHaveLength(0);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: "text/csv;charset=utf-8" }));
+    vi.runAllTimers();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:teste");
+  });
+
   it.each([
     ["pdf", "application/pdf"],
     ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["csv", "text/csv;charset=utf-8"],
   ] as const)(
     "entrega um %s com a emissão completa e exclui definições privadas do catálogo enviado ao worker",
     async (formato, mime) => {
       const { c, r, workers, postMessage, terminate, create, downloads, ctl } = preparar();
+      if (formato === "csv") {
+        r.tabelas[0].total = 25_001;
+        r.tabelas[0].linhas = Array.from({ length: 25_001 }, (_, i) => [i]);
+      }
       const p = baixarEmissao(c, r, formato, ctl.signal);
       expect(postMessage.mock.calls[0][0]).toMatchObject({
         formato,

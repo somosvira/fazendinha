@@ -1,3 +1,4 @@
+import { diaOperacional } from "../lib/diaOperacional";
 import { nomeExame } from "./nomeExame";
 import { useState } from "react";
 import { History, HeartPulse, FlaskConical, Search } from "lucide-react";
@@ -78,9 +79,7 @@ export function HistoricoSanitario({
   );
   const exames = useColecaoFichaSanitaria<Fato>(`/exames?${q}`, recarregarEm);
   const agora = useAgoraSanitario();
-  const referenciaCivil = new Date(
-    `${agora.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })}T12:00:00`,
-  );
+  const referenciaCivil = new Date(`${diaOperacional(agora)}T12:00:00`);
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("");
   const [de, setDe] = useState("");

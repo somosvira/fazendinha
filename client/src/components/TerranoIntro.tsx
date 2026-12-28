@@ -15,8 +15,8 @@
 import { useEffect, useRef, useState } from "react";
 import { TerranoSymbol } from "./TerranoLogo";
 
-const HOLD_MS = 4200;
-const FLY_MS = 950; // duração do voo até o canto
+const HOLD_MS = 920;
+const FLY_MS = 360; // duração do voo até o canto
 
 function prefereMenosMovimento(): boolean {
   try {
@@ -53,8 +53,8 @@ export function TerranoIntro({ onDone }: { onDone: () => void }) {
 
     const JUMP_H = 30;
     const JUMP_DX = 12;
-    const ROLL = 1500;
-    const JUMP = 620;
+    const ROLL = 540;
+    const JUMP = 235;
     const BASE_SHADOW_OP = 0.3;
 
     const len = hill.getTotalLength();
@@ -138,10 +138,16 @@ export function TerranoIntro({ onDone }: { onDone: () => void }) {
       window.clearTimeout(fim);
       setSaindo(true);
       voarAteOCanto();
-      flyTimer = window.setTimeout(onDone, (reduzido ? 420 : FLY_MS) + 140);
+      flyTimer = window.setTimeout(onDone, (reduzido ? 0 : FLY_MS) + 30);
     }
 
+    // A abertura nunca deve reter quem já quer trabalhar.
+    const sair = () => onDone();
+    window.addEventListener("keydown", sair);
+    window.addEventListener("click", sair);
     return () => {
+      window.removeEventListener("keydown", sair);
+      window.removeEventListener("click", sair);
       window.clearTimeout(fim);
       window.clearTimeout(flyTimer);
     };

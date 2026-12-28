@@ -1,4 +1,4 @@
-import { contarPartos, type PartoParaContagem } from "../pecuaria/rebanho/partos.calc.js";
+import { totalPartosCategoria, type PartoParaContagem } from "../pecuaria/rebanho/partos.calc.js";
 
 export const DIA_MS = 86400000;
 // Chamada milhões de vezes no painel (animal × dia), para poucas centenas de datas distintas.
@@ -10,6 +10,7 @@ export type AnimalPopulacao = {
   dataEntrada: Date;
   partosAntesDaEntrada: number;
   partos: PartoParaContagem[];
+  partosDeclarados?: { referencia: string | null }[];
   categoriasManuais: { desde: Date; ate: Date | null }[];
 };
 export type Permanencia = {
@@ -23,7 +24,34 @@ export type IntervaloPresenca = {
 /** Projeção em memória dos registros existentes; não cria ou congela fatos. */
 export function intervalosPresenca(animal: AnimalPopulacao, locais: Permanencia[], inicio: Date, fim: Date): IntervaloPresenca[] {
   const resultado: IntervaloPresenca[] = [];
-  for (let tempo = inicio.getTime(); tempo <= fim.getTime(); tempo += DIA_MS) {
+  if (fim < inicio) return resultado;
+
+  // A condição só muda quando começa ou termina uma permanência, uma exceção
+  // manual ou um fato de paridade. Para datas com hora, conserve o primeiro
+  // instante da grade diária que já alcançou o fato, como na projeção dia a dia.
+  const primeiro = +inicio;
+  const limite = primeiro + (Math.floor((+fim - primeiro) / DIA_MS) + 1) * DIA_MS;
+  const cortes = new Set([primeiro, limite]);
+  const incluir = (instante: Date | null) => {
+    if (!instante || +instante <= primeiro || +instante > +fim) return;
+    cortes.add(primeiro + Math.ceil((+instante - primeiro) / DIA_MS) * DIA_MS);
+  };
+  incluir(animal.dataEntrada);
+  for (const local of locais) {
+    if (local.animalId !== animal.id) continue;
+    incluir(local.desde);
+    incluir(local.ate);
+  }
+  for (const c of animal.categoriasManuais) { incluir(c.desde); incluir(c.ate); }
+  for (const parto of animal.partos) incluir(parto.data);
+  for (const relato of animal.partosDeclarados ?? []) {
+    if (relato.referencia) incluir(new Date(relato.referencia));
+  }
+
+  const pontos = [...cortes].sort((a, b) => a - b);
+  for (let i = 0; i < pontos.length - 1; i++) {
+    const tempo = pontos[i];
+    const ate = new Date(pontos[i + 1]);
     const data = new Date(tempo);
     const presentes = locais.filter(local => local.animalId === animal.id
       && local.desde <= data && (!local.ate || local.ate > data));
@@ -31,11 +59,11 @@ export function intervalosPresenca(animal: AnimalPopulacao, locais: Permanencia[
     const local = presentes[0];
     const excecaoManual = animal.categoriasManuais.some(c => c.desde <= data && (!c.ate || c.ate > data));
     const vaca = data < animal.dataEntrada || excecaoManual ? null
-      : animal.sexo === "F" && contarPartos(animal.partosAntesDaEntrada, animal.partos, data) > 0;
+      : animal.sexo === "F" && totalPartosCategoria(animal, data) > 0;
     const ultimo = resultado.at(-1);
     if (ultimo && ultimo.ate.getTime() === tempo && ultimo.vaca === vaca && ultimo.localizacaoId === local.id) {
-      ultimo.ate = new Date(tempo + DIA_MS);
-    } else resultado.push({ desde: data, ate: new Date(tempo + DIA_MS), vaca, localizacaoId: local.id });
+      ultimo.ate = ate;
+    } else resultado.push({ desde: data, ate, vaca, localizacaoId: local.id });
   }
   return resultado;
 }

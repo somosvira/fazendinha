@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  normalizarRotaPecuaria,
+  normalizarRotaLegada,
   entradaDeNovaOperacao,
   isCadastrosRebanho,
   isListaAnimaisRebanho,
@@ -119,12 +119,12 @@ describe("roteamento da pecuária", () => {
   it("leva favoritos do editor anterior à central sem perder fonte, contexto, período e âncora", () => {
     const antigo = "/pecuaria/relatorios?tipo=builder&fonte=custos&sitio=7&inicio=2026-01-01&fim=2026-02-01&animalId=a#resultado";
     const destino = "/relatorios/novo?fonte=custos&inicio=2026-01-01&fim=2026-02-01&animalId=a&propriedadeId=7#resultado";
-    expect(normalizarRotaPecuaria(antigo)).toBe(destino);
-    expect(normalizarRotaPecuaria(destino)).toBe(destino);
-    expect(normalizarRotaPecuaria("/pecuaria/relatorios?tipo=builder")).toBe("/relatorios/novo?fonte=partos");
-    expect(normalizarRotaPecuaria("/pecuaria/relatorios")).toBe("/relatorios");
+    expect(normalizarRotaLegada(antigo)).toBe(destino);
+    expect(normalizarRotaLegada(destino)).toBe(destino);
+    expect(normalizarRotaLegada("/pecuaria/relatorios?tipo=builder")).toBe("/relatorios/novo?fonte=partos");
+    expect(normalizarRotaLegada("/pecuaria/relatorios")).toBe("/relatorios");
     const historico = "/pecuaria/relatorios?tipo=indicadores&sitio=7#emissoes";
-    expect(normalizarRotaPecuaria(historico)).toBe(historico);
+    expect(normalizarRotaLegada(historico)).toBe(historico);
   });
   it("converte a aba do rebanho v1 para o pathname canônico", () => {
     expect(tabToPath("pec-rebanho")).toBe("/pecuaria/rebanho");
@@ -216,7 +216,7 @@ describe("subrotas do Rebanho v1", () => {
   });
 });
 
-it("redireciona a rota do assistente enquanto a feature está inativa", () => {
+it("preserva a entrada pelo link antigo da demonstração de IA", () => {
   expect(pathToTab("/ia")).toBe("dashboard");
 });
 
@@ -246,7 +246,7 @@ describe("percursos da visita",()=>{
 it("relatórios pecuários têm área própria e política antiga mantém filtros no destino de configurações", () => {
   expect(pathToTab("/pecuaria/relatorios")).toBe("pec-relatorios");
   expect(tabToPath("pec-relatorios")).toBe("/pecuaria/relatorios");
-  expect(normalizarRotaPecuaria("/pecuaria/reproducao?rotina=configuracao&sitio=7#historico")).toBe("/configuracoes/pecuaria/reproducao/politica?sitio=7#historico");
+  expect(normalizarRotaLegada("/pecuaria/reproducao?rotina=configuracao&sitio=7#historico")).toBe("/configuracoes/pecuaria/reproducao/politica?sitio=7#historico");
 });
 
 
@@ -259,7 +259,35 @@ describe("rotas individuais dos protocolos", () => {
 });
 
 it("unifica links antigos da Nutrição preservando contexto e detalhes", () => {
- expect(normalizarRotaPecuaria("/pecuaria/nutricao?aba=mensal&mesId=m&propriedadeId=1#dias")).toBe("/pecuaria/nutricao?aba=fechamentos&mesId=m&propriedadeId=1#dias");
- expect(normalizarRotaPecuaria("/pecuaria/rebanho/nutricao?aba=configuracao&propriedadeId=2")).toBe("/configuracoes/pecuaria/nutricao/fechamento?propriedadeId=2");
+ expect(normalizarRotaLegada("/pecuaria/nutricao?aba=mensal&mesId=m&propriedadeId=1#dias")).toBe("/pecuaria/nutricao?aba=fechamentos&mesId=m&propriedadeId=1#dias");
+ expect(normalizarRotaLegada("/pecuaria/rebanho/nutricao?aba=configuracao&propriedadeId=2")).toBe("/configuracoes/pecuaria/nutricao/fechamento?propriedadeId=2");
  expect(pathToTab("/configuracoes/pecuaria/nutricao/fechamento")).toBe("config");
+});
+
+import { isNovoArremate, isSubrotaLeiloes, parseCondominioId, parsePropostaId, urlConferirProposta } from "./router";
+describe("roteamento de Leilões", () => {
+  it("abas e caminhos canônicos", () => {
+    expect(tabToPath("lei-arremates")).toBe("/leiloes/arremates");
+    expect(tabToPath("lei-condominios")).toBe("/leiloes/condominios");
+    expect(pathToTab("/leiloes")).toBe("lei-arremates");
+    expect(pathToTab("/leiloes/arremates/novo")).toBe("lei-arremates");
+    expect(pathToTab("/leiloes/condominios/0b7a2f1e-4c1d-4b6e-9a3f-2d5c8e9f0a1b")).toBe("lei-condominios");
+  });
+  it("subrotas preservadas: novo arremate e detalhe do condomínio", () => {
+    const id = "0b7a2f1e-4c1d-4b6e-9a3f-2d5c8e9f0a1b";
+    expect(isNovoArremate("/leiloes/arremates/novo")).toBe(true);
+    expect(parseCondominioId(`/leiloes/condominios/${id}`)).toBe(id);
+    expect(parseCondominioId("/leiloes/condominios")).toBeNull();
+    expect(isSubrotaLeiloes("lei-condominios", `/leiloes/condominios/${id}`)).toBe(true);
+    expect(isSubrotaLeiloes("lei-arremates", "/leiloes/arremates/novo")).toBe(true);
+    expect(isSubrotaLeiloes("lei-arremates", "/leiloes/arremates")).toBe(false);
+  });
+  it("conferência de proposta da caixa de arremates", () => {
+    const id = "0b7a2f1e-4c1d-4b6e-9a3f-2d5c8e9f0a1b";
+    expect(urlConferirProposta(id)).toBe(`/leiloes/arremates/conferir/${id}`);
+    expect(parsePropostaId(`/leiloes/arremates/conferir/${id}`)).toBe(id);
+    expect(parsePropostaId("/leiloes/arremates/conferir/xyz")).toBeNull();
+    expect(pathToTab(`/leiloes/arremates/conferir/${id}`)).toBe("lei-arremates");
+    expect(isSubrotaLeiloes("lei-arremates", `/leiloes/arremates/conferir/${id}`)).toBe(true);
+  });
 });

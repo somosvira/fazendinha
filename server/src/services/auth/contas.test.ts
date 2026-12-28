@@ -2,15 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const tx = {
-    tokenAcesso: { findUnique: vi.fn(), updateMany: vi.fn() },
-    usuario: { update: vi.fn() },
+    $queryRaw: vi.fn(),
+    tokenAcesso: { findUnique: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
+    usuario: { update: vi.fn(), findUnique: vi.fn() },
     sessao: { deleteMany: vi.fn() },
   };
   return {
     tx,
     prisma: {
-      usuario: { findUnique: vi.fn() },
-      tokenAcesso: { findUnique: vi.fn(), deleteMany: vi.fn(), create: vi.fn() },
+      usuario: tx.usuario,
+      tokenAcesso: tx.tokenAcesso,
       $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
     },
   };

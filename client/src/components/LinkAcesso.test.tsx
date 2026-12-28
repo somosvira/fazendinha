@@ -25,3 +25,13 @@ describe("LinkAcesso", () => {
     expect(screen.queryByRole("button", { name: "Copiado" })).toBeNull();
   });
 });
+
+it("não indica que o link substituto já foi copiado", async () => {
+  vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+  const { rerender } = render(<LinkAcesso link="https://exemplo.test/primeiro" />);
+  fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
+  await screen.findByRole("button", { name: "Copiado" });
+  rerender(<LinkAcesso link="https://exemplo.test/segundo" />);
+  expect(screen.getByRole("button", { name: "Copiar" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("");
+});

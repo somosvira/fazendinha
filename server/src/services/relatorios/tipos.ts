@@ -66,6 +66,8 @@ export type Provedor = {
   fontes: Fonte[];
   modelos: Modelo[];
   consultar: (fonte: string, contexto: Contexto, campos: string[]) => Promise<Resultado>;
+  // Validade restrita às fontes de uma única execução em um único sítio.
+  abrirLeitura?: (fontes: ReadonlySet<string>) => Provedor["consultar"];
 };
 export class ErroRelatorio extends Error {
   constructor(

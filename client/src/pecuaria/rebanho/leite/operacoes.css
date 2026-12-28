@@ -162,7 +162,6 @@
 .leite-modulo :is(a, [tabindex="0"]):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .leite-modulo ::selection { background: var(--fin-nav-selected); }
 @media (max-width: 900px) {
-  .leite-modulo { padding: 56px 16px 32px; }
 
 
   .leite-modulo-acoes .leite-configurar { width: 44px; min-height: 44px; padding: 10px; }
@@ -214,7 +213,7 @@
 .leite-superficie .leite-operacoes :is(input:not([type="checkbox"]), select, textarea) { min-height: 40px; font-size: 14px; }
 .leite-superficie .leite-modos { margin-bottom: 18px; }
 @media(max-width: 900px) {
-  .leite-modulo { padding: 56px 16px 24px; }
+  .leite-modulo { padding: 16px 16px 24px; }
   .leite-superficie { padding: 16px 0 0; }
 }
 @media(max-width: 640px) {

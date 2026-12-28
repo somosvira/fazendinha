@@ -4,7 +4,7 @@ import { LinkNutricional } from "./componentes";
 import { rotaFechamento } from "./navegacao";
 import "./nutricao-animal.css";
 import { TabelaFinanceira } from "../../../financeiro/financeiro-ui";
-import { fmtMoneyExact } from "../../../components/charts";
+import { fmtMoneyExact } from "@/lib/moeda";
 import type { ConsumoAnimal } from "./api";
 
 const quantidade = (valor: string | number) => Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 6 });

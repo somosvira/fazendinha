@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  IndicadorMenu,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -32,33 +33,17 @@ export function rotuloEscopo(ativos: { id: number; nome: string }[], propAtiva: 
   return sitioAtual ? sitioAtual.nome : ativos.length >= 2 ? ROTULO_TODOS : ativos[0]?.nome ?? "Fazenda";
 }
 
-function Chevron({ className }: { className?: string }) {
-  return (
-    <svg
-      className={cn("h-3 w-3 opacity-70 transition-transform group-data-[state=open]:rotate-180", className)}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
-
 /** Conteúdo do menu (opções de sítio) — compartilhado por qualquer trigger. */
 function FarmMenuItems({
-  propAtiva, onTrocarProp, onGerenciar,
+  propAtiva, onTrocarProp, onGerenciar, consulta,
 }: {
+  consulta: ReturnType<typeof usePropriedades>;
   propAtiva: number | null;
   onTrocarProp: (id: number | null) => void;
   /** Sem permissão para administrar sítios, o atalho não aparece. */
   onGerenciar?: () => void;
 }) {
-  const { data: props, loading } = usePropriedades();
+  const { data: props, loading, erro, recarregar } = consulta;
   const ativos = props.filter((p) => p.ativo);
   return (
     <>
@@ -67,6 +52,10 @@ function FarmMenuItems({
       </DropdownMenuLabel>
       {loading ? (
         <EsqueletoLinhas label="Carregando propriedades" className="px-3.5 py-2.5" />
+      ) : erro ? (
+        <DropdownMenuItem onSelect={e => { e.preventDefault(); recarregar(); }}>
+          {erro} Tentar novamente
+        </DropdownMenuItem>
       ) : (
         <>
           {ativos.length >= 2 && (
@@ -127,21 +116,21 @@ export function AppFarmPicker({ propAtiva, onTrocarProp }: {
   onTrocarProp: (id: number | null) => void;
 }) {
   // A escolha fica guardada ao fechar o app: um sítio que deixou de existir volta para Todos.
-  const props = useValidarSitioGuardado(propAtiva, onTrocarProp);
-  const ativos = props.filter((p) => p.ativo);
+  const consulta = useValidarSitioGuardado(propAtiva, onTrocarProp);
+  const ativos = consulta.data.filter((p) => p.ativo);
   const consolidado = propAtiva == null && ativos.length >= 2;
-  const rotulo = rotuloEscopo(ativos, propAtiva);
+  const rotulo = consulta.erro ? "Sítios indisponíveis" : consulta.loading && !ativos.length ? "Carregando sítios…" : rotuloEscopo(ativos, propAtiva);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" className="app-movel-sitio group" aria-label={`Sítio ativo: ${rotulo}`}>
           {consolidado ? <Layers size={16} aria-hidden /> : <House size={16} aria-hidden />}
           <span>{rotulo}</span>
-          <Chevron />
+          <IndicadorMenu />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[260px] max-w-[calc(100vw-24px)] rounded-[6px] p-0">
-        <FarmMenuItems propAtiva={propAtiva} onTrocarProp={onTrocarProp} />
+      <DropdownMenuContent align="start" className="min-w-[min(260px,calc(100vw-24px))] rounded-[6px] p-0">
+        <FarmMenuItems consulta={consulta} propAtiva={propAtiva} onTrocarProp={onTrocarProp} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -155,7 +144,8 @@ export function AppFarmPicker({ propAtiva, onTrocarProp }: {
  * os inativos antes de trocar.
  */
 function useValidarSitioGuardado(propAtiva: number | null, onTrocarProp: (id: number | null) => void) {
-  const { data: props, loading } = usePropriedades();
+  const consulta = usePropriedades();
+  const { data: props, loading } = consulta;
   const trocar = useRef(onTrocarProp);
   trocar.current = onTrocarProp;
   const semSitioNaLista = !loading && props.length > 0 && propAtiva != null && !props.some((p) => p.id === propAtiva);
@@ -167,7 +157,7 @@ function useValidarSitioGuardado(propAtiva: number | null, onTrocarProp: (id: nu
       .catch(() => { /* sem a lista completa, mantém a escolha e deixa a consulta informar o erro */ });
     return () => { vivo = false; };
   }, [semSitioNaLista, propAtiva]);
-  return props;
+  return consulta;
 }
 
 export function EscopoSitioTopo({ propAtiva, onTrocarProp, onGerenciar, global }: {
@@ -180,7 +170,9 @@ export function EscopoSitioTopo({ propAtiva, onTrocarProp, onGerenciar, global }
 }) {
   // O seletor do topo é o único no desktop: carrega a lista (que alimenta o cache dos
   // nomes) e confere o sítio guardado.
-  const ativos = useValidarSitioGuardado(propAtiva, onTrocarProp).filter((p) => p.ativo);
+  const consulta = useValidarSitioGuardado(propAtiva, onTrocarProp);
+  if (consulta.erro) return <button className="app-header-escopo" type="button" onClick={consulta.recarregar} title={consulta.erro}>Recarregar sítios</button>;
+  const ativos = consulta.data.filter((p) => p.ativo);
   if (ativos.length < 2) return null;
   if (global) {
     return <span className="app-header-escopo app-header-escopo--global" role="note" title="Os dados desta página valem para todos os sítios">
@@ -197,11 +189,11 @@ export function EscopoSitioTopo({ propAtiva, onTrocarProp, onGerenciar, global }
           {consolidado ? <Layers size={16} aria-hidden /> : <House size={16} aria-hidden />}
           <span className="app-header-escopo-rotulo">{consolidado ? "Dados de" : "Sítio"}</span>
           <strong>{rotulo}</strong>
-          <Chevron />
+          <IndicadorMenu />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[280px] max-w-[360px] rounded-[6px] p-0">
-        <FarmMenuItems propAtiva={propAtiva} onTrocarProp={onTrocarProp} onGerenciar={onGerenciar} />
+      <DropdownMenuContent align="end" className="min-w-[min(280px,calc(100vw-24px))] max-w-[min(360px,calc(100vw-24px))] rounded-[6px] p-0">
+        <FarmMenuItems consulta={consulta} propAtiva={propAtiva} onTrocarProp={onTrocarProp} onGerenciar={onGerenciar} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

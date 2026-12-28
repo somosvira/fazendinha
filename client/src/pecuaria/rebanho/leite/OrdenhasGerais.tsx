@@ -100,7 +100,6 @@ export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boo
   }
   if (modoRegistro && sitio != null) return <RegistroOrdenha key={`${sitio}:${params.get("registroId") || params.get("rascunhoOrdenha") || "novo"}`} sitio={sitio} podeLancar={podeLancar} registroId={params.get("registroId") ?? ""} rascunhoId={params.get("rascunhoOrdenha") ?? "novo"}
     aoFechar={() => atualizar({ leiteModo: "geral", registroId: null, rascunhoOrdenha: null, dataOperacional: null, ordenha: null })} aoDevolverFoco={() => setDevolverFoco(true)} />;
-  function litrosNatureza(r: RegistroOrdenhaConsulta, n: string) { const p = r.porNatureza.find(p => p.natureza === n); return p?.litros == null ? "—" : formatarLitros(p.litros); }
   const acoesRegistro = <>{rascunhoRetomavel && (!rascunhoRetomavel.parcelas.length || rascunhoRetomavel.parcelas.some(p => !p.entradaId)) && <Button data-ordenha-registro="rascunho" variant="outline" onClick={() => { origemRegistro.current = "rascunho"; atualizar({ leiteModo: "registro", rascunhoOrdenha: ultimo, registroId: null, dataOperacional: rascunhoRetomavel.data }, true); }}>Retomar rascunho</Button>}{podeLancar && sitio != null && <Button data-ordenha-registro="novo" onClick={novo}><Plus size={18}/>Registrar ordenha</Button>}</>;
   return <div ref={consultaRef} tabIndex={-1} className="leite-page leite-ordenhas-consulta">
     {sitio != null && <TotalDiario key={`total:${sitio}:${fim}`} sitio={sitio} dataInicial={fim} podeLancar={podeLancar} />}
