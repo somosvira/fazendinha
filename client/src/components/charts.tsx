@@ -1,3 +1,4 @@
+import { eixoHorizontal, eixoVertical, gradeHorizontal } from "@/components/rotulosEixo";
 /* Gráficos compartilhados do Terrano, renderizados com Recharts. */
 
 import {
@@ -40,7 +41,7 @@ export function fmtBRL(n: number, opts: { compact?: boolean; decimals?: number }
 }
 
 const tooltipMoney = (value: number | string | readonly (number | string)[] | undefined, name: string | number | undefined): [string, string] => [fmtMoneyExact(Number(value ?? 0)), String(name ?? "Valor")];
-const axisProps = { tick: { fill: "var(--ink-2)", fontSize: 12 }, tickLine: false, axisLine: false } as const;
+const axisProps = { tickLine: false, axisLine: false } as const;
 const fluxoConfig = {
   receitas: { label: "Receitas", color: "var(--fin-chart-entrada, var(--pos))" },
   despesas: { label: "Despesas", color: "var(--fin-chart-saida, var(--neg))" },
@@ -55,9 +56,9 @@ export function DesenhoFluxo({ pontos, tipo, compacto, vocabulario, entradas, sa
   return (
     <ChartContainer config={config} className={`${compacto ? "h-[210px]" : "h-[300px]"} w-full aspect-auto overflow-hidden`} role="img" aria-label={vocabulario === "entradas-saidas" ? (tipo === "line" ? "Totais acumulados de entradas e saídas por dia ou mês" : "Entradas e saídas por dia ou mês em reais") : (tipo === "line" ? "Totais acumulados de receitas e despesas por dia ou mês" : "Entradas e saídas por dia ou mês, apresentadas como receitas e despesas em reais")}>
       <ComposedChart data={pontos} margin={{ top: 18, right: 18, bottom: 8, left: 24 }} accessibilityLayer>
-        <CartesianGrid vertical={false} stroke="var(--rule-soft)" />
-        <XAxis dataKey="rotuloEixo" minTickGap={18} interval="preserveStartEnd" {...axisProps} />
-        <YAxis width={88} tickFormatter={(value) => fmtBRL(Number(value))} {...axisProps} />
+        <CartesianGrid {...gradeHorizontal} stroke="var(--rule-soft)" />
+        <XAxis dataKey="rotuloEixo" {...axisProps} {...eixoHorizontal(64, 12, "var(--ink-2)")} />
+        <YAxis width={88} tickFormatter={(value) => fmtBRL(Number(value))} {...axisProps} {...eixoVertical(12, "var(--ink-2)")} />
         <ChartTooltip labelFormatter={(_label, payload) => payload?.[0]?.payload?.rotuloTooltip ?? ""} formatter={tooltipMoney} />
         <ChartLegend />
         {tipo === "line" ? <>

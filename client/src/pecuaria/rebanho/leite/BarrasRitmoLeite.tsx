@@ -1,3 +1,4 @@
+import { eixoHorizontal, eixoVertical, gradeHorizontal } from "@/components/rotulosEixo";
 import {
   Bar,
   BarChart,
@@ -14,15 +15,13 @@ export default function BarrasRitmoLeite({ dias }: { dias: DiaRitmoLeite[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={dias} accessibilityLayer>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <CartesianGrid {...gradeHorizontal} stroke="var(--border)" />
         <XAxis
           dataKey="data"
           tickFormatter={(d) =>
             String(d).slice(5).split("-").reverse().join("/")
-          }
-          minTickGap={24}
-        />
-        <YAxis unit=" L" width={68} />
+          } {...eixoHorizontal(60, 12)} />
+        <YAxis tickFormatter={v => `${v} L`} width={68} {...eixoVertical(12)} />
         <Tooltip
           formatter={(v) =>
             `${Number(v).toLocaleString("pt-BR")} L conhecidos`

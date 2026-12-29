@@ -189,7 +189,7 @@ export async function listarTarefas(propriedadeId: number | null, animalId?: str
   const where = whereTarefas(propriedadeId, animalId, filtro);
   const include = { vinculos: vinculoRegularizacaoSelect,
     execucao: { select: { animalId: true, propriedadeId: true, rodadaId: true, rodada: { select: { id: true, nome: true } }, canceladaEm: true, protocolo: { select: { nome: true, versao: true } }, animal: { select: { id: true, brinco: true, nome: true, localizacoes: { where: { ate: null }, select: { propriedadeId: true } } } } } },
-    aplicacoes: { select: { id: true, status: true, propriedadeId: true }, orderBy: { criadoEm: "desc" } }, exames: { select: { id: true, status: true, propriedadeId: true }, orderBy: { criadoEm: "desc" } },
+    aplicacoes: { select: { id: true, status: true, propriedadeId: true }, orderBy: { criadoEm: "desc" } }, exames: { select: { id: true, status: true, realizacao: true, propriedadeId: true }, orderBy: { criadoEm: "desc" } },
   } satisfies Prisma.TarefaProtocoloInclude;
   const orderBy: Prisma.TarefaProtocoloOrderByWithRelationInput[] = [{ previstaPara: "asc" }, { id: "asc" }];
   const { skip, take } = limites(filtro);

@@ -1,9 +1,9 @@
 import { FlaskConical, History, Milk, ArrowRightLeft, CalendarX, Link2 } from "lucide-react";
 import { nomeExame } from "../sanidade/nomeExame";
-import { FormMovimentar } from "../forms/FormMovimentar";
+import { PainelCadastroSobDemanda } from "@/financeiro/PainelCadastroSobDemanda";
 import { buscarFichaAnimal, obterCatalogos } from "../api";
 import type { AnimalFicha, Catalogos } from "../types";
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/DatePicker';
 import { SelectCampo } from '@/financeiro/SelectCampo';
@@ -11,19 +11,24 @@ import { TabelaFinanceira, Empty} from '@/financeiro/financeiro-ui';
 import { navegarPara } from '../../../router';
 import { formatarDataBR } from '../lib/rotulos';
 import { hojeOperacional } from '../leite/modelo';
-import { FormFatoSanitario } from '../sanidade/FormFatoSanitario';
+import { FormularioSanitario } from './FormularioSanitario';
 import { reqSanidade } from '../sanidade/api';
 import { ColeiraBadge, EstadoConsulta, ModalBezerreiro, useComando, useConsultaBezerreiro } from './ui';
 import { brixFornecimentoColostro, coleiraHistoricaFase, faseParticipacao, litros, numero } from './modelo';
 import type { AcompanhamentoAnimal, Configuracao, Participacao } from './types';
 import { EsqueletoFormulario } from "../../../components/Esqueleto";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
+
+const carregarMovimentacao = () => import("../forms/FormMovimentar");
+const FormMovimentar = lazy(() => carregarMovimentacao().then(m => ({ default: m.FormMovimentar })));
+
 export function AcompanhamentoBezerreiro({animalId,sitio,podeLancar,revisao=0,embutido=false,dadosIniciais}: {animalId:string;sitio:number;podeLancar:boolean;revisao?:number;embutido?:boolean;dadosIniciais?:AcompanhamentoAnimal}) {
   const [atualizacao,setAtualizacao]=useState(0),consulta=useConsultaBezerreiro<AcompanhamentoAnimal>(dadosIniciais&&atualizacao===0?null:`/animais/${animalId}/acompanhamento`,sitio,revisao+atualizacao),dados=dadosIniciais&&atualizacao===0?dadosIniciais:consulta.dados;
   const config=useConsultaBezerreiro<Configuracao>('/configuracoes',sitio),[alteracao,setAlteracao]=useState<{tipo:'fase';participacao:Participacao}|null>(null),[exame,setExame]=useState(false),[vinculo,setVinculo]=useState(false);
   const [cancelamento,setCancelamento]=useState<{animalId:string;sitio:number;participacao:Participacao;periodo:Participacao['fases'][number]}|null>(null);
   useEffect(()=>{setCancelamento(null);},[animalId,sitio]);
   const [movimentando,setMovimentando]=useState(false),[movimento,setMovimento]=useState<{animal:AnimalFicha;catalogos:Catalogos}|null>(null),[erroMovimento,setErroMovimento]=useState('');
+  useEffect(() => { if (movimentando && podeLancar) void carregarMovimentacao().catch(() => undefined); }, [movimentando, podeLancar]);
   useEffect(()=>{let vigente=true;setMovimento(null);setErroMovimento('');if(movimentando)void Promise.all([buscarFichaAnimal(animalId,undefined,sitio),obterCatalogos()]).then(([animal,catalogos])=>{if(vigente)setMovimento({animal,catalogos});}).catch(()=>{if(vigente)setErroMovimento('Não foi possível carregar a movimentação. Feche e tente novamente.');});return()=>{vigente=false;};},[movimentando,animalId,sitio]);
   const atual=dados?.participacoes.find(p=>p.desde.slice(0,10)<=hojeOperacional()&&(!p.ate||p.ate.slice(0,10)>hojeOperacional())),fase=atual?faseParticipacao(atual):undefined;
   function salvo(){setAtualizacao(n=>n+1);}
@@ -44,10 +49,12 @@ export function AcompanhamentoBezerreiro({animalId,sitio,podeLancar,revisao=0,em
     <div className="bez-acoes bez-secao"><Button variant="outline" onClick={()=>navegarPara(`/pecuaria/rebanho/animais/${animalId}#sanidade`)}>Sanidade do animal</Button><Button variant="outline" onClick={()=>navegarPara(`/pecuaria/bezerreiro?aba=alimentacao&animalId=${animalId}`)}>Alimentação</Button></div></>:<Empty icone={History}>Nenhuma passagem ou acompanhamento de bezerreiro registrado para este animal.</Empty>}
   </>}</EstadoConsulta>
     {movimentando&&!movimento&&(erroMovimento?<div role="alert">{erroMovimento}<Button variant="outline" onClick={()=>setMovimentando(false)}>Fechar</Button></div>:<EsqueletoFormulario label="Carregando movimentação"/>)}
-    {movimentando&&movimento&&<FormMovimentar animais={[movimento.animal]} propriedades={movimento.catalogos.propriedades} lotes={movimento.catalogos.lotes} propriedadeInicial={sitio} loteInicial={movimento.animal.lote?.id} onFechar={()=>setMovimentando(false)} onSalvo={()=>{setMovimentando(false);salvo();}}/>}
+    {podeLancar && movimentando && movimento && <PainelCadastroSobDemanda titulo="Movimentação do animal" onFechar={() => setMovimentando(false)}>
+      <FormMovimentar animais={[movimento.animal]} propriedades={movimento.catalogos.propriedades} lotes={movimento.catalogos.lotes} propriedadeInicial={sitio} loteInicial={movimento.animal.lote?.id} onFechar={()=>setMovimentando(false)} onSalvo={()=>{setMovimentando(false);salvo();}}/>
+    </PainelCadastroSobDemanda>}
     {podeLancar&&cancelamento?.animalId===animalId&&cancelamento.sitio===sitio&&<CancelamentoProgramacao key={`${sitio}:${animalId}:${cancelamento.periodo.id}`} sitio={sitio} participacao={cancelamento.participacao} periodo={cancelamento.periodo} aoFechar={()=>setCancelamento(null)} aoSalvar={()=>{setCancelamento(null);salvo();}}/>}
     {alteracao&&<AlteracaoParticipacao sitio={sitio} config={config.dados} participacao={alteracao.participacao} aoFechar={()=>setAlteracao(null)} aoSalvar={()=>{setAlteracao(null);salvo();}}/>}
-    {exame&&<FormFatoSanitario tipo="exame" animalInicial={animalId} fixo propriedadeId={sitio} cadastroInicial={config.dados?.vigente?.imunidade?.tipoExameId} onFechar={()=>setExame(false)} onSalvo={()=>{setExame(false);setVinculo(true);salvo();}}/>}
+    {podeLancar && exame && <FormularioSanitario tipo="exame" animalId={animalId} sitio={sitio} cadastroInicial={config.dados?.vigente?.imunidade?.tipoExameId} onFechar={()=>setExame(false)} onSalvo={()=>{setExame(false);setVinculo(true);salvo();}}/>}
     {vinculo&&<VincularExame sitio={sitio} animalId={animalId} vinculados={dados?.exames.map(e=>e.exameId)??[]} aoFechar={()=>setVinculo(false)} aoSalvar={()=>{setVinculo(false);salvo();}}/>}
   </div>;
 }

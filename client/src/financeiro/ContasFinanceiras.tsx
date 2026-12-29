@@ -31,7 +31,7 @@ import { OperacoesConciliadasFolha } from "./folha/OperacoesConciliadasFolha";
 import { LinkOperacaoFinanceira } from "./LinkOperacaoFinanceira";
 import { FluxoContasFinanceiras } from "./FluxoContasFinanceiras";
 import { infoReversao } from "./lib/reversao";
-import { TIPO_CONTA } from "./FormConta";
+import { TIPO_CONTA } from "./lib/tipo-conta";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 import { DistribuicaoSaldos } from "./DistribuicaoSaldos";
 import { modoAppAtivo, somenteConsulta } from "../lib/modoApp";

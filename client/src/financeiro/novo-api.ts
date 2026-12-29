@@ -306,10 +306,17 @@ export function obterDashboardFinanceiro(inicio?: string, fim?: string, opcoes?:
 }
 type RecorteProdutosConfiguracao = "nenhum" | "cadastro";
 
+export type ConfiguracaoVisaoGeral = CoberturaModosFinanceiros & { categorias: Pick<Categoria, "id" | "nome">[] };
+
+export function obterConfiguracoesFinanceiras(propriedadeId: number | null | undefined, signal: AbortSignal | undefined, recorte: "visao-geral"): Promise<ConfiguracaoVisaoGeral>;
+export function obterConfiguracoesFinanceiras(propriedadeId?: number | null, signal?: AbortSignal, recorte?: RecorteProdutosConfiguracao): Promise<ConfiguracoesFinanceiras>;
 export async function obterConfiguracoesFinanceiras(
-  propriedadeId?: number | null, signal?: AbortSignal, produtos?: RecorteProdutosConfiguracao,
-): Promise<ConfiguracoesFinanceiras> {
-  const consulta = produtos ? `?produtos=${produtos}` : "";
+  propriedadeId?: number | null, signal?: AbortSignal, recorte?: RecorteProdutosConfiguracao | "visao-geral",
+) {
+  if (recorte === "visao-geral") {
+    return req<ConfiguracaoVisaoGeral>("/financeiro/configuracoes?visao=geral&produtos=nenhum", { signal }, propriedadeId);
+  }
+  const consulta = recorte ? `?produtos=${recorte}` : "";
   const dados = await req<Omit<ConfiguracoesFinanceiras, "produtos"> & { produtos?: Produto[] }>(
     `/financeiro/configuracoes${consulta}`, { signal }, propriedadeId,
   );

@@ -2,6 +2,7 @@ import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } fr
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { CampoInstituicao } from "./CampoInstituicao";
 import "./FormConta.css";
+import { TIPO_CONTA } from "./lib/tipo-conta";
 import { DatePicker } from "../components/DatePicker";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import { getPropriedadeAtiva } from "@/propriedadeScope";
 import { usePropriedadesConhecidas } from "@/api/propriedadesConhecidas";
 import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
 
-export const TIPO_CONTA: Record<TipoConta, string> = { BANCO: "Conta bancária", CAIXA: "Caixa físico", APLICACAO: "Aplicação financeira" };
 const CAMPOS_CAIXA = [["local", "Local", 120, "Ex.: Cofre do escritório"], ["responsavel", "Responsável", 120, "Ex.: Maria Oliveira"]] as const;
 
 /* `conta === null` é criação. No PATCH só vão os campos que mudaram; saldo e

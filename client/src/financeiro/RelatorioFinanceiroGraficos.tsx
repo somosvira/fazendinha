@@ -1,3 +1,4 @@
+import { eixoHorizontal, eixoVertical, gradeHorizontal } from "@/components/rotulosEixo";
 import { useId, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, PieChart, ReferenceLine, XAxis, YAxis, type LabelProps } from "recharts";
 import { ChartContainer, ChartTooltip } from "../components/ui/chart";
@@ -11,7 +12,7 @@ import { Empty } from "@/financeiro/financeiro-ui";
 
 const CORES = ["#007f79", "#48aeb2", "#436e97", "#ac782b", "#855b88", "#667644", "#bc6650", "#5e7e86"];
 const SAIDAS = "#b57922";
-const eixo = { tick: { fill: "var(--ink-3)", fontSize: 12 }, tickLine: false, axisLine: false } as const;
+const eixo = { tickLine: false, axisLine: false } as const;
 const margem = { top: 28, right: 48, bottom: 8, left: 0 };
 function RotuloValor({ viewBox, value, mostrarZero = false }: LabelProps & { mostrarZero?: boolean }) {
   if (!viewBox || !("x" in viewBox) || !("y" in viewBox) || (!mostrarZero && Number(value) === 0)) return null;
@@ -54,9 +55,9 @@ export function GraficosCaixaRelatorio({ dto, informacao }: { dto: RelatorioGere
       <div className="relatorio-secao-titulo"><h2>Entradas e saídas por mês{informacao("Entradas e saídas por mês", "Movimentações realizadas por mês, conforme o recorte salvo. As barras usam a mesma escala linear; o valor exato aparece no gráfico e ao passar o cursor. Os detalhes mensais permanecem em Análises.")}</h2></div>
       <ChartContainer className="relatorio-grafico-mensal aspect-auto" config={{ entradas: { label: "Entradas", color: CORES[0] }, saidas: { label: "Saídas", color: SAIDAS } }} role="img" aria-label="Gráfico de entradas e saídas mensais em reais">
         <BarChart data={pontos} margin={margem} accessibilityLayer barGap={6}>
-          <CartesianGrid vertical={false} stroke="var(--border)" />
-          <XAxis dataKey="mes" tickFormatter={ROTULO_MES} {...eixo} />
-          <YAxis width={82} tickFormatter={valor => fmtBRL(Number(valor))} domain={dominio} {...eixo} />
+          <CartesianGrid {...gradeHorizontal} stroke="var(--border)" />
+          <XAxis dataKey="mes" tickFormatter={ROTULO_MES} {...eixo} {...eixoHorizontal(62, 12, "var(--ink-3)")} />
+          <YAxis width={82} tickFormatter={valor => fmtBRL(Number(valor))} domain={dominio} {...eixo} {...eixoVertical(12, "var(--ink-3)")} />
           <ReferenceLine y={0} stroke="var(--border)" />
           <ChartTooltip labelFormatter={mes => ROTULO_MES(String(mes))} formatter={(valor, nome) => [fmtMoneyExact(Number(valor)), String(nome)]} />
           <Bar dataKey="entradas" name="Entradas" fill="var(--color-entradas)" maxBarSize={44} radius={[3, 3, 0, 0]} isAnimationActive={false}>{pontos.length <= 6 && <LabelList content={props => <RotuloValor {...props} />} />}</Bar>
@@ -69,9 +70,9 @@ export function GraficosCaixaRelatorio({ dto, informacao }: { dto: RelatorioGere
       <div className="relatorio-secao-titulo"><h2>Resultado acumulado do caixa{informacao("Resultado acumulado do caixa", "Soma dos resultados mensais deste recorte. Não inclui o saldo de abertura e não representa o saldo das contas nem lucro. Transferências e filtros podem produzir diferenças em relação ao saldo final das contas.")}</h2></div>
       <ChartContainer className="relatorio-grafico-mensal aspect-auto" config={{ acumulado: { label: "Resultado acumulado", color: CORES[0] } }} role="img" aria-label="Gráfico do resultado acumulado do caixa em reais">
         <LineChart data={pontos} margin={margem} accessibilityLayer>
-          <CartesianGrid vertical={false} stroke="var(--border)" />
-          <XAxis dataKey="mes" tickFormatter={ROTULO_MES} {...eixo} />
-          <YAxis width={82} tickFormatter={valor => fmtBRL(Number(valor))} domain={dominio} {...eixo} />
+          <CartesianGrid {...gradeHorizontal} stroke="var(--border)" />
+          <XAxis dataKey="mes" tickFormatter={ROTULO_MES} {...eixo} {...eixoHorizontal(62, 12, "var(--ink-3)")} />
+          <YAxis width={82} tickFormatter={valor => fmtBRL(Number(valor))} domain={dominio} {...eixo} {...eixoVertical(12, "var(--ink-3)")} />
           <ReferenceLine y={0} stroke="var(--border)" />
           <ChartTooltip labelFormatter={mes => ROTULO_MES(String(mes))} formatter={valor => [fmtMoneyExact(Number(valor)), "Resultado acumulado"]} />
           <Line dataKey="acumulado" name="Resultado acumulado" type="linear" stroke="var(--color-acumulado)" strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 5 }} isAnimationActive={false}>{pontos.length <= 6 && <LabelList content={props => <RotuloValor {...props} mostrarZero />} />}</Line>

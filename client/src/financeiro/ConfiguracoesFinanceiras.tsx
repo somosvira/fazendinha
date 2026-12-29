@@ -10,12 +10,13 @@ import { Button as BotaoUI } from "@/components/ui/button";
 import { useRascunhoConsulta } from "./useRascunhoConsulta";
 import { paginasConfiguracao, paginaConfiguracaoAtual, type PaginaConfiguracao as Aba } from "./paginasConfiguracao";
 import { ListaCadastroFinanceiro } from "./ListaCadastroFinanceiro";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Package, Plus } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ApiError, atualizarGrupoCategoria, type GrupoCategoria, atualizarCategoria, atualizarCentroCusto, atualizarConta, atualizarParceiro, atualizarProduto, obterConfiguracoesFinanceiras, type Categoria, type CentroCusto, type Conta, type ContasSemelhantes, type ConfiguracoesFinanceiras as Config, type Parceiro, type Produto } from "./novo-api";
 import { AcoesLinha, brl, Button, type ColunaTabela, dataBR, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Pill, SelectFiltro } from "./financeiro-ui";
-import { FormConta, TIPO_CONTA } from "./FormConta";
+import { TIPO_CONTA } from "./lib/tipo-conta";
+import { PainelCadastroSobDemanda } from "./PainelCadastroSobDemanda";
 import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { DetalheParceiroConsulta } from "./ContextoOperacao";
@@ -29,6 +30,7 @@ import { rotuloUnidade } from "../lib/unidades";
 import { FormProduto } from "./FormProduto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 
+const FormConta = lazy(() => import("./FormConta").then(m => ({ default: m.FormConta })));
 
 type EntidadePainel = "conta" | "parceiro" | "produto" | "categoria" | "grupo" | "centro";
 type Painel = { entidade: EntidadePainel; modo: "novo" } | { entidade: EntidadePainel; modo: "editar"; id: string } | null;
@@ -280,7 +282,9 @@ export function ConfiguracoesFinanceiras({ centralFinanceira = true, abaInicial 
       {aba === "centros" && <ListaCadastroFinanceiro parametroBusca="busca" key="centros" rotulo="Centros de custo" icone={ICONES_TABELA.valor} itens={config.centrosCusto} colunas={colunasCentros((c) => editar("centro", c), alternarCentro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("centro", item) : undefined} />}
     </fieldset>
 
-    {painel?.entidade === "conta" && <FormConta key={chavePainel} aberto conta={contaSelecionada} destinoNovo={destinoContaNova} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
+    {painel?.entidade === "conta" && <PainelCadastroSobDemanda key={chavePainel} titulo="Cadastro da conta" onFechar={() => setPainel(null)}>
+      <FormConta aberto conta={contaSelecionada} destinoNovo={destinoContaNova} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />
+    </PainelCadastroSobDemanda>}
     {reativacao && config.contas.some(conta => conta.id === reativacao.id) && <ContaSemelhanteDialog
       key={reativacao.conflito.token}
       conflito={reativacao.conflito}

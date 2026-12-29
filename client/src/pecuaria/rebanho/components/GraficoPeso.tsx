@@ -1,3 +1,4 @@
+import { eixoHorizontal, eixoVertical, gradeHorizontal } from "@/components/rotulosEixo";
 // Gráfico de linha da evolução do peso do animal — só a curva de peso (decisão #3 do
 // plano "telas finais da v1"); gráficos agregados do lote ficam para depois. Usa o
 // wrapper compartilhado client/src/components/ui/chart.tsx (Recharts), como o financeiro.
@@ -16,7 +17,7 @@ export const ROTULO_TIPO_PESAGEM: Record<string, string> = {
 
 const config = { peso: { label: "Peso", color: "var(--cafe)" } } satisfies ChartConfig;
 
-const axisProps = { tick: { fill: "var(--ink-2)", fontSize: 12 }, tickLine: false, axisLine: false } as const;
+const axisProps = { tickLine: false, axisLine: false } as const;
 
 /** Séries mantêm lacunas entre precisões diferentes. Estimados, informados
  * e externos aparecem só como pontos, sem uma curva de desempenho presumida. */
@@ -52,9 +53,9 @@ export function GraficoPeso({ historicoPesagens, desde = null, ate = null }: { h
 
   return <><ChartContainer config={config} className="h-[220px] w-full aspect-auto overflow-hidden" role="img" aria-label="Evolução do peso do animal ao longo do tempo">
     <LineChart data={pontos} margin={{ top: 18, right: 18, bottom: 16, left: 8 }} accessibilityLayer>
-      <CartesianGrid vertical={false} stroke="var(--rule-soft)" />
-      <XAxis tickMargin={12} height={44} padding={{ left: 28, right: 28 }} dataKey="rotuloData" minTickGap={18} interval="preserveStartEnd" {...axisProps} />
-      <YAxis tickMargin={10} width={68} tickFormatter={(valor) => formatarKg(Number(valor))} domain={["auto", "auto"]} {...axisProps} />
+      <CartesianGrid {...gradeHorizontal} stroke="var(--rule-soft)" />
+      <XAxis tickMargin={12} height={44} padding={{ left: 28, right: 28 }} dataKey="rotuloData" {...axisProps} {...eixoHorizontal(92, 12, "var(--ink-2)")} />
+      <YAxis tickMargin={10} width={68} tickFormatter={(valor) => formatarKg(Number(valor))} domain={["auto", "auto"]} {...axisProps} {...eixoVertical(12, "var(--ink-2)")} />
       <ChartTooltip
         formatter={(valor, _nome, item) => [formatarKg(Number(valor)), `${ROTULO_TIPO_PESAGEM[String(item.payload.tipo)] ?? String(item.payload.tipo)} · ${rotuloPrecisaoPeso(item.payload.precisao)} · ${rotuloContextoPeso(item.payload.contextoHistorico)} · ${rotuloOrigemPesagem(String(item.payload.origem))}`]}
         labelFormatter={(rotulo) => rotulo}

@@ -1,3 +1,4 @@
+import { aplicacaoComConsumoOuAtribuicao } from "../reproducao/atribuicoes-servico.js";
 import { emRevisaoAvulsaTx } from "./regularizacao-avulsa.js";
 import { calcularPrazoCarencia } from "./carencia.calc.js";
 import { custoAplicacao } from "./custo-aplicacao.js";
@@ -40,7 +41,7 @@ export async function obterAplicacao(id: string, propriedadeId: number | null) {
   } });
   if (!fato) throw new RebanhoError("NAO_ENCONTRADO", "Aplicação não encontrada neste sítio");
   const { itemCompraDireta, classificacaoCusto: _classificacao, ...historico } = fato;
-  const soma = itemCompraDireta ? await prisma.aplicacaoProduto.aggregate({ where: { itemCompraDiretaId: itemCompraDireta.id, status: "VALIDO" }, _sum: { quantidadeCompraDireta: true } }) : null;
+  const soma = itemCompraDireta ? await prisma.aplicacaoProduto.aggregate({ where: { itemCompraDiretaId: itemCompraDireta.id, ...aplicacaoComConsumoOuAtribuicao }, _sum: { quantidadeCompraDireta: true } }) : null;
   const quantidadeDestinada = soma?._sum.quantidadeCompraDireta ?? new Prisma.Decimal(0);
   return { ...historico, emRevisaoAvulsa: await emRevisaoAvulsaTx(prisma, fato), prazosRegistrados: { leite: calcularPrazoCarencia([fato], "LEITE"), carne: calcularPrazoCarencia([fato], "CARNE") }, resumoCusto: custoAplicacao(fato), ...loteAplicacaoDTO(fato), estorno: fato.movimentoEstoque?.revertidoPor ?? null, compraDireta: itemCompraDireta ? {
     ...itemCompraDireta, quantidade: itemCompraDireta.quantidade.toString(),
@@ -59,7 +60,7 @@ export async function obterExecucao(id: string, propriedadeId: number | null) {
     animal, propriedade, ocorrencia, protocolo: { include: { etapas: { orderBy: { ordem: "asc" } } } },
     tarefas: { orderBy: { previstaPara: "asc" }, include: {
       aplicacoes: { where: propriedadeId == null ? {} : { propriedadeId }, select: { id: true, data: true, status: true, nomeProdutoAplicado: true } },
-      exames: { where: propriedadeId == null ? {} : { propriedadeId }, select: { id: true, data: true, status: true, formatoSnapshot: true } },
+      exames: { where: propriedadeId == null ? {} : { propriedadeId }, select: { id: true, data: true, status: true, realizacao: true, formatoSnapshot: true } },
     } },
   } });
   if (!fato) throw new RebanhoError("NAO_ENCONTRADO", "Execução não encontrada neste sítio");

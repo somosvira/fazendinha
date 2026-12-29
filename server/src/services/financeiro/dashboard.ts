@@ -42,11 +42,11 @@ export function serieFluxo(movimentos: { direcao: string; valor: Prisma.Decimal;
   return [...pontos.values()];
 }
 
-async function consultarResumo(propriedadeId: number | null, inicio: Date, fim: Date, verSalarios: boolean, whereOperacao: Prisma.OperacaoWhereInput) {
+async function consultarResumo(propriedadeId: number | null, inicio: Date, fim: Date, verSalarios: boolean, whereOperacao: Prisma.OperacaoWhereInput, incluirBase: boolean) {
   const [saldos, movimentos, compromissos, volumePorTipo] = await Promise.all([
-    temPropriedadeComContas(propriedadeId).then(async disponivel => disponivel ? await resumoSaldos(propriedadeId, verSalarios) : { contas: [], saldoGeral: null }),
+    temPropriedadeComContas(propriedadeId).then(async disponivel => disponivel ? await resumoSaldos(propriedadeId, verSalarios, incluirBase) : { contas: [], saldoGeral: null }),
     consultarLancamentosRealizados(prisma, propriedadeId, inicio, fim, false, verSalarios),
-    listarCompromissos(propriedadeId, { inicio, fim }, verSalarios),
+    listarCompromissos(propriedadeId, { inicio, fim }, verSalarios, !incluirBase),
     prisma.operacao.groupBy({ by: ["tipo"], where: { AND: [whereOperacao, { tipo: { not: "PAGAMENTO_FOLHA_SALARIAL" } }], status: "CONFIRMADA" }, _sum: { valorTotal: true }, _count: true }),
   ]);
   let entradas = dinheiro(0); let saidas = dinheiro(0);
@@ -93,17 +93,17 @@ function filtroOperacao(propriedadeId: number | null, inicio: Date, fim: Date, v
   return { ...(propriedadeId ? { propriedadeId } : {}), data: { gte: inicio, lte: fim }, ...(!verSalarios ? operacaoSemFolha : {}) };
 }
 
-/** A visão geral usa gastos por tipo, mas dispensa os cinco diagnósticos da base. */
+/** A visão geral dispensa os diagnósticos, a última operação das contas e os compromissos encerrados. */
 export async function obterResumoDashboard(propriedadeId: number | null, inicio: Date, fim: Date, verSalarios = true) {
   const whereOperacao = filtroOperacao(propriedadeId, inicio, fim, verSalarios);
-  return (await consultarResumo(propriedadeId, inicio, fim, verSalarios, whereOperacao)).resumo;
+  return (await consultarResumo(propriedadeId, inicio, fim, verSalarios, whereOperacao, false)).resumo;
 }
 
 export async function obterDashboard(propriedadeId: number | null, inicio: Date, fim: Date, verSalarios = true) {
   const whereOperacao = filtroOperacao(propriedadeId, inicio, fim, verSalarios);
   const whereTransacao = { ...(propriedadeId ? { propriedadeId } : {}), data: { gte: inicio, lte: fim }, ...(!verSalarios ? transacaoSemDadosSalariais : {}) };
   const [{ resumo, movimentos, compromissos, porTipo }, estadosOperacoes, comEstoque, semParceiro, semEfeitos, transacoes] = await Promise.all([
-    consultarResumo(propriedadeId, inicio, fim, verSalarios, whereOperacao),
+    consultarResumo(propriedadeId, inicio, fim, verSalarios, whereOperacao, true),
     prisma.operacao.groupBy({ by: ["status"], where: whereOperacao, _count: true }),
     prisma.operacao.count({ where: { ...whereOperacao, movimentosEstoque: { some: {} } } }),
     prisma.operacao.count({ where: { ...whereOperacao, parceiroId: null } }),

@@ -1,3 +1,4 @@
+import { consumosComprasDiretasTx } from "../sanidade/consumos-compra-direta.js";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { RebanhoError } from "../rebanho/regras.js";
@@ -66,7 +67,17 @@ export async function prepararProtocolosVisitaTx(tx:Tx,atividadeTipo:string,linh
  }
  for(const [produtoId,q] of produtos)if((await obterSaldo(tx,produtoId,propriedadeId)).lt(q))throw new RebanhoError("VALIDACAO","Saldo insuficiente para todas as ações selecionadas na visita","quantidade");
  for(const c of lotes.values())if((await obterSaldo(tx,c.produtoId,propriedadeId,c.partidaId)).lt(c.quantidade))throw new RebanhoError("VALIDACAO","Saldo do lote insuficiente para todas as ações da visita","partidaId");
- for(const [id,q] of compras){const compra=await tx.itemOperacao.findUniqueOrThrow({where:{id}});const usadas=await tx.aplicacaoProduto.aggregate({where:{itemCompraDiretaId:id,status:"VALIDO"},_sum:{quantidadeCompraDireta:true}});if(q.plus(usadas._sum.quantidadeCompraDireta??0).gt(compra.quantidade))throw new RebanhoError("VALIDACAO","A compra direta não cobre todas as ações da visita","itemCompraDiretaId");}
+ if (compras.size) {
+   const ids = [...compras.keys()];
+   const itens = await tx.itemOperacao.findMany({ where: { id: { in: ids } }, select: { id: true, quantidade: true } });
+   const comprada = new Map(itens.map(i => [i.id, i.quantidade]));
+   const usadas = await consumosComprasDiretasTx(tx, ids);
+   for (const [id, quantidade] of compras) {
+     const total = comprada.get(id);
+     if (!total || quantidade.plus(usadas.get(id) ?? 0).gt(total))
+       throw new RebanhoError("VALIDACAO", "A compra direta não cobre todas as ações da visita", "itemCompraDiretaId");
+   }
+ }
  const servicos=new Map<string,Prisma.Decimal>();
  for(const {item} of mapeados)if("valorServicoAtribuido" in item&&item.valorServicoAtribuido!=null&&item.operacaoServicoId)servicos.set(item.operacaoServicoId,(servicos.get(item.operacaoServicoId)??new Prisma.Decimal(0)).plus(dinheiro(item.valorServicoAtribuido)));
  for(const [id,valor] of servicos){const servico=await tx.operacao.findUniqueOrThrow({where:{id}});if(valor.plus(await totalAtribuidoServicoTx(tx,id,propriedadeId)).gt(servico.valorTotal))throw new RebanhoError("VALIDACAO","A atribuição das ações da visita supera o Serviço","valorServicoAtribuido");}

@@ -36,8 +36,10 @@ const filtroAvulsosSchema = filtroPeriodoSchema.and(z.object({
   transacao: z.string().uuid().optional(),
 }));
 const validarAvulsos = zValidator("query", filtroAvulsosSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
-const validarProdutosConfiguracao = zValidator("query", z.object({ produtos: z.enum(["nenhum", "cadastro"]).optional() }),
-  (resultado, c) => { if (!resultado.success) return c.json({ error: "Selecione um recorte válido de produtos" }, 422); });
+const validarConfiguracao = zValidator("query", z.object({
+  produtos: z.enum(["nenhum", "cadastro"]).optional(), visao: z.literal("geral").optional(),
+}).refine(filtro => !filtro.visao || filtro.produtos !== "cadastro"),
+  (resultado, c) => { if (!resultado.success) return c.json({ error: "Selecione um recorte válido da configuração financeira" }, 422); });
 const validarDashboard = zValidator("query", filtroPeriodoSchema.and(z.object({ base: z.enum(["0", "1"]).optional() })),
   (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
@@ -175,9 +177,15 @@ export const financeiroRouter = new Hono()
       return c.json(await alterarConfiguracaoGastos(propriedadeId, c.req.valid("json"), usuarioId(c)));
     } catch (e) { return falha(c, e); }
   })
-  .get("/financeiro/configuracoes", validarProdutosConfiguracao, async (c) => {
-    const recorteProdutos = c.req.valid("query").produtos;
+  .get("/financeiro/configuracoes", validarConfiguracao, async (c) => {
+    const { produtos: recorteProdutos, visao } = c.req.valid("query");
     const propriedadeId = await resolverEscopoLeitura(c);
+    if (visao === "geral") {
+      const [categorias, modosPorPropriedade] = await Promise.all([
+        cadastros.listarCategoriasVisaoGeral(), listarModosFinanceiros(propriedadeId),
+      ]);
+      return c.json({ categorias, modosPorPropriedade });
+    }
     const [contasFinanceiras, parceirosLista, gerenciais, produtosCadastro, modosPorPropriedade] = await Promise.all([
       contas.listarContas(propriedadeId, true, podeVerSalarios(c)), parceiros.listarParceiros(true),
       cadastros.listarCadastrosGerenciais(),

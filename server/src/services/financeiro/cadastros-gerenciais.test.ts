@@ -22,7 +22,7 @@ vi.mock("../../db.js", () => {
   return { prisma: { grupoCategoria: { findMany: mocks.gruposFindMany }, categoria: { findMany: mocks.categoriasFindMany }, centroCusto: { findMany: mocks.centrosFindMany }, $transaction: mocks.transaction } };
 });
 
-import { atualizarGrupoCategoria, criarGrupoCategoria, atualizarCategoria, atualizarCentroCusto, criarCategoria, listarCadastrosGerenciais } from "./cadastros-gerenciais.js";
+import { atualizarGrupoCategoria, criarGrupoCategoria, atualizarCategoria, atualizarCentroCusto, criarCategoria, listarCadastrosGerenciais, listarCategoriasVisaoGeral } from "./cadastros-gerenciais.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -39,6 +39,14 @@ beforeEach(() => {
 });
 
 describe("cadastros gerenciais", () => {
+  it("projeta somente as opções da visão geral, inclusive categorias inativas, sem contagens", async () => {
+    await listarCategoriasVisaoGeral();
+    expect(mocks.categoriasFindMany).toHaveBeenCalledWith({
+      select: { id: true, nome: true }, orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
+    });
+    expect(mocks.centrosFindMany).not.toHaveBeenCalled();
+    expect(mocks.gruposFindMany).not.toHaveBeenCalled();
+  });
   it("lista ativos antes dos inativos com contadores de uso", async () => {
     await listarCadastrosGerenciais();
     expect(mocks.categoriasFindMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }] }));

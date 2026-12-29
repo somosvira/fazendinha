@@ -1,3 +1,4 @@
+import { eixoHorizontal, eixoVertical, gradeHorizontal } from "@/components/rotulosEixo";
 import { Pencil } from "lucide-react";
 import {
   Area,
@@ -44,17 +45,13 @@ export function GraficoRelatorio({
       accessibilityLayer={!imprimir}
       title={g.titulo}
     >
-      <CartesianGrid vertical={false} stroke="#dfe7e5" />
+      <CartesianGrid {...gradeHorizontal} stroke="#dfe7e5" />
       <XAxis
         dataKey="rotulo"
         axisLine={false}
         tickLine={false}
         tickMargin={8}
-        minTickGap={28}
-        tick={{ fill: "#526863", fontSize: 12 }}
-        tickFormatter={eixoX}
-        interval="preserveStartEnd"
-      />
+        tickFormatter={eixoX} {...eixoHorizontal(126, 12, "#526863")} />
       <YAxis
         width={62}
         allowDecimals={g.calculo !== "contagem"}
@@ -62,9 +59,7 @@ export function GraficoRelatorio({
         domain={g.tipo === "linha" ? ["auto", "auto"] : undefined}
         axisLine={false}
         tickLine={false}
-        tick={{ fill: "#526863", fontSize: 12 }}
-        tickFormatter={eixoY}
-      />
+        tickFormatter={eixoY} {...eixoVertical(12, "#526863")} />
       {!imprimir && (
         <Tooltip
           isAnimationActive={false}

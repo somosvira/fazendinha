@@ -13,6 +13,13 @@ import type {
 
 const includeCentro = { _count: { select: { operacoes: true, produtos: true } } };
 
+// O filtro da visão geral também precisa das categorias inativas do histórico.
+export function listarCategoriasVisaoGeral() {
+  return prisma.categoria.findMany({
+    select: { id: true, nome: true }, orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
+  });
+}
+
 export async function listarCadastrosGerenciais() {
   const [categorias, centrosCusto, gruposCategorias] = await Promise.all([
     prisma.categoria.findMany({ include: { grupo: true, _count: { select: { operacoes: true, produtos: true, itens: true } } }, orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }] }),

@@ -1,5 +1,42 @@
-import { expect, it } from "vitest";
-import { resumirPainelLeite } from "./painel.js";
+import { Prisma } from "@prisma/client";
+import { expect, it, vi } from "vitest";
+import { consultarPainelLeite, resumirPainelLeite } from "./painel.js";
+import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
+
+const transacao = vi.hoisted(() => vi.fn());
+vi.mock("../../../db.js", () => ({ prisma: { $transaction: transacao } }));
+
+it("mantém litros, zero medido e turno pendente sem consultar tanques ou classificações no painel", async () => {
+  const data = "2026-10-01";
+  const dias = [{
+    id: "dia", dataOperacional: new Date(data), configuracao: { fonteProducao: "GERAL" },
+    sessoes: ["Manhã", "Tarde", "Noite"].map(nome => ({ id: nome, posicaoId: nome, nome })),
+  }];
+  const medicoes = [
+    { id: "m1", tanqueId: "t1", sessaoId: "Manhã", litros: new Prisma.Decimal("20.125") },
+    { id: "m2", tanqueId: "t2", sessaoId: "Manhã", litros: new Prisma.Decimal("0.375") },
+    { id: "m3", tanqueId: "t1", sessaoId: "Tarde", litros: new Prisma.Decimal(0) },
+  ];
+  const tx = {
+    propriedade: { findMany: vi.fn().mockResolvedValue([{ id: 1 }]) },
+    $queryRaw: vi.fn().mockResolvedValue([]), animal: { findMany: vi.fn().mockResolvedValue([]) },
+    diaProducaoLeite: { findMany: vi.fn().mockResolvedValue(dias) },
+    tanqueLeite: { findMany: vi.fn().mockResolvedValue([{ id: "t1", nome: "Principal" }]) },
+    medicaoGeralLeite: { findMany: vi.fn().mockResolvedValueOnce(medicoes).mockResolvedValueOnce(
+      medicoes.map(m => ({ ...m, entradasEstoque: [{ id: m.id, classificacoes: [{ natureza: "COMERCIAL" }] }] })),
+    ) },
+  };
+  transacao.mockImplementationOnce(consultar => consultar(tx));
+  const painel = await consultarPainelLeite(1, data, data);
+  expect(tx.tanqueLeite.findMany).not.toHaveBeenCalled();
+  expect(tx.medicaoGeralLeite.findMany.mock.calls[0][0].select).not.toHaveProperty("entradasEstoque");
+  const completas = await linhasProducaoGeralTx(tx as unknown as Prisma.TransactionClient, dias);
+  expect(completas.map(m => m.litros)).toEqual([20.125, 0.375, 0, null]);
+  expect(painel).toMatchObject({
+    litros: "20.500", medicoesPendentes: 1, diasSitioParciais: 1, completa: false, rotinas: [3],
+  });
+});
+
 it("soma sítios/rotinas diferentes sem transformar ausência em zero ou completa", () => {
   const r = resumirPainelLeite(
     [

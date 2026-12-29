@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), criar: vi.fn(), transacao: vi.fn(), transferencia: vi.fn(), estornar: vi.fn(), modos: vi.fn(), sitios: vi.fn(), configuracoes: vi.fn(), parceiros: vi.fn(), gerenciais: vi.fn(), produtos: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), rascunho: vi.fn(), descartar: vi.fn() }));
+const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), criar: vi.fn(), transacao: vi.fn(), transferencia: vi.fn(), estornar: vi.fn(), modos: vi.fn(), sitios: vi.fn(), configuracoes: vi.fn(), parceiros: vi.fn(), gerenciais: vi.fn(), categorias: vi.fn(), produtos: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), rascunho: vi.fn(), descartar: vi.fn() }));
 vi.mock("../db.js", () => ({ prisma: { propriedade: { findMany: mocks.sitios } } }));
 vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, obterOperacao: mocks.obter, listarOperacoes: mocks.listar, criarOperacao: mocks.criar, criarTransacaoAvulsa: mocks.transacao, transferir: mocks.transferencia, estornarTransacao: mocks.estornar }));
 vi.mock("../services/financeiro/configuracao-gastos.js", async (importOriginal) => ({
@@ -8,7 +8,7 @@ vi.mock("../services/financeiro/configuracao-gastos.js", async (importOriginal) 
 }));
 vi.mock("../services/financeiro/contas.js", () => ({ listarContas: mocks.configuracoes }));
 vi.mock("../services/financeiro/parceiros.js", () => ({ listarParceiros: mocks.parceiros }));
-vi.mock("../services/financeiro/cadastros-gerenciais.js", () => ({ listarCadastrosGerenciais: mocks.gerenciais }));
+vi.mock("../services/financeiro/cadastros-gerenciais.js", () => ({ listarCadastrosGerenciais: mocks.gerenciais, listarCategoriasVisaoGeral: mocks.categorias }));
 vi.mock("../services/estoque/produtos.js", () => ({ listarProdutosCadastro: mocks.produtos }));
 vi.mock("../services/financeiro/rascunhos.js", () => ({ lerPreviaRascunho: async () => ({ envolveAnimais: false, animais: 0 }), obterRascunho: mocks.rascunho, descartarRascunho: mocks.descartar }));
 vi.mock("../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita, exigirSitioDocumentoFinanceiro: mocks.escrita, sitioLeituraRascunho: mocks.leitura, escopoInformado: () => null }));
@@ -119,6 +119,26 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     else expect(dto).not.toHaveProperty("produtos");
     if (cadastra) expect(dto.produtosCadastro).toEqual([{ ...ativo, materialGeneticoId: null }, inativo]);
     else expect(dto).not.toHaveProperty("produtosCadastro");
+  });
+  it.each([3, null])("limita a visão geral a categorias e modos no escopo %s, mesmo sem valores", async propriedadeId => {
+    const categorias = [{ id: uid(75), nome: "Alimentação" }];
+    const modosPorPropriedade = propriedadeId === null ? { 3: "CONTAS", 5: "GASTOS" } : { 3: "CONTAS" };
+    mocks.leitura.mockResolvedValueOnce(propriedadeId);
+    mocks.modos.mockResolvedValueOnce(modosPorPropriedade);
+    mocks.categorias.mockResolvedValueOnce(categorias);
+    const r = await app().request("/financeiro/configuracoes?visao=geral&produtos=nenhum");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ categorias, modosPorPropriedade });
+    expect(mocks.modos).toHaveBeenCalledWith(propriedadeId);
+    expect(mocks.categorias).toHaveBeenCalledOnce();
+    for (const chamada of [mocks.configuracoes, mocks.parceiros, mocks.gerenciais, mocks.produtos]) expect(chamada).not.toHaveBeenCalled();
+  });
+  it.each(["visao=outra", "visao=geral&produtos=cadastro"])("recusa recorte inválido antes de ler os cadastros: %s", async query => {
+    const r = await app(["verValores"]).request(`/financeiro/configuracoes?${query}`);
+    expect(r.status).toBe(422);
+    expect(mocks.leitura).not.toHaveBeenCalled();
+    expect(mocks.categorias).not.toHaveBeenCalled();
+    expect(mocks.produtos).not.toHaveBeenCalled();
   });
   it("mantém alterações de escopo e genética autorizada no recorte de cadastro", async () => {
     const produto = { id: uid(70), nome: "Sêmen", ativo: true, materialGeneticoId: uid(71) };

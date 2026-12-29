@@ -1,3 +1,4 @@
+import { consumosComprasDiretasTx } from "./consumos-compra-direta.js";
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { transacaoPecuaria } from "../transacao.js";
@@ -34,12 +35,12 @@ export async function conferirConsumosExecucaoTx(tx: Prisma.TransactionClient, i
     const anterior = grupos.get(chave);
     grupos.set(chave, { produtoId: produto.id, partidaId, itemCompraDiretaId, unidade: compra?.unidade ?? produto.unidade, quantidade: (anterior?.quantidade ?? new Prisma.Decimal(0)).plus(quantidade) });
   }
+  const usadasPorCompra = await consumosComprasDiretasTx(tx, compras.map(c => c.id));
   const totaisProduto = new Map<string, Prisma.Decimal>();
   for (const grupo of grupos.values()) {
     if (grupo.itemCompraDiretaId) {
       const compra = compras.find((c) => c.id === grupo.itemCompraDiretaId)!;
-      const usadas = await tx.aplicacaoProduto.aggregate({ where: { itemCompraDiretaId: compra.id, status: "VALIDO" }, _sum: { quantidadeCompraDireta: true } });
-      if (grupo.quantidade.plus(usadas._sum.quantidadeCompraDireta ?? 0).gt(compra.quantidade)) throw new RebanhoError("VALIDACAO", "A compra direta não cobre todas as doses selecionadas", "itemCompraDiretaId");
+      if (grupo.quantidade.plus(usadasPorCompra.get(compra.id) ?? 0).gt(compra.quantidade)) throw new RebanhoError("VALIDACAO", "A compra direta não cobre todas as doses selecionadas", "itemCompraDiretaId");
     } else {
       totaisProduto.set(grupo.produtoId, (totaisProduto.get(grupo.produtoId) ?? new Prisma.Decimal(0)).plus(grupo.quantidade));
       if (grupo.partidaId && (await obterSaldo(tx, grupo.produtoId, input.propriedadeId, grupo.partidaId)).lt(grupo.quantidade)) throw new RebanhoError("VALIDACAO", "Saldo do lote insuficiente para o conjunto", "partidaId");

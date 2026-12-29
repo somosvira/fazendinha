@@ -672,6 +672,16 @@ export function App() {
   const rascunhoAtivo = useRascunhoAtivo();
   const rascunhoRelatorioAtivo = useRascunhoRelatorioAtivo();
   const podeVerValores = !!effectiveUser?.dono || !!effectiveUser?.flags.includes("verValores");
+  // Baixe o código do painel junto com o contêiner financeiro. Os dados só
+  // são solicitados pelo painel montado, no escopo e com as permissões atuais.
+  useEffect(() => {
+    if (tab === "dashboard" && podeVerValores && usuario && podeAcessarTab(usuario, "dashboard")) {
+      void import("./financeiro/VisaoGeralFinanceira").catch(() => {
+        // A importação do React.lazy continua responsável pelo estado de erro.
+      });
+    }
+  }, [tab, podeVerValores, usuario]);
+
   const podeVerRascunho = !somenteConsulta() && podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
   const podeVerRascunhoRelatorio = canAccessTab("relatorio") && !somenteConsulta() && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
   const usuarioId = usuario?.id ?? null;

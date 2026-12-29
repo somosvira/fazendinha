@@ -6,18 +6,15 @@ import { CampoFormulario, PainelCadastro } from '@/financeiro/PainelCadastro';
 import { SelectCampo } from '@/financeiro/SelectCampo';
 import { useBuscaEstavel } from '@/financeiro/useBuscaEstavel';
 import { ANIMAIS_POR_PAGINA, ListaSelecaoAnimal, PaginacaoSelecaoAnimal } from '../components/ListaSelecaoAnimal';
-import { FormAplicacaoServico } from '../sanidade/FormAplicacaoServico';
-import { FormFatoSanitario, type TipoFatoSanitario } from '../sanidade/FormFatoSanitario';
+import { FormularioSanitario, type AcaoSanitaria } from './FormularioSanitario';
 import { consultaBezerreiro } from './api';
 import type { Pagina, Participacao } from './types';
 import { EstadoConsulta, useConsultaBezerreiro } from './ui';
 
-type Acao = { tipo: TipoFatoSanitario | 'aplicacao'; animalId: string };
-
 export function RegistrarAcaoSanitaria({ sitio, revisao, aoSalvar }: {
   sitio: number; revisao: number; aoSalvar: () => void;
 }) {
-  const [etapa, setEtapa] = useState<'fechado' | 'selecao' | Acao>('fechado');
+  const [etapa, setEtapa] = useState<'fechado' | 'selecao' | AcaoSanitaria>('fechado');
   const fechar = () => setEtapa('fechado');
   function salvo() {
     fechar();
@@ -26,16 +23,14 @@ export function RegistrarAcaoSanitaria({ sitio, revisao, aoSalvar }: {
   return <>
     <Button onClick={() => setEtapa('selecao')}>Registrar ação sanitária</Button>
     {etapa === 'selecao' && <SelecaoAcao sitio={sitio} revisao={revisao} aoFechar={fechar} aoContinuar={setEtapa} />}
-    {typeof etapa === 'object' && (etapa.tipo === 'aplicacao'
-      ? <FormAplicacaoServico propriedadeFixa animalId={etapa.animalId} propriedadeId={sitio} onFechar={fechar} onSalvo={salvo} />
-      : <FormFatoSanitario tipo={etapa.tipo} animalInicial={etapa.animalId} fixo propriedadeId={sitio} onFechar={fechar} onSalvo={salvo} />)}
+    {typeof etapa === 'object' && <FormularioSanitario {...etapa} sitio={sitio} onFechar={fechar} onSalvo={salvo} />}
   </>;
 }
 
 function SelecaoAcao({ sitio, revisao, aoFechar, aoContinuar }: {
-  sitio: number; revisao: number; aoFechar: () => void; aoContinuar: (acao: Acao) => void;
+  sitio: number; revisao: number; aoFechar: () => void; aoContinuar: (acao: AcaoSanitaria) => void;
 }) {
-  const [tipo, setTipo] = useState<Acao['tipo']>('exame');
+  const [tipo, setTipo] = useState<AcaoSanitaria['tipo']>('exame');
   const [animalId, setAnimalId] = useState('');
   const [busca, setBusca] = useState('');
   const [pagina, setPagina] = useState(1);
@@ -56,7 +51,7 @@ function SelecaoAcao({ sitio, revisao, aoFechar, aoContinuar }: {
     }>
     <div className="grid min-w-0 gap-3">
       <CampoFormulario id="acao-bezerreiro" rotulo="Ação">
-        {props => <SelectCampo {...props} value={tipo} onValueChange={v => setTipo(v as Acao['tipo'])}
+        {props => <SelectCampo {...props} value={tipo} onValueChange={v => setTipo(v as AcaoSanitaria['tipo'])}
           aria-describedby={tipo === 'protocolo' ? 'acao-bezerreiro-descricao' : undefined}>
           <option value="exame">Exame</option>
           <option value="ocorrencia">Ocorrência sanitária</option>

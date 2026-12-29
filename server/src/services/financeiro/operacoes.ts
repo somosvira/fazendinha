@@ -1152,9 +1152,11 @@ export async function listarOperacoes(propriedadeId?: number | null, inicio?: Da
   });
 }
 
-export async function listarCompromissos(propriedadeId?: number | null, periodo?: { inicio: Date; fim: Date }, verSalarios = true) {
+export async function listarCompromissos(propriedadeId?: number | null, periodo?: { inicio: Date; fim: Date }, verSalarios = true, apenasPendentes = false) {
+  const pendentes = { status: { in: ["PENDENTE", "PARCIAL"] } } satisfies Prisma.CompromissoFinanceiroWhereInput;
   const compromissos = await prisma.compromissoFinanceiro.findMany({
     where: {
+      ...(apenasPendentes ? pendentes : {}),
       ...(!verSalarios ? { itensFolha: { none: {} }, operacao: { ...operacaoSemFolha, ...(propriedadeId ? { propriedadeId } : {}) } }
         : propriedadeId ? { operacao: { propriedadeId } } : {}), ...(periodo ? { dataVencimento: { gte: periodo.inicio, lte: periodo.fim } } : {}) },
     include: { itensFolha: vinculoFolhaCompromisso, parceiro: true, operacao: { include: { propriedade: { select: { modoFinanceiro: true } } } }, liquidacoes: { ...(!verSalarios ? { where: { itemFolhaId: null } } : {}), include: { transacao: true } } },

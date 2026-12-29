@@ -20,7 +20,7 @@ vi.mock("../../db.js", () => {
   return { prisma: { contaFinanceira: { findFirst: mocks.findFirst }, movimentoConta: { findMany: mocks.movimentosFindMany }, $transaction: mocks.transaction } };
 });
 
-import { atualizarConta, criarConta, listarContas, listarExtrato, listarExtratoGeral } from "./contas.js";
+import { atualizarConta, criarConta, listarContas, listarExtrato, listarExtratoGeral, resumoSaldos } from "./contas.js";
 import { ContasSemelhantesError } from "./contas-semelhantes.js";
 import { FinanceiroError } from "./regras.js";
 import { transacaoSemDadosSalariais } from "./folha.regras.js";
@@ -186,6 +186,23 @@ describe("contas financeiras", () => {
     expect(estornada.saldoAtual.toNumber()).toBe(50);
     expect(estornada.temMovimentos).toBe(true);
     expect(estornada.ultimaOperacao).toEqual(ultima);
+    expect(mocks.permitidas).not.toHaveBeenCalled();
+  });
+
+  it("mantém as contas ativas para liquidação sem ler a última transação na visão geral", async () => {
+    mocks.contasFindMany.mockResolvedValue([
+      { ...anterior, incluirNoSaldoGeral: true },
+      { ...anterior, id: uid(2), propriedadeId: 2, incluirNoSaldoGeral: false },
+    ]);
+    mocks.variacoes.mockResolvedValue([{ contaId: uid(1), direcao: "SAIDA", _sum: { valor: new Prisma.Decimal(45) } }]);
+    const r = await resumoSaldos(null, false, false);
+    expect(mocks.contasFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { propriedade: { modoFinanceiro: "CONTAS" }, ativo: true },
+    }));
+    expect(r.saldoGeral.toString()).toBe("5");
+    expect(r.contas.map(c => c.id)).toEqual([uid(1), uid(2)]);
+    expect(r.contas[0]).not.toHaveProperty("ultimaOperacao");
+    expect(mocks.ultimas).not.toHaveBeenCalled();
     expect(mocks.permitidas).not.toHaveBeenCalled();
   });
 
