@@ -587,7 +587,8 @@ export function App() {
 
   const [revisaoCobertura, setRevisaoCobertura] = useState(0);
   const usuarioFinanceiroId = effectiveUser && hasArea("financeiro") ? effectiveUser.id : null;
-  const privacidadeFinanceira = useCoberturaFinanceira(usuarioFinanceiroId, revisaoCobertura);
+  const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
+  const privacidadeFinanceira = useCoberturaFinanceira(usuarioFinanceiroId, revisaoCobertura, canAccessTab("relatorio"));
   const cobertura = useMemo(() => {
     if (!privacidadeFinanceira?.modos || privacidadeFinanceira.erro || privacidadeFinanceira.verificando) return null;
     const modosPorPropriedade = Object.fromEntries(Object.entries(privacidadeFinanceira.modos).filter(([id]) =>
@@ -598,7 +599,6 @@ export function App() {
   const mostraContas = !!cobertura && possuiSitioComContas(cobertura, propAtiva);
   // Em Todos os sítios o Balanço junta os sítios que usam Gastos.
   const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && (propAtiva == null ? usaGastosEmAlgum(cobertura) : modoDoSitio(cobertura, propAtiva) === "GASTOS");
-  const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
   const tabDisponivel = (id: Tab): boolean => canAccessTab(id) && (id !== "caixinha" || mostraContas) && (id !== "balanco" || mostraBalanco);
 
   const caminhoDisponivel = (caminho: string): boolean => {

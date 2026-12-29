@@ -5,6 +5,7 @@ import { exigirBancoIntegracaoPecuaria } from "../../../lib/banco-pecuaria-integ
 import { prisma } from "../../../db.js";
 import { criarPartoTx, corrigirLactacaoTx, encerrarLactacaoTx } from "../reproducao/registros.js";
 import { gravarTotalDiarioTx, lerTotalDiarioTx, totalDiarioSchema } from "./total-diario.js";
+import { consultarCustosLeiteTx } from "./custos.js";
 import { salvarFolhaTx } from "./producao.js";
 
 const suite = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
@@ -88,6 +89,32 @@ suite("produção do dia com dados descartados no fim de cada cenário", () => {
     expect(await tx.auditoriaPecuaria.count({ where: { propriedadeId, entidade: "TotalDiarioLeite" } })).toBe(2);
     expect(totalDiarioSchema.safeParse({ ...entrada, litrosBezerreiro: 41 }).success).toBe(false);
     expect(totalDiarioSchema.safeParse({ ...entrada, versaoEsperada: 1 }).success).toBe(false);
+  }));
+  it("mantém pendente a manhã sem folha até registrar os litros anteriores à secagem", async () => isolado(async tx => {
+    const { id: propriedadeId } = await tx.propriedade.create({ data: { nome: randomUUID() } });
+    const { id, animalId } = await vaca(tx, propriedadeId, "2026-01-01", "05:00");
+    const posicaoId = randomUUID(), inicio = "2026-10-09";
+    await tx.configuracaoOrdenha.create({ data: { propriedadeId, vigenteDesde: new Date("2026-01-01"),
+      ordenhas: { create: [{ posicaoId, nome: "Manhã", horario: "06:00", ordem: 1 }] } } });
+    const medir = (dataOperacional: string, litros: number) => salvarFolhaTx(tx, {
+      chave: randomUUID(), dataOperacional, propriedadeId, versaoEsperada: 0, animaisAdicionar: [], animaisExcluir: [],
+      medicoes: [{ animalId, posicaoId, estado: "MEDIDO", litros }],
+    }, null);
+    const apurar = (individual: boolean) => consultarCustosLeiteTx(tx, propriedadeId,
+      { inicio, fim: data, ...(individual && { animalId }) }, true);
+    await medir(inicio, 20);
+    await encerrarLactacaoTx(tx, id, propriedadeId, data, "Procedimento de secagem", null, { horario: "14:00" });
+    for (const individual of [false, true]) {
+      const r = await apurar(individual);
+      expect(r.coberturaPeriodo).toMatchObject({ completa: false, diasSemFolha: [data] });
+      expect(r.consolidado).toMatchObject({ producao: { litros: 20 }, custoPorLitro: null });
+      expect(r.consolidado.motivos).toContain("DIAS_SEM_FOLHA");
+    }
+    await medir(data, 8);
+    const corrigido = await apurar(true);
+    expect(corrigido.coberturaPeriodo).toMatchObject({ completa: true, diasSemFolha: [] });
+    expect(corrigido.consolidado.producao.litros).toBe(28);
+    expect(corrigido.consolidado.motivos).not.toContain("DIAS_SEM_FOLHA");
   }));
   it("aceita não ordenhado antes do parto ou após secagem e recusa litros fora da lactação", async () => isolado(async tx => {
     const { id: propriedadeId } = await tx.propriedade.create({ data: { nome: randomUUID() } });

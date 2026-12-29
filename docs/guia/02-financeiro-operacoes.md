@@ -136,6 +136,8 @@ Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisic
 
 **Caixa realizado** usa pagamentos/recebimentos. **Compras e serviços** usam a data do negócio. **Compromissos** representam a posição pendente. **Saldo** inclui a abertura e os movimentos da conta. Esses valores não devem ser somados entre si.
 
+Ao consultar **Todos os sítios**, o histórico pode incluir relatórios emitidos por um sítio que depois ficou inativo. Isso não inclui o sítio nos totais das operações atuais. Se ele estiver no modo **Gastos**, os saldos das contas ficam ocultos na tela e no PDF, inclusive em documentos antigos. Para baixar o arquivo, você precisa da permissão de exportar.
+
 Resultado de caixa não é lucro: pode incluir aporte e não contempla necessariamente depreciação, custos não registrados ou competência econômica completa. A linha acumulada do relatório é resultado de caixa acumulado, não uma série de saldos bancários mensais reconstruída.
 
 Linhas truncadas de um relatório não recompõem seu total; o documento emitido pode conter agregados de um recorte maior. Valores ocultos ou desconhecidos continuam indisponíveis. Novas correções pedem nova emissão para aparecer no documento.

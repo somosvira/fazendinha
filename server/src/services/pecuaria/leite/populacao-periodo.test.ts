@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
-import type { AnimalContextoLeite } from "./populacao.calc.js";
+import { aplicarLactacaoPartoTx } from "../reproducao/lactacao-parto.js";
+import type { AnimalContextoLeite, LactacaoContextoLeite } from "./populacao.calc.js";
 import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
 const d = (s: string) => new Date(s);
 function banco(aptidao: string | null) {
  const animal: AnimalContextoLeite = { id: "vaca", sexo: "F", brinco: "1", nome: null, dataNascimento: d("2020-01-01"), dataEntrada: d("2020-01-01"), baixas: [],
  localizacoes: [{ id: "local", propriedadeId: 1, desde: d("2020-01-01"), ate: null }], destinos: aptidao ? [{ id: "f", aptidao, desde: d("2020-01-01"), ate: null }] : [] };
- const db = { animal: { findMany: vi.fn(async () => [animal]) }, lactacaoAnimal: { findMany: vi.fn(async () => [{ id: "l", animalId: "vaca", inicio: d("2026-01-01"), encerradaEm: null }]) } };
+ const db = { configuracaoOrdenha: { findMany: vi.fn().mockResolvedValue([]) }, animal: { findMany: vi.fn(async () => [animal]) }, lactacaoAnimal: { findMany: vi.fn(async () => [{ id: "l", animalId: "vaca", inicio: d("2026-01-01"), encerradaEm: null }]) } };
  return { db, tx: db as unknown as Prisma.TransactionClient, animal };
 }
 describe("prova de calendário leiteiro", () => {
@@ -114,4 +115,145 @@ it('no parto e na secagem entre ordenhas, inclui a vaca só no turno dentro da l
   expect(dias.map(d => d.elegiveis)).toEqual([["vaca"], ["vaca"]]);
   expect(dias.map(d => [d.porSessao?.get("manha"), d.porSessao?.get("tarde")])).toEqual([[[], ["vaca"]], [["vaca"], []]]);
   expect(db.lactacaoAnimal.findMany).toHaveBeenCalledTimes(1);
+  expect(db.configuracaoOrdenha.findMany).not.toHaveBeenCalled();
+});
+
+describe("intervalos de lactação em dia sem folha", () => {
+  const data = "2026-10-10", anterior = d("2026-01-01");
+  const lactacao = { id: "l", animalId: "vaca", inicio: anterior, encerradaEm: d(data), encerramentoHorario: "14:00" };
+  const versao = (desde: string, ...horarios: (string | null)[]) => ({
+    vigenteDesde: d(desde), ordenhas: horarios.map((horario, i) => ({ posicaoId: String(i), horario })),
+  });
+  it.each([
+    ["secagem depois da ordenha", null, "14:00", "06:00", true],
+    ["secagem na hora da ordenha", null, "14:00", "14:00", false],
+    ["secagem antes da primeira ordenha", null, "04:00", "06:00", false],
+    ["secagem sem hora segue a regra de data", null, null, "06:00", false],
+    ["parto antes da ordenha", "04:00", null, "06:00", true],
+    ["parto na hora da ordenha", "06:00", null, "06:00", true],
+    ["parto depois da última ordenha", "20:00", null, "17:00", false],
+    ["começo e fim no dia com turno dentro", "06:00", "14:00", "07:00", true],
+    ["começo e fim no dia sem turno dentro", "06:00", "14:00", "17:00", false],
+  ] as const)("%s", async (_, inicioHorario, encerramentoHorario, horario, elegivel) => {
+    const { tx, db } = banco("LEITE");
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([{
+      ...lactacao, inicio: inicioHorario ? d(data) : anterior, inicioHorario,
+      encerradaEm: inicioHorario && !encerramentoHorario ? null : d(data), encerramentoHorario,
+    }]));
+    db.configuracaoOrdenha.findMany.mockResolvedValue([versao(data, horario)]);
+    const [dia] = await consultarPopulacaoPeriodoLeiteTx(tx, 1, data, data);
+    expect(dia).toMatchObject({ estado: elegivel ? "ELEGIVEIS" : "SEM_ANIMAIS_ELEGIVEIS", elegiveis: elegivel ? ["vaca"] : [], potenciais: [] });
+    expect(dia.porSessao).toBeUndefined();
+  });
+  it("usa a versão vigente em cada dia e consulta os horários apenas uma vez", async () => {
+    const { tx, db } = banco("LEITE");
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([{
+      ...lactacao, inicio: d("2026-10-09"), inicioHorario: "14:00",
+    }]));
+    db.configuracaoOrdenha.findMany.mockResolvedValue([versao(data, "06:00"), versao("2026-01-01", "17:00")]);
+    const dias = await consultarPopulacaoPeriodoLeiteTx(tx, 1, "2026-10-09", "2026-10-11");
+    expect(dias.map(dia => dia.elegiveis)).toEqual([["vaca"], ["vaca"], []]);
+    expect(db.configuracaoOrdenha.findMany).toHaveBeenCalledTimes(1);
+    expect(db.configuracaoOrdenha.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { propriedadeId: 1, vigenteDesde: { lte: d(data) } }, orderBy: { vigenteDesde: "desc" },
+    }));
+  });
+  it("o filtro exige só a ordenha escolhida, na posição que existia na data", async () => {
+    const { tx, db } = banco("LEITE");
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([lactacao]));
+    db.configuracaoOrdenha.findMany.mockResolvedValue([versao(data, "06:00", "17:00")]);
+    for (const posicaoId of ["0", "1", "2"]) {
+      const [dia] = await consultarPopulacaoPeriodoLeiteTx(tx, 1, data, data, undefined, undefined, posicaoId);
+      expect(dia.estado).toBe(posicaoId === "0" ? "ELEGIVEIS" : "SEM_ANIMAIS_ELEGIVEIS");
+    }
+  });
+  it("horário de turno desconhecido não comprova produção nem dia vazio, salvo secagem à meia-noite", async () => {
+    const { tx, db } = banco("LEITE");
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([lactacao]));
+    const conferir = async () => (await consultarPopulacaoPeriodoLeiteTx(tx, 1, data, data))[0];
+    expect(await conferir()).toMatchObject({ estado: "ELEGIVEIS", elegiveis: [], potenciais: ["vaca"] });
+    db.configuracaoOrdenha.findMany.mockResolvedValue([versao(data, "17:00", null)]);
+    expect(await conferir()).toMatchObject({ estado: "ELEGIVEIS", elegiveis: [], potenciais: ["vaca"] });
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([{ ...lactacao, encerramentoHorario: "00:00" }]));
+    expect(await conferir()).toMatchObject({ estado: "SEM_ANIMAIS_ELEGIVEIS", elegiveis: [], potenciais: [] });
+  });
+  it.each([
+    ["NORMAL", false, "06:00", false],
+    ["NATIMORTO", false, "17:00", true],
+    ["NATIMORTO", false, "06:00", false],
+    ["ABORTO", false, "17:00", false],
+    ["ABORTO", true, "17:00", true],
+    ["ABORTO", true, "06:00", false],
+  ] as const)("parte do registro de %s (abertura manual %s) até o turno de %s", async (tipo, manual, horario, elegivel) => {
+    const { db, animal } = banco("LEITE");
+    const lactacoes: LactacaoContextoLeite[] = [{ ...lactacao, encerradaEm: d("2026-09-01") }];
+    const origem = {
+      ...db, finalidadeAnimal: { findMany: async () => animal.destinos }, baixaAnimal: { findMany: async () => [] },
+      auditoriaPecuaria: { create: vi.fn() },
+      lactacaoAnimal: {
+        findFirst: async () => null, findMany: async () => lactacoes,
+        create: ({ data }: { data: Omit<LactacaoContextoLeite, "id" | "encerradaEm"> }) => {
+          const nova = { ...data, id: "nova", encerradaEm: null };
+          lactacoes.push(nova);
+          return nova;
+        },
+      },
+    };
+    const tx = origem as unknown as Prisma.TransactionClient;
+    db.configuracaoOrdenha.findMany.mockResolvedValue([versao(data, horario)]);
+    await aplicarLactacaoPartoTx(tx, {
+      id: "parto", animalId: animal.id, data: d(data), ocorridoEm: d(data + "T17:00:00Z"), tipo,
+    }, 1, manual, null);
+    expect(lactacoes).toHaveLength(tipo === "ABORTO" && !manual ? 1 : 2);
+    const [dia] = await consultarPopulacaoPeriodoLeiteTx(tx, 1, data, data);
+    expect(dia).toMatchObject({ estado: elegivel ? "ELEGIVEIS" : "SEM_ANIMAIS_ELEGIVEIS", elegiveis: elegivel ? ["vaca"] : [], potenciais: [] });
+  });
+  it("virada de lactação por parto no dia conta a mãe uma única vez", async () => {
+    const { tx, db } = banco("LEITE");
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([lactacao, {
+      id: "nova", animalId: "vaca", inicio: d(data), inicioHorario: "14:00", encerradaEm: null,
+    }]));
+    db.configuracaoOrdenha.findMany.mockResolvedValue([versao(data, "06:00", "14:00", "17:00")]);
+    const [dia] = await consultarPopulacaoPeriodoLeiteTx(tx, 1, data, data);
+    expect(dia).toMatchObject({ elegiveis: ["vaca"], potenciais: [] });
+  });
+});
+
+describe("intervalos estáveis do calendário", () => {
+  it("mantém cada sessão e revalida a troca de sítio, a secagem, a finalidade e a baixa", async () => {
+    const { animal, tx, db } = banco("LEITE");
+    const data = (dia: number) => d(`2026-10-${dia}`);
+    animal.localizacoes[0].ate = data(13);
+    animal.localizacoes.push(
+      { id: "fora", propriedadeId: 2, desde: data(13), ate: data(14) },
+      { id: "volta", propriedadeId: 1, desde: data(14), ate: data(24) },
+    );
+    animal.destinos[0].ate = data(19);
+    animal.destinos.push({ id: "nova", aptidao: "LEITE", desde: data(20), ate: data(24) });
+    animal.baixas.push({ id: "baixa", data: data(24), localizacaoFechadaId: "volta", destinoFechadoId: "nova" });
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([
+      { id: "l", animalId: "vaca", inicio: data(10), encerradaEm: data(17), encerramentoHorario: "12:00" },
+      { id: "nova", animalId: "vaca", inicio: data(18), inicioHorario: "12:00", encerradaEm: null },
+    ]));
+    const sessoes = [{ id: "am", horario: "06:00" }, { id: "pm", horario: "17:00" }];
+    const turnos = new Map(Array.from({ length: 16 }, (_, i) => [+data(i + 10), sessoes] as const));
+    const dias = await consultarPopulacaoPeriodoLeiteTx(tx, 1, "2026-10-10", "2026-10-25", undefined, turnos);
+    for (const [i, dia] of dias.entries()) {
+      const n = i + 10;
+      const elegiveis = [13, 19, 25].includes(n) ? [] : ["vaca"];
+      expect(dia.elegiveis, dia.data).toEqual(elegiveis);
+      expect(dia.pendentes, dia.data).toEqual(n === 19 ? ["vaca"] : []);
+      expect(dia.porSessao?.get("am"), dia.data).toEqual(n === 18 ? [] : elegiveis);
+      expect(dia.porSessao?.get("pm"), dia.data).toEqual(n === 17 ? [] : elegiveis);
+    }
+  });
+  it("não reaproveita o dia anterior se uma segunda lactação sobreposta começa", async () => {
+    const { tx, db } = banco("LEITE");
+    db.lactacaoAnimal.findMany.mockImplementation(vi.fn().mockResolvedValue([
+      { id: "l", animalId: "vaca", inicio: d("2026-01-01"), encerradaEm: null },
+      { id: "conflito", animalId: "vaca", inicio: d("2026-10-12"), encerradaEm: null },
+    ]));
+    const dias = await consultarPopulacaoPeriodoLeiteTx(tx, 1, "2026-10-10", "2026-10-13");
+    expect(dias.map(dia => dia.potenciais)).toEqual([[], [], ["vaca"], ["vaca"]]);
+  });
 });

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), criar: vi.fn(), transacao: vi.fn(), transferencia: vi.fn(), estornar: vi.fn(), modos: vi.fn(), configuracoes: vi.fn(), parceiros: vi.fn(), gerenciais: vi.fn(), produtos: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), rascunho: vi.fn(), descartar: vi.fn() }));
+const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), criar: vi.fn(), transacao: vi.fn(), transferencia: vi.fn(), estornar: vi.fn(), modos: vi.fn(), sitios: vi.fn(), configuracoes: vi.fn(), parceiros: vi.fn(), gerenciais: vi.fn(), produtos: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), rascunho: vi.fn(), descartar: vi.fn() }));
+vi.mock("../db.js", () => ({ prisma: { propriedade: { findMany: mocks.sitios } } }));
 vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, obterOperacao: mocks.obter, listarOperacoes: mocks.listar, criarOperacao: mocks.criar, criarTransacaoAvulsa: mocks.transacao, transferir: mocks.transferencia, estornarTransacao: mocks.estornar }));
 vi.mock("../services/financeiro/configuracao-gastos.js", async (importOriginal) => ({
   ...await importOriginal<typeof import("../services/financeiro/configuracao-gastos.js")>(), listarModosFinanceiros: mocks.modos,
@@ -15,21 +16,43 @@ import { SaldoNegativoError } from "../services/financeiro/saldo-negativo.js";
 import { financeiroRouter } from "./financeiro.js";
 import { uid } from "../lib/uid.fixture.js";
 const op = { id: uid(1), tipo: "COMPRA_ESTOQUE", valorTotal: "987.65", itens: [{ quantidade: "2", valorUnitario: "987.65", valorTotal: "987.65" }], movimentosEstoque: [{ origem: "COMPRA", quantidade: "2", custoUnitario: "987.65", valorTotal: "987.65" }], compromissos: [], transacoes: [] };
-function app(flags: string[] = [], dono = false, areas = ["financeiro"]) { return new Hono().use("*", async (c, next) => { c.set("usuario" as never, { id: 7, dono, areas, flags, abas: ["relatorio"], status: "ATIVO" } as never); await next(); }).route("/", financeiroRouter); }
+function app(flags: string[] = [], dono = false, areas = ["financeiro"], abas = ["relatorio"]) { return new Hono().use("*", async (c, next) => { c.set("usuario" as never, { id: 7, dono, areas, flags, abas, status: "ATIVO" } as never); await next(); }).route("/", financeiroRouter); }
 beforeEach(() => { vi.clearAllMocks(); mocks.obter.mockResolvedValue(op); mocks.listar.mockResolvedValue([op]); mocks.leitura.mockResolvedValue(3); mocks.modos.mockResolvedValue({ 3: "CONTAS" }); mocks.escrita.mockResolvedValue(3); mocks.configuracoes.mockResolvedValue([{ id: "conta", saldoAbertura: "987.65", saldoAtual: "987.65", temMovimentos: true }]); mocks.parceiros.mockResolvedValue([]); mocks.gerenciais.mockResolvedValue({}); mocks.produtos.mockResolvedValue([]); mocks.criar.mockResolvedValue(op); });
 describe("perfis e escopo dos DTOs financeiros", () => {
   it("retorna cobertura vazia e nenhum rascunho antes do primeiro sítio", async () => {
     mocks.leitura.mockResolvedValueOnce(null);
-    mocks.modos.mockResolvedValueOnce({});
+    mocks.sitios.mockResolvedValueOnce([]);
     const api = app(["verValores"]);
     const cobertura = await api.request("/financeiro/configuracao-gastos/cobertura");
     expect(cobertura.status).toBe(200);
-    expect(await cobertura.json()).toEqual({ modosPorPropriedade: {} });
+    expect(await cobertura.json()).toEqual({ modosPorPropriedade: {}, modosHistoricos: {} });
     const r = await api.request("/financeiro/operacoes/rascunho");
     expect(r.status).toBe(200);
     expect(await r.json()).toBeNull();
     expect(mocks.rascunho).not.toHaveBeenCalled();
     expect(mocks.escrita).not.toHaveBeenCalled();
+  });
+  it("separa a cobertura do histórico da operacional em uma única leitura", async () => {
+    mocks.sitios.mockResolvedValueOnce([
+      { id: 1, ativo: false, modoFinanceiro: "CONTAS" }, { id: 3, ativo: true, modoFinanceiro: "GASTOS" },
+    ]);
+    const resposta = await app(["verValores"]).request("/financeiro/configuracao-gastos/cobertura");
+    expect(await resposta.json()).toEqual({ modosPorPropriedade: { 3: "GASTOS" }, modosHistoricos: { 1: "CONTAS" } });
+    expect(mocks.sitios).toHaveBeenCalledTimes(1);
+    expect(mocks.sitios).toHaveBeenCalledWith({
+      where: { OR: [{ ativo: true }, { relatoriosFinanceiros: { some: {} } }] },
+      select: { id: true, ativo: true, modoFinanceiro: true },
+    });
+    expect(mocks.modos).not.toHaveBeenCalled();
+  });
+  it.each([
+    { flags: [], areas: ["financeiro"], abas: ["relatorio"] },
+    { flags: ["verValores"], areas: ["financeiro"], abas: [] },
+    { flags: ["verValores"], areas: ["pecuaria"], abas: ["relatorio"] },
+  ])("preserva apenas sítios ativos sem permissão para o histórico ($flags, $areas, $abas)", async ({ flags, areas, abas }) => {
+    const resposta = await app(flags, false, areas, abas).request("/financeiro/configuracao-gastos/cobertura");
+    expect(await resposta.json()).toEqual({ modosPorPropriedade: { 3: "CONTAS" } });
+    expect(mocks.sitios).not.toHaveBeenCalled();
   });
   it("consulta o rascunho no sítio resolvido para o próprio usuário", async () => {
     mocks.rascunho.mockResolvedValueOnce(null);

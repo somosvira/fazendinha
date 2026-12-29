@@ -1,5 +1,6 @@
 import { agruparPorAnimal } from '../agrupar-por-animal.js';
 import { custosPorAnimal, destinosIndividuaisTx, somarDestinosIndividuaisTx } from './destinos-individuais.js';
+import { TIPO_EXAME_ESCORE_CORPORAL } from '../reproducao/escore-corporal.calc.js';
 import { nomeExameApresentacao } from '../sanidade/nome-exame.js';
 import { acompanharColostragemTx } from './acompanhamento.js';
 import { listarPartidas } from '../../estoque/partidas.js';
@@ -33,44 +34,64 @@ export async function consultarContexto(propriedadeId:number,q:ConsultaBezerreir
  return{lotes,animais,partos:partos.map(p=>({id:p.id,data:textoDia(p.data),matrizId:p.animalId,matriz:p.animal,crias:p.CriaParto.map(c=>({id:c.id,animalId:c.animalId,animal:c.Animal}))})),tanques,posicoes:posicoes?.ordenhas.map(p=>({id:p.posicaoId,nome:p.nome}))??[],producoes:producoes.map(p=>({id:p.id,entradaId:p.entradasEstoque[0]?.id??null,partoId:p.lotesColostro[0]?.partoId??null,versao:p.versao,litros:p.litros.toFixed(3),data:textoDia(p.sessao.dia.dataOperacional),origemFisica:{tanqueId:p.tanqueId,recipiente:p.recipiente}})),produtos,formatosExame:formatosExame.map(f=>({...f,formatoExameHash:hashFormatoExame(f)})),limitePorLista:100,buscaAnimais:busca??null};
  });}
 function escopoParticipacao(propriedadeId:number|{in:number[]},q:ConsultaBezerreiro):Prisma.ParticipacaoBezerreiroWhereInput{return{perfil:{propriedadeId,...(q.perfilId?{id:q.perfilId}:{})},...(q.animalId?{animalId:q.animalId}:{}),...(q.ate?{desde:{lte:dia(q.ate)}}:{}),...(q.de?{OR:[{ate:null},{ate:{gt:dia(q.de)}}]}:{})};}
-/** `propriedadeId` com `{ in }` = Consolidado: fatos sanitários dos bezerros de todos os sítios informados. */
-export async function consultarSanidade(propriedadeId:number|{in:number[]},q:ConsultaBezerreiro){return prisma.$transaction(async tx=>{
-  const ps = await tx.participacaoBezerreiro.findMany({
-    where: escopoParticipacao(propriedadeId, q),
-    select: {
-      animalId: true, desde: true, ate: true, animal: { select: { brinco: true, nome: true } },
-      perfil: { select: { propriedade: { select: { id: true, nome: true } } } },
-    },
-  });
-  const porAnimal = agruparPorAnimal(ps);
-  if (!ps.length) return { itens: [], total: 0, pagina: q.pagina, porPagina: q.porPagina };
-  const escopo = { propriedadeId, animalId: { in: [...porAnimal.keys()] } };
-  const datas = { ...(q.de ? { gte: dia(q.de) } : {}), ...(q.ate ? { lte: dia(q.ate) } : {}) };
-  const campos = { id: true, propriedadeId: true, animalId: true, status: true } as const;
-  const [exames, aplicacoes, ocorrencias] = await Promise.all([
-    tx.exameAnimal.findMany({ where: { ...escopo, data: datas }, select: {
-      ...campos, data: true, tipoExameId: true, tipoExame: { select: { nome: true } },
-    } }),
-    tx.aplicacaoProduto.findMany({ where: { ...escopo, data: datas }, select: {
-      ...campos, data: true, produto: { select: { nome: true } },
-    } }),
-    tx.ocorrenciaSanitaria.findMany({ where: { ...escopo, inicio: datas }, select: { ...campos, inicio: true } }),
-  ]);
-  const termo = q.busca?.trim().toLocaleLowerCase('pt-BR');
-  const linhas = [
-    ...exames.map(({ tipoExameId, tipoExame, ...e }) => ({ ...e, tipo: 'EXAME', descricao: nomeExameApresentacao(tipoExameId, tipoExame.nome) })),
-    ...aplicacoes.map(({ produto, ...a }) => ({ ...a, tipo: 'APLICACAO', descricao: produto?.nome ?? 'Aplicação sanitária' })),
-    ...ocorrencias.map(({ inicio, ...o }) => ({ ...o, data: inicio, tipo: 'OCORRENCIA', descricao: 'Ocorrência sanitária' })),
-  ].flatMap(f => {
-    // Um fato do sítio anterior não pertence à permanência no sítio de destino.
-    const p = porAnimal.get(f.animalId)?.find(p => p.perfil.propriedade.id === f.propriedadeId &&
-      p.desde <= f.data && (!p.ate || p.ate > f.data));
-    if (!p || (termo && ![p.animal.brinco, p.animal.nome, f.descricao].some(t => t?.toLocaleLowerCase('pt-BR').includes(termo)))) return [];
-    return [{ ...f, ...p.animal, sitio: p.perfil.propriedade.nome }];
-  }).sort((a,b) => b.data.getTime() - a.data.getTime() || a.id.localeCompare(b.id));
-  const itens = linhas.slice((q.pagina - 1) * q.porPagina, q.pagina * q.porPagina).map(f => ({ ...f, data: textoDia(f.data) }));
-  return { itens, total: linhas.length, pagina: q.pagina, porPagina: q.porPagina };
-});}
+type FatoBezerreiro = {
+  id: string; animalId: string; propriedadeId: number; data: string; status: string;
+  tipo: 'EXAME' | 'APLICACAO' | 'OCORRENCIA'; descricao: string;
+  brinco: string; nome: string | null; sitio: string;
+};
+
+/** Uma só leitura para total e página, inclusive se o deslocamento superar o total.
+ * O EXISTS considera o sítio do fato e a permanência [desde, ate), sem duplicar fatos. */
+export async function consultarSanidade(propriedadeId: number | { in: number[] }, q: ConsultaBezerreiro,
+  db: Pick<Prisma.TransactionClient, '$queryRaw'> = prisma) {
+  const sitios = typeof propriedadeId === 'number' ? [propriedadeId] : propriedadeId.in;
+  const { pagina, porPagina } = q;
+  if (!sitios.length) return { itens: [], total: 0, pagina, porPagina };
+  const termo = q.busca?.trim();
+  const nomeEcc = nomeExameApresentacao(TIPO_EXAME_ESCORE_CORPORAL, '');
+  const [resultado] = await db.$queryRaw<{ itens: FatoBezerreiro[]; total: number }[]>(Prisma.sql`
+    WITH fatos AS (
+      SELECT e.id, e."animalId", e."propriedadeId", e.data, e.status, 'EXAME' AS tipo,
+        CASE WHEN t.id = ${TIPO_EXAME_ESCORE_CORPORAL} THEN ${nomeEcc} ELSE t.nome END AS descricao
+      FROM pecuaria."ExameAnimal" e
+      JOIN pecuaria."TipoExame" t ON t.id = e."tipoExameId"
+      UNION ALL
+      SELECT a.id, a."animalId", a."propriedadeId", a.data, a.status, 'APLICACAO',
+        coalesce(prod.nome, 'Aplicação sanitária')
+      FROM pecuaria."AplicacaoProduto" a
+      LEFT JOIN public."Produto" prod ON prod.id = a."produtoId"
+      UNION ALL
+      SELECT o.id, o."animalId", o."propriedadeId", o.inicio, o.status, 'OCORRENCIA', 'Ocorrência sanitária'
+      FROM pecuaria."OcorrenciaSanitaria" o
+    ), filtrados AS (
+      SELECT f.*, animal.brinco, animal.nome, sitio.nome AS sitio
+      FROM fatos f
+      JOIN pecuaria."Animal" animal ON animal.id = f."animalId"
+      JOIN public."Propriedade" sitio ON sitio.id = f."propriedadeId"
+      WHERE f."propriedadeId" IN (${Prisma.join(sitios)})
+        ${q.animalId ? Prisma.sql`AND f."animalId" = ${q.animalId}` : Prisma.empty}
+        ${q.de ? Prisma.sql`AND f.data >= ${q.de}::date` : Prisma.empty}
+        ${q.ate ? Prisma.sql`AND f.data <= ${q.ate}::date` : Prisma.empty}
+        AND EXISTS (
+          SELECT 1 FROM pecuaria."ParticipacaoBezerreiro" p
+          JOIN pecuaria."PerfilBezerreiro" perfil ON perfil.id = p."perfilId"
+          WHERE p."animalId" = f."animalId" AND perfil."propriedadeId" = f."propriedadeId"
+            AND p.desde <= f.data AND (p.ate IS NULL OR f.data < p.ate)
+            ${q.perfilId ? Prisma.sql`AND p."perfilId" = ${q.perfilId}` : Prisma.empty}
+        )
+        ${termo ? Prisma.sql`AND (
+          strpos(lower(animal.brinco), lower(${termo})) > 0 OR
+          strpos(lower(animal.nome), lower(${termo})) > 0 OR
+          strpos(lower(f.descricao), lower(${termo})) > 0
+        )` : Prisma.empty}
+    ), pagina AS (
+      SELECT * FROM filtrados ORDER BY data DESC, id, tipo
+      LIMIT ${porPagina} OFFSET ${(pagina - 1) * porPagina}
+    )
+    SELECT count(*)::int AS total, (SELECT coalesce(json_agg(pagina), '[]') FROM pagina) AS itens FROM filtrados
+  `);
+  return { ...resultado, pagina, porPagina };
+}
 export async function consultarAcompanhamento(animalId:string,propriedadeId:number){return prisma.$transaction(async tx=>{
  const ps=await tx.participacaoBezerreiro.findMany({where:{animalId,perfil:{propriedadeId}},include:{perfil:{include:{lote:true}},fases:{orderBy:{desde:'desc'},include:{faseVersao:{include:{coleira:true}}}}},orderBy:{desde:'desc'}});
  const acompanhamento=await tx.acompanhamentoColostragem.findFirst({where:{animalId,propriedadeId},include:{exames:{include:{exame:{select:{id:true,data:true,status:true,resultadoTexto:true,resultadoNumero:true,resultadoOpcao:true,resultados:true,formatoSnapshot:true,tipoExame:{select:{id:true,nome:true,unidade:true}}}}}},fornecimentos:{include:{fornecimento:{select:{id:true,data:true,quantidadeLitros:true,qualidadeBrix:true,ocorridoEm:true,status:true}}}}}});
@@ -236,8 +257,17 @@ export function somarCustosBezerreiro(partes:CustosBezerreiro[],verValores:boole
   lacunas:[...new Set(partes.flatMap(p=>p.lacunas))],porAnimal:partes.flatMap(p=>p.porAnimal)};
 }
 /** Consolidado: cada sítio ativo é apurado com as próprias regras e os resultados são somados. */
-export async function consultarCustosBezerreiroConsolidado(q:ConsultaBezerreiro,verValores:boolean){
- const sitios=await prisma.propriedade.findMany({where:{ativo:true},select:{id:true,nome:true}});
- const partes:CustosBezerreiro[]=[];for(const s of sitios){const r=await consultarCustosBezerreiro(s.id,q,verValores);partes.push({...r,porAnimal:r.porAnimal.map(a=>({...a,propriedadeId:s.id,sitio:s.nome}))});}
- return somarCustosBezerreiro(partes,verValores);
+export async function consultarCustosBezerreiroConsolidado(q: ConsultaBezerreiro, verValores: boolean) {
+  const sitios = await prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true, nome: true } });
+  const partes: CustosBezerreiro[] = [];
+  // Cada apuração ocupa uma conexão durante a transação. Limitar o paralelismo por solicitação.
+  const simultaneos = 2;
+  for (let i = 0; i < sitios.length; i += simultaneos) {
+    const lote = await Promise.all(sitios.slice(i, i + simultaneos).map(async sitio => {
+      const custos = await consultarCustosBezerreiro(sitio.id, q, verValores);
+      return { ...custos, porAnimal: custos.porAnimal.map(a => ({ ...a, propriedadeId: sitio.id, sitio: sitio.nome })) };
+    }));
+    partes.push(...lote);
+  }
+  return somarCustosBezerreiro(partes, verValores);
 }

@@ -12,7 +12,7 @@ import {
 } from "./custos.schemas.js";
 import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
 import { folhaLeiteDTO } from "./producao.js";
-import { pendenciasPopulacaoIndividual, resumirProducao } from "./producao.calc.js";
+import { pendenciasPopulacaoIndividual, posicaoForaDaFolhaLeite, resumirProducao, sessoesPorDiaLeite } from "./producao.calc.js";
 
 /** Consulta gerencial: não grava estoque, preço ou nova despesa. */
 export async function consultarCustosLeiteTx(
@@ -98,14 +98,14 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
   const linhasGerais = filtro.animalId ? [] : (await linhasProducaoGeralTx(tx, dias, !detalharNatureza)).filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId);
   const geraisPorDia = agruparPor(linhasGerais, l => l.data);
   const diasGerais = new Set(dias.filter(d => d.configuracao?.fonteProducao === "GERAL").map(d => d.dataOperacional.toISOString().slice(0,10)));
-  const turnosGerais = new Map(dias.filter(d => d.configuracao.fonteProducao === "GERAL")
-    .map(d => [d.dataOperacional.getTime(), d.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId)]));
-  const populacaoPeriodo = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId, turnosGerais);
-  const todosAnimais = [
-    ...new Set([...folhas.flatMap((f) => f.animais.map((a) => a.animalId)), ...populacaoPeriodo.flatMap(d => d.elegiveis)]),
-  ];
-  if (filtro.animalId && !todosAnimais.includes(filtro.animalId)) return null;
-  const animalIds = filtro.animalId ? [filtro.animalId] : todosAnimais;
+  const populacaoPeriodo = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId,
+    sessoesPorDiaLeite(dias, filtro.posicaoId), filtro.posicaoId);
+  // Evita materializar um novo vetor com todos os animais de cada dia do período.
+  const todosAnimais = new Set<string>();
+  for (const folha of folhas) for (const a of folha.animais) todosAnimais.add(a.animalId);
+  for (const dia of populacaoPeriodo) for (const id of dia.elegiveis) todosAnimais.add(id);
+  if (filtro.animalId && !todosAnimais.has(filtro.animalId)) return null;
+  const animalIds = filtro.animalId ? [filtro.animalId] : [...todosAnimais];
   if (animalIds.length > 2000)
     throw new RebanhoError(
       "VALIDACAO",
@@ -191,6 +191,7 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       continue;
     }
     const geral = !filtro.animalId && diasGerais.has(data);
+    const semElegiveis = geral ? posicaoForaDaFolhaLeite(folha.sessoes, filtro.posicaoId) : populacao.estado === "SEM_ANIMAIS_ELEGIVEIS";
     const medicoes = geral ? geraisPorDia.get(data) ?? [] : folha.animais
       .filter(a => !filtro.animalId || a.animalId === filtro.animalId)
       .flatMap(a => a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId));
@@ -202,7 +203,7 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
         !geral && (folha.animais.some(a => (!filtro.animalId || a.animalId === filtro.animalId) && a.finalidade.estado !== "COMPROVADA") || populacao.estado === "FINALIDADE_PENDENTE")
           ? "FINALIDADE_PENDENTE"
           : resumo.esperadas === 0
-          ? !geral && populacao.estado === "SEM_ANIMAIS_ELEGIVEIS" ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_PARTICIPANTES"
+          ? semElegiveis ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_PARTICIPANTES"
           : resumo.completa
             ? "COMPLETA"
             : "PARCIAL",
@@ -249,7 +250,7 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       porSessao.set(linha.sessaoId, parcelas);
     }
     const populacaoConferida = dias.every(dia => {
-      if (dia.configuracao.fonteProducao !== "GERAL") return true;
+      if (dia.configuracao.fonteProducao !== "GERAL" || posicaoForaDaFolhaLeite(dia.sessoes, filtro.posicaoId)) return true;
       const populacao = populacoes.get(dia.dataOperacional.toISOString().slice(0, 10));
       if (!populacao || populacao.pendentes.length || populacao.potenciais.length) return false;
       const sessoes = dia.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId);

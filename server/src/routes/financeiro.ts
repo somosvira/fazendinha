@@ -17,7 +17,7 @@ import { analisarCategorias, analiseCategoriasSchema } from "../services/finance
 import { consultarPaginaBalanco, listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco } from "../services/financeiro/lancamentos-realizados.js";
 import { obterDashboard, obterResumoDashboard } from "../services/financeiro/dashboard.js";
 import { grupoCategoriaSchema, patchGrupoCategoriaSchema, categoriaCadastroSchema, centroCustoSchema, configuracaoGastosSchema, contaSchema, estornoSchema, liquidacaoSchema, operacaoSchema, parceiroSchema, patchCategoriaCadastroSchema, patchCentroCustoSchema, patchContaSchema, patchParceiroSchema, rascunhoOperacaoSchema, simulacaoParcelasSchema, tipoDocumentoFinanceiroSchema, transacaoAvulsaSchema, transferenciaSchema } from "../services/financeiro/schemas.js";
-import { alterarConfiguracaoGastos, listarModosFinanceiros, obterConfiguracaoGastos } from "../services/financeiro/configuracao-gastos.js";
+import { alterarConfiguracaoGastos, coberturaComHistorico, listarModosFinanceiros, obterConfiguracaoGastos } from "../services/financeiro/configuracao-gastos.js";
 import { patchProdutoSchema, produtoSchema } from "../services/estoque/produtos.schemas.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 import { EstoqueError } from "../services/estoque/estoque.js";
@@ -159,8 +159,14 @@ export const financeiroRouter = new Hono()
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/configuracao-gastos/cobertura", async (c) => {
-    try { return c.json({ modosPorPropriedade: await listarModosFinanceiros(escopoInformado(c)) }); }
-    catch (e) { return falha(c, e); }
+    try {
+      const usuario = getUsuario(c);
+      const escopo = escopoInformado(c);
+      if (podeVerValores(c) && (usuario?.dono || usuario?.abas.includes("relatorio"))) {
+        return c.json(await coberturaComHistorico(escopo, podeVerSalarios(c)));
+      }
+      return c.json({ modosPorPropriedade: await listarModosFinanceiros(escopo) });
+    } catch (e) { return falha(c, e); }
   })
   .patch("/financeiro/configuracao-gastos", exigePermissao("gerenciarAcessos"), validarCadastro(configuracaoGastosSchema), async (c) => {
     try {

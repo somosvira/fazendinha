@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EVENTO_CONFIGURACAO_GASTOS, obterCoberturaModosFinanceiros, type AvisoConfiguracaoGastos, type CoberturaModosFinanceiros, type ModoFinanceiro } from "./novo-api";
 
 type Estado = {
   usuario: string;
   modos: CoberturaModosFinanceiros["modosPorPropriedade"];
+  modosHistoricos?: Record<number, ModoFinanceiro>;
   revisao: number;
   revisoesPorSitio: Record<number, number>;
   revisoesCatalogos: Record<number, number>;
@@ -16,7 +17,7 @@ type Estado = {
 const inicio = (usuario: string): Estado => ({ usuario, modos: undefined, revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, verificando: true, pendentes: [], errosPorSitio: {} });
 const ERRO = "Não foi possível consultar o modo financeiro do sítio.";
 
-export function useCoberturaFinanceira(usuario: string | null, tentativa: number) {
+export function useCoberturaFinanceira(usuario: string | null, tentativa: number, podeVerHistorico = false) {
   const [estado, setEstado] = useState<Estado | null>(null);
   useEffect(() => {
     if (!usuario) return;
@@ -39,22 +40,28 @@ export function useCoberturaFinanceira(usuario: string | null, tentativa: number
       obterCoberturaModosFinanceiros(pedido.signal).then(dados => {
         if (pedido.signal.aborted) return;
         const modos = dados?.modosPorPropriedade;
-        if (!modos || Object.values(modos).some(modo => modo !== "CONTAS" && modo !== "GASTOS")) throw new Error();
+        const modosHistoricos = podeVerHistorico ? dados?.modosHistoricos : undefined;
+        if (!modos || [...Object.values(modos), ...Object.values(modosHistoricos ?? {})].some(modo => modo !== "CONTAS" && modo !== "GASTOS")
+          || Object.keys(modosHistoricos ?? {}).some(id => modos[Number(id)])) throw new Error();
         setEstado(anterior => {
           const atual = anterior?.usuario === usuario ? anterior : inicio(usuario);
-          const ids = new Set([...Object.keys(atual.modos ?? {}), ...Object.keys(modos)].map(Number));
-          const mudaram = [...ids].filter(id => (atual.modos && atual.modos[id] !== modos[id]) || atual.pendentes.includes(id));
+          const ids = new Set([atual.modos, modos, atual.modosHistoricos, modosHistoricos].flatMap(mapa => Object.keys(mapa ?? {}).map(Number)));
+          const mudaram = [...ids].filter(id => atual.pendentes.includes(id) || (atual.modos &&
+            (atual.modos[id] !== modos[id] || atual.modosHistoricos?.[id] !== modosHistoricos?.[id])));
           const revisao = mudaram.length ? atual.revisao + 1 : atual.revisao;
           const revisoesPorSitio = { ...atual.revisoesPorSitio };
           for (const id of mudaram) revisoesPorSitio[id] = revisao;
-          return { ...atual, usuario, modos, revisao, revisoesPorSitio, verificando: false, erro: undefined, pendentes: [], errosPorSitio: {} };
+          return { ...atual, usuario, modos, modosHistoricos, revisao, revisoesPorSitio, verificando: false, erro: undefined, pendentes: [], errosPorSitio: {} };
         });
       }).catch(() => {
         if (pedido.signal.aborted) return;
         setEstado(anterior => {
           const atual = anterior?.usuario === usuario ? anterior : inicio(usuario);
           if (!aviso || atual.verificando) return { ...atual, verificando: false, erro: ERRO };
-          return { ...atual, errosPorSitio: { ...atual.errosPorSitio, [aviso.propriedadeId]: ERRO } };
+          // Cada pedido substitui o anterior e confere todos os sítios pendentes.
+          const errosPorSitio = { ...atual.errosPorSitio, [aviso.propriedadeId]: ERRO };
+          for (const id of atual.pendentes) errosPorSitio[id] = ERRO;
+          return { ...atual, errosPorSitio };
         });
       }).finally(() => { if (controle === pedido) controle = null; });
     };
@@ -91,7 +98,7 @@ export function useCoberturaFinanceira(usuario: string | null, tentativa: number
       window.removeEventListener("pageshow", restaurou);
       document.removeEventListener("visibilitychange", voltou);
     };
-  }, [usuario, tentativa]);
+  }, [usuario, tentativa, podeVerHistorico]);
 
   if (!usuario) return null;
   return estado?.usuario === usuario ? estado : inicio(usuario);
@@ -129,15 +136,34 @@ export function vinculoBancarioVigente(privacidade: PrivacidadeFinanceira, sitio
   );
 }
 
-export function useVerificadorDownloadFinanceiro() {
+export function conferindoModoRelatorio(privacidade: PrivacidadeFinanceira, sitio: number) {
+  return !!privacidade && !erroPrivacidadeFinanceira(privacidade, sitio) && (privacidade.verificando || privacidade.pendentes.includes(sitio));
+}
+
+export function modoFinanceiroRelatorio(privacidade: PrivacidadeFinanceira, sitio: number) {
+  if (!privacidade || erroPrivacidadeFinanceira(privacidade, sitio) || conferindoModoRelatorio(privacidade, sitio)) return undefined;
+  return privacidade.modos?.[sitio] ?? privacidade.modosHistoricos?.[sitio];
+}
+
+export function useVerificadorDownloadFinanceiro(podeExportar = true) {
   const estado = usePrivacidadeFinanceira();
   const atual = useRef(estado);
-  atual.current = estado;
+  const autorizacao = useRef<symbol | null>(null);
+  useLayoutEffect(() => { atual.current = estado; }, [estado]);
+  // Revogar a exportação ou sair da tela invalida inclusive um PDF já em trânsito.
+  useLayoutEffect(() => {
+    autorizacao.current = podeExportar ? Symbol() : null;
+    return () => { autorizacao.current = null; };
+  }, [podeExportar, estado?.usuario]);
   return (sitio: number) => {
     const anterior = atual.current;
-    const modo = modoFinanceiroVigente(anterior, sitio);
+    const permissao = autorizacao.current;
+    const modo = modoFinanceiroRelatorio(anterior, sitio);
     const revisao = revisaoFinanceira(anterior, sitio);
-    return () => !anterior || (modo != null && modo === modoFinanceiroVigente(atual.current, sitio)
-      && revisao === revisaoFinanceira(atual.current, sitio) && anterior.usuario === atual.current?.usuario);
+    return () => {
+      if (!permissao || permissao !== autorizacao.current) return false;
+      if (!anterior) return true;
+      return modo != null && modo === modoFinanceiroRelatorio(atual.current, sitio) && revisao === revisaoFinanceira(atual.current, sitio);
+    };
   };
 }

@@ -94,6 +94,8 @@ Em **Pecuária → Bezerreiro → Animais**, confira quem está presente e consu
 
 Confira a fase de aleitamento antes de registrar uma oferta em **Alimentação**. Um animal recém-chegado pode aparecer sem programação. Em **Colostragem**, diferencie a retirada de colostro da matriz, a destinação ao banco e o fornecimento efetivo à cria. Registre o Brix do alimento na avaliação correspondente. Um exame de sangue da cria tem material, método e unidade próprios.
 
+Em **Bezerreiro → Sanidade**, selecione um sítio e clique em **Registrar ação sanitária**. Escolha a ação, procure o brinco ou o nome, marque o animal e clique em **Continuar**. A busca abrange todos os animais presentes no bezerreiro desse sítio. Os filtros de data da lista de ações se aplicam ao histórico.
+
 Para consultar ou registrar desmama e castração, abra a ficha do animal e procure **Desmama e castração**. As ações de registro dependem da sua permissão.
 
 ### Identificar partos no cadastro da matriz

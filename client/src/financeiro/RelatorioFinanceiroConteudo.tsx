@@ -59,7 +59,7 @@ export default function RelatorioFinanceiroConteudo({ dados, carregando, modoGas
   podeExportar: boolean;
   onVoltar: () => void;
 }) {
-  const verificarDownload = useVerificadorDownloadFinanceiro();
+  const verificarDownload = useVerificadorDownloadFinanceiro(podeExportar);
   const [erro, setErro] = useState<string | null>(null);
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState(15);

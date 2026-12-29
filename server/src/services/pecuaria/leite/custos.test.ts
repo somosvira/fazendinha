@@ -5,11 +5,13 @@ import { carregarFontesCustoTx } from "../custos/custos.js";
 import { consultarCustosLeiteTx, consultarCustosLeiteConsolidadoTx } from "./custos.js";
 import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
 import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
+import { csvSnapshotLeite } from "./relatoriosleite.calc.js";
 import { consultaCustosLeiteSchema } from "./custos.schemas.js";
 
 vi.mock("../../../db.js", () => ({
   prisma: {
     diaProducaoLeite: { findMany: vi.fn() },
+    configuracaoOrdenha: { findMany: vi.fn() },
     medicaoLeite: { count: vi.fn() },
     animal: { findMany: vi.fn(async () => []) }, lactacaoAnimal: { findMany: vi.fn(async () => []) },
     baixaAnimal: { findMany: vi.fn(async () => []) },
@@ -166,6 +168,37 @@ describe("consulta do custo por litro", () => {
     expect(r.animais[0].custoPorLitro).toBeNull();
     expect(r.consolidado.motivos).toContain("DIAS_SEM_FOLHA");
   });
+  it.each([
+    ["06:00", false], ["14:00", true], ["17:00", true], [null, false],
+  ] as const)("confere a cobertura e o custo no dia sem folha da secagem às 14h com turno %s", async (horario, completa) => {
+    const fim = "2026-10-02", desde = new Date("2020-01-01");
+    const real = await vi.importActual<typeof import("./populacao-periodo.js")>("./populacao-periodo.js");
+    vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockImplementationOnce(real.consultarPopulacaoPeriodoLeiteTx);
+    vi.mocked(prisma.animal.findMany).mockResolvedValueOnce([{
+      id: animalId, sexo: "F", dataNascimento: desde, dataEntrada: desde, baixas: [],
+      destinos: [{ id: "finalidade", aptidao: "LEITE", desde, ate: null }],
+      localizacoes: [{ id: "local", propriedadeId: 3, desde, ate: null }],
+    }] as never);
+    vi.mocked(prisma.lactacaoAnimal.findMany).mockResolvedValueOnce([{
+      id: "lactacao", animalId, inicio: desde, encerradaEm: new Date(fim), encerramentoHorario: "14:00",
+    }] as never);
+    vi.mocked(prisma.configuracaoOrdenha.findMany).mockResolvedValueOnce([{
+      vigenteDesde: desde, ordenhas: [{ posicaoId: "manha", horario }],
+    }] as never);
+    const r = await consultarCustosLeiteTx(prisma, 3, { ...periodo, fim }, true);
+    expect(r.ritmo[1]).toMatchObject({ estado: completa ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_FOLHA", litros: null });
+    expect(r.coberturaPeriodo).toMatchObject({ completa, diasSemFolha: completa ? [] : [fim] });
+    expect(r.consolidado.producao.litros).toBe(600);
+    expect(r.consolidado.custoPorLitro).toBe(completa ? "1.50" : null);
+    expect(r.animais[0].custoPorLitro).toBe(completa ? "1.50" : null);
+    if (!completa) expect(r.consolidado.motivos).toContain("DIAS_SEM_FOLHA");
+    const csv = csvSnapshotLeite({
+      cobertura: { producao: r.coberturaPeriodo }, dados: { producao: { ritmo: r.ritmo } }, valores: { custos: r },
+    });
+    expect(csv).toContain(completa ? '"Dias sem folha";""' : '"Dias sem folha";"2026-10-02"');
+    expect(csv).toContain(completa ? '"1.50";"APURADO"' : '"";"NAO_APURADO"');
+    expect(csv).toContain(completa ? '"2026-10-02";"";"SEM_ANIMAIS_ELEGIVEIS"' : '"2026-10-02";"";"SEM_FOLHA"');
+  });
   it("mascara todos os componentes e o indicador sem visibilidade financeira", async () => {
     const r = await consultarCustosLeiteTx(prisma, 3, periodo, false);
     expect(r.consolidado.situacao).toBe("OCULTO");
@@ -235,6 +268,38 @@ function prepararTanque(pendencia?: "pendentes" | "potenciais", outraParcela?: {
     ...tanque, ...outraParcela, medicaoGeralId: "medicao-separada", natureza: "NAO_COMERCIAL", tanqueId: null, recipiente: "Balde separado",
   }] : [tanque]);
 }
+
+it.each([false, true])("custo geral com a posição filtrada ainda configurada na segunda folha: %s", async (mantida) => {
+  prepararCustoNatureza();
+  const fim = "2026-10-02", posicaoId = "00000000-0000-4000-8000-000000000011";
+  const segunda = mantida ? posicaoId : "00000000-0000-4000-8000-000000000012";
+  const folhas = [periodo.inicio, fim].map((data, i) => {
+    const f = dia(data);
+    const ordenha = { ...f.configuracao.ordenhas[0], posicaoId: i ? segunda : posicaoId };
+    return { ...f, id: data, participantes: [], configuracao: { ...f.configuracao, fonteProducao: "GERAL", ordenhas: [ordenha] },
+      sessoes: [{ ...f.sessoes[0], ...ordenha, id: data }] };
+  });
+  vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValueOnce(folhas as never);
+  vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([
+    { data: periodo.inicio, estado: "ELEGIVEIS", elegiveis: [animalId], pendentes: [], potenciais: [] },
+    { data: fim, estado: mantida ? "ELEGIVEIS" : "SEM_ANIMAIS_ELEGIVEIS", elegiveis: mantida ? [animalId] : [], pendentes: [], potenciais: [] },
+  ]);
+  const tanque: Awaited<ReturnType<typeof linhasProducaoGeralTx>>[number] = {
+    animaisOrigem: [animalId], fonte: "GERAL", tanqueId: "tanque", medicaoGeralId: "medicao", recipiente: null,
+    sessaoId: periodo.inicio, data: periodo.inicio, animalId: null, brinco: "Tanque", nome: "Tanque",
+    finalidade: null, posicaoId, ordenha: "Manhã", natureza: "COMERCIAL", estado: "MEDIDO", litros: 20, confirmada: false,
+  };
+  vi.mocked(linhasProducaoGeralTx).mockResolvedValueOnce([tanque, {
+    ...tanque, data: fim, sessaoId: fim, posicaoId: segunda, medicaoGeralId: null, animaisOrigem: [], estado: "PENDENTE", litros: null,
+  }]);
+  const r = await consultarCustosLeiteTx(prisma, 3, { ...periodo, fim, posicaoId }, true);
+  expect(r.ritmo[1]).toMatchObject({ estado: mantida ? "PARCIAL" : "SEM_ANIMAIS_ELEGIVEIS", litros: null, pendentes: mantida ? 1 : 0 });
+  expect(r.coberturaPeriodo.completa).toBe(!mantida);
+  expect(r.consolidado.producao.litros).toBe(20);
+  expect(r.consolidado.custoPorLitro).toBeNull();
+  expect(r.consolidado.motivos).toContain("ORDENHA_SEM_RATEIO");
+  if (!mantida) expect(r.consolidado.motivos).not.toContain("POPULACAO_GERAL_NAO_CONCILIADA");
+});
 
 it("em produção geral, usa só os litros do tanque conciliado e mantém o controle individual sem custo por litro", async () => {
   prepararTanque();

@@ -1,4 +1,4 @@
-import { useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
+import { conferindoModoRelatorio, usePrivacidadeFinanceira, useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -161,7 +161,8 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     setAviso(avisoDownload ?? `“${relatorio.nome}” foi gerado e o download do PDF começou.`);
     voltar();
   };
-  const verificarDownload = useVerificadorDownloadFinanceiro();
+  const privacidade = usePrivacidadeFinanceira();
+  const verificarDownload = useVerificadorDownloadFinanceiro(podeExportar);
   const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)).catch((falha) => setErro(mensagem(falha)));
   const abrir = (relatorio: RelatorioFinanceiro) => navegarPara(`/financeiro/relatorios/${relatorio.id}`);
 
@@ -182,7 +183,15 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     ...(variasPropriedades ? [{ chave: "propriedade", titulo: "Sítio", larguraMinima: 150, celula: (r: RelatorioFinanceiro) => r.propriedade }] : []),
     { chave: "gerado", titulo: "Gerado em", larguraMinima: 140, celula: (r) => <span className="whitespace-nowrap">{dataHora(r.geradoEm)}</span> },
     { chave: "autor", titulo: "Autor", larguraMinima: 140, celula: (r) => r.autor },
-    { chave: "acoes", titulo: "", alinhamento: "direita", larguraMinima: podeExportar ? 170 : 60, acoes: true, celula: (r) => <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>{podeExportar && r.status === "CONCLUIDO" && <Button secondary onClick={() => void baixar(r)}><Download size={16} strokeWidth={1.8} aria-hidden="true" /><span className="max-sm:sr-only">Baixar PDF</span></Button>}<ChevronRight size={16} className="hidden text-ink-3 md:inline" aria-hidden="true" /></div> },
+    { chave: "acoes", titulo: "", alinhamento: "direita", larguraMinima: podeExportar ? 170 : 60, acoes: true, celula: (r) => {
+      const verificando = conferindoModoRelatorio(privacidade, r.propriedadeId);
+      return <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+        {podeExportar && r.status === "CONCLUIDO" && <Button secondary carregando={verificando} onClick={() => void baixar(r)}>
+          {!verificando && <Download size={16} strokeWidth={1.8} aria-hidden="true" />}<span className="max-sm:sr-only">Baixar PDF</span>
+        </Button>}
+        <ChevronRight size={16} className="hidden text-ink-3 md:inline" aria-hidden="true" />
+      </div>;
+    } },
   ];
   // No app do celular os relatórios são só para consultar e baixar.
   const acoes = podePreparar && rascunho !== undefined ? <div className="flex flex-wrap gap-2">

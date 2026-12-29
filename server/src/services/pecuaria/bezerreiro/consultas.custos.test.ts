@@ -2,8 +2,8 @@ import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FonteCusto } from '../custos/custos.calc.js';
 
-const f = vi.hoisted(() => ({ tx: {} as Record<string, unknown>, fontes: vi.fn(), colostros: vi.fn(), valores: vi.fn() }));
-vi.mock('../../../db.js', () => ({ prisma: { $transaction: (executar: (tx: unknown) => unknown) => executar(f.tx) } }));
+const f = vi.hoisted(() => ({ tx: {} as Record<string, unknown>, sitios: vi.fn(), fontes: vi.fn(), colostros: vi.fn(), valores: vi.fn() }));
+vi.mock('../../../db.js', () => ({ prisma: { propriedade: { findMany: f.sitios }, $transaction: (executar: (tx: unknown) => unknown) => executar(f.tx) } }));
 vi.mock('../../../env.js', async (original) => ({
   env: { ...(await original<typeof import('../../../env.js')>()).env, NUTRICAO_MENSAL_ENABLED: true },
 }));
@@ -12,7 +12,7 @@ vi.mock('../custos/custos.js', () => ({ carregarFontesCustoTx: f.fontes }));
 vi.mock('./colostro.js', () => ({ custosFornecimentosColostroTx: f.colostros, brixOrigem: vi.fn() }));
 vi.mock('../../estoque/leite.js', () => ({ valoresMovimentosLeiteTx: f.valores }));
 
-import { consultarCustosBezerreiro, consultarSanidade } from './consultas.js';
+import { consultarCustosBezerreiro, consultarCustosBezerreiroConsolidado, consultarSanidade } from './consultas.js';
 import { consultaSchema } from './schemas.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -276,18 +276,28 @@ it('pula as fontes e as ofertas quando a consulta não encontra permanências', 
   expect(f.fontes).not.toHaveBeenCalled();
 });
 
-it('no consolidado, usa a permanência e o sítio do fato sanitário na data da transferência', async () => {
-  const visita = (sitio: number, desde: Date, ate: Date | null) => ({
-    ...participacao(), desde, ate, perfil: { propriedade: { id: sitio, nome: 'Sítio ' + sitio } },
+it('limita a duas apurações simultâneas e mantém o sítio, a ordem e o sigilo de cada animal', async () => {
+  const sitios = [7, 8, 9, 10, 11].map(id => ({ id, nome: 'Sítio ' + id }));
+  f.sitios.mockResolvedValue(sitios);
+  let simultaneas = 0, pico = 0;
+  tx.participacaoBezerreiro.findMany.mockImplementation(async ({ where }) => {
+    pico = Math.max(pico, ++simultaneas);
+    await Promise.resolve();
+    simultaneas--;
+    return [participacao(id(where.perfil.propriedadeId))];
   });
-  tx.participacaoBezerreiro.findMany.mockResolvedValue([visita(7, new Date('2026-10-01'), data), visita(8, data, null)]);
-  const vazio = { findMany: vi.fn().mockResolvedValue([]) };
-  Object.assign(tx, { exameAnimal: vazio, aplicacaoProduto: vazio, ocorrenciaSanitaria: {
-    findMany: vi.fn().mockResolvedValue([7, 8].map(propriedadeId => ({ id: id(propriedadeId), animalId: id(1), inicio: data, propriedadeId, status: 'VALIDO' }))),
-  } });
-  const r = await consultarSanidade({ in: [7, 8] }, filtro);
-  expect(r.total).toBe(1);
-  expect(r.itens[0]).toMatchObject({ id: id(8), propriedadeId: 8, sitio: 'Sítio 8' });
+  const r = await consultarCustosBezerreiroConsolidado(filtro, false);
+  expect(f.sitios).toHaveBeenCalledWith({ where: { ativo: true }, select: { id: true, nome: true } });
+  expect(pico).toBe(2);
+  expect(r.totalConhecido).toBeNull();
+  expect(r.porAnimal).toMatchObject(sitios.map(s => ({
+    sitio: s.nome, propriedadeId: s.id, animalId: id(s.id), custoAlimentarAtribuido: null, custoSanitario: null,
+  })));
+});
+
+it('não consulta fatos sanitários quando o consolidado não tem sítios ativos', async () => {
+  const r = await consultarSanidade({ in: [] }, filtro);
+  expect(r).toEqual({ itens: [], total: 0, pagina: 1, porPagina: 20 });
 });
 
 it('distingue um componente documentado a zero de uma categoria sem registro', async () => {

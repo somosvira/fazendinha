@@ -34,8 +34,10 @@ import { EsqueletoLinhas } from "../../../components/Esqueleto";
 
 export type TarefaAplicacao = { id: string; produtoId: string; tipoAplicacaoId: string; dose: string; unidade: string; previstaPara?: string; via?: string; protocoloNome?: string; protocoloVersao?: number; animalId?: string };
 type RevisaoAplicacoes = { chave: string; entradas: AplicacaoInput[]; itens: ItemRevisaoManejo[] };
-export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, identificacaoPreparo, preparoGuardado, animalId, propriedadeId, onSalvo, onFechar, tarefa, tarefas, animais, onRegistrar, dataInicial, momentoIatf, conteudoExtra, parametrosIniciais, onConferirConjunto, rotuloSubmeter, aoEditarExecucao, inline = false }: {
+export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, identificacaoPreparo, preparoGuardado, animalId, propriedadeId, propriedadeFixa = false, onSalvo, onFechar, tarefa, tarefas, animais, onRegistrar, dataInicial, momentoIatf, conteudoExtra, parametrosIniciais, onConferirConjunto, rotuloSubmeter, aoEditarExecucao, inline = false }: {
   animalId: string; propriedadeId: number; onSalvo: (id?: string, propriedadeIdFato?: number) => void; onFechar: () => void;
+  /** O Bezerreiro registra apenas no sítio em que o animal foi selecionado. */
+  propriedadeFixa?: boolean;
   /** Coordena registro atômico a partir de uma visita ou tarefa reprodutiva. */
   dataInicial?: string;
   /** Data/hora já escolhida na execução IATF; não solicitar uma segunda hora. */
@@ -59,8 +61,20 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   const impactos = useConferenciaImpactos();
   const anterior = preparoGuardado?.animalId === animalId && preparoGuardado.propriedadeId === propriedadeId && onConferirConjunto ? preparoGuardado : undefined;
   const loteInicial = useRef(anterior?.partidaId);
-  const [ficha, setFicha] = useState<AnimalFicha | null>(null);
-  useEffect(() => { let vivo = true; setFicha(null); if (animais?.length) return; buscarFichaAnimal(animalId, undefined, propriedadeId).then((a) => { if (vivo) { setFicha(a); if (a.baixa && momentoIatf === undefined) setData(a.baixa.data.slice(0, 10)); } }).catch(() => undefined); return () => { vivo = false; }; }, [animalId, animais?.length, propriedadeId]);
+  const [ficha, setFicha] = useState<AnimalFicha | null>();
+  const [tentativaFicha, setTentativaFicha] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    setFicha(undefined);
+    if (animais?.length) return;
+    buscarFichaAnimal(animalId, undefined, propriedadeId).then(a => {
+      if (!vivo) return;
+      setFicha(a);
+      if (a.baixa && momentoIatf === undefined) setData(a.baixa.data.slice(0, 10));
+    }).catch(() => { if (vivo) setFicha(null); });
+    return () => { vivo = false; };
+  }, [animalId, animais?.length, propriedadeId, tentativaFicha]);
+  const aguardarFicha = propriedadeFixa && !ficha;
   const [envioPendente, setEnvioPendente] = useState<string>();
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const [alterouProduto, setAlterouProduto] = useState(false);
@@ -135,7 +149,7 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
   useEffect(() => { setChave(crypto.randomUUID()); setPreviaExecucao(null); }, [tipoId, origem, servicoId, produtoId, catalogoSel?.produtoCatalogoId, categoriaAdocao, compraId, partidaId, data, hora, nome, dose, unidade, responsavel, via, ocorrenciaId, justificativa, estadoLeite, estadoCarne, leite, carne, motivoCarne, partida, validade, cienciaValidadeDesconhecida, cienciaVencida, motivoVencida, quantidades, ajustes, motivoDesvio, desvio]);
   const emCurso = useRef(false);
   const localDoFato = ficha?.historicoLocalizacoes?.find((l) => l.propriedade && l.desde.slice(0, 10) <= data && (l.ate == null || l.ate.slice(0, 10) > data || (ficha.baixa?.data.slice(0, 10) === data && l.ate.slice(0, 10) === data)));
-  const sitioDoFato = animais?.length ? propriedadeId : localDoFato?.propriedade?.id ?? propriedadeId;
+  const sitioDoFato = propriedadeFixa || animais?.length ? propriedadeId : localDoFato?.propriedade?.id ?? propriedadeId;
   const produto = produtos.find((p) => p.id === produtoId);
   const catalogo = origem === "INCLUSO_SERVICO" ? catalogoSel : null;
   const precisaCategoria = !!catalogo && !catalogo.categoriaSugeridaId;
@@ -280,7 +294,7 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     return true;
   }
   function validarDados() {
-    if (erroCadastros) return false;
+    if (erroCadastros || aguardarFicha) return false;
     if (carregando) { setErro("Aguarde a consulta dos cadastros antes de confirmar."); return false; }
     if (contextoColetivo) {
       setErrosApi({});
@@ -310,7 +324,12 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
     if (!data || data > hoje()) erros["san-data"] = "Informe uma data até hoje.";
     if (tarefa && desvio && (motivoDesvio.trim().length < 5 || motivoDesvio.trim().length > 500)) erros["san-desvio"] = "Explique o desvio com 5 a 500 caracteres.";
     if (!hora && momentoIatf === undefined) erros["san-hora"] = "Informe a hora da aplicação.";
-    if (ficha?.historicoLocalizacoes?.length && !localDoFato?.propriedade) erros["san-data"] = "Não há sítio comprovado nessa data. Confira o histórico de localização.";
+    if (!erros["san-data"] && (propriedadeFixa || ficha?.historicoLocalizacoes?.length) && !localDoFato?.propriedade) {
+      erros["san-data"] = "Não há sítio comprovado nessa data. Confira o histórico de localização.";
+    }
+    if (propriedadeFixa && localDoFato?.propriedade && localDoFato.propriedade.id !== propriedadeId) {
+      erros["san-data"] = "O animal estava em outro sítio nessa data. Confira a data da aplicação e o sítio selecionado.";
+    }
     if (ficha?.baixa && data > ficha.baixa.data.slice(0, 10)) erros["san-data"] = "A aplicação histórica não pode ser posterior à baixa do animal.";
     [[estadoLeite, leite], [estadoCarne, carne]].forEach(([estado, prazo], i) => { if (estado === "INFORMADO" && (prazo === "" || !Number.isInteger(Number(prazo)) || Number(prazo) < 0)) erros[`san-prazo-${i}`] = "Informe horas inteiras. Zero é permitido; vazio não é zero."; });
     if (estadoCarne === "NAO_APLICAVEL" && !motivoCarne.trim()) erros["san-motivo-carne"] = "Justifique por que não se aplica ao abate/carne.";
@@ -443,7 +462,7 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
       titulo: "Revisar aplicações", itens: revisao.itens,
       onVoltar: envioPendente ? undefined : () => { setRevisao(undefined); setErro(null); },
     },
-  } : undefined} camada={camada} contexto={identificacaoPreparo} alteracoesExternas={Boolean((identificacaoPreparo || onConferirConjunto) && alterouProduto)} bloqueado={salvando} inline={inline} titulo={identificacaoPreparo ? "Preparar aplicação sanitária" : animais?.length ? "Aplicação sanitária coletiva" : "Registrar aplicação sanitária"} onFechar={onFechar} rodape={fechar => <div className="grid w-full gap-2">{erro && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert size={16} className="shrink-0" aria-hidden />{erro}</p>}<div className="flex justify-end gap-2">{(inline || identificacaoPreparo) && <Button secondary onClick={fechar} disabled={salvando}>{inline ? "Fechar" : "Voltar à etapa"}</Button>}<Button type="submit" form="form-aplicacao-sanitaria" disabled={salvando || carregando || erroCadastros}>{salvando ? "Salvando…" : identificacaoPreparo && animais?.length && !conferindo ? "Revisar preparação" : rotuloSubmeter ?? (tarefa ? previaExecucao ? "Confirmar execução" : "Conferir execução" : animais?.length ? conferindo ? "Confirmar todas as aplicações" : "Conferir por animal" : "Registrar aplicação")}</Button></div></div>}>
+  } : undefined} camada={camada} contexto={identificacaoPreparo} alteracoesExternas={Boolean((identificacaoPreparo || onConferirConjunto) && alterouProduto)} bloqueado={salvando} inline={inline} titulo={identificacaoPreparo ? "Preparar aplicação sanitária" : animais?.length ? "Aplicação sanitária coletiva" : "Registrar aplicação sanitária"} onFechar={onFechar} rodape={fechar => <div className="grid w-full gap-2">{erro && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert size={16} className="shrink-0" aria-hidden />{erro}</p>}<div className="flex justify-end gap-2">{(inline || identificacaoPreparo) && <Button secondary onClick={fechar} disabled={salvando}>{inline ? "Fechar" : "Voltar à etapa"}</Button>}<Button type="submit" form="form-aplicacao-sanitaria" disabled={salvando || carregando || erroCadastros || aguardarFicha}>{salvando ? "Salvando…" : identificacaoPreparo && animais?.length && !conferindo ? "Revisar preparação" : rotuloSubmeter ?? (tarefa ? previaExecucao ? "Confirmar execução" : "Conferir execução" : animais?.length ? conferindo ? "Confirmar todas as aplicações" : "Conferir por animal" : "Registrar aplicação")}</Button></div></div>}>
     <form ref={formulario} noValidate id="form-aplicacao-sanitaria" onSubmit={submeter} onChange={e => {
       if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
       setChave(crypto.randomUUID());
@@ -451,6 +470,10 @@ export function FormAplicacaoServico({ contextoColetivo, onRetirar, camada, iden
       limparErroColetivo();
       aoEditarExecucao?.();
     }} className="grid gap-4">
+      {aguardarFicha && (ficha === undefined ? <p role="status">Conferindo a localização do animal…</p> : <div className="grid gap-2">
+        <p role="alert">Não foi possível consultar a localização do animal.</p>
+        <Button type="button" secondary onClick={() => setTentativaFicha(n => n + 1)}>Tentar novamente</Button>
+      </div>)}
       {erroCadastros && <div className="grid gap-2">
         <p role="alert">Não foi possível conferir os cadastros desta preparação.</p>
         <Button type="button" secondary onClick={() => setConsultaCadastros(v => v + 1)}>Tentar novamente</Button>

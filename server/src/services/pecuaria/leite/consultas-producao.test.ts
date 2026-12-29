@@ -53,6 +53,26 @@ it("aferição geral substitui o total individual do dia sem atribuir litros a a
  expect(r.totais.litros).toBe(1000); expect(r.porAnimal).toEqual([]); expect(r.itens[0].animalId).toBeNull();
 });
 
+it.each([false, true])("cobertura geral com posição da primeira folha ainda configurada no dia seguinte: %s", async (mantida) => {
+  const posicaoId = "00000000-0000-4000-8000-000000000001";
+  const segunda = mantida ? posicaoId : "00000000-0000-4000-8000-000000000002";
+  const folhas = [filtro.inicio, filtro.fim].map((data, i) => ({
+    dataOperacional: new Date(data), configuracao: { fonteProducao: "GERAL" }, animais: [],
+    sessoes: [{ id: String(i), nome: "Ordenha", posicaoId: i ? segunda : posicaoId, horario: "06:00" }],
+  }));
+  m.dias.mockResolvedValue(folhas);
+  m.folha.mockImplementation((f: typeof folhas[number]) => ({ ...f, dataOperacional: f.dataOperacional.toISOString().slice(0, 10) }));
+  const base = { fonte: "GERAL", ordenha: "Ordenha", brinco: "Tanque", natureza: "COMERCIAL", animaisOrigem: ["a"] };
+  m.gerais.mockResolvedValue([
+    { ...base, data: filtro.inicio, posicaoId, estado: "MEDIDO", litros: 20 },
+    { ...base, data: filtro.fim, posicaoId: segunda, estado: "PENDENTE", litros: null },
+  ]);
+  const r = await consultarProducaoLeite(2, { ...filtro, posicaoId });
+  expect(r.ritmo[1]).toMatchObject({ estado: mantida ? "PARCIAL" : "SEM_ANIMAIS_ELEGIVEIS", litros: null, pendentes: mantida ? 1 : 0 });
+  expect(r.coberturaCompleta).toBe(!mantida);
+  expect(r.totais).toMatchObject({ litros: 20, completa: !mantida, esperadas: mantida ? 2 : 1 });
+});
+
 it("dia geral sem tanques não é completo mesmo sem animais elegíveis", async () => {
   m.estadoPopulacao = "SEM_ANIMAIS_ELEGIVEIS";
   m.dias.mockResolvedValue(["geral"]);
@@ -220,4 +240,12 @@ it("não exige folha em dia comprovadamente sem animais elegíveis", async () =>
   expect(geral.grupos[0]).toMatchObject({ completa: true, litros: 12 });
   expect(geral.totais).toMatchObject({ completa: true, litros: 12, esperadas: 1 });
   expect("porSitio" in geral && geral.porSitio[0]).toMatchObject({ completa: true, litros: 12 });
+});
+
+it("rejeita posição de um único sítio no consolidado em vez de inventar um resultado vazio", async () => {
+  const input = { ...filtro, posicaoId: "00000000-0000-4000-8000-000000000001" };
+  await expect(consultarProducaoLeite(null, input)).rejects.toMatchObject({
+    code: "VALIDACAO", message: "Selecione um sítio para filtrar por ordenha",
+  });
+  expect(m.sitios).not.toHaveBeenCalled();
 });

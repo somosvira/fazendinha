@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { dimensionarGraficos } from "../lib/graficos.fixture";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AnaliseCategorias } from "./AnaliseCategorias";
 import { uid } from "../lib/uid.fixture";
 
+beforeEach(dimensionarGraficos);
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   window.HTMLElement.prototype.scrollIntoView = () => {};

@@ -167,6 +167,8 @@ Custo por litro usa custos e litros dos mesmos animais e período. No consolidad
 
 Cobertura incompleta, custo desconhecido, população sem comprovação, dia sem folha ou denominador sem volume positivo mantêm o indicador não apurado. Não dividir todo o custo mensal pelos poucos litros de um controle individual mensal; não extrapolar os dias ausentes.
 
+Se a última vaca secou às 14h e havia uma ordenha às 6h, o dia ainda precisa de folha. Enquanto faltar o registro, os litros já medidos permanecem na consulta e o custo por litro fica sem apuração. Para conferir um dia sem folha, o sistema usa os horários que valiam naquela data. Se não houver horário suficiente para decidir, confira a configuração de ordenha e o histórico da lactação.
+
 Na produção geral, confira se todas as ordenhas e os animais do período estão cobertos. A hora de abertura e a de secagem determinam quais vacas podem ser origem em cada ordenha. O controle individual permanece periódico e o custo por litro é apurado para o sítio. Ao consultar o mês atual, o período padrão termina hoje. Datas escolhidas diretamente são mantidas. Se o filtro por natureza mostrar custo não apurado, falta identificar quanto do custo pertence àquela parcela. O preço comercial de referência usado na Nutrição é consultado separadamente.
 
 ## Conferência física e relatórios

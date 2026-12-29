@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
+import { dimensionarGraficos } from "../lib/graficos.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
+import { PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./privacidadeFinanceira";
 import { RelatorioFinanceiroDetalhe } from "./RelatorioFinanceiroDetalhe";
-import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
+import { EVENTO_CONFIGURACAO_GASTOS, obterCoberturaModosFinanceiros, obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 
-vi.mock("./novo-api", () => ({ obterRelatorioFinanceiro: vi.fn(), salvarPdfRelatorioFinanceiro: vi.fn() }));
+vi.mock("./novo-api", () => ({ EVENTO_CONFIGURACAO_GASTOS: "terrano:configuracao-gastos-atualizada", obterCoberturaModosFinanceiros: vi.fn(), obterRelatorioFinanceiro: vi.fn(), salvarPdfRelatorioFinanceiro: vi.fn() }));
+beforeEach(dimensionarGraficos);
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   window.history.replaceState(null, "", `/financeiro/relatorios/${uid(12)}`);
@@ -359,4 +361,98 @@ it("oculta o saldo de uma resposta antiga quando o sítio já usa Gastos", async
   expect(screen.queryByText("Saldo final das contas")).toBeNull();
   expect(screen.queryByText(/1\.000,00/)).toBeNull();
   expect(screen.getByText("Saídas realizadas")).toBeTruthy();
+});
+
+describe("privacidade do relatório de um sítio inativo", () => {
+  const contas = { modosPorPropriedade: { 2: "GASTOS" }, modosHistoricos: { 1: "CONTAS" } } as const;
+  const gastos = { modosPorPropriedade: { 2: "CONTAS" }, modosHistoricos: { 1: "GASTOS" } } as const;
+  function Tela({ usuario = "usuario", podeExportar = true, acesso = true }) {
+    const privacidade = useCoberturaFinanceira(usuario, 0, acesso);
+    return <PrivacidadeFinanceiraContexto.Provider value={privacidade}>
+      {acesso && <RelatorioFinanceiroDetalhe id={detalhe.id} podeExportar={podeExportar} onVoltar={vi.fn()} />}
+    </PrivacidadeFinanceiraContexto.Provider>;
+  }
+  beforeEach(() => {
+    vi.mocked(obterRelatorioFinanceiro).mockResolvedValue(detalhe);
+    vi.mocked(salvarPdfRelatorioFinanceiro).mockResolvedValue(undefined);
+    vi.mocked(obterCoberturaModosFinanceiros).mockResolvedValue(contas);
+  });
+
+  it("espera a cobertura lenta, abre o histórico e cancela o PDF se perder a permissão", async () => {
+    let responder!: (dados: typeof contas) => void;
+    vi.mocked(obterCoberturaModosFinanceiros).mockImplementationOnce(() => new Promise(resolve => { responder = resolve; }));
+    const tela = render(<Tela />);
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => responder(contas));
+    expect(await screen.findByText("Saldo final das contas")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Baixar PDF/ }));
+    const verificar = vi.mocked(salvarPdfRelatorioFinanceiro).mock.calls[0][1]!;
+    expect(verificar()).toBe(true);
+    tela.rerender(<Tela podeExportar={false} />);
+    expect(screen.queryByRole("button", { name: /Baixar PDF/ })).toBeNull();
+    expect(verificar()).toBe(false);
+    tela.rerender(<Tela />);
+    expect(verificar()).toBe(false);
+  });
+
+  it("descarta o detalhe antigo que chegou após o modo do sítio inativo mudar para Gastos", async () => {
+    let responder!: (dados: Detalhe) => void;
+    vi.mocked(obterRelatorioFinanceiro).mockImplementationOnce(() => new Promise(resolve => { responder = resolve; }));
+    vi.mocked(obterCoberturaModosFinanceiros).mockResolvedValueOnce(contas).mockResolvedValueOnce(gastos);
+    render(<Tela />);
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await act(async () => { window.dispatchEvent(new Event("terrano:propriedades-mudaram")); });
+    await act(async () => responder(detalhe));
+    await screen.findByRole("tab", { name: "Resumo" });
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+    expect(screen.getByText("Saídas realizadas")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Documento" }));
+    const documento = await screen.findByRole("region", { name: "Documento gerencial ampliável" });
+    expect(documento.textContent).not.toMatch(/Saldo das contas no fim do período|1\.000,00/);
+  });
+
+  it("encerra o carregamento sem liberar o PDF quando o sítio não consta em nenhuma cobertura", async () => {
+    vi.mocked(obterCoberturaModosFinanceiros).mockResolvedValueOnce({ modosPorPropriedade: { 2: "CONTAS" } });
+    render(<Tela />);
+    expect(await screen.findByText(/Não foi possível confirmar o modo financeiro/)).toBeTruthy();
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Baixar PDF/ })).toBeNull();
+  });
+
+  it("encerra a espera de todos os sítios se falhar a conferência de duas mudanças consecutivas", async () => {
+    vi.mocked(obterCoberturaModosFinanceiros).mockResolvedValueOnce(contas)
+      .mockImplementationOnce(() => new Promise(() => {})).mockRejectedValueOnce(new Error("rede")).mockResolvedValue(gastos);
+    render(<Tela />);
+    await screen.findByText("Saldo final das contas");
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(EVENTO_CONFIGURACAO_GASTOS, { detail: { propriedadeId: 1, modo: "GASTOS" } }));
+      window.dispatchEvent(new CustomEvent(EVENTO_CONFIGURACAO_GASTOS, { detail: { propriedadeId: 2, modo: "CONTAS" } }));
+    });
+    expect(await screen.findByText(/Não foi possível consultar o modo financeiro/)).toBeTruthy();
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await screen.findByRole("tab", { name: "Resumo" });
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+  });
+
+  it("ignora a resposta da sessão anterior e refaz a cobertura se recuperar acesso", async () => {
+    let responder!: (dados: Detalhe) => void;
+    vi.mocked(obterRelatorioFinanceiro).mockImplementationOnce(() => new Promise(resolve => { responder = resolve; }));
+    vi.mocked(obterCoberturaModosFinanceiros).mockResolvedValueOnce(contas).mockResolvedValue(gastos);
+    const tela = render(<Tela />);
+    tela.rerender(<Tela usuario="outro" />);
+    await screen.findByRole("tab", { name: "Resumo" });
+    await act(async () => responder({ ...detalhe, nome: "Sessão anterior" }));
+    expect(screen.queryByText("Sessão anterior")).toBeNull();
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+    tela.rerender(<Tela usuario="outro" acesso={false} />);
+    expect(screen.queryByRole("tab", { name: "Resumo" })).toBeNull();
+    tela.rerender(<Tela usuario="outro" />);
+    await screen.findByRole("tab", { name: "Resumo" });
+    expect(obterCoberturaModosFinanceiros).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText(/1\.000,00/)).toBeNull();
+  });
 });

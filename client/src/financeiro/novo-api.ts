@@ -315,7 +315,7 @@ export async function obterConfiguracoesFinanceiras(
   );
   return { ...dados, produtos: dados.produtos ?? dados.produtosCadastro?.filter(p => p.ativo !== false) ?? [] };
 }
-export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal, cache: "no-store" }, null);
+export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros & { modosHistoricos?: Record<number, ModoFinanceiro> }>("/financeiro/configuracao-gastos/cobertura", { signal, cache: "no-store" }, null);
 export const obterConfiguracaoGastos = (propriedadeId?: number, signal?: AbortSignal) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", { signal }, propriedadeId);
 export const atualizarConfiguracaoGastos = (input: { modo: ModoFinanceiro; bancos?: string[]; versaoEsperada: string }, propriedadeId: number) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", {
   method: "PATCH", body: JSON.stringify(input),

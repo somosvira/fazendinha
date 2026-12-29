@@ -31,7 +31,10 @@ comBanco("detalhe de transferências — PostgreSQL isolado", () => {
   afterAll(async () => {
     if (!sitios.length) return;
     const operacoes = await prisma.operacao.findMany({ where: { propriedadeId: { in: sitios } }, select: { id: true } });
+    const partidas = await prisma.partidaProduto.findMany({ where: { produtoId: { in: produtos } }, select: { id: true } });
+    const auditoriasLotes = { entidade: "PartidaProduto", entidadeId: { in: partidas.map(p => p.id) } };
     await prisma.$transaction(async (tx) => {
+      await tx.auditoriaFinanceira.deleteMany({ where: auditoriasLotes });
       await tx.auditoriaFinanceira.deleteMany({ where: { entidadeId: { in: operacoes.map((o) => o.id) } } });
       await limparMovimentosValorizadosFixtureTx(tx, produtos);
       await tx.operacao.deleteMany({ where: { id: { in: operacoes.map((o) => o.id) } } });
@@ -40,6 +43,7 @@ comBanco("detalhe de transferências — PostgreSQL isolado", () => {
       await tx.produto.deleteMany({ where: { id: { in: produtos } } });
       await tx.propriedade.deleteMany({ where: { id: { in: sitios } } });
     });
+    expect(await prisma.auditoriaFinanceira.count({ where: auditoriasLotes })).toBe(0);
     expect(await prisma.produto.count({ where: { id: { in: produtos } } })).toBe(0);
     expect(await prisma.propriedade.count({ where: { id: { in: sitios } } })).toBe(0);
   });

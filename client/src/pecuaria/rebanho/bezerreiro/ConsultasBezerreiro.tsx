@@ -1,4 +1,4 @@
-import { Syringe, Tag, Wallet, Stethoscope } from "lucide-react";
+import { Syringe, Tag, Wallet } from "lucide-react";
 import { IndicadorFinanceiro } from "@/financeiro/DashboardResumo";
 import "@/financeiro/dashboard-grid.css";
 import { useEffect, useState } from 'react';
@@ -6,17 +6,15 @@ import { Button } from '@/components/ui/button';
 import { BuscaLista } from '@/components/BuscaLista';
 import { BarraConsulta } from '@/financeiro/BarraConsulta';
 import { PeriodoFinanceiroControl } from '@/financeiro/PeriodoFinanceiroControl';
-import { SelectCampo } from '@/financeiro/SelectCampo';
+import { RegistrarAcaoSanitaria } from './RegistrarAcaoSanitaria';
 import { TabelaFinanceira, Empty} from '@/financeiro/financeiro-ui';
 import { navegarPara } from '../../../router';
 import { formatarDataBR } from '../lib/rotulos';
-import { FormFatoSanitario, type TipoFatoSanitario } from '../sanidade/FormFatoSanitario';
-import { FormAplicacaoAnimal } from '../sanidade/FormAplicacaoAnimal';
 import { ListaBezerreiro } from './ListaBezerreiro';
 import { consultaBezerreiro } from './api';
 import { dinheiro, litros } from './modelo';
-import { EstadoConsulta, ModalBezerreiro, PaginacaoBezerreiro, useConsultaBezerreiro } from './ui';
-import type { CustoBezerreiro, FatoSanidade, Pagina, Participacao } from './types';
+import { EstadoConsulta, PaginacaoBezerreiro, useConsultaBezerreiro } from './ui';
+import type { CustoBezerreiro, FatoSanidade, Pagina } from './types';
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 /** Em Consolidado, abrir um bezerro passa a sidebar para o sítio dele, como na aba Animais. */
 function abrirBezerro(animalId:string,propriedadeId:number|undefined,aoSelecionarSitio?:(id:number)=>void){if(aoSelecionarSitio&&propriedadeId!=null)aoSelecionarSitio(propriedadeId);navegarPara(`/pecuaria/bezerreiro/animais/${animalId}`);}
@@ -93,9 +91,6 @@ export function SanidadeBezerreiro({sitio,params,mudar,revisao,podeLancar:podeLa
   const [busca,setBusca]=useState(params.get('busca')??'');
   // Busca enquanto digita, como as demais listas; a espera evita uma consulta por tecla.
   useEffect(()=>{if(busca===(params.get('busca')??''))return;const t=setTimeout(()=>mudar({busca,pagina:''}),300);return()=>clearTimeout(t);},[busca]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [selecionar,setSelecionar]=useState(false),[animalId,setAnimalId]=useState(''),[tipo,setTipo]=useState<TipoFatoSanitario|'aplicacao'>('exame'),[form,setForm]=useState(false);
-  const participantes=useConsultaBezerreiro<Pagina<Participacao>>(selecionar?'/participantes?porPagina=100':null,sitio,revisao);
-  function salvo(){setForm(false);aoSalvar();}
   const rotulo = 'Sanidade dos bezerros';
   const chaveDe = (f: FatoSanidade) => `${f.tipo}-${f.id}`;
   const animal = (f: FatoSanidade) => <button className="bez-link" onClick={() => abrirBezerro(f.animalId, f.propriedadeId, sitio == null ? aoSelecionarSitio : undefined)}>
@@ -107,8 +102,8 @@ export function SanidadeBezerreiro({sitio,params,mudar,revisao,podeLancar:podeLa
   </Button>;
 
   return <>
-    <BarraConsulta acao={podeLancar ? <Button onClick={() => setSelecionar(true)}>Registrar ação sanitária</Button> : undefined}>
-      <BuscaLista rotulo="Buscar animal ou ação sanitária" placeholder="Buscar animal ou ação sanitária" valor={busca} onChange={setBusca} />
+    <BarraConsulta acao={podeLancar ? <RegistrarAcaoSanitaria key={sitio} sitio={sitio} revisao={revisao} aoSalvar={aoSalvar} /> : undefined}>
+      <BuscaLista rotulo="Buscar animal ou ação sanitária" placeholder="Buscar animal ou ação sanitária" maxLength={100} valor={busca} onChange={setBusca} />
       <PeriodoFinanceiroControl inicio={params.get('de') ?? ''} fim={params.get('ate') ?? ''}
         allowAll showIcon label="Período" onChange={({ inicio, fim }) => mudar({ de: inicio, ate: fim, pagina: '' })} />
     </BarraConsulta>
@@ -127,7 +122,5 @@ export function SanidadeBezerreiro({sitio,params,mudar,revisao,podeLancar:podeLa
         <PaginacaoBezerreiro pagina={pagina} total={consulta.dados.total} mudar={p => mudar({pagina:String(p)})} />
       </>}
     </EstadoConsulta>
-    {selecionar&&<ModalBezerreiro icon={Stethoscope} titulo="Registrar ação sanitária" form="selecionar-acao" textoSalvar="Continuar" aoFechar={()=>setSelecionar(false)}><form id="selecionar-acao" onSubmit={e=>{e.preventDefault();setSelecionar(false);setForm(true);}}><div className="bez-campos"><label>Bezerro<SelectCampo required value={animalId} onValueChange={setAnimalId}><option value="">Selecione o animal</option>{participantes.dados?.itens.map(p=><option key={p.id} value={p.animalId}>{p.animal.brinco} · {p.animal.nome??'Sem nome'}</option>)}</SelectCampo></label><label>Ação<SelectCampo value={tipo} onValueChange={v=>setTipo(v as typeof tipo)}><option value="exame">Exame</option><option value="ocorrencia">Ocorrência sanitária</option><option value="protocolo">Protocolo sanitário</option><option value="aplicacao">Aplicação / vacinação</option></SelectCampo></label></div>{participantes.erro&&<p role="alert" className="bez-erro">{participantes.erro}</p>}</form></ModalBezerreiro>}
-    {form&&(tipo==='aplicacao'?<FormAplicacaoAnimal animalInicial={animalId} onFechar={()=>setForm(false)} onSalvo={salvo}/>:<FormFatoSanitario tipo={tipo} animalInicial={animalId} fixo propriedadeId={sitio ?? undefined} onFechar={()=>setForm(false)} onSalvo={salvo}/>)}
   </>;
 }

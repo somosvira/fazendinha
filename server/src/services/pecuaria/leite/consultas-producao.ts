@@ -1,3 +1,4 @@
+import { agruparPor } from "../agrupar-por-animal.js";
 import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -6,14 +7,14 @@ import { consultarPopulacaoPeriodoLeiteTx } from "./populacao-periodo.js";
 import { consultarPlantelLeiteTx } from "./indicadores-plantel.js";
 import { calcularMediaPlantelDia, resumirMediaPlantel, type MediaPlantelDia } from "./indicadores-plantel.calc.js";
 import { folhaLeiteDTO } from "./producao.js";
-import { pendenciasPopulacaoIndividual, resumirProducao } from "./producao.calc.js";
+import { pendenciasPopulacaoIndividual, posicaoForaDaFolhaLeite, resumirProducao, sessoesPorDiaLeite } from "./producao.calc.js";
 import { dataLeiteSchema } from "./schemas.js";
 import { RebanhoError, hojeFazendaDate } from "../rebanho/regras.js";
 
 export const consultaProducaoLeiteSchema = z.object({
   inicio: dataLeiteSchema, fim: dataLeiteSchema,
   propriedadeId: z.coerce.number().int().positive().max(2147483647).optional(),
-  animalId: z.string().uuid().optional(), posicaoId: z.string().uuid().optional(),
+  animalId: z.string().uuid().optional(), posicaoId: z.string().uuid("Selecione uma ordenha de um sítio específico").optional(),
   natureza: z.enum(["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO", "A_CLASSIFICAR"]).optional(),
   agrupamento: z.enum(["DIA", "MES"]).optional(),
   pagina: z.coerce.number().int().positive().max(100000).default(1), tamanho: z.coerce.number().int().min(1).max(100).default(30),
@@ -36,7 +37,8 @@ async function calcularSitioTx(tx: Prisma.TransactionClient, propriedadeId: numb
       participantes: { include: { medicoes: { include: { origensEstoque: { where: { ativo: true }, include: { entrada: { include: incluirEntrada } } } } } }, orderBy: [{ brinco: "asc" }, { animalId: "asc" }] },
     }, orderBy: { dataOperacional: "asc" } });
     const folhas = dias.map(folhaLeiteDTO);
-    const populacao = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId);
+    const populacao = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId,
+      sessoesPorDiaLeite(dias, filtro.posicaoId), filtro.posicaoId);
     // Animal, turno ou natureza recortam o volume. A média do plantel exige o dia inteiro.
     const plantel = filtro.animalId || filtro.posicaoId || filtro.natureza ? null
       : await consultarPlantelLeiteTx(tx, [propriedadeId], filtro.inicio, filtro.fim);
@@ -59,10 +61,10 @@ async function calcularSitioTx(tx: Prisma.TransactionClient, propriedadeId: numb
     const gerais = filtro.animalId ? [] : (await linhasProducaoGeralTx(tx, dias)).filter(l => (!filtro.posicaoId || l.posicaoId === filtro.posicaoId) && (!filtro.natureza || l.natureza === filtro.natureza));
     const linhas = [...individuais, ...gerais].sort((a,b) => a.data.localeCompare(b.data) || a.ordenha.localeCompare(b.ordenha) || a.brinco.localeCompare(b.brinco));
     const porData = new Map(folhas.map(f => [f.dataOperacional, f]));
+    const linhasPorDia = agruparPor(linhas, l => l.data);
     const ritmo = [];
-    for (let d = new Date(filtro.inicio); d <= new Date(filtro.fim); d.setUTCDate(d.getUTCDate() + 1)) {
-      const data = d.toISOString().slice(0, 10), celulas = linhas.filter(l => l.data === data);
-      const contexto = populacao.find(p => p.data === data)!;
+    for (const contexto of populacao) {
+      const data = contexto.data, celulas = linhasPorDia.get(data) ?? [];
       const folha = porData.get(data);
       // Uma medição ausente não pode ser atribuída a uma natureza específica.
       const faltantes = folha && !filtro.natureza
@@ -70,9 +72,10 @@ async function calcularSitioTx(tx: Prisma.TransactionClient, propriedadeId: numb
       const totais = resumirProducao(celulas, celulas.length + faltantes);
       const geral = !filtro.animalId && folha?.configuracao?.fonteProducao === "GERAL";
       const pendente = !geral && (contexto.estado === "FINALIDADE_PENDENTE" || celulas.some(c => c.finalidade && c.finalidade.estado !== "COMPROVADA"));
+      const semElegiveis = geral ? posicaoForaDaFolhaLeite(folha.sessoes, filtro.posicaoId) : contexto.estado === "SEM_ANIMAIS_ELEGIVEIS";
       const estado: EstadoDia = pendente ? "FINALIDADE_PENDENTE" : !folha
         ? contexto.estado === "SEM_ANIMAIS_ELEGIVEIS" ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_FOLHA"
-        : !totais.esperadas ? !geral && contexto.estado === "SEM_ANIMAIS_ELEGIVEIS" ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_PARTICIPANTES" : totais.completa ? "COMPLETA" : "PARCIAL";
+        : !totais.esperadas ? semElegiveis ? "SEM_ANIMAIS_ELEGIVEIS" : "SEM_PARTICIPANTES" : totais.completa ? "COMPLETA" : "PARCIAL";
       const contagem = plantel?.get(data);
       const litrosDeclarados = declarados.get(data) ?? null;
       const litrosMedidosSemColostro = litrosSemColostro(celulas);
@@ -99,8 +102,8 @@ function coberturaCompleta(dias: DiaRitmo[]) {
 
 // Um dia elegível sem folha não tem células para contar. Mesmo se todas as
 // medições conhecidas estiverem resolvidas, o período continua parcial.
-function resumirPeriodo(linhas: LinhaProducao[], dias: DiaRitmo[], esperadas = somaEsperadas(dias)) {
-  const totais = resumirProducao(linhas, esperadas);
+function resumirPeriodo(linhas: LinhaProducao[], dias: DiaRitmo[]) {
+  const totais = resumirProducao(linhas, somaEsperadas(dias));
   return { ...totais, completa: totais.completa && coberturaCompleta(dias) };
 }
 
@@ -197,6 +200,10 @@ export function combinarEstadosDia(estados: EstadoDia[]): EstadoDia {
  */
 export async function consultarProducaoLeite(propriedadeId: number | null, input: ConsultaProducaoLeite, exportacao = false) {
   const filtro = consultaProducaoLeiteSchema.parse(input);
+  // No consolidado um turno reúne posições de sítios distintos pelo nome.
+  // Aplicar o UUID de um único sítio a essas chaves produziria um falso vazio.
+  if (propriedadeId == null && filtro.posicaoId)
+    throw new RebanhoError("VALIDACAO", "Selecione um sítio para filtrar por ordenha", "posicaoId");
   return prisma.$transaction(async tx => {
     if (propriedadeId != null) {
       const { linhas, ritmo, ordenhas } = await calcularSitioTx(tx, propriedadeId, filtro);
@@ -206,7 +213,7 @@ export async function consultarProducaoLeite(propriedadeId: number | null, input
     const chaveTurno = (nome: string) => `turno:${nome.trim().toLocaleLowerCase("pt-BR")}`;
     const porSitioCalculado: Array<{ sitio: { id: number; nome: string }; ritmo: DiaRitmo[]; ordenhas: Ordenha[]; linhas: Array<LinhaProducao & { propriedadeId: number; sitio: string }> }> = [];
     for (const sitio of sitios) {
-      const calculo = await calcularSitioTx(tx, sitio.id, { ...filtro, posicaoId: undefined });
+      const calculo = await calcularSitioTx(tx, sitio.id, filtro);
       const nomeDaPosicao = new Map(calculo.ordenhas.map(o => [o.posicaoId, o.nome]));
       porSitioCalculado.push({ sitio, ...calculo, linhas: calculo.linhas.map(l => ({ ...l, propriedadeId: sitio.id, sitio: sitio.nome, posicaoId: chaveTurno(nomeDaPosicao.get(l.posicaoId) ?? l.ordenha) })) });
     }
@@ -216,23 +223,22 @@ export async function consultarProducaoLeite(propriedadeId: number | null, input
       if (!atual || o.ordem < atual.ordem) turnos.set(id, { posicaoId: id, nome: o.nome, ordem: o.ordem });
     }
     const ordenhas = [...turnos.values()].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
-    const linhas = porSitioCalculado.flatMap(c => c.linhas).filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId)
+    const linhas = porSitioCalculado.flatMap(c => c.linhas)
       .sort((a, b) => a.data.localeCompare(b.data) || a.ordenha.localeCompare(b.ordenha) || a.sitio.localeCompare(b.sitio) || a.brinco.localeCompare(b.brinco));
+    const linhasPorDia = agruparPor(linhas, l => l.data);
     const ritmo = (porSitioCalculado[0]?.ritmo ?? []).map((dia, i) => {
-      const linhasDia = linhas.filter(l => l.data === dia.data);
+      const linhasDia = linhasPorDia.get(dia.data) ?? [];
       const dias = porSitioCalculado.map(s => s.ritmo[i]);
-      return { data: dia.data, ...resumirPeriodo(linhasDia, dias, filtro.posicaoId ? linhasDia.length : undefined),
+      return { data: dia.data, ...resumirPeriodo(linhasDia, dias),
         estado: combinarEstadosDia(dias.map(d => d.estado)),
-        litrosDeclarados: filtro.posicaoId ? null : somarConhecidos(dias.map(d => d.litrosDeclarados)),
+        litrosDeclarados: somarConhecidos(dias.map(d => d.litrosDeclarados)),
         litrosMedidosSemColostro: litrosSemColostro(linhasDia),
-        plantel: filtro.posicaoId ? null : consolidarPlantel(dias),
+        plantel: consolidarPlantel(dias),
       };
     });
     return { propriedadeId: null, consolidado: true as const, ...montarConsulta(filtro, linhas, ritmo, ordenhas, exportacao),
-      porSitio: porSitioCalculado.map(c => {
-        const selecionadas = c.linhas.filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId);
-        return { propriedadeId: c.sitio.id, nome: c.sitio.nome,
-          ...resumirPeriodo(selecionadas, c.ritmo, filtro.posicaoId ? selecionadas.length : undefined) };
-      }) };
+      porSitio: porSitioCalculado.map(c => ({
+        propriedadeId: c.sitio.id, nome: c.sitio.nome, ...resumirPeriodo(c.linhas, c.ritmo),
+      })) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

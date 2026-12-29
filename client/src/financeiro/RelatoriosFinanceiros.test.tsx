@@ -5,6 +5,7 @@ import { alterarControle } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { PrivacidadeFinanceiraContexto, modoFinanceiroVigente } from "./privacidadeFinanceira";
 import { RelatoriosFinanceiros } from "./RelatoriosFinanceiros";
 import { descartarRascunhoRelatorioFinanceiro, listarRelatoriosFinanceiros, obterConfiguracoesFinanceiras, obterRascunhoRelatorioFinanceiro, obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
 import { SEM_VINCULO } from "../lib/ids";
@@ -66,6 +67,24 @@ describe("central de relatórios financeiros", () => {
     fireEvent.click(botoes[0]);
     await waitFor(() => expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(relatorios[0], expect.any(Function)));
     expect(window.location.pathname).toBe("/financeiro/relatorios");
+  });
+
+  it("baixa o PDF histórico pela lista sem habilitar o sítio inativo para operações", async () => {
+    const privacidade = {
+      usuario: "usuario", modos: {}, modosHistoricos: { 1: "GASTOS" as const }, verificando: false,
+      revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes: [], errosPorSitio: {},
+    };
+    vi.mocked(salvarPdfRelatorioFinanceiro).mockResolvedValue(undefined);
+    const tela = render(<PrivacidadeFinanceiraContexto.Provider value={{ ...privacidade, verificando: true }}><RelatoriosFinanceiros /></PrivacidadeFinanceiraContexto.Provider>);
+    const botao = (await screen.findAllByRole("button", { name: "Baixar PDF" }))[0];
+    expect(botao.hasAttribute("disabled")).toBe(true);
+    tela.rerender(<PrivacidadeFinanceiraContexto.Provider value={privacidade}><RelatoriosFinanceiros /></PrivacidadeFinanceiraContexto.Provider>);
+    fireEvent.click(screen.getAllByRole("button", { name: "Baixar PDF" })[0]);
+    const verificar = vi.mocked(salvarPdfRelatorioFinanceiro).mock.calls[0][1]!;
+    expect(verificar()).toBe(true);
+    expect(modoFinanceiroVigente(privacidade, 1)).toBeUndefined();
+    tela.unmount();
+    expect(verificar()).toBe(false);
   });
 
   it("abre o relatório salvo ao clicar na linha", async () => {
