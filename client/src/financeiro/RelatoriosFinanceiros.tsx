@@ -2,7 +2,7 @@ import { conferindoModoRelatorio, usePrivacidadeFinanceira, useVerificadorDownlo
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
-import { contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, limparRascunhoRelatorioAtivo, useRascunhoRelatorioAtivo } from "./rascunhoRelatorioAtivo";
+import { contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, useRascunhoRelatorioAtivo } from "./rascunhoRelatorioAtivo";
 import { Input } from "@/components/ui/input";
 import { normalizarBuscaFinanceira } from "./ListaCadastroFinanceiro";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
@@ -144,7 +144,6 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
           return descartarRascunhoRelatorioFinanceiro();
         });
         if (!mesmoContexto()) return;
-        limparRascunhoRelatorioAtivo();
         setRascunho(null);
       }
       catch (falha) { setErro(mensagem(falha)); return; }

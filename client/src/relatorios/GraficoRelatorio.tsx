@@ -18,7 +18,12 @@ const abreviado = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumF
 const formatar = (n: number) =>
   n !== 0 && Math.abs(n) < 0.0001 ? n.toExponential(2).replace(".", ",") : numero.format(n);
 const eixoY = (n: number) => (Math.abs(n) >= 10000 ? abreviado.format(n) : formatar(n));
-const eixoX = (x: string) => (x.length > 15 ? x.slice(0, 14) + "…" : x);
+function eixoX(texto: string, largura: number) {
+  // Reserva a metade do eixo para cada ponta no celular. A dica mantém o nome completo.
+  const limite = Math.max(1, Math.min(15, Math.floor((largura - 8) / 8)));
+  const letras = Array.from(texto);
+  return letras.length > limite ? letras.slice(0, limite - 1).join("") + "…" : texto;
+}
 
 export function GraficoRelatorio({
   g,
@@ -51,7 +56,7 @@ export function GraficoRelatorio({
         axisLine={false}
         tickLine={false}
         tickMargin={8}
-        tickFormatter={eixoX} {...eixoHorizontal(126, 12, "#526863")} />
+        {...eixoHorizontal(128, 12, "#526863", eixoX)} />
       <YAxis
         width={62}
         allowDecimals={g.calculo !== "contagem"}
