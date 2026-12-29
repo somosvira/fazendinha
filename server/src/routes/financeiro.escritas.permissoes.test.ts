@@ -2,10 +2,14 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 
-const mocks = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn(), descartar: vi.fn(), confirmar: vi.fn(), criar: vi.fn(), escrita: vi.fn() }));
+const mocks = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn(), descartar: vi.fn(), confirmar: vi.fn(), criar: vi.fn(), escrita: vi.fn(), leituraRascunho: vi.fn(), sitioDocumento: vi.fn() }));
 vi.mock("../services/financeiro/rascunhos.js", () => ({ lerPreviaRascunho: async () => ({ envolveAnimais: false, animais: 0 }), obterRascunho: mocks.obter, salvarRascunho: mocks.salvar, descartarRascunho: mocks.descartar, confirmarRascunho: mocks.confirmar }));
 vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, criarOperacao: mocks.criar }));
-vi.mock("../services/propriedade.js", () => ({ resolverEscopoEscrita: mocks.escrita }));
+vi.mock("../services/propriedade.js", () => ({
+  resolverEscopoEscrita: mocks.escrita,
+  sitioLeituraRascunho: mocks.leituraRascunho,
+  exigirSitioDocumentoFinanceiro: mocks.sitioDocumento,
+}));
 import { financeiroRouter } from "./financeiro.js";
 
 function app(flags: string[] | null, areas = ["financeiro"]) {
@@ -38,6 +42,8 @@ const escritas = [
 
 beforeEach(() => {
   vi.clearAllMocks(); mocks.escrita.mockResolvedValue(3);
+  mocks.leituraRascunho.mockResolvedValue(3);
+  mocks.sitioDocumento.mockResolvedValue(3);
   mocks.obter.mockResolvedValue({ id: uid(1), dados: {} });
   mocks.salvar.mockResolvedValue({ id: uid(1), dados: {} });
   mocks.descartar.mockResolvedValue(undefined);
@@ -58,8 +64,17 @@ describe("escritas financeiras exigem lancar antes de validar ou acessar dados",
   it("leitura do próprio rascunho exige valores para não sobrescrever campos ocultos", async () => {
     expect((await app([]).request(`${prefixo}/rascunho`)).status).toBe(403);
     expect(mocks.obter).not.toHaveBeenCalled();
+    expect(mocks.leituraRascunho).not.toHaveBeenCalled();
     const resposta = await app(["verValores"]).request(`${prefixo}/rascunho`);
     expect(resposta.status).toBe(200); expect(mocks.obter).toHaveBeenCalledWith(3, 7);
+  });
+  it("sem sítio cadastrado retorna rascunho vazio sem consultar os dados do usuário", async () => {
+    mocks.leituraRascunho.mockResolvedValueOnce(null);
+    const resposta = await app(["verValores"]).request(`${prefixo}/rascunho`);
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toBeNull();
+    expect(mocks.obter).not.toHaveBeenCalled();
+    expect(mocks.escrita).not.toHaveBeenCalled();
   });
   it("a consulta da Pecuária não autoriza gravar animais ao confirmar um rascunho financeiro", async () => {
     const operador = app(["lancar", "verValores", "pecuariaSomenteLeitura"], ["financeiro", "pecuaria"]);
@@ -75,6 +90,7 @@ describe("escritas financeiras exigem lancar antes de validar ou acessar dados",
     expect((await operador.request(`${prefixo}/rascunho/confirmacao`, { method: "POST", headers, body: JSON.stringify({ chave, versao: 1 }) })).status).toBe(201);
     expect(mocks.confirmar).toHaveBeenCalledWith(3, 7, 1, chave, expect.objectContaining({ permitirAnimais: expect.any(Boolean), previa: { envolveAnimais: false, animais: 0 }, conferirSaldo: true }));
     expect((await operador.request(`${prefixo}/rascunho`, { method: "DELETE" })).status).toBe(204);
+    expect(mocks.sitioDocumento).toHaveBeenCalledOnce();
     expect(mocks.descartar).toHaveBeenCalledWith(3, 7);
   });
   it("operador continua lançando pela rota direta", async () => {

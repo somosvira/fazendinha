@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { baseFinanceiraVazia } from "./dashboard.fixture";
 import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
-import { descartarRascunhoOperacao, listarLancamentosRealizados, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarLancamentosRealizados, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import { setPropriedadeAtiva } from "../propriedadeScope";
 
@@ -14,7 +14,7 @@ vi.mock("./novo-api", () => ({
   }),
   listarCompromissos: vi.fn().mockResolvedValue([]),
   listarLancamentosRealizados: vi.fn().mockResolvedValue([]),
-  obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ contas: [], parceiros: [], categorias: [], centrosCusto: [], produtos: [] }),
+  obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ categorias: [], modosPorPropriedade: {} }),
   listarOperacoes: vi.fn().mockResolvedValue([]),
   obterAnaliseCategorias: vi.fn().mockResolvedValue({ total: "0", categorias: [], linhas: [] }),
   obterRascunhoOperacao: vi.fn(),
@@ -74,6 +74,53 @@ import { obterDashboardFinanceiro, listarOperacoes, type DashboardFinanceiro } f
 import { act } from "@testing-library/react";
 
 describe("Visão geral — período global", () => {
+  it("preserva o sítio e o contrato reduzido das opções no pedido HTTP", async () => {
+    const api = await vi.importActual<typeof import("./novo-api")>("./novo-api");
+    const dados = { categorias: [{ id: uid(1), nome: "Insumos" }], modosPorPropriedade: { 7: "CONTAS" } };
+    const pedido = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(dados));
+    const controle = new AbortController();
+    try {
+      const resposta = await api.obterConfiguracoesFinanceiras(7, controle.signal, "visao-geral");
+      expect(pedido).toHaveBeenCalledWith("/api/financeiro/configuracoes?visao=geral&produtos=nenhum",
+        expect.objectContaining({ signal: controle.signal, headers: expect.objectContaining({ "X-Propriedade-Id": "7" }) }));
+      expect(resposta).toEqual(dados);
+    } finally { pedido.mockRestore(); }
+  });
+  it("pede apenas opções da visão geral e cancela a consulta ao sair", async () => {
+    const { unmount } = render(<VisaoGeralFinanceira onNav={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Compromissos" });
+    expect(obterConfiguracoesFinanceiras).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), "visao-geral");
+    const sinal = vi.mocked(obterConfiguracoesFinanceiras).mock.calls[0][1];
+    expect(sinal?.aborted).toBe(false);
+    unmount();
+    expect(sinal?.aborted).toBe(true);
+  });
+  it("uma falha das categorias não impede liquidar com as contas ativas do sítio da parcela", async () => {
+    // O seletor nativo do Radix rola até a opção ativa ao abrir no navegador.
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    vi.mocked(obterConfiguracoesFinanceiras).mockRejectedValueOnce(new Error("Categorias indisponíveis"));
+    const conta = {
+      nome: "Caixa da sede", tipo: "CAIXA" as const, instituicao: null, identificacao: null,
+      saldoAbertura: "20", dataSaldoAbertura: "2026-01-01", saldoAtual: "20", ativo: true, incluirNoSaldoGeral: false, temMovimentos: false,
+    };
+    vi.mocked(obterDashboardFinanceiro).mockResolvedValueOnce({
+      periodo: { inicio: "2026-01-01", fim: "2026-12-31" }, saldoGeral: "0",
+      contas: [{ ...conta, id: uid(1), propriedadeId: 1 }, { ...conta, id: uid(2), nome: "Outra fazenda", propriedadeId: 2 }],
+      realizado: { entradas: "0", saidas: "0", resultado: "0" }, fluxo: [], compromissos: { aPagar: "10", aReceber: "0" },
+      despesasPorCategoria: [], base: baseFinanceiraVazia(), proximosCompromissos: [{
+        id: uid(3), seq: 3, tipo: "PAGAR", propriedadeId: 1, modoFinanceiro: "CONTAS", status: "PENDENTE", valorOriginal: "10",
+        saldoPendente: "10", valorLiquidado: "0", vencido: true, dataVencimento: "2026-09-01", numeroParcela: 1, totalParcelas: 1, parceiro: null,
+        operacao: { id: uid(4), numero: 4, tipo: "SERVICO", descricao: "Manutenção" },
+      }],
+    });
+    render(<VisaoGeralFinanceira onNav={vi.fn()} />);
+    expect(await screen.findByText("Categorias indisponíveis")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Registrar pagamento" }));
+    fireEvent.keyDown(await screen.findByRole("combobox", { name: "Conta" }), { key: "Enter" });
+    expect(await screen.findByRole("option", { name: /Caixa da sede/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Outra fazenda/ })).toBeNull();
+    expect(obterConfiguracoesFinanceiras).toHaveBeenCalledOnce();
+  });
   it("preserva o recorte da fonte do assistente ao abrir e ao navegar na mesma tela", async () => {
     window.history.replaceState(null, "", "/financeiro?inicio=2026-09-01&fim=2026-09-30");
     render(<VisaoGeralFinanceira onNav={vi.fn()} />);
@@ -206,6 +253,31 @@ it.each([true, false])("exibe somente as abas disponíveis no celular (Contas: %
     expect(screen.getByRole("button", { name: /^Período:/ })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Ver recebimentos" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Ver pagamentos" })).toHaveLength(1);
+  } finally {
+    window.innerWidth = largura;
+  }
+});
+
+it("abre a Agenda se a aba Contas ficar indisponível no celular e preserva a seleção de Análises", async () => {
+  const largura = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    const onNav = vi.fn();
+    const tela = (mostraContas: boolean) => <VisaoGeralFinanceira onNav={onNav} mostraContas={mostraContas} />;
+    const { rerender } = render(tela(true));
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Contas" }));
+    expect(screen.getByRole("tab", { name: "Contas", selected: true })).toBeTruthy();
+    expect(screen.getByText("Contas e disponibilidade")).toBeTruthy();
+
+    rerender(tela(false));
+    expect(screen.queryByRole("tab", { name: "Contas" })).toBeNull();
+    expect(screen.queryByText("Contas e disponibilidade")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Agenda", selected: true })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Compromissos" })).toBeTruthy();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Análises" }));
+    rerender(tela(true));
+    expect(screen.getByRole("tab", { name: "Análises", selected: true })).toBeTruthy();
   } finally {
     window.innerWidth = largura;
   }

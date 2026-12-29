@@ -259,6 +259,44 @@ describe("aplicação sanitária V3", () => {
     await waitFor(() => expect(cargaAplicacao()).toMatchObject({ propriedadeId: 1, itens: [{ propriedadeId: 1, partidaId: "lote-a", data: "2026-09-10" }] }));
     expect(getPropriedadeAtiva()).toBe(2);
   });
+  it("mantém o estoque do Bezerreiro no sítio selecionado e recusa data anterior à transferência", async () => {
+    setPropriedadeAtiva(2);
+    vi.mocked(buscarFichaAnimal).mockResolvedValueOnce({ sexo: "F", aptidao: "LEITE", historicoLocalizacoes: [
+      { desde: "2026-09-20", ate: null, propriedade: { id: 2, nome: "Sítio B" } },
+      { desde: "2026-09-01", ate: "2026-09-20", propriedade: { id: 1, nome: "Sítio A" } },
+    ] } as Awaited<ReturnType<typeof buscarFichaAnimal>>);
+    render(<FormAplicacaoServico propriedadeFixa animalId="animal" propriedadeId={2} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+    await preencher();
+    submeter();
+    expect(document.getElementById("san-data-erro")?.textContent).toContain("O animal estava em outro sítio");
+    expect(listarServicos).not.toHaveBeenCalledWith(1);
+    expect(listarProdutos).not.toHaveBeenCalledWith({ ativo: true }, 1);
+    expect(vi.mocked(reqSanidade).mock.calls.some(([path]) => path === "/aplicacoes/coletivas")).toBe(false);
+    await alterarControle(screen.getByLabelText(/^Data/), { target: { value: "2026-09-20" } });
+    submeter();
+    await waitFor(() => expect(cargaAplicacao()).toMatchObject({ propriedadeId: 2, itens: [{ propriedadeId: 2, data: "2026-09-20" }] }));
+  });
+
+  it("bloqueia a aplicação do Bezerreiro sem ficha, localização ou data e permite consultar a ficha novamente", async () => {
+    vi.mocked(buscarFichaAnimal).mockRejectedValueOnce(new Error("rede"))
+      .mockResolvedValueOnce({ historicoLocalizacoes: [] } as unknown as Awaited<ReturnType<typeof buscarFichaAnimal>>);
+    render(<FormAplicacaoServico propriedadeFixa animalId="animal" propriedadeId={2} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByText("Não foi possível consultar a localização do animal.");
+    const botao = screen.getByRole("button", { name: "Registrar aplicação" });
+    expect(botao).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(botao).toHaveProperty("disabled", false));
+    expect(buscarFichaAnimal).toHaveBeenCalledTimes(2);
+    await preencher();
+    submeter();
+    expect(document.getElementById("san-data-erro")?.textContent).toContain("Não há sítio comprovado nessa data.");
+    await alterarControle(screen.getByLabelText(/^Data/), { target: { value: "" } });
+    submeter();
+    expect(document.getElementById("san-data-erro")?.textContent).toContain("Informe uma data até hoje.");
+    expect(vi.mocked(reqSanidade).mock.calls.some(([path]) => path === "/aplicacoes/coletivas")).toBe(false);
+  });
+
   it("identifica animais de outro sítio e recusa o conjunto antes de enviar", async () => {
     render(<FormAplicacaoServico animalId="a" propriedadeId={1} animais={[{ id: "a", brinco: "RN01", propriedadeId: 1 }, { id: "b", brinco: "RN02", propriedadeId: 2 }, { id: "c", brinco: "RT01", propriedadeId: null }]} onFechar={vi.fn()} onSalvo={vi.fn()} />);
     await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" }); await preencher(); submeter();

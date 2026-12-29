@@ -306,16 +306,23 @@ export function obterDashboardFinanceiro(inicio?: string, fim?: string, opcoes?:
 }
 type RecorteProdutosConfiguracao = "nenhum" | "cadastro";
 
+export type ConfiguracaoVisaoGeral = CoberturaModosFinanceiros & { categorias: Pick<Categoria, "id" | "nome">[] };
+
+export function obterConfiguracoesFinanceiras(propriedadeId: number | null | undefined, signal: AbortSignal | undefined, recorte: "visao-geral"): Promise<ConfiguracaoVisaoGeral>;
+export function obterConfiguracoesFinanceiras(propriedadeId?: number | null, signal?: AbortSignal, recorte?: RecorteProdutosConfiguracao): Promise<ConfiguracoesFinanceiras>;
 export async function obterConfiguracoesFinanceiras(
-  propriedadeId?: number | null, signal?: AbortSignal, produtos?: RecorteProdutosConfiguracao,
-): Promise<ConfiguracoesFinanceiras> {
-  const consulta = produtos ? `?produtos=${produtos}` : "";
+  propriedadeId?: number | null, signal?: AbortSignal, recorte?: RecorteProdutosConfiguracao | "visao-geral",
+) {
+  if (recorte === "visao-geral") {
+    return req<ConfiguracaoVisaoGeral>("/financeiro/configuracoes?visao=geral&produtos=nenhum", { signal }, propriedadeId);
+  }
+  const consulta = recorte ? `?produtos=${recorte}` : "";
   const dados = await req<Omit<ConfiguracoesFinanceiras, "produtos"> & { produtos?: Produto[] }>(
     `/financeiro/configuracoes${consulta}`, { signal }, propriedadeId,
   );
   return { ...dados, produtos: dados.produtos ?? dados.produtosCadastro?.filter(p => p.ativo !== false) ?? [] };
 }
-export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal, cache: "no-store" }, null);
+export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros & { modosHistoricos?: Record<number, ModoFinanceiro> }>("/financeiro/configuracao-gastos/cobertura", { signal, cache: "no-store" }, null);
 export const obterConfiguracaoGastos = (propriedadeId?: number, signal?: AbortSignal) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", { signal }, propriedadeId);
 export const atualizarConfiguracaoGastos = (input: { modo: ModoFinanceiro; bancos?: string[]; versaoEsperada: string }, propriedadeId: number) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", {
   method: "PATCH", body: JSON.stringify(input),

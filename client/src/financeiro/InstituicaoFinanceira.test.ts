@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarInstituicoes } from "./InstituicaoFinanceira";
+import { buscarInstituicoes } from "./lib/buscarInstituicoes";
 import instituicoes from "./dados/instituicoes.json";
 
 describe("catálogo de instituições", () => {

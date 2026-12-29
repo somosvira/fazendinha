@@ -1,3 +1,4 @@
+import { eixoHorizontal, eixoVertical, gradeHorizontal } from "@/components/rotulosEixo";
 import { useId } from "react";
 import { Bar, Cell, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "../components/ui/button";
@@ -202,9 +203,9 @@ function LinhaMeta({ meta, unidade }: { meta: Meta; unidade: string }) {
     <ResponsiveContainer width="100%" height={210}>
       <ComposedChart data={dados} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
         <defs><pattern id={padrao} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--metas-hachura)" strokeWidth="2" /></pattern></defs>
-        <CartesianGrid vertical={false} stroke="var(--metas-grade)" />
-        <XAxis dataKey="data" tickFormatter={diaMes} tick={{ fontSize: 12 }} minTickGap={24} />
-        <YAxis domain={limites} tick={{ fontSize: 12 }} width={48} tickFormatter={(v) => numero(Number(v))} allowDataOverflow />
+        <CartesianGrid {...gradeHorizontal} stroke="var(--metas-grade)" />
+        <XAxis dataKey="data" tickFormatter={diaMes} {...eixoHorizontal(64, 12)} />
+        <YAxis domain={limites} width={48} tickFormatter={(v) => numero(Number(v))} allowDataOverflow {...eixoVertical(12)} />
         <AlvoReferencias d={d} unidade={unidade} limites={limites} />
         <Bar dataKey="pendente" fill={`url(#${padrao})`} barSize={14} isAnimationActive={false} />
         <Tooltip labelFormatter={(v) => dataBR(String(v))} formatter={(v, nome) => nome === "pendente" ? ["sem apuração", "Situação"] : [`${numero(Number(v))} ${unidade}`, "Medição"]} />
@@ -224,9 +225,9 @@ function BarrasMeta({ meta, unidade }: { meta: Meta; unidade: string }) {
   return <figure className="metas-grafico" aria-label={`${d.titulo}: ${dados.length} meses, ${dados.filter((p) => !dentroDoAlvo(p.valor, d)).length} fora do alvo.`}>
     <ResponsiveContainer width="100%" height={210}>
       <ComposedChart data={dados} margin={{ top: 18, right: 12, bottom: 0, left: 0 }}>
-        <CartesianGrid vertical={false} stroke="var(--metas-grade)" />
-        <XAxis dataKey="data" tickFormatter={mesCurto} tick={{ fontSize: 12 }} />
-        <YAxis domain={[0, limites[1]]} tick={{ fontSize: 12 }} width={48} tickFormatter={(v) => numero(Number(v))} />
+        <CartesianGrid {...gradeHorizontal} stroke="var(--metas-grade)" />
+        <XAxis dataKey="data" tickFormatter={mesCurto} {...eixoHorizontal(64, 12)} />
+        <YAxis domain={[0, limites[1]]} width={48} tickFormatter={(v) => numero(Number(v))} {...eixoVertical(12)} />
         <Tooltip labelFormatter={(v) => dataBR(String(v))} formatter={(v) => [`${numero(Number(v))} ${unidade}`, "Medição"]} />
         <Bar dataKey="valor" barSize={28} radius={[4, 4, 0, 0]} isAnimationActive={false} label={{ position: "top", fontSize: 12, formatter: (v: unknown) => numero(Number(v)) }}>
           {dados.map((p) => <Cell key={p.data} fill={dentroDoAlvo(p.valor, d) ? "var(--metas-barra)" : "var(--metas-fora)"} />)}

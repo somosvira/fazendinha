@@ -127,6 +127,12 @@ export function falhaV4(c: Context, e: unknown) {
   console.error("[pecuaria/v4]", e);
   return c.json({ error: "Erro inesperado ao processar reprodução" }, 500);
 }
+function sitioDoRecorte(propriedadeId: number | null, consulta: string) {
+  if (propriedadeId === null)
+    throw new RebanhoError("VALIDACAO", `Selecione um sítio para consultar ${consulta}.`, "propriedadeId");
+  return s.sitio.parse(propriedadeId);
+}
+
 const encerramento = z
   .object({ propriedadeId: s.sitio, data: s.data, motivo: s.motivo })
   .strict();
@@ -267,16 +273,16 @@ export const reproducaoRouter = new Hono()
       const propriedadeId = await resolverEscopoLeitura(c);
       const recorte = c.req.query("recorte");
       if (!animalId && recorte === "filas-manejo") {
-        return c.json(apresentarV4(c, await registros.consultarMatrizesManejo(s.sitio.parse(propriedadeId))));
+        return c.json(apresentarV4(c, await registros.consultarMatrizesManejo(sitioDoRecorte(propriedadeId, "as filas de manejo"))));
       }
       if (!animalId && recorte === "matrizes-programacao") {
         return c.json(apresentarV4(c, await registros.listarMatrizesProgramacao(propriedadeId)));
       }
       if (!animalId && recorte === "partos-previstos") {
-        return c.json(apresentarV4(c, await registros.listarPartosPrevistos(s.sitio.parse(propriedadeId))));
+        return c.json(apresentarV4(c, await registros.listarPartosPrevistos(sitioDoRecorte(propriedadeId, "os partos previstos"))));
       }
       if (!animalId && recorte === "regras-sanitarias") {
-        return c.json(apresentarV4(c, { regrasSanitarias: await registros.listarRegrasSanitarias(s.sitio.parse(propriedadeId)) }));
+        return c.json(apresentarV4(c, { regrasSanitarias: await registros.listarRegrasSanitarias(sitioDoRecorte(propriedadeId, "as regras sanitárias")) }));
       }
       return c.json(
         apresentarV4(

@@ -1,3 +1,4 @@
+import { explicarCustoLeite } from "./motivosCusto";
 import { EsqueletoLista } from "@/components/Esqueleto";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useEffect, useState } from "react";
@@ -30,6 +31,7 @@ export function CustosLeite({ periodo, podeExportar: _podeExportar = false }: { 
     return () => { ativa = false; };
   }, [inicio, fim, natureza, sitio, revisao]);
   const oculto = dados?.consolidado.situacao === "OCULTO";
+  const motivo = !oculto && dados?.consolidado.custoPorLitro === null && explicarCustoLeite(dados.consolidado.motivos);
   return <section className="leite-consulta-custos"><CabecalhoTabela titulo="Custos da produção" rotuloAjuda="Sobre custos da produção" />
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <EsqueletoLista label="Consultando custos" itens={2} /> : <>
       {oculto ? <p>Sem acesso a valores.</p> : <>
@@ -46,7 +48,7 @@ export function CustosLeite({ periodo, podeExportar: _podeExportar = false }: { 
           { chave: "total", titulo: "Total conhecido", alinhamento: "direita", celula: s => dinheiro(s.totalConhecido) },
           { chave: "litro", titulo: "Custo por litro", alinhamento: "direita", celula: s => s.custoPorLitro === null ? <Pill tone="amber">Sem valor</Pill> : dinheiro(s.custoPorLitro) },
         ]} />}
-        {dados.consolidado.motivos.includes("NATUREZA_SEM_VINCULO") && <p role="status">Custos sem vínculo comprovado com esta natureza: valor e custo por litro a apurar.</p>}
+        {motivo && <p role="status">{motivo}</p>}
       </>}
     </>}
   </section>;

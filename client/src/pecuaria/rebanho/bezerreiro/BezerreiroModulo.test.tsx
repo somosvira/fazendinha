@@ -94,3 +94,33 @@ describe('Bezerreiro em Consolidado',()=>{
     await waitFor(()=>expect(selecionar).toHaveBeenCalledWith(1));
   });
 });
+
+it('mostra o custo pendente sem confundir o subtotal conhecido com custo zero', async () => {
+  const { CustosBezerreiro } = await import('./ConsultasBezerreiro');
+  vi.mocked(consultarBezerreiro).mockResolvedValue({
+    alimentacao: { quantidadeLitros: '59.000', custoConhecido: '0.00', referenciaR07: null, pendencias: 20 },
+    sanidade: { custoConhecido: '12.00', pendencias: 1 }, totalConhecido: '12.00', custoCompleto: null, cobertura: 'PARCIAL',
+    porAnimal: [{ animalId: 'f', brinco: 'F01', nome: null, litrosAtribuidos: '59.000',
+      custoAlimentarAtribuido: '0.00', custoSanitario: '12.00', pendenciasAlimentacao: 20, pendenciasSanidade: 1 }],
+  });
+  render(<CustosBezerreiro sitio={1} params={new URLSearchParams()} mudar={vi.fn()} revisao={0} />);
+  await screen.findByText(/21 pendências/);
+  expect(screen.getByText('Total conhecido')).toBeTruthy();
+  expect(screen.getAllByText('A apurar').length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText(/12,00 · parcial/).length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText(/R\$\s*0,00/)).toBeNull();
+});
+
+it('separa custo comprovado de zero e ausência de registro no bezerreiro', async () => {
+  const { CustosBezerreiro } = await import('./ConsultasBezerreiro');
+  vi.mocked(consultarBezerreiro).mockResolvedValue({
+    alimentacao: { quantidadeLitros: '3.000', custoConhecido: '0.00', referenciaR07: null, pendencias: 0 },
+    sanidade: { custoConhecido: '0.00', pendencias: 0 }, totalConhecido: '0.00', custoCompleto: null, cobertura: 'PARCIAL',
+    porAnimal: [{ animalId: 'f', brinco: 'F01', nome: null, litrosAtribuidos: '3.000',
+      custoAlimentarAtribuido: '0.00', custoSanitario: '0.00', temAlimentacao: true, temSanidade: false }],
+  });
+  render(<CustosBezerreiro sitio={1} params={new URLSearchParams()} mudar={vi.fn()} revisao={0} />);
+  await screen.findByText('Total conhecido');
+  expect(screen.getAllByText('Sem registro').length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText(/R\$\s*0,00/).length).toBeGreaterThanOrEqual(2);
+});

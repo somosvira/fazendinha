@@ -16,6 +16,19 @@ export interface ResumoProducaoLeite {
   resolvidas: number;
   completa: boolean;
 }
+export function sessoesPorDiaLeite(
+  dias: readonly { dataOperacional: Date; sessoes: { id: string; posicaoId: string; horario: string | null }[] }[],
+  posicaoId?: string,
+) {
+  return new Map(dias.map(d => [+d.dataOperacional, posicaoId ? d.sessoes.filter(s => s.posicaoId === posicaoId) : d.sessoes]));
+}
+
+/** Uma folha com outros turnos comprova que a posição filtrada não existia.
+ * Sem sessões, não há evidência para dispensar uma aferição geral. */
+export function posicaoForaDaFolhaLeite(sessoes: readonly { posicaoId: string }[], posicaoId?: string) {
+  return !!posicaoId && sessoes.length > 0 && !sessoes.some(s => s.posicaoId === posicaoId);
+}
+
 /** Uma entrada ou lactação informada depois da gravação pode deixar uma
  * matriz elegível fora da folha. Os turnos faltantes contam como pendências,
  * nunca como litros. A produção geral usa as origens dos tanques. */

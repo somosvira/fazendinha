@@ -154,3 +154,18 @@ it("rejeita unidade não comprovada, data impossível e zero presumido em ausên
     }).success,
   ).toBe(false);
 });
+it("a prévia histórica aponta a mesma incompatibilidade da produção de uma cria em crescimento", async () => {
+  const nascimento = new Date("2026-09-01");
+  const [animal] = await m.animal.findMany();
+  m.animal.findMany.mockResolvedValue([{ ...animal, dataNascimento: nascimento, dataEntrada: nascimento, nascimentoEstimado: false, partosAntesDaEntrada: 0 }]);
+  m.lactacaoAnimal.findMany.mockResolvedValue([]);
+  const tx = {
+    ...m,
+    $queryRaw: vi.fn().mockResolvedValue([{ animalId: animal.id, nascimento, primeiroParto: null, primeiraDeclaracao: null }]),
+    categoriaAnimal: { findMany: vi.fn().mockResolvedValue([{ id: "cria", chavePadrao: "F_EM_CRESCIMENTO", nome: "Cria",
+      sexo: "F", automatica: true, ativo: true, ordem: 20, idadeMinMeses: null, idadeMaxMeses: 6, partos: "SEM" }]) },
+  };
+  const previa = await preverHistoricoLeiteTx(tx as unknown as Prisma.TransactionClient, 2, input);
+  expect(previa.linhas[0]).toMatchObject({ situacao: "CONTEXTO_INCOMPATIVEL", motivo: expect.stringContaining("em crescimento") });
+  expect(previa.litrosNovosMedidos).toBe("0");
+});

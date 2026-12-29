@@ -24,7 +24,7 @@ function participante(n: number, litros = '4', percentuais = ['50', '50']) {
   return { id: id(20 + n), animalId: id(n), localizacaoComprovada: true, animal: { brinco: `00${n}`, nome: `Cria ${n}` }, fases: [{ faseVersao: { id: id(30 + n), publicada: true, litrosDia: D(litros), coleiraId: coleira.id, coleiraSnapshot: coleira, coleira: { ...coleira, nome: 'Nome alterado no catálogo' }, ofertas: ofertas.map((o, i) => ({ ...o, id: id(40 + n * 10 + i), percentual: D(percentuais[i]) })) } }] };
 }
 function modelo() { return { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn() }; }
-function mocks() { return { $executeRaw: vi.fn(), requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() }, ofertaBezerreiro: modelo(), grupoOfertaBezerreiro: modelo(), ofertaProgramadaBezerreiro: modelo(), itemFechamentoConsumo: modelo(), fornecimentoNutricionalLeite: modelo(), lote: modelo(), centroCusto: modelo(), vigenciaDietaLote: modelo(), localizacaoAnimal: modelo(), entradaProducaoLeite: modelo(), fechamentoConsumo: modelo() }; }
+function mocks() { return { $executeRaw: vi.fn(), requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() }, ofertaBezerreiro: modelo(), destinoInternoLeite: modelo(), configuracaoNutricao: modelo(), grupoOfertaBezerreiro: modelo(), ofertaProgramadaBezerreiro: modelo(), itemFechamentoConsumo: modelo(), fornecimentoNutricionalLeite: modelo(), lote: modelo(), centroCusto: modelo(), vigenciaDietaLote: modelo(), localizacaoAnimal: modelo(), entradaProducaoLeite: modelo(), fechamentoConsumo: modelo() }; }
 let m: ReturnType<typeof mocks>;
 beforeEach(() => {
   vi.clearAllMocks(); m = mocks(); f.tx = m as unknown as Prisma.TransactionClient;
@@ -38,6 +38,8 @@ beforeEach(() => {
   f.origens.mockResolvedValue([{ entradaId: id(70), produtoId: id(71), produtoNome: 'Leite comercial', natureza: 'COMERCIAL', data: '2026-10-27', ordem: 0, quantidade: D(20) }, { entradaId: id(72), produtoId: id(73), produtoNome: 'Leite não comercial', natureza: 'NAO_COMERCIAL', data: '2026-10-28', ordem: 1, quantidade: D(20) }]);
   f.baixa.mockImplementation(async (_tx, v) => ({ movimentos: [{ movimentoId: id(80), entradaId: id(72), natureza: 'NAO_COMERCIAL', quantidadeLitros: v.quantidade }], custoProducao: D('2.50') }));
   m.fornecimentoNutricionalLeite.findMany.mockResolvedValue([]);
+  m.configuracaoNutricao.findFirst.mockResolvedValue(null);
+  m.destinoInternoLeite.findMany.mockResolvedValue([]);
   m.ofertaBezerreiro.findMany.mockResolvedValue([]); m.ofertaBezerreiro.count.mockResolvedValue(0);
   let seq = 100;
   m.ofertaBezerreiro.create.mockImplementation(async ({ data }) => ({ id: id(seq++), versao: 1, status: 'CONFIRMADO', ...data }));
@@ -259,4 +261,102 @@ it("aceita 13,330 L na primeira oferta de dez animais e exige justificar 13,332 
   await expect(confirmarOferta(await comVolume("13.332"), 7)).rejects.toThrow(/Justifique o fornecimento/);
   expect(f.baixa).not.toHaveBeenCalled();
   await expect(confirmarOferta(await comVolume("13.330"), 7)).resolves.toMatchObject({ status: "CONFIRMADO" });
+});
+
+describe('previsão com destinos individuais já registrados pelo Leite', () => {
+  const consulta = (animalId?: string) => consultarPrevisao(1, consultaSchema.parse({ data: '2026-10-28', perfilId: id(5), animalId }));
+  const destino = { id: id(75), versao: 1, movimentoId: id(76), data, quantidadeLitros: D(6), parcelas: [
+    { animalId: id(1), quantidadeLitros: D('2.5') }, { animalId: id(2), quantidadeLitros: D('3.5') },
+  ] };
+  it('reconhece litros individuais no grupo e no recorte sem inventar oferta ou nova baixa', async () => {
+    f.participantes.mockResolvedValue([participante(1), participante(2)]);
+    const antes = await consulta();
+    m.destinoInternoLeite.findMany.mockResolvedValue([destino]);
+    const todas = await consulta(), uma = await consulta(id(1));
+    expect(todas).toMatchObject({ totalPrevistoLitros: '8.000', totalFornecidoLitros: '6.000', ofertasRealizadas: [] });
+    expect(todas.grupos[0]).toMatchObject({ fornecidoLitros: '6.000', restanteLitros: '2.000' });
+    expect(uma.grupos[0]).toMatchObject({ fornecidoLitros: '2.500', restanteLitros: '1.500' });
+    expect(uma.contextoToken).toBe(todas.contextoToken);
+    expect(antes.contextoToken).not.toBe(todas.contextoToken);
+    expect(f.baixa).not.toHaveBeenCalled();
+    expect(m.destinoInternoLeite.findMany.mock.calls[0][0].where).toMatchObject({
+      propriedadeId: 1, status: 'CONFIRMADO', data: { gte: data, lte: data },
+      natureza: { in: ['LEITE_COMUM', 'LEITE_NAO_COMERCIAL'] },
+      movimento: { propriedadeId: 1, tipo: 'SAIDA', status: 'CONFIRMADO', reversaoDeId: null, MovimentoFornecimentoNutricionalLeite: null },
+      parcelas: { some: { ativo: true, animalId: { in: [id(1), id(2)] } } },
+    });
+  });
+  it('considera apenas lotação comprovada e soma oferta coletiva distinta sem saldo negativo', async () => {
+    f.participantes.mockResolvedValue([participante(1), { ...participante(2), localizacaoComprovada: false }]);
+    m.destinoInternoLeite.findMany.mockResolvedValue([destino]);
+    m.ofertaBezerreiro.findMany.mockResolvedValue([{ id: id(80), versao: 1, data, grupos: [{ coleiraId: coleira.id, quantidadeLitros: D(2) }] }]);
+    const r = await consulta();
+    expect(r.totalFornecidoLitros).toBe('4.500');
+    expect(r.grupos[0].restanteLitros).toBe('0.000');
+    expect(r.pendentes).toEqual([id(2)]);
+    expect(r.ofertasRealizadas).toHaveLength(1);
+  });
+  it('exige nova conferência se o destino surgiu enquanto a oferta estava aberta', async () => {
+    const entrada = await confirmar(1);
+    m.destinoInternoLeite.findMany.mockResolvedValue([destino]);
+    await expect(confirmarOferta(entrada, 7)).rejects.toMatchObject({ code: 'CONFLITO', campo: 'contextoToken' });
+    expect(f.baixa).not.toHaveBeenCalled();
+  });
+});
+
+describe('saldo diário por participante do bezerreiro', () => {
+  const consulta = (filtros: Record<string, string> = {}) =>
+    consultarPrevisao(1, consultaSchema.parse({ data: '2026-10-28', perfilId: id(5), ...filtros }));
+  const direto = (animal: number, litros: string) => ({
+    id: id(70 + animal), versao: 1, movimentoId: id(80 + animal), data, quantidadeLitros: D(litros),
+    parcelas: [{ animalId: id(animal), quantidadeLitros: D(litros) }],
+  });
+
+  it('preserva a pendência sem inventar fase e computa somente destinos no recorte com lotação comprovada', async () => {
+    const emRascunho = participante(2);
+    emRascunho.fases[0].faseVersao.publicada = false;
+    f.participantes.mockResolvedValue([
+      { ...participante(1), fases: [] }, emRascunho, { ...participante(3), localizacaoComprovada: false },
+    ]);
+    m.destinoInternoLeite.findMany.mockResolvedValue([direto(1, '2.125'), direto(2, '1.500'), direto(3, '6')]);
+    const todas = await consulta();
+    expect(todas).toMatchObject({
+      previsaoCompleta: false, pendentes: [id(1), id(2), id(3)], grupos: [], ofertasRealizadas: [],
+      totalPrevistoLitros: '0.000', totalFornecidoLitros: '3.625',
+    });
+    const primeira = await consulta({ animalId: id(1) });
+    expect(primeira).toMatchObject({ pendentes: [id(1)], grupos: [], totalFornecidoLitros: '2.125' });
+    expect(primeira.contextoToken).toBe(todas.contextoToken);
+    expect((await consulta({ busca: 'Cria 2' })).totalFornecidoLitros).toBe('1.500');
+    expect((await consulta({ animalId: id(3) })).totalFornecidoLitros).toBe('0.000');
+    expect((await consulta({ coleiraId: coleira.id })).totalFornecidoLitros).toBe('1.500');
+    expect((await consulta({ faseVersaoId: id(31) })).totalFornecidoLitros).toBe('0.000');
+  });
+
+  it('mantém quatro litros para a segunda cria quando a primeira recebeu oito de um destino direto', async () => {
+    f.participantes.mockResolvedValue([participante(1), participante(2)]);
+    m.destinoInternoLeite.findMany.mockResolvedValue([direto(1, '8')]);
+    const todas = await consulta();
+    expect(todas).toMatchObject({ totalPrevistoLitros: '8.000', totalFornecidoLitros: '8.000', ofertasRealizadas: [] });
+    expect(todas.grupos[0]).toMatchObject({ fornecidoLitros: '8.000', restanteLitros: '4.000' });
+    expect((await consulta({ animalId: id(1) })).grupos[0].restanteLitros).toBe('0.000');
+    expect((await consulta({ animalId: id(2) })).grupos[0]).toMatchObject({ fornecidoLitros: '0.000', restanteLitros: '4.000' });
+  });
+
+  it('soma a oferta coletiva com as parcelas de cada cria e mantém separado o destino da cria sem fase', async () => {
+    f.participantes.mockResolvedValue([participante(1), participante(2), { ...participante(3), fases: [] }]);
+    m.destinoInternoLeite.findMany.mockResolvedValue([direto(1, '6'), direto(3, '3')]);
+    const parcelas = [{ animalId: id(1), quantidadeLitros: D(2) }, { animalId: id(2), quantidadeLitros: D(2) }];
+    m.ofertaBezerreiro.findMany.mockResolvedValue([{ id: id(90), versao: 1, data, grupos: [
+      { coleiraId: coleira.id, quantidadeLitros: D(4), itemConsumo: { FornecimentoNutricionalLeite: { parcelas } } },
+    ] }]);
+    const todas = await consulta();
+    expect(todas).toMatchObject({ totalPrevistoLitros: '8.000', totalFornecidoLitros: '13.000', pendentes: [id(3)] });
+    expect(todas.grupos[0]).toMatchObject({ fornecidoLitros: '10.000', restanteLitros: '2.000' });
+    expect(todas.ofertasRealizadas).toHaveLength(1);
+    const segunda = await consulta({ animalId: id(2) });
+    expect(segunda.grupos[0]).toMatchObject({ fornecidoLitros: '2.000', restanteLitros: '2.000' });
+    expect(segunda.totalFornecidoLitros).toBe('2.000');
+    expect((await consulta({ animalId: id(3) })).ofertasRealizadas).toEqual([]);
+  });
 });

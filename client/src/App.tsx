@@ -587,7 +587,8 @@ export function App() {
 
   const [revisaoCobertura, setRevisaoCobertura] = useState(0);
   const usuarioFinanceiroId = effectiveUser && hasArea("financeiro") ? effectiveUser.id : null;
-  const privacidadeFinanceira = useCoberturaFinanceira(usuarioFinanceiroId, revisaoCobertura);
+  const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
+  const privacidadeFinanceira = useCoberturaFinanceira(usuarioFinanceiroId, revisaoCobertura, canAccessTab("relatorio"));
   const cobertura = useMemo(() => {
     if (!privacidadeFinanceira?.modos || privacidadeFinanceira.erro || privacidadeFinanceira.verificando) return null;
     const modosPorPropriedade = Object.fromEntries(Object.entries(privacidadeFinanceira.modos).filter(([id]) =>
@@ -598,7 +599,6 @@ export function App() {
   const mostraContas = !!cobertura && possuiSitioComContas(cobertura, propAtiva);
   // Em Todos os sítios o Balanço junta os sítios que usam Gastos.
   const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && (propAtiva == null ? usaGastosEmAlgum(cobertura) : modoDoSitio(cobertura, propAtiva) === "GASTOS");
-  const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
   const tabDisponivel = (id: Tab): boolean => canAccessTab(id) && (id !== "caixinha" || mostraContas) && (id !== "balanco" || mostraBalanco);
 
   const caminhoDisponivel = (caminho: string): boolean => {
@@ -672,6 +672,16 @@ export function App() {
   const rascunhoAtivo = useRascunhoAtivo();
   const rascunhoRelatorioAtivo = useRascunhoRelatorioAtivo();
   const podeVerValores = !!effectiveUser?.dono || !!effectiveUser?.flags.includes("verValores");
+  // Baixe o código do painel junto com o contêiner financeiro. Os dados só
+  // são solicitados pelo painel montado, no escopo e com as permissões atuais.
+  useEffect(() => {
+    if (tab === "dashboard" && podeVerValores && usuario && podeAcessarTab(usuario, "dashboard")) {
+      void import("./financeiro/VisaoGeralFinanceira").catch(() => {
+        // A importação do React.lazy continua responsável pelo estado de erro.
+      });
+    }
+  }, [tab, podeVerValores, usuario]);
+
   const podeVerRascunho = !somenteConsulta() && podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
   const podeVerRascunhoRelatorio = canAccessTab("relatorio") && !somenteConsulta() && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
   const usuarioId = usuario?.id ?? null;

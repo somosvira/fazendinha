@@ -38,7 +38,7 @@ export function condicaoSituacaoTarefa(situacao?: string, hoje?: Date): Prisma.T
 }
 
 export const vinculoRegularizacaoSelect = { orderBy: { ordem: "desc" }, take: 1, select: {
-  estado: true, aplicacao: { select: { propriedadeId: true, status: true } }, exame: { select: { propriedadeId: true, status: true } }, manejo: {select:{propriedadeId:true,status:true}}, tentativa: { select: { propriedadeId: true, status: true } },
+  estado: true, aplicacao: { select: { propriedadeId: true, status: true } }, exame: { select: { propriedadeId: true, status: true, realizacao: true } }, manejo: {select:{propriedadeId:true,status:true}}, tentativa: { select: { propriedadeId: true, status: true } },
 } } as const;
 export function propriedadeRegularizacao(t: { vinculos?: { aplicacao?: { propriedadeId: number | null } | null; exame?: { propriedadeId: number | null } | null; tentativa?: { propriedadeId: number | null } | null; manejo?: {propriedadeId:number|null}|null }[]; execucao: { propriedadeId: number | null } }) {
   const v = t.vinculos?.[0];

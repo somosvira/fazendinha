@@ -1,12 +1,14 @@
 import { definirModoAppParaTeste } from "../lib/modoApp";
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
-import { limparRascunhoRelatorioAtivo, estadoRascunhoRelatorioAtivo } from "./rascunhoRelatorioAtivo";
+import { limparRascunhoRelatorioAtivo, estadoRascunhoRelatorioAtivo, prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import { alterarControle } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { PrivacidadeFinanceiraContexto, modoFinanceiroVigente } from "./privacidadeFinanceira";
 import { RelatoriosFinanceiros } from "./RelatoriosFinanceiros";
-import { descartarRascunhoRelatorioFinanceiro, listarRelatoriosFinanceiros, obterConfiguracoesFinanceiras, obterRascunhoRelatorioFinanceiro, obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
+import { descartarRascunhoRelatorioFinanceiro, gerarRelatorioFinanceiro, listarRelatoriosFinanceiros, obterConfiguracoesFinanceiras, obterRascunhoRelatorioFinanceiro, obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
+import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
 import { SEM_VINCULO } from "../lib/ids";
 import { uid } from "../lib/uid.fixture";
 
@@ -26,6 +28,10 @@ const relatorios: RelatorioFinanceiro[] = [
 
 beforeEach(() => {
   limparRascunhoRelatorioAtivo();
+  // Assim como a API, o descarte publica que o usuário já não tem rascunho.
+  vi.mocked(descartarRascunhoRelatorioFinanceiro).mockImplementation(async () => {
+    prepararPublicacaoRascunhoRelatorio("escrita")(null);
+  });
   vi.mocked(salvarRascunhoRelatorioFinanceiro).mockReset().mockResolvedValue({ id: uid(1), versao: 4, updatedAt: "", configuracao: parametros });
   window.history.replaceState(null, "", "/financeiro/relatorios");
   vi.mocked(listarRelatoriosFinanceiros).mockResolvedValue(relatorios);
@@ -68,17 +74,35 @@ describe("central de relatórios financeiros", () => {
     expect(window.location.pathname).toBe("/financeiro/relatorios");
   });
 
+  it("baixa o PDF histórico pela lista sem habilitar o sítio inativo para operações", async () => {
+    const privacidade = {
+      usuario: "usuario", modos: {}, modosHistoricos: { 1: "GASTOS" as const }, verificando: false,
+      revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes: [], errosPorSitio: {},
+    };
+    vi.mocked(salvarPdfRelatorioFinanceiro).mockResolvedValue(undefined);
+    const tela = render(<PrivacidadeFinanceiraContexto.Provider value={{ ...privacidade, verificando: true }}><RelatoriosFinanceiros /></PrivacidadeFinanceiraContexto.Provider>);
+    const botao = (await screen.findAllByRole("button", { name: "Baixar PDF" }))[0];
+    expect(botao.hasAttribute("disabled")).toBe(true);
+    tela.rerender(<PrivacidadeFinanceiraContexto.Provider value={privacidade}><RelatoriosFinanceiros /></PrivacidadeFinanceiraContexto.Provider>);
+    fireEvent.click(screen.getAllByRole("button", { name: "Baixar PDF" })[0]);
+    const verificar = vi.mocked(salvarPdfRelatorioFinanceiro).mock.calls[0][1]!;
+    expect(verificar()).toBe(true);
+    expect(modoFinanceiroVigente(privacidade, 1)).toBeUndefined();
+    tela.unmount();
+    expect(verificar()).toBe(false);
+  });
+
   it("abre o relatório salvo ao clicar na linha", async () => {
     render(<RelatoriosFinanceiros />);
     const tabela = (await screen.findAllByRole("table", { name: "Relatórios gerados" }))[0];
     fireEvent.click(tabela.querySelectorAll("tbody tr")[0]);
     expect(window.location.pathname).toBe(`/financeiro/relatorios/${uid(12)}`);
     expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12));
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledTimes(1);
   });
 
   it("novo relatório descarta o rascunho anterior; continuar o preserva", async () => {
     vi.mocked(obterRascunhoRelatorioFinanceiro).mockResolvedValue({ id: uid(1), versao: 2, updatedAt: "", configuracao: { nome: "Rascunho antigo" } });
-    vi.mocked(descartarRascunhoRelatorioFinanceiro).mockResolvedValue(undefined);
     render(<RelatoriosFinanceiros />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar rascunho" }));
     expect(window.location.pathname).toBe("/financeiro/relatorios/novo");
@@ -106,7 +130,8 @@ describe("central de relatórios financeiros", () => {
   it("consulta o PDF salvo pelo link sem carregar lista, rascunho ou cadastros", async () => {
     window.history.replaceState(null, "", `/financeiro/relatorios/${uid(12)}`);
     render(<RelatoriosFinanceiros />);
-    await waitFor(() => expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12)));
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12));
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledTimes(1);
     expect(listarRelatoriosFinanceiros).not.toHaveBeenCalled();
     expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
     expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
@@ -235,7 +260,6 @@ it("popstate volta à lista antes de 700 ms e permite recuperar edição após f
 it("novo relatório espera a gravação em andamento antes de descartar e limpa recuperação", async () => {
   let concluir!: (valor: Awaited<ReturnType<typeof salvarRascunhoRelatorioFinanceiro>>) => void;
   vi.mocked(salvarRascunhoRelatorioFinanceiro).mockImplementationOnce(() => new Promise(resolve => { concluir = resolve; }));
-  vi.mocked(descartarRascunhoRelatorioFinanceiro).mockResolvedValue(undefined);
   render(<RelatoriosFinanceiros />);
   fireEvent.click(await screen.findByRole("button", { name: "Novo relatório" }));
   await alterarControle(await screen.findByLabelText("Nome do relatório"), { target: { value: "Não recriar este rascunho" } });
@@ -249,6 +273,70 @@ it("novo relatório espera a gravação em andamento antes de descartar e limpa 
   await waitFor(() => expect(window.location.pathname).toBe("/financeiro/relatorios/novo"));
   expect(estadoRascunhoRelatorioAtivo().recuperacao).toBeNull();
   expect((await screen.findByLabelText<HTMLInputElement>("Nome do relatório")).value).toMatch(/^Relatório financeiro — /);
+});
+
+describe("editor aberto pela URL após a barra lateral carregar o rascunho", () => {
+  const emitido = relatorios[0];
+  const rascunho = { id: uid(8), versao: 3, updatedAt: emitido.geradoEm, configuracao: { ...parametros, nome: emitido.nome } };
+  const caminho = "/financeiro/relatorios/novo";
+  const privacidade = {
+    usuario: "usuario", modos: { 1: "CONTAS" as const }, verificando: false,
+    revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes: [], errosPorSitio: {},
+  };
+  afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
+
+  async function abrirEditor() {
+    setPropriedadeAtiva(emitido.propriedadeId);
+    window.history.replaceState(null, "", caminho);
+    // A leitura já terminou quando a central monta. Não há cópia local do rascunho.
+    prepararPublicacaoRascunhoRelatorio("leitura")(rascunho);
+    render(<PrivacidadeFinanceiraContexto.Provider value={privacidade}><RelatoriosFinanceiros /></PrivacidadeFinanceiraContexto.Provider>);
+    const nome = await screen.findByLabelText<HTMLInputElement>("Nome do relatório");
+    expect(nome.value).toBe(emitido.nome);
+    expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+    return nome;
+  }
+
+  function conferirEditor(nome: HTMLInputElement) {
+    expect(window.location.pathname).toBe(caminho);
+    expect(getPropriedadeAtiva()).toBe(emitido.propriedadeId);
+    expect(screen.queryByRole("status", { name: "Preparando relatório" })).toBeNull();
+    expect(screen.getByLabelText("Nome do relatório")).toBe(nome);
+    expect(estadoRascunhoRelatorioAtivo()).toMatchObject({ conhecido: true, rascunho: null, editando: true });
+    expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+  }
+
+  it("mantém o editor e a autorização enquanto o PDF está em trânsito depois de consumir o rascunho", async () => {
+    vi.mocked(gerarRelatorioFinanceiro).mockImplementationOnce(async () => {
+      prepararPublicacaoRascunhoRelatorio("escrita")(null);
+      return emitido;
+    });
+    let concluir!: () => void;
+    vi.mocked(salvarPdfRelatorioFinanceiro).mockImplementationOnce(() => new Promise<void>(resolve => { concluir = resolve; }));
+    const nome = await abrirEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+    await waitFor(() => expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledTimes(1));
+    expect(gerarRelatorioFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ nome: emitido.nome }), rascunho.versao);
+    const vigente = vi.mocked(salvarPdfRelatorioFinanceiro).mock.calls[0][1]!;
+    conferirEditor(nome);
+    expect(vigente()).toBe(true);
+    expect(listarRelatoriosFinanceiros).not.toHaveBeenCalled();
+    await act(async () => concluir());
+    expect(await screen.findByText(/foi gerado e o download do PDF começou/)).toBeTruthy();
+    expect(window.location.pathname).toBe("/financeiro/relatorios");
+    expect(vigente()).toBe(false);
+  });
+
+  it("limpa o rascunho sem desmontar o formulário nem retornar à preparação", async () => {
+    const nome = await abrirEditor();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Limpar rascunho" })); });
+    expect(descartarRascunhoRelatorioFinanceiro).toHaveBeenCalledTimes(1);
+    conferirEditor(nome);
+    expect(nome.value).toMatch(/^Relatório financeiro — /);
+    expect(screen.queryByRole("button", { name: "Limpar rascunho" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Gerar relatório" })).toHaveProperty("disabled", false);
+    expect(salvarRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
+  });
 });
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.

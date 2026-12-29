@@ -2,24 +2,24 @@ import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FonteCusto } from '../custos/custos.calc.js';
 
-const f = vi.hoisted(() => ({ tx: {} as Record<string, unknown>, fontes: vi.fn(), colostros: vi.fn(), valores: vi.fn() }));
-vi.mock('../../../db.js', () => ({ prisma: { $transaction: (executar: (tx: unknown) => unknown) => executar(f.tx) } }));
+const f = vi.hoisted(() => ({ tx: {} as Record<string, unknown>, sitios: vi.fn(), fontes: vi.fn(), colostros: vi.fn(), valores: vi.fn() }));
+vi.mock('../../../db.js', () => ({ prisma: { propriedade: { findMany: f.sitios }, $transaction: (executar: (tx: unknown) => unknown) => executar(f.tx) } }));
 vi.mock('../../../env.js', async (original) => ({
   env: { ...(await original<typeof import('../../../env.js')>()).env, NUTRICAO_MENSAL_ENABLED: true },
 }));
 vi.mock('../leite/nutricao.js', () => ({ consultarFornecimentosNutricionaisTx: async () => new Map() }));
 vi.mock('../custos/custos.js', () => ({ carregarFontesCustoTx: f.fontes }));
-vi.mock('./colostro.js', () => ({ consultarCustosColostroTx: f.colostros, brixOrigem: vi.fn() }));
+vi.mock('./colostro.js', () => ({ custosFornecimentosColostroTx: f.colostros, brixOrigem: vi.fn() }));
 vi.mock('../../estoque/leite.js', () => ({ valoresMovimentosLeiteTx: f.valores }));
 
-import { consultarCustosBezerreiro } from './consultas.js';
+import { consultarCustosBezerreiro, consultarCustosBezerreiroConsolidado, consultarSanidade } from './consultas.js';
 import { consultaSchema } from './schemas.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const data = new Date('2026-10-20T00:00:00Z');
 const filtro = consultaSchema.parse({ de: '2026-10-01', ate: '2026-10-28' });
-const participacao = (animalId = id(1)) => ({ animalId, desde: data, ate: null, animal: { brinco: animalId, nome: null } });
+const participacao = (animalId = id(1)) => ({ animalId, perfil: { loteId: id(70) }, desde: data, ate: null, animal: { brinco: animalId, nome: null } });
 function fonte(opcoes: Partial<FonteCusto> = {}): FonteCusto {
   return { id: id(2), tipo: 'NUTRICAO', animalId: id(1), propriedadeId: 7, data: '2026-10-20', descricao: 'Ingrediente real',
     estadoFato: 'CONFIRMADO', participacaoId: null, origemMaterial: 'NUTRICAO', movimentoEstoqueId: id(3),
@@ -28,12 +28,14 @@ function fonte(opcoes: Partial<FonteCusto> = {}): FonteCusto {
 const sanidade: FonteCusto['classificacao'] = { finalidade: 'SANIDADE', materialNaoAplicavel: false,
   servicoNaoAplicavel: true, coberturaServico: 'PROCEDIMENTO', valorMaterialDocumentado: null };
 function banco() {
-  return { participacaoBezerreiro: { findMany: vi.fn() }, ofertaBezerreiro: { findMany: vi.fn() }, participacaoConsumoAnimal: { findMany: vi.fn() } };
+  return { destinoInternoLeite: { findMany: vi.fn() }, localizacaoAnimal: { findMany: vi.fn() }, participacaoBezerreiro: { findMany: vi.fn() }, ofertaBezerreiro: { findMany: vi.fn() }, participacaoConsumoAnimal: { findMany: vi.fn() } };
 }
 let tx: ReturnType<typeof banco>;
 beforeEach(() => {
   vi.clearAllMocks(); tx = banco(); f.tx = tx;
   tx.participacaoBezerreiro.findMany.mockResolvedValue([participacao()]);
+  tx.destinoInternoLeite.findMany.mockResolvedValue([]);
+  tx.localizacaoAnimal.findMany.mockResolvedValue([{ animalId: id(1), loteId: id(70), desde: data, ate: null }]);
   tx.ofertaBezerreiro.findMany.mockResolvedValue([]);
   tx.participacaoConsumoAnimal.findMany.mockResolvedValue([]);
   f.fontes.mockResolvedValue([]); f.colostros.mockResolvedValue([]); f.valores.mockResolvedValue(new Map());
@@ -98,7 +100,7 @@ describe('custos do bezerreiro: identidade e categorias exclusivas', () => {
   it('mantém custos desconhecidos pendentes uma única vez na categoria correspondente', async () => {
     f.fontes.mockResolvedValue([fonte({ valorMaterial: null, classificacao: sanidade }),
       fonte({ componenteId: id(5), valorMaterial: '0.01' }), fonte({ componenteId: id(6), valorMaterial: null })]);
-    f.colostros.mockResolvedValue([{ animalId: id(1), data: '2026-10-20', valorTotal: null }]);
+    f.colostros.mockResolvedValue([{ animalId: id(1), data: '2026-10-20', quantidadeLitros: D(2), valorTotal: null, pendente: true }]);
     const r = await consultarCustosBezerreiro(7, filtro, true);
     expect(r.alimentacao).toMatchObject({ custoConhecido: '0.01', pendencias: 2, custoCompleto: null });
     expect(r.sanidade).toEqual({ custoConhecido: '0.00', pendencias: 1 });
@@ -110,7 +112,7 @@ describe('custos do bezerreiro: identidade e categorias exclusivas', () => {
   it('conserva centavos do leite atribuído e deixa R07 fora do custo real', async () => {
     tx.participacaoBezerreiro.findMany.mockResolvedValue([participacao(), participacao(id(9))]);
     tx.ofertaBezerreiro.findMany.mockResolvedValue([{ grupos: [{ itemConsumo: { FornecimentoNutricionalLeite: {
-      movimentos: [{ movimentoId: id(10) }], parcelas: [{ animalId: id(1), quantidadeLitros: D(1) }, { animalId: id(9), quantidadeLitros: D(1) }],
+      data, status: 'CONFIRMADO', quantidadeLitros: D(2), movimentos: [{ movimentoId: id(10), quantidadeLitros: D(2) }], parcelas: [{ animalId: id(1), quantidadeLitros: D(1) }, { animalId: id(9), quantidadeLitros: D(1) }],
       referencias: [{ valorTotal: D('900.01') }],
     } } }] }]);
     f.valores.mockResolvedValue(new Map([[id(10), { valorTotal: D('0.03') }]]));
@@ -208,5 +210,100 @@ describe('custos do bezerreiro: identidade e categorias exclusivas', () => {
     expect(r.totalConhecido).toBe(comSegmentos ? '45.67' : '0.00');
     expect(r.alimentacao.pendencias).toBe(comSegmentos ? 0 : 1);
     if (!comSegmentos) expect(r.lacunas.join(' ')).toContain('valor do recorte permanece pendente');
+  });
+});
+
+describe('custos do leite fornecido individualmente', () => {
+  const destino = { id: id(75), versao: 1, movimentoId: id(76), data, quantidadeLitros: D(6), parcelas: [
+    { animalId: id(1), quantidadeLitros: D(2) }, { animalId: id(2), quantidadeLitros: D(4) },
+  ] };
+  it('usa todos os litros da saída no rateio, inclusive quando só uma cria pertence ao recorte', async () => {
+    tx.destinoInternoLeite.findMany.mockResolvedValue([destino]);
+    f.valores.mockResolvedValue(new Map([[id(76), { valorTotal: D('10.01') }]]));
+    const r = await consultarCustosBezerreiro(7, { ...filtro, animalId: id(1) }, true);
+    expect(r.alimentacao).toMatchObject({ quantidadeLitros: '2.000', custoConhecido: '3.34', pendencias: 0, referenciaR07: null });
+    expect(r.porAnimal).toMatchObject([{ animalId: id(1), litrosAtribuidos: '2.000', custoAlimentarAtribuido: '3.34', referenciaR07: null }]);
+    expect(f.valores).toHaveBeenCalledWith(tx, [id(76)]);
+    expect(tx.destinoInternoLeite.findMany.mock.calls[0][0]).toMatchObject({
+      where: { propriedadeId: 7, status: 'CONFIRMADO', data: { gte: new Date('2026-10-01'), lte: new Date('2026-10-28') },
+        parcelas: { some: { animalId: { in: [id(1)] }, ativo: true } } },
+      select: { parcelas: { where: { ativo: true } } },
+    });
+  });
+  it('preserva o volume, a pendência e o sigilo quando o movimento não foi valorizado', async () => {
+    tx.destinoInternoLeite.findMany.mockResolvedValue([destino]);
+    const r = await consultarCustosBezerreiro(7, filtro, false);
+    expect(r.alimentacao).toMatchObject({ quantidadeLitros: '2.000', custoConhecido: null, custoCompleto: null, pendencias: 1, referenciaR07: null });
+    expect(r.porAnimal[0]).toMatchObject({ pendencias: 1, custoAlimentarAtribuido: null, referenciaR07: null });
+    expect(r.cobertura).toBe('OCULTO');
+  });
+  it('exclui o dia da saída, datas anteriores à entrada e lotação em outro lote', async () => {
+    const saida = new Date('2026-10-22');
+    tx.participacaoBezerreiro.findMany.mockResolvedValue([{ ...participacao(), ate: saida }]);
+    tx.localizacaoAnimal.findMany.mockResolvedValue([
+      { animalId: id(1), loteId: id(70), desde: new Date('2026-10-01'), ate: new Date('2026-10-21') },
+      { animalId: id(1), loteId: id(71), desde: new Date('2026-10-21'), ate: saida },
+      { animalId: id(1), loteId: id(70), desde: saida, ate: null },
+    ]);
+    tx.destinoInternoLeite.findMany.mockResolvedValue([19, 20, 21, 22].map(n => ({
+      ...destino, id: id(100 + n), movimentoId: id(200 + n), data: new Date(Date.UTC(2026, 9, n)),
+    })));
+    const r = await consultarCustosBezerreiro(7, filtro, true);
+    expect(r.alimentacao).toMatchObject({ quantidadeLitros: '2.000', pendencias: 1, referenciaR07: null });
+    expect(r.porAnimal[0].litrosAtribuidos).toBe('2.000');
+  });
+});
+
+it('conta colostro de destino e de fornecimento avulso, com a parcela conhecida e a pendente separadas', async () => {
+  tx.destinoInternoLeite.findMany.mockResolvedValue([{
+    id: id(75), movimentoId: id(76), data, natureza: 'COLOSTRO', quantidadeLitros: D(3),
+    parcelas: [{ animalId: id(1), quantidadeLitros: D(3), fornecimentoColostroId: id(77) }],
+  }]);
+  f.colostros.mockResolvedValue([{ animalId: id(1), data: '2026-10-20', quantidadeLitros: D(2),
+    fornecimentoId: id(78), valorTotal: D(5), pendente: true }]);
+  const custo = await consultarCustosBezerreiro(7, filtro, true);
+  expect(tx.destinoInternoLeite.findMany.mock.calls[0][0].where.natureza.in).toContain('COLOSTRO');
+  expect(custo.alimentacao).toMatchObject({ quantidadeLitros: '5.000', custoConhecido: '5.00', pendencias: 2, referenciaR07: null });
+  expect(custo.porAnimal[0]).toMatchObject({ litrosAtribuidos: '5.000', pendenciasAlimentacao: 2, pendenciasSanidade: 0 });
+});
+
+it('pula as fontes e as ofertas quando a consulta não encontra permanências', async () => {
+  tx.participacaoBezerreiro.findMany.mockResolvedValue([]);
+  const custo = await consultarCustosBezerreiro(7, filtro, true);
+  expect(custo.porAnimal).toEqual([]);
+  expect(tx.ofertaBezerreiro.findMany).not.toHaveBeenCalled();
+  expect(f.colostros).not.toHaveBeenCalled();
+  expect(f.fontes).not.toHaveBeenCalled();
+});
+
+it('limita a duas apurações simultâneas e mantém o sítio, a ordem e o sigilo de cada animal', async () => {
+  const sitios = [7, 8, 9, 10, 11].map(id => ({ id, nome: 'Sítio ' + id }));
+  f.sitios.mockResolvedValue(sitios);
+  let simultaneas = 0, pico = 0;
+  tx.participacaoBezerreiro.findMany.mockImplementation(async ({ where }) => {
+    pico = Math.max(pico, ++simultaneas);
+    await Promise.resolve();
+    simultaneas--;
+    return [participacao(id(where.perfil.propriedadeId))];
+  });
+  const r = await consultarCustosBezerreiroConsolidado(filtro, false);
+  expect(f.sitios).toHaveBeenCalledWith({ where: { ativo: true }, select: { id: true, nome: true } });
+  expect(pico).toBe(2);
+  expect(r.totalConhecido).toBeNull();
+  expect(r.porAnimal).toMatchObject(sitios.map(s => ({
+    sitio: s.nome, propriedadeId: s.id, animalId: id(s.id), custoAlimentarAtribuido: null, custoSanitario: null,
+  })));
+});
+
+it('não consulta fatos sanitários quando o consolidado não tem sítios ativos', async () => {
+  const r = await consultarSanidade({ in: [] }, filtro);
+  expect(r).toEqual({ itens: [], total: 0, pagina: 1, porPagina: 20 });
+});
+
+it('distingue um componente documentado a zero de uma categoria sem registro', async () => {
+  f.fontes.mockResolvedValue([fonte({ valorMaterial: '0.00' })]);
+  const custo = await consultarCustosBezerreiro(7, filtro, true);
+  expect(custo.porAnimal[0]).toMatchObject({
+    custoAlimentarAtribuido: '0.00', temAlimentacao: true, temSanidade: false, pendencias: 0,
   });
 });

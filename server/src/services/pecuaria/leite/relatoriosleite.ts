@@ -30,7 +30,7 @@ export async function montarSnapshotRelatorioLeiteTx(tx: Prisma.TransactionClien
   if (!propriedade) throw new RebanhoError("NAO_ENCONTRADO", "Sítio não encontrado");
   const corteEm = new Date().toISOString();
   const periodo = { gte: data(input.inicio), lte: data(input.fim) };
-  const custos = await consultarCustosLeiteTx(tx, propriedadeId, { inicio: input.inicio, fim: input.fim, ...(input.animalId ? { animalId: input.animalId } : {}), ...(input.posicaoId ? { posicaoId: input.posicaoId } : {}) }, input.incluirValores);
+  const custos = await consultarCustosLeiteTx(tx, propriedadeId, { inicio: input.inicio, fim: input.fim, ...(input.animalId ? { animalId: input.animalId } : {}), ...(input.posicaoId ? { posicaoId: input.posicaoId } : {}) }, input.incluirValores, input.incluirValores ? "COMPLETO" : "SOMENTE_PRODUCAO");
   const folhasFonte = await tx.diaProducaoLeite.findMany({ where: { propriedadeId, dataOperacional: periodo },
     select: { id: true, versao: true, dataOperacional: true, configuracaoId: true, sessoes: { select: { id: true, versao: true, medicoesGerais: { select: { id: true, versao: true, tanqueId: true, litros: true, reguaMm: true } } } },
       participantes: { where: { excluidoEm: null, ...(input.animalId ? { animalId: input.animalId } : {}) }, select: { id: true, animalId: true, finalidadeId: true, finalidadeSnapshot: true,
@@ -59,6 +59,7 @@ export async function montarSnapshotRelatorioLeiteTx(tx: Prisma.TransactionClien
   conferirLimite(fornecimentos.length);
   const destinatariosIds = [...new Set(fornecimentos.flatMap(f => f.parcelas.map(p => p.animalId)))];
   const destinatarios = destinatariosIds.length ? await tx.animal.findMany({ where: { id: { in: destinatariosIds } }, select: { id: true, brinco: true, nome: true } }) : [];
+  const destinatariosPorId = new Map(destinatarios.map(a => [a.id, a]));
   const descartes = await tx.descarteLeite.findMany({ where: { propriedadeId, data: periodo, status: "CONFIRMADO", movimento: { status: "CONFIRMADO" } },
     select: { id: true, entradaId: true, movimentoId: true, data: true, quantidadeLitros: true, motivo: true, versao: true }, orderBy: [{ data: "asc" }, { id: "asc" }], take: MAX_FATOS + 1 });
   const movimentos = await tx.movimentoEstoque.findMany({ where: { propriedadeId, data: { lte: data(input.fim) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, metodoValorizacao: "LEITE_FIFO_V1" },
@@ -130,7 +131,7 @@ export async function montarSnapshotRelatorioLeiteTx(tx: Prisma.TransactionClien
   const producaoConfirmadaLitros = origens.reduce((s, o) => s.plus(o.movimento.quantidade), new Prisma.Decimal(0));
   // A produção do indicador pode ter filtro animal/ordenha. A pendência física precisa da fazenda toda.
   const producaoFazenda = input.animalId || input.posicaoId
-    ? await consultarCustosLeiteTx(tx, propriedadeId, { inicio: input.inicio, fim: input.fim }, false) : custos;
+    ? await consultarCustosLeiteTx(tx, propriedadeId, { inicio: input.inicio, fim: input.fim }, false, "SOMENTE_PRODUCAO") : custos;
   const medidaFazenda = producaoFazenda.consolidado.producao.litros;
   const diferencaProducao = medidaFazenda == null ? null : new Prisma.Decimal(medidaFazenda).minus(producaoConfirmadaLitros);
   const naoConfirmada = diferencaProducao?.gte(0) ? diferencaProducao.toString() : null;
@@ -154,7 +155,7 @@ export async function montarSnapshotRelatorioLeiteTx(tx: Prisma.TransactionClien
           natureza: [...new Set(f.movimentos.map(m => m.natureza))].length === 1 ? f.movimentos[0]?.natureza ?? "NAO_INFORMADA" : "MISTA",
           origens: f.movimentos.map(m => ({ entradaId: m.entradaId, movimentoId: m.movimentoId, natureza: m.natureza, quantidadeLitros: m.quantidadeLitros.toString() })),
           parcelas: f.parcelas.map(p => ({ id: p.id, animalId: p.animalId, quantidadeLitros: p.quantidadeLitros.toString(), baseQuantidade: p.baseQuantidade,
-            animal: destinatarios.find(a => a.id === p.animalId) ?? null })) }))],
+            animal: destinatariosPorId.get(p.animalId) ?? null })) }))],
       descartes: descartes.map(d => ({ ...d, data: texto(d.data), quantidadeLitros: d.quantidadeLitros.toString() })),
       comercial: movimentos.filter(m => m.data >= data(input.inicio) && origemBalanco(m) === "VENDA").map(m => ({ movimentoId: m.id, produtoId: m.produtoId, produtoNome: m.produto.nome, numeroOperacao: m.operacao?.numero ?? m.reversaoDe?.operacao?.numero ?? null, naturezaComercial: m.origem === "RETIRADA_LEITE" || m.reversaoDe?.origem === "RETIRADA_LEITE" ? "RETIRADA_COM_PRECO_NAO_INFERIDO" : "VENDA_LEGADA", data: texto(m.data), quantidadeLitros: m.quantidade.toString(), tipo: m.tipo, reversaoDeId: m.reversaoDeId })),
       origens: origens.map(o => ({ ...o, movimento: { ...o.movimento, data: texto(o.movimento.data), quantidade: o.movimento.quantidade.toString() }, vinculosMedicoes: o.vinculosMedicoes.map(v => ({ ...v, quantidade: v.quantidade.toString() })) })),

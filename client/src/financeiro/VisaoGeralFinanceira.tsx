@@ -5,24 +5,27 @@ import { AtualizandoFinanceiro } from "./CarregamentoFinanceiro";
 import { useTelaPequena } from "./useTelaPequena";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import "./dashboard-grid.css";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, ArrowUpDown, CalendarDays, Plus, ClipboardCheck } from "lucide-react";
 import type { Tab } from "../components/Shell";
-import { AnaliseCategorias } from "./AnaliseCategorias";
-import { descartarRascunhoOperacao, obterConfiguracoesFinanceiras, obterDashboardFinanceiro, obterRascunhoOperacao, type CoberturaModosFinanceiros, type Compromisso, type ConfiguracoesFinanceiras, type ResumoDashboardFinanceiro } from "./novo-api";
+import { RankingCategorias } from "./RankingCategorias";
+import { descartarRascunhoOperacao, obterConfiguracoesFinanceiras, obterDashboardFinanceiro, obterRascunhoOperacao, type CoberturaModosFinanceiros, type Compromisso, type ConfiguracaoVisaoGeral, type ResumoDashboardFinanceiro } from "./novo-api";
 import { brl, Empty, ErrorBox, mesAtual, PageHeader, PaginaCarregando, PaginaFinanceira } from "./financeiro-ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { abrirRotaNovaOperacao, navegarPara } from "../router";
 import { IndicadorFinanceiro, ContasDisponibilidade, resumoVencidos } from "./DashboardResumo";
-import { DashboardListaModal, type TipoListaDashboard } from "./DashboardListaModal";
+import type { TipoListaDashboard } from "./DashboardListaModal";
 import { DashboardCalendario } from "./DashboardCalendario";
 import { DashboardCompromissos } from "./DashboardCompromissos";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
-import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
+import { PainelCadastroSobDemanda } from "./PainelCadastroSobDemanda";
+import { ChartTypeControl, GraficoFluxo, type ChartType } from "../components/GraficoFluxo";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoDoAnoAtual, periodoInicial } from "./lib/periodo";
+
+const DashboardListaModal = lazy(() => import("./DashboardListaModal").then(m => ({ default: m.DashboardListaModal })));
+const LiquidarCompromissoModal = lazy(() => import("./LiquidarCompromissoModal").then(m => ({ default: m.LiquidarCompromissoModal })));
 
 export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = true, cobertura }: { onNav: (tab: Tab) => void; podeLancar?: boolean; mostraContas?: boolean; cobertura?: CoberturaModosFinanceiros }) {
   const privacidade = usePrivacidadeFinanceira();
@@ -32,7 +35,8 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
   const [inicioPeriodo, setInicioPeriodo] = useState(() => periodoInicial(periodoDoAnoAtual()).inicio);
   const [fimPeriodo, setFimPeriodo] = useState(() => periodoInicial(periodoDoAnoAtual()).fim);
   const [dados, setDados] = useState<ResumoDashboardFinanceiro | null>(null);
-  const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null);
+  const [config, setConfig] = useState<ConfiguracaoVisaoGeral | null>(null);
+  const [abaMovel, setAbaMovel] = useState("agenda");
   const [listaAberta, setListaAberta] = useState<TipoListaDashboard | null>(null);
   const [liquidando, setLiquidando] = useState<Compromisso | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -84,16 +88,18 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
     return () => { vigente = false; };
   }, [inicioPeriodo, fimPeriodo, revisao, revisaoModo]);
   useEffect(() => {
-    let vigente = true;
-    // Falha aqui não deve poluir o erro/"Tentar novamente" do painel principal:
-    // config só alimenta o filtro de categorias e a lista de contas do modal
-    // de liquidação, ambos com um estado próprio para se degradar sem o dado.
-    obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then(cfg => { if (vigente) setConfig(cfg); }).catch(e => { if (vigente) setErroConfig(e instanceof Error ? e.message : String(e)); });
-    return () => { vigente = false; };
-  }, []);
+    const controle = new AbortController();
+    setConfig(null);
+    setErroConfig(null);
+    // A indisponibilidade do filtro não bloqueia o resumo nem a liquidação.
+    obterConfiguracoesFinanceiras(undefined, controle.signal, "visao-geral")
+      .then(cfg => { if (!controle.signal.aborted) setConfig(cfg); })
+      .catch(e => { if (!controle.signal.aborted) setErroConfig(e instanceof Error ? e.message : String(e)); });
+    return () => controle.abort();
+  }, [sitio]);
   const dadosAtuais = (periodoDados === `${inicioPeriodo}/${fimPeriodo}` || carregando) ? dados : null;
-  const pendentes = (dadosAtuais?.proximosCompromissos ?? []).filter(c => ["PENDENTE", "PARCIAL"].includes(c.status))
-    .sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento) || a.seq - b.seq);
+  const pendentes = useMemo(() => (dadosAtuais?.proximosCompromissos ?? []).filter(c => ["PENDENTE", "PARCIAL"].includes(c.status))
+    .sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento) || a.seq - b.seq), [dadosAtuais]);
   const recarregar = async () => { setRevisao(value => value + 1); };
   // Preserva o período do topo ao abrir a lista completa.
   const pequena = useTelaPequena();
@@ -103,7 +109,11 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
   const modos = (cobertura ?? config)?.modosPorPropriedade ?? {};
   const incluiGastos = (sitio == null ? Object.values(modos).includes("GASTOS") : modos[sitio] === "GASTOS") || dadosAtuais?.saldoGeral === null;
   const contasAtuais = contasVisiveis(dadosAtuais?.contas ?? [], privacidade, sitio, revisaoDados);
+  // O resumo traz todas as contas ativas, até as fora do saldo geral.
+  // Depois de uma troca de modo o modal reconsulta as ativas do sítio da parcela.
+  const contasLiquidacao = dadosAtuais && !revisaoModo ? contasAtuais : undefined;
   const contasDisponiveis = mostraContas && dadosAtuais?.saldoGeral !== null;
+  const abaVisivel = abaMovel === "contas" && !contasDisponiveis ? "agenda" : abaMovel;
   const atualizandoModo = revisaoDados !== revisaoModo;
   const painelAgenda = dadosAtuais && (<DashboardCompromissos integrado resumo={<div className="grid grid-cols-2 gap-2"><IndicadorFinanceiro label="A pagar" valor={dadosAtuais.compromissos.aPagar} detalhe={resumoVencidos(pendentes, "PAGAR", pequena)} alerta={pendentes.some(item => item.vencido && item.tipo === "PAGAR")} icon={ArrowUpRight} onClick={() => setListaAberta("pagar")} /><IndicadorFinanceiro label="A receber" valor={dadosAtuais.compromissos.aReceber} detalhe={resumoVencidos(pendentes, "RECEBER", pequena)} alerta={pendentes.some(item => item.vencido && item.tipo === "RECEBER")} icon={ArrowDownLeft} onClick={() => setListaAberta("receber")} /></div>} itens={pendentes} href={hrefCompromissos} onLiquidar={podeLancar ? setLiquidando : undefined} />);
   const painelCalendario = dadosAtuais && <DashboardCalendario integrado itens={pendentes} href={hrefCompromissos} mes={mesCalendario} onChangeMes={setMesCalendario} onLiquidar={podeLancar ? setLiquidando : undefined} />;
@@ -114,10 +124,10 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
           <div className="fin-cabecalho flex flex-wrap items-center justify-between gap-2 p-4 pb-2"><div className="flex items-center gap-3"><span className="fin-section-icon"><ArrowUpDown aria-hidden="true" /></span><div><h2 className="font-sans text-xl">Recebimentos e pagamentos</h2></div></div><div className="fin-tipo-grafico flex flex-wrap items-center gap-3" data-sem-grafico={!mostraGrafico || undefined}><ChartTypeControl value={tipoGraficoFluxo} onChange={setTipoGraficoFluxo} label="Tipo do gráfico de receitas e despesas" />          <div className="dashboard-resultado flex flex-col items-end gap-0 border-l border-border pl-3"><span className="text-xs text-muted-foreground">{incluiGastos ? "Resultado dos pagamentos e recebimentos" : "Resultado de caixa"}</span><strong className={`font-sans text-2xl tabular-nums ${Number(dadosAtuais.realizado.resultado) < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{Number(dadosAtuais.realizado.resultado) > 0 ? "+" : ""}{brl(dadosAtuais.realizado.resultado)}</strong><p className="sr-only">{incluiGastos ? "Recebimentos menos pagamentos" : "Recebimentos menos pagamentos"}</p></div></div></div>
 
           {mostraGrafico
-            ? <div className="p-3"><EntradaSaidaChart compacto tipo={tipoGraficoFluxo} data={dadosAtuais.fluxo.map(ponto => ({ data: ponto.data, entradas: Number(ponto.entradas), saidas: Number(ponto.saidas) }))} /></div>
+            ? <div className="p-3"><GraficoFluxo compacto tipo={tipoGraficoFluxo} data={dadosAtuais.fluxo.map(ponto => ({ data: ponto.data, entradas: Number(ponto.entradas), saidas: Number(ponto.saidas) }))} /></div>
             : <Empty>Nenhum recebimento ou pagamento realizado no período.</Empty>}
         </Card>);
-  const painelCategorias = dadosAtuais && (<AnaliseCategorias compacto inicio={inicioPeriodo} fim={fimPeriodo} despesas={dadosAtuais.despesasPorCategoria} categorias={config?.categorias ?? []} />);
+  const painelCategorias = dadosAtuais && (<RankingCategorias inicio={inicioPeriodo} fim={fimPeriodo} despesas={dadosAtuais.despesasPorCategoria} categorias={config?.categorias ?? []} />);
 
   return <PaginaFinanceira colorida><div className="dashboard-financeiro">
     <PageHeader titulo="Visão geral financeira" extra={<PeriodoFinanceiroControl inicio={inicioPeriodo} fim={fimPeriodo} onChange={periodo => { setInicioPeriodo(periodo.inicio); setFimPeriodo(periodo.fim); setMesCalendario(periodo.inicio.slice(0, 7)); }} />} acao={podeLancar && <Button disabled={preparando} onClick={() => { void iniciarNovaOperacao(); }}><Plus />Nova operação</Button>} />
@@ -130,7 +140,7 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
         <IndicadorFinanceiro label="Recebimentos" valor={dadosAtuais.realizado.entradas} icon={ArrowUpRight} onClick={() => setListaAberta("recebimentos")} />
         <IndicadorFinanceiro label="Pagamentos" valor={dadosAtuais.realizado.saidas} icon={ArrowDownRight} onClick={() => setListaAberta("pagamentos")} />
       </div>
-      {pequena ? <Tabs defaultValue="agenda" className="dashboard-secoes min-w-0">
+      {pequena ? <Tabs value={abaVisivel} onValueChange={setAbaMovel} className="dashboard-secoes min-w-0">
         <TabsList variant="default" aria-label="Seções da visão geral" className="fin-abas w-full">
           <TabsTrigger value="agenda">Agenda</TabsTrigger>
           <TabsTrigger value="analises">Análises</TabsTrigger>
@@ -156,8 +166,12 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
       </>}
       <ErrorBox erro={erroConfig} />
     </div>}
-    {listaAberta && <DashboardListaModal tipo={listaAberta} inicio={inicioPeriodo} fim={fimPeriodo} pendentes={pendentes} onClose={() => setListaAberta(null)} />}
-    {podeLancar && liquidando && <LiquidarCompromissoModal key={liquidando.id} compromisso={liquidando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setLiquidando(null)} onLiquidado={recarregar} onErro={setErro} />}
+    {listaAberta && <PainelCadastroSobDemanda titulo="Detalhes do período" onFechar={() => setListaAberta(null)}>
+      <DashboardListaModal tipo={listaAberta} inicio={inicioPeriodo} fim={fimPeriodo} pendentes={pendentes} onClose={() => setListaAberta(null)} />
+    </PainelCadastroSobDemanda>}
+    {podeLancar && liquidando && <PainelCadastroSobDemanda titulo="Liquidação" onFechar={() => setLiquidando(null)}>
+      <LiquidarCompromissoModal key={liquidando.id} compromisso={liquidando} contas={contasLiquidacao} cobertura={cobertura ?? config ?? undefined} onClose={() => setLiquidando(null)} onLiquidado={recarregar} onErro={setErro} />
+    </PainelCadastroSobDemanda>}
     <ConfirmDialog
       open={substituirRascunho}
       title="Criar uma nova operação?"

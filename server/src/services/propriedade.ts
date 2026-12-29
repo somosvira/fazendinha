@@ -83,14 +83,53 @@ function parseEscopoIdHeader(raw: string): number {
   return id;
 }
 
-// Escopo de LEITURA a partir do request (header X-Propriedade-Id ou ?propriedadeId=):
-//   explícito            → aquele id
-//   ausente + 1 sítio    → o único sítio ativo
-//   ausente + N sítios   → null (consolidado, sem filtro)
-export async function resolverEscopoLeitura(c: Context): Promise<number | null> {
+/** Lê apenas o sítio solicitado, com prioridade do cabeçalho sobre a query. */
+export function escopoInformado(c: Context): number | null {
   const raw = c.req.header("X-Propriedade-Id") ?? c.req.query("propriedadeId");
-  if (raw != null && raw !== "") return parseEscopoIdHeader(raw);
-  return escopoPadraoLeitura();
+  return raw == null || raw === "" ? null : parseEscopoIdHeader(raw);
+}
+
+export async function resolverEscopoLeitura(c: Context): Promise<number | null> {
+  return escopoInformado(c) ?? escopoPadraoLeitura();
+}
+
+// Mesma prioridade de PREFERIR_ATIVO, inclusive quando só há sítios históricos.
+const ordemDocumentos: Prisma.PropriedadeOrderByWithRelationInput[] = [
+  { ativo: "desc" }, { principal: "desc" }, { id: "asc" },
+];
+
+async function sitioPadraoDocumentoFinanceiro(): Promise<number | null> {
+  const sitio = await prisma.propriedade.findFirst({ orderBy: ordemDocumentos, select: { id: true } });
+  return sitio?.id ?? null;
+}
+
+/** Antes de cadastrar o primeiro sítio, o usuário ainda não tem rascunhos. */
+export async function sitioLeituraRascunho(c: Context): Promise<number | null> {
+  return escopoInformado(c) ?? sitioPadraoDocumentoFinanceiro();
+}
+
+/** Rascunhos pessoais e relatórios admitem o sítio histórico. Nunca redirecione
+ * uma escrita com sítio explícito para o cadastro padrão. */
+export async function exigirSitioDocumentoFinanceiro(c: Context): Promise<number> {
+  const explicito = escopoInformado(c);
+  if (explicito != null) {
+    const sitio = await prisma.propriedade.findFirst({ where: { id: explicito }, select: { id: true } });
+    if (!sitio) throw new PropriedadeError("ESCOPO_INVALIDO", "O sítio selecionado não existe. Selecione um sítio cadastrado para continuar.");
+    return sitio.id;
+  }
+  const sitio = await sitioPadraoDocumentoFinanceiro();
+  if (sitio == null) throw new PropriedadeError("ESCOPO_INVALIDO", "Cadastre um sítio antes de continuar.");
+  return sitio;
+}
+
+/** Sem cadastro não há histórico. O escopo consolidado (null) exige dois sítios ativos. */
+export async function escopoHistoricoRelatorios(c: Context): Promise<number | null | "SEM_CADASTRO"> {
+  const explicito = escopoInformado(c);
+  if (explicito != null) return explicito;
+  const sitios = await prisma.propriedade.findMany({
+    orderBy: ordemDocumentos, select: { id: true, ativo: true }, take: 2,
+  });
+  return sitios[1]?.ativo ? null : sitios[0]?.id ?? "SEM_CADASTRO";
 }
 
 /** Escopo do seletor global: somente o cabeçalho identifica sítio; ausência é Consolidado. */
@@ -187,9 +226,8 @@ async function sitioUnicoOuRecusa(c: Context): Promise<number | null> {
 
 // Escopo de ESCRITA: id explícito no payload → header/query (sítio ativo) → único sítio ativo.
 // Com dois ou mais sítios ativos e nenhum informado, gravações são recusadas
-// (ESCOPO_INVALIDO). "PREFERIR_ATIVO" é para documentos do próprio usuário (rascunho da Nova
-// operação, relatórios financeiros), que seguem
-// o sítio padrão para continuar aparecendo em "Todos os sítios".
+// (ESCOPO_INVALIDO). "PREFERIR_ATIVO" aceita o sítio padrão. Para rascunhos e relatórios
+// financeiros, exigirSitioDocumentoFinanceiro também trata o primeiro acesso sem cadastro.
 export async function resolverEscopoEscrita(c: Context, explicitoId?: number | null, destino?: "ATIVO" | "PREFERIR_ATIVO"): Promise<number> {
   const raw = c.req.header("X-Propriedade-Id") ?? c.req.query("propriedadeId");
   const id = explicitoId ?? (raw ? parseEscopoIdHeader(raw) : null);

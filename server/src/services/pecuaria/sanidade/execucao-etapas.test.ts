@@ -4,7 +4,7 @@ import type { ExecucaoEtapasInput } from "./execucao-etapas.schemas.js";
 
 const mocks = vi.hoisted(() => ({
   tx: { tarefaProtocolo: { findMany: vi.fn() }, produto: { findMany: vi.fn() }, itemOperacao: { findMany: vi.fn() }, partidaProduto: { findMany: vi.fn() },
-    aplicacaoProduto: { aggregate: vi.fn() }, requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() }, $executeRaw: vi.fn() },
+    aplicacaoProduto: { groupBy: vi.fn() }, requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() }, $executeRaw: vi.fn() },
   prepararAplicacao: vi.fn(), criarAplicacao: vi.fn(), prepararExame: vi.fn(), criarExame: vi.fn(), saldo: vi.fn(), travar: vi.fn(), travarOrigens: vi.fn(), travarTipos: vi.fn(),
 }));
 vi.mock("../../../db.js", () => ({ prisma: { $transaction: async (fn: (tx: typeof mocks.tx) => unknown) => fn(mocks.tx) } }));
@@ -24,7 +24,7 @@ beforeEach(() => {
   mocks.tx.produto.findMany.mockResolvedValue([{ id: "produto", nome: "Vacina", unidade: "ML" }]);
   mocks.tx.itemOperacao.findMany.mockResolvedValue([]);
   mocks.tx.partidaProduto.findMany.mockResolvedValue([]);
-  mocks.tx.aplicacaoProduto.aggregate.mockResolvedValue({ _sum: { quantidadeCompraDireta: null } });
+  mocks.tx.aplicacaoProduto.groupBy.mockResolvedValue([]);
   mocks.saldo.mockResolvedValue(new Prisma.Decimal("0.3"));
   mocks.prepararAplicacao.mockImplementation(async (_tx, item) => ({ dadosCriacao: { estadoCarenciaLeite: "INFORMADO", estadoCarenciaCarne: "INFORMADO", quantidadeCompraDireta: item.itemCompraDiretaId ? item.dose : null },
     desvioProtocoloSnapshot: { planejado: { data: "2026-10-05", dose: item.dose }, realizado: { data: item.data, dose: item.dose }, motivoObrigatorio: false, diferencas: [], motivo: null } }));
@@ -62,6 +62,16 @@ describe("execução conjunta de etapa", () => {
     const direto: ExecucaoEtapasInput = { ...input, itens: input.itens.map((i) => ({ ...i, origemInsumo: "COMPRA_CONSUMO_DIRETO", itemCompraDiretaId: "compra", partidaId: null })) };
     await expect(preverExecucaoEtapas(direto)).rejects.toMatchObject({ campo: "itemCompraDiretaId" });
     expect(mocks.prepararAplicacao).toHaveBeenCalledTimes(2);
+  });
+  it("desconta o consumo mantido em uma única consulta para as doses da compra", async () => {
+    mocks.tx.itemOperacao.findMany.mockResolvedValue([{ id: "compra", unidade: "mL", quantidade: new Prisma.Decimal("0.31") }]);
+    mocks.tx.aplicacaoProduto.groupBy.mockResolvedValue([{ itemCompraDiretaId: "compra", _sum: { quantidadeCompraDireta: new Prisma.Decimal("0.02") } }]);
+    const direto: ExecucaoEtapasInput = { ...input, itens: input.itens.map(i => ({ ...i, origemInsumo: "COMPRA_CONSUMO_DIRETO", itemCompraDiretaId: "compra", partidaId: null })) };
+    await expect(preverExecucaoEtapas(direto)).rejects.toMatchObject({ campo: "itemCompraDiretaId" });
+    expect(mocks.tx.aplicacaoProduto.groupBy).toHaveBeenCalledOnce();
+    expect(mocks.tx.aplicacaoProduto.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      where: { itemCompraDiretaId: { in: ["compra"] }, OR: [{ status: "VALIDO" }, { consumoMantido: true }] },
+    }));
   });
   it.each(["etapaId", "protocoloId", "rodadaId"])("recusa tarefas com %s diferentes", async (campo) => {
     const outra = campo === "etapaId" ? { ...tarefas[1], etapaId: "outro" } : { ...tarefas[1], execucao: { ...tarefas[1].execucao, [campo]: "outro" } };

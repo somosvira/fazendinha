@@ -1,3 +1,4 @@
+import { agruparPorAnimal } from '../agrupar-por-animal.js';
 import type { Prisma } from '@prisma/client';
 import type { FonteCusto } from '../custos/custos.calc.js';
 
@@ -21,12 +22,17 @@ const contem = (escopo: Intervalo[], intervalo: Intervalo) => escopo.some(e => e
 /** O valor já atribuído ao animal é indivisível sem prova de sua distribuição temporal. */
 export async function recortarFontesCustosBezerreiroTx(tx: Prisma.TransactionClient, propriedadeId: number,
   fontes: FonteCusto[], permanencias: Permanencia[], consulta: { de?: string; ate?: string }) {
-  const selecionado = (animalId: string) => unir(permanencias.filter(p => p.animalId === animalId).map(p => ({
-    inicio: Math.max(p.desde.getTime(), consulta.de ? instante(consulta.de) : -Infinity),
-    fim: Math.min(p.ate?.getTime() ?? Infinity, consulta.ate ? instante(consulta.ate) + DIA : Infinity),
-  })).filter(p => p.inicio < p.fim));
+  const escopos = new Map<string, Intervalo[]>();
+  const inicio = consulta.de ? instante(consulta.de) : -Infinity;
+  const fim = consulta.ate ? instante(consulta.ate) + DIA : Infinity;
+  for (const [animalId, registros] of agruparPorAnimal(permanencias)) {
+    escopos.set(animalId, unir(registros.map(p => ({
+      inicio: Math.max(p.desde.getTime(), inicio),
+      fim: Math.min(p.ate?.getTime() ?? Infinity, fim),
+    })).filter(p => p.inicio < p.fim)));
+  }
   const candidatos = fontes.flatMap<Candidato>(fonte => {
-    const escopo = selecionado(fonte.animalId);
+    const escopo = escopos.get(fonte.animalId) ?? [];
     if (!escopo.length) return [];
     if (fonte.tipo !== 'NUTRICAO' || !fonte.periodoConsumo) {
       const data = instante(fonte.data);
@@ -41,10 +47,12 @@ export async function recortarFontesCustosBezerreiroTx(tx: Prisma.TransactionCli
     where: { id: { in: ids }, fechamento: { propriedadeId, status: 'CONFIRMADO' } },
     select: { id: true, animalId: true, dias: true, SegmentoConsumoAnimal: { select: { desde: true, ate: true } } },
   }) : [];
+  const porId = new Map(participacoes.map(p => [p.id, p]));
   let recortePendente = false;
   const recortadas = candidatos.flatMap<FonteCusto>(({ fonte, escopo, periodo }) => {
     if (!periodo || contem(escopo, periodo)) return [fonte];
-    const participacao = participacoes.find(p => p.id === fonte.id && p.animalId === fonte.animalId);
+    const registro = porId.get(fonte.id);
+    const participacao = registro?.animalId === fonte.animalId ? registro : undefined;
     const segmentos = participacao?.SegmentoConsumoAnimal.map(s => ({ inicio: s.desde.getTime(), fim: s.ate.getTime() })) ?? [];
     const unidos = unir(segmentos);
     const dias = segmentos.reduce((total, s) => total + (s.fim - s.inicio) / DIA, 0);

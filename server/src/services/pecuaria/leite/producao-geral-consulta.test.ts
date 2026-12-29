@@ -58,7 +58,7 @@ it("usa a classificação vigente e deixa apenas a ordenha sem aferição como p
   expect(linhas[1].tanqueId).toBeNull();
   expect(tx.medicaoGeralLeite.findMany).toHaveBeenCalledWith(
     expect.objectContaining({
-      include: {
+      select: { id: true, sessaoId: true, tanqueId: true, recipiente: true, animaisOrigem: true, litros: true, natureza: true,
         entradasEstoque: {
           where: { status: "CONFIRMADA" },
           select: {
@@ -82,4 +82,20 @@ it("aceita origem em recipiente sem tanque e normaliza natureza histórica não 
   ]) } };
   const linhas = await linhasProducaoGeralTx(tx as unknown as Prisma.TransactionClient, [{ id: "d", dataOperacional: new Date("2026-10-01"), configuracao: { fonteProducao: "GERAL" }, sessoes: [{ id: "s", posicaoId: "p", nome: "Extra" }] }]);
   expect(linhas[0]).toMatchObject({ sessaoId: "s", medicaoGeralId: "m", tanqueId: null, recipiente: "Balde colostro", nome: "Balde colostro", litros: 0, natureza: "A_CLASSIFICAR" });
+});
+
+it("resumo preserva volumes e origens sem solicitar classificação ou cadastro dos tanques", async () => {
+  const tx = {
+    tanqueLeite: { findMany: vi.fn() },
+    medicaoGeralLeite: { findMany: vi.fn(async () => [
+      { id: "medicao", sessaoId: "s", tanqueId: "t", animaisOrigem: ["vaca"], litros: new Prisma.Decimal(20), natureza: "COMERCIAL" },
+    ]) },
+  };
+  const linhas = await linhasProducaoGeralTx(tx as unknown as Prisma.TransactionClient, [{
+    id: "dia", dataOperacional: new Date("2026-10-01"), configuracao: { fonteProducao: "GERAL" },
+    sessoes: [{ id: "s", posicaoId: "p", nome: "Manhã" }],
+  }], true);
+  expect(linhas).toMatchObject([{ litros: 20, animaisOrigem: ["vaca"], tanqueId: "t", estado: "MEDIDO" }]);
+  expect(tx.tanqueLeite.findMany).not.toHaveBeenCalled();
+  expect(tx.medicaoGeralLeite.findMany).not.toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ entradasEstoque: expect.anything() }) }));
 });

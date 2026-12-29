@@ -658,16 +658,49 @@ export type DestinacaoColostroDTO = Awaited<ReturnType<typeof consultarDestinaca
 export type PreparoColostroDTO = Awaited<ReturnType<typeof consultarPreparoColostro>>;
 
 /** Custo efetivo do fato: preço comercial não entra neste cálculo. */
-export async function consultarCustosColostroTx(tx: Prisma.TransactionClient, propriedadeId: number, filtro: { de?: string; ate?: string; animalIds?: string[] }) {
+export async function consultarCustosColostroTx(tx: Prisma.TransactionClient, propriedadeId: number, filtro: { de?: string; ate?: string; animalIds?: string[]; fornecimentoIds?: string[] }) {
   const alocacoes = await tx.alocacaoFornecimentoColostro.findMany({ where: { ativo: true, origem: { propriedadeId },
+    ...(filtro.fornecimentoIds ? { fornecimentoId: { in: filtro.fornecimentoIds } } : {}),
     fornecimento: { propriedadeId, status: "VALIDO", ...(filtro.de || filtro.ate ? { data: { ...(filtro.de ? { gte: dia(filtro.de) } : {}), ...(filtro.ate ? { lte: dia(filtro.ate) } : {}) } } : {}),
       ...(filtro.animalIds ? { cria: { animalId: { in: filtro.animalIds } } } : {}) } },
-    include: { fornecimento: { include: { cria: true } }, destinacao: { include: { alocacoes: { where: { ativo: true }, orderBy: { id: "asc" } } } } }, orderBy: { id: "asc" } });
+    select: { id: true, origemId: true, quantidadeLitros: true, fornecimentoId: true,
+      fornecimento: { select: { data: true, cria: { select: { animalId: true } } } } }, orderBy: { id: "asc" } });
   const cache = new Map<string, CustoOrigemAtual>();
   for (const origemId of new Set(alocacoes.map(a => a.origemId))) await calcularCustoOrigemAtualTx(tx, origemId, propriedadeId, cache);
   return alocacoes.flatMap(a => a.fornecimento.cria.animalId ? [{ animalId: a.fornecimento.cria.animalId, data: a.fornecimento.data.toISOString().slice(0, 10),
     quantidadeLitros: a.quantidadeLitros, valorTotal: cache.get(a.origemId)?.alocacoes.get(`F:${a.id}`) ?? null,
     fornecimentoId: a.fornecimentoId, origemId: a.origemId }] : []);
+}
+
+/** Cada fornecimento vale uma vez. Um destino individual ativo já é apurado pela
+ * saída do leite. Sem parcela nem origem, o fornecimento válido fica a apurar. */
+export async function custosFornecimentosColostroTx(tx: Prisma.TransactionClient, propriedadeId: number,
+  filtro: { de?: string; ate?: string; animalIds: string[] }) {
+  if (!filtro.animalIds.length) return [];
+  const fornecimentos = await tx.fornecimentoColostro.findMany({
+    where: {
+      propriedadeId, status: "VALIDO", cria: { animalId: { in: filtro.animalIds } }, parcelasDestinoLeite: { none: { ativo: true } },
+      data: { ...(filtro.de && { gte: dia(filtro.de) }), ...(filtro.ate && { lte: dia(filtro.ate) }) },
+    },
+    select: {
+      id: true, data: true, quantidadeLitros: true, cria: { select: { animalId: true } },
+      alocacoesOrigem: { where: { ativo: true }, select: { id: true }, take: 1 },
+    },
+    orderBy: { id: "asc" },
+  });
+  const fornecimentoIds = fornecimentos.filter(f => f.alocacoesOrigem.length).map(f => f.id);
+  const alocacoes = fornecimentoIds.length ? await consultarCustosColostroTx(tx, propriedadeId, { ...filtro, fornecimentoIds }) : [];
+  const custos = new Map<string, { valorTotal: Prisma.Decimal | null; pendente: boolean }>();
+  for (const a of alocacoes) {
+    const custo = custos.get(a.fornecimentoId) ?? { valorTotal: null, pendente: false };
+    if (a.valorTotal == null) custo.pendente = true;
+    else custo.valorTotal = (custo.valorTotal ?? D(0)).plus(a.valorTotal);
+    custos.set(a.fornecimentoId, custo);
+  }
+  return fornecimentos.flatMap(f => f.cria.animalId ? [{
+    animalId: f.cria.animalId, data: f.data.toISOString().slice(0, 10), quantidadeLitros: f.quantidadeLitros,
+    fornecimentoId: f.id, ...(custos.get(f.id) ?? { valorTotal: null, pendente: true }),
+  }] : []);
 }
 
 /** Somente parcelas integrais, segregadas e ainda sem retirada vinculada. */

@@ -111,7 +111,7 @@ it("consulta páginas no servidor, preserva gráfico e totais e envia busca e fi
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
   expect(screen.getByLabelText("Totais do período").textContent).toBe(totais);
   expect(screen.getByRole("list", { name: "Totais acumulados do gráfico" }).textContent).toBe(grafico);
-  expect(screen.getByRole("status").textContent).toContain("Atualizando lançamentos");
+  expect(screen.getByText("Atualizando lançamentos do balanço…").getAttribute("role")).toBe("status");
   await act(async () => concluirPagina2(consultaBalanco([frete, cafe, registro(16)], { ...periodo, pagina: 2 })));
   expect(within(paginacao).getByText("16–18 de 18 lançamentos")).toBeTruthy();
   expect(within(tabela).getAllByRole("row")).toHaveLength(4);

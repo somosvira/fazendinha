@@ -114,7 +114,7 @@ describe("visualizações financeiras integradas", () => {
     expect(within(screen.getByRole("radiogroup", { name: "Tipo do gráfico de receitas e despesas" })).getByRole("radio", { name: "Linhas" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("button", { name: /Compromisso 6, a pagar/ })).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Registrar pagamento" })[0]);
-    expect(screen.getByRole("dialog", { name: "Registrar pagamento" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Registrar pagamento" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     fireEvent.click(screen.getByRole("button", { name: "Expandir calendário" }));
     expect(screen.getAllByRole("button", { name: /Compromisso \d, a pagar/ })).toHaveLength(6);
@@ -125,7 +125,7 @@ describe("visualizações financeiras integradas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
     fireEvent.click(screen.getAllByRole("button", { name: /Compromisso \d, a pagar/ })[0]);
     fireEvent.click(screen.getByRole("button", { name: "Registrar pagamento" }));
-    expect(screen.getByRole("dialog", { name: "Registrar pagamento" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Registrar pagamento" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     fireEvent.click(screen.getByRole("button", { name: "Expandir calendário" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver 6 compromissos" }));

@@ -54,6 +54,10 @@ A finalidade Leite precisa estar comprovada na data. Finalidade Corte ou Reprodu
 
 Sugestões automáticas gerais usam lactação vigente única e DEL maior que zero. D0 pode participar do contexto de colostro quando existe parto/lactação compatível e declaração necessária. Ausência de lactação não é completada com parto inventado. A exceção explícita de lactação desconhecida mantém pendência e não comprova população de custo.
 
+Uma cria viva vinculada a parto válido, com nascimento exato e ainda na categoria **Em crescimento** na data da ordenha, fica fora das origens e da população potencial enquanto não houver parto ou lactação próprios. O sistema considera a categoria manual vigente naquele dia ou, na ausência dela, as regras automáticas configuradas no Rebanho. Uma mudança de categoria sozinha não abre lactação. A inclusão de uma adulta com histórico desconhecido continua exigindo conferência.
+
+Confira o turno antes de escolher as origens. Uma folha já guardada conserva os registros anteriores. Quando a origem de um rascunho sair do contexto daquele turno, use **Conferir animais** para removê-la. A cria continua podendo receber leite como destino interno.
+
 Registro direto de não comercial/colostro exige justificativa e pode conservar origens desconhecidas. Nesse caso o volume é conhecido, mas população e custo não ficam comprovados; não é autorização comercial.
 
 ## Controle individual
@@ -163,7 +167,9 @@ Custo por litro usa custos e litros dos mesmos animais e período. No consolidad
 
 Cobertura incompleta, custo desconhecido, população sem comprovação, dia sem folha ou denominador sem volume positivo mantêm o indicador não apurado. Não dividir todo o custo mensal pelos poucos litros de um controle individual mensal; não extrapolar os dias ausentes.
 
-Na produção geral, confira se todas as ordenhas e os animais do período estão cobertos. Se o filtro por natureza mostrar custo não apurado, falta identificar quanto do custo pertence àquela parcela. O preço comercial de referência usado na Nutrição é consultado separadamente.
+Se a última vaca secou às 14h e havia uma ordenha às 6h, o dia ainda precisa de folha. Enquanto faltar o registro, os litros já medidos permanecem na consulta e o custo por litro fica sem apuração. Para conferir um dia sem folha, o sistema usa os horários que valiam naquela data. Se não houver horário suficiente para decidir, confira a configuração de ordenha e o histórico da lactação.
+
+Na produção geral, confira se todas as ordenhas e os animais do período estão cobertos. A hora de abertura e a de secagem determinam quais vacas podem ser origem em cada ordenha. O controle individual permanece periódico e o custo por litro é apurado para o sítio. Ao consultar o mês atual, o período padrão termina hoje. Datas escolhidas diretamente são mantidas. Se o filtro por natureza mostrar custo não apurado, falta identificar quanto do custo pertence àquela parcela. O preço comercial de referência usado na Nutrição é consultado separadamente.
 
 ## Conferência física e relatórios
 

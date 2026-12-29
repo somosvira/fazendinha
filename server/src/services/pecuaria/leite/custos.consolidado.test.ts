@@ -55,3 +55,13 @@ it("soma litros decimais sem resíduo binário", () => {
   const r = combinarCustosSitios([sitio(1, "0.01", 0.1), sitio(2, "0.02", 0.2)], true);
   expect(r.consolidado.producao.litros).toBe(0.3);
 });
+
+it("não descarta a falta de folha de um sítio com lactação desconhecida e sem componentes", () => {
+  const incerto = sitio(2, null, null, ["DIAS_SEM_FOLHA"], "DESCONHECIDO") as {
+    r: { consolidado: { producao: ReturnType<typeof producao>; custos: { componentesPendentes: number } } };
+  };
+  incerto.r.consolidado.producao = { litros: null, esperadas: 0, medidas: 0, naoOrdenhadas: 0, resolvidas: 0, pendentes: 0, completa: false };
+  incerto.r.consolidado.custos.componentesPendentes = 0;
+  const r = combinarCustosSitios([sitio(1, "100.00", 100), incerto as never], true);
+  expect(r.consolidado).toMatchObject({ producao: { litros: 100, completa: false }, custoPorLitro: null, situacao: "NAO_APURADO", motivos: ["DIAS_SEM_FOLHA"] });
+});

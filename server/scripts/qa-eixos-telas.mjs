@@ -51,6 +51,9 @@ async function abrir(page, base, rota, amostras) {
   const main = page.locator("#main-content");
   await main.waitFor();
   await page.locator("#root > .abertura, .terrano-intro").first().waitFor({ state: "hidden" });
+  // O módulo da área pode começar a consultar a API depois do networkidle.
+  // O texto acessível do esqueleto não comprova que a página foi aberta.
+  await main.locator('[aria-busy="true"]:visible').first().waitFor({ state: "hidden" });
   const medidasRede = await page.evaluate(() => {
     const recursos = performance.getEntriesByType("resource");
     const api = recursos.filter(r => new URL(r.name).pathname.startsWith("/api/"));

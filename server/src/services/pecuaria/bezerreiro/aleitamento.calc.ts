@@ -24,3 +24,35 @@ export function conferirProgramacao(litrosDia: Prisma.Decimal.Value, ofertas: {i
 export function quantidadePorOferta(totalDia: Prisma.Decimal.Value, ofertas: {id:string;percentual:Prisma.Decimal.Value}[]) {
   return distribuirQuantidade(totalDia,ofertas.map(o=>({id:o.id,peso:o.percentual})));
 }
+
+/** O volume fornecido é integral. Cada saldo individual para em zero,
+ * sem transferir o excedente de uma cria para a programação das outras. */
+export function saldoDiarioGrupo(
+  participantes: { animalId: string; litrosDia: string }[],
+  individuais: ReadonlyMap<string, Prisma.Decimal>,
+  coletivas: {
+    quantidadeLitros: Prisma.Decimal;
+    parcelas: { animalId: string; quantidadeLitros: Prisma.Decimal }[];
+  }[],
+  possuiRecorte: boolean,
+) {
+  const recebidos = new Map(participantes.map(p => [p.animalId, individuais.get(p.animalId) ?? D(0)]));
+  let fornecido = [...recebidos.values()].reduce((s, v) => s.plus(v), D(0));
+  let apenasNoGrupo = D(0);
+  for (const oferta of coletivas) {
+    if (!possuiRecorte) {
+      fornecido = fornecido.plus(oferta.quantidadeLitros);
+      // Uma oferta histórica sem parcelas só pode ser descontada no grupo inteiro.
+      if (!oferta.parcelas.length) apenasNoGrupo = apenasNoGrupo.plus(oferta.quantidadeLitros);
+    }
+    for (const p of oferta.parcelas) {
+      const anterior = recebidos.get(p.animalId);
+      if (anterior == null) continue;
+      recebidos.set(p.animalId, anterior.plus(p.quantidadeLitros));
+      if (possuiRecorte) fornecido = fornecido.plus(p.quantidadeLitros);
+    }
+  }
+  const faltante = participantes.reduce((s, p) =>
+    s.plus(Prisma.Decimal.max(0, D(p.litrosDia).minus(recebidos.get(p.animalId) ?? 0))), D(0));
+  return { fornecidoLitros: fornecido.toFixed(3), restanteLitros: Prisma.Decimal.max(0, faltante.minus(apenasNoGrupo)).toFixed(3) };
+}

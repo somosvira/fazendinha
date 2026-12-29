@@ -34,3 +34,18 @@ it("em Consolidado mostra o custo somado e o custo por litro de cada sítio", as
   expect(screen.getByText("Sede")).toBeTruthy();
   expect(screen.getAllByText(/2,50/).length).toBeGreaterThan(0);
 });
+
+it.each([
+  ["POPULACAO_GERAL_NAO_CONCILIADA", /vacas de origem de cada recipiente/],
+  ["PRODUCAO_INDIVIDUAL_PERIODICA", /controle individual é periódico/],
+  ["PERIODO_CUSTO_PENDENTE", /fechamentos de nutrição por inteiro/],
+])("explica %s sem inventar um preço por litro", async (motivo, explicacao) => {
+  vi.mocked(consultarLeite).mockResolvedValue({
+    consolidado: { situacao: "NAO_APURADO", motivos: [motivo], custoPorLitro: null, custos: { totalConhecido: "38.00" } },
+    porClassificacao: [],
+  });
+  render(<CustosLeite />);
+  expect(await screen.findByText(explicacao)).toBeTruthy();
+  expect(screen.getByText(/38,00/)).toBeTruthy();
+  expect(screen.queryByText(motivo)).toBeNull();
+});

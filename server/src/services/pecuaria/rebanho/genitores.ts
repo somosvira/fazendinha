@@ -19,12 +19,11 @@ export interface GenitorDTO {
   filhos: number;
 }
 
-async function composicaoDoGenitor(db: DbPecuaria, genitorId: string): Promise<Array<{ racaId: string; sigla: string; nome: string; fracao64: number }>> {
-  const itens = await db.composicaoGenitorExterno.findMany({ where: { genitorId }, include: { raca: true } });
-  return itens
-    .map((i) => ({ racaId: i.racaId, sigla: i.raca.sigla, nome: i.raca.nome, fracao64: i.fracao64 }))
-    .sort((a, b) => b.fracao64 - a.fracao64);
-}
+const dadosGenitor = {
+  fornecedorParceiro: { select: { nome: true } },
+  composicao: { select: { racaId: true, fracao64: true, raca: { select: { sigla: true, nome: true } } } },
+  _count: { select: { filhosComoMae: true, filhosComoPai: true } },
+} satisfies Prisma.GenitorExternoInclude;
 
 async function contarFilhos(db: DbPecuaria, genitorId: string): Promise<number> {
   const [comoMae, comoPai] = await Promise.all([
@@ -34,7 +33,10 @@ async function contarFilhos(db: DbPecuaria, genitorId: string): Promise<number> 
   return comoMae + comoPai;
 }
 
-function dto(g: { id: string; sexo: "F" | "M"; nome: string; codigo: string | null; fornecedor: string | null; fornecedorId: string | null; fornecedorParceiro?: { nome: string } | null; observacao: string | null; ativo: boolean }, composicao: FracaoRaca[], filhos: number): GenitorDTO {
+function dto(g: Prisma.GenitorExternoGetPayload<{ include: typeof dadosGenitor }>): GenitorDTO {
+  const composicao = g.composicao
+    .map(i => ({ racaId: i.racaId, sigla: i.raca.sigla, nome: i.raca.nome, fracao64: i.fracao64 }))
+    .sort((a, b) => b.fracao64 - a.fracao64);
   return {
     id: g.id,
     sexo: g.sexo,
@@ -46,7 +48,7 @@ function dto(g: { id: string; sexo: "F" | "M"; nome: string; codigo: string | nu
     ativo: g.ativo,
     composicao,
     composicaoRotulo: rotuloComposicao(composicao),
-    filhos,
+    filhos: g._count.filhosComoMae + g._count.filhosComoPai,
   };
 }
 
@@ -58,15 +60,15 @@ export async function listarGenitores(filtros: Partial<ListarGenitoresQuery> = {
       ...(filtros.q ? { nome: { contains: filtros.q, mode: "insensitive" } } : {}),
     },
     orderBy: { nome: "asc" },
-    include: { fornecedorParceiro: { select: { nome: true } } },
+    include: dadosGenitor,
   });
-  return Promise.all(genitores.map(async (g) => dto(g, await composicaoDoGenitor(prisma, g.id), await contarFilhos(prisma, g.id))));
+  return genitores.map(dto);
 }
 
 export async function buscarGenitor(id: string): Promise<GenitorDTO> {
-  const g = await prisma.genitorExterno.findUnique({ where: { id }, include: { fornecedorParceiro: { select: { nome: true } } } });
+  const g = await prisma.genitorExterno.findUnique({ where: { id }, include: dadosGenitor });
   if (!g) throw new RebanhoError("NAO_ENCONTRADO", "Genitor não encontrado");
-  return dto(g, await composicaoDoGenitor(prisma, id), await contarFilhos(prisma, id));
+  return dto(g);
 }
 
 async function exigirNomeLivre(db: DbPecuaria, sexo: "F" | "M", nome: string, ignorarId?: string) {

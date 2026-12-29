@@ -1,7 +1,8 @@
 import { useTelaPequena } from "./useTelaPequena";
 import { revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { compromissoEmAberto } from "./lib/compromissos";
-import { TransacoesAvulsas } from "./TransacoesAvulsas";
+import { LimiteCarregamentoArea } from "@/components/LimiteCarregamentoArea";
+import { EsqueletoFormulario, EsqueletoTabela } from "@/components/Esqueleto";
 import { SubTabs } from "../components/SubTabs";
 import { modoDoSitio } from "./lib/modo-financeiro";
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
@@ -18,16 +19,14 @@ import "./operacoes-consulta.css";
 import { Input } from "@/components/ui/input";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { normalizarBuscaFinanceira } from "./ListaCadastroFinanceiro";
-import { AtualizandoFinanceiro } from "./CarregamentoFinanceiro";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AtualizandoFinanceiro, SkeletonOperacao } from "./CarregamentoFinanceiro";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal, FilePenLine, Plus, Search, Settings2 } from "lucide-react";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoInicial } from "./lib/periodo";
 import { entradaDeNovaOperacao, isNovaOperacaoFinanceira, parseOperacaoFinanceiraId, URL_NOVA_OPERACAO } from "../router";
 import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type ConfiguracoesFinanceiras, type Operacao, type CoberturaModosFinanceiros } from "./novo-api";
 import { enfileirarSalvamentoRascunho, useRascunhoAtivo } from "./rascunhoAtivo";
-import { FormOperacao } from "./FormOperacao";
-import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
 import { GerenciarProcedimentosServico, podeGerenciarProcedimentosServico } from "../pecuaria/rebanho/sanidade/GerenciarProcedimentosServico";
 import { codigoOperacao } from "../estoque/navegacao";
 import { navegarPara } from "../router";
@@ -35,6 +34,11 @@ import { CaminhoOperacoes } from "./CaminhoOperacoes";
 import { linkOperacaoFinanceira, validarRetornoInterno } from "./navegacao";
 import { useColunaSitio } from "../components/colunaSitio";
 import { brl, Button, type ColunaTabela, type LinhaMovel, dataBR, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, Paginacao, Panel, StatusPill, TabelaFinanceira, TIPO_OPERACAO } from "./financeiro-ui";
+
+const carregarFormulario = () => import("./FormOperacao");
+const FormOperacao = lazy(() => carregarFormulario().then(m => ({ default: m.FormOperacao })));
+const OperacaoFinanceiraDetalhe = lazy(() => import("./OperacaoFinanceiraDetalhe").then(m => ({ default: m.OperacaoFinanceiraDetalhe })));
+const TransacoesAvulsas = lazy(() => import("./TransacoesAvulsas").then(m => ({ default: m.TransacoesAvulsas })));
 
 /** Devolução também liga animais, mas retira do rebanho em vez de cadastrar. */
 const temAnimais = (operacao: Operacao) => operacao.tipo !== "DEVOLUCAO" && operacao.itens.some((item) => !!item.animalId);
@@ -84,6 +88,11 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const podeRascunho = podeVerValoresFinanceiros();
   const [carregou, setCarregou] = useState(false);
   const [itens, setItens] = useState<Operacao[]>([]); const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null); const { rascunho, recuperacao } = useRascunhoAtivo(); const [form, setForm] = useState(() => typeof window !== "undefined" && isNovaOperacaoFinanceira(window.location.pathname)); const [operacaoBase, setOperacaoBase] = useState<Operacao | null>(null); const [loading, setLoading] = useState(true); const [erro, setErro] = useState<string | null>(null);
+  // Em criação/correção o editor baixa em paralelo com os cadastros e o rascunho.
+  // Uma falha de importação é apresentada pelo limite local ao montar o formulário.
+  useEffect(() => {
+    if (form && podeLancar) void carregarFormulario().catch(() => undefined);
+  }, [form, podeLancar]);
   const [configTemCadastro, setConfigTemCadastro] = useState(false);
   const [iniciandoNova, setIniciandoNova] = useState(false);
   const [servicoGerenciado, setServicoGerenciado] = useState<Operacao | null>(null);
@@ -226,7 +235,11 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     : retorno?.startsWith("/financeiro/balanco") ? "Voltar ao Balanço"
     : retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade"
     : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined;
-  if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={rotuloVoltar} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} cobertura={config ?? cobertura} config={config} />;
+  if (detalheId != null) return <LimiteCarregamentoArea contexto={detalheId}>
+    <Suspense fallback={<SkeletonOperacao />}>
+      <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={rotuloVoltar} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} cobertura={config ?? cobertura} config={config} />
+    </Suspense>
+  </LimiteCarregamentoArea>;
   if (loading && !carregou) return <PaginaCarregando label="Carregando operações" />;
   const parametrosUrl = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const pilotoLocal = import.meta.env.DEV && ["localhost", "127.0.0.1"].includes(window.location.hostname);
@@ -246,9 +259,13 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   // formulário, senão o autosave gravaria os dados da correção no rascunho.
   if (form && !podeLancar) return <PaginaFinanceira colorida><CaminhoOperacoes pagina="Nova operação" /><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
   if (form && !configTemCadastro && (loading || !erro)) return <PaginaCarregando label="Carregando cadastros da operação" />;
-  if (form && config && configTemCadastro) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoEstoqueInicial ?? ""}` : inventarioInicial ? `inventario-${produtoEstoqueInicial ?? ""}` : compraInicial ? `compra-${produtoEstoqueInicial}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : inventarioInicial ? "INVENTARIO_INICIAL" : compraInicial ? "COMPRA_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoEstoqueInicial} quantidadeInicial={quantidadeAtalho} sitioEsperado={sitioAtalho} retornoEstoque={(ajusteInicial || inventarioInicial || compraInicial) && retorno?.startsWith("/estoque") ? retorno : undefined} onCorrecaoConfirmada={({ id }) => {
-    if (isNovaOperacaoFinanceira(window.location.pathname)) window.history.replaceState(null, "", linkOperacaoFinanceira(id, retorno ?? undefined));
-  }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); }} />;
+  if (form && config && configTemCadastro) return <LimiteCarregamentoArea contexto={operacaoBase?.id ?? "nova-operacao"}>
+    <Suspense fallback={<EsqueletoFormulario label="Carregando formulário da operação" />}>
+      <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoEstoqueInicial ?? ""}` : inventarioInicial ? `inventario-${produtoEstoqueInicial ?? ""}` : compraInicial ? `compra-${produtoEstoqueInicial}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : inventarioInicial ? "INVENTARIO_INICIAL" : compraInicial ? "COMPRA_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoEstoqueInicial} quantidadeInicial={quantidadeAtalho} sitioEsperado={sitioAtalho} retornoEstoque={(ajusteInicial || inventarioInicial || compraInicial) && retorno?.startsWith("/estoque") ? retorno : undefined} onCorrecaoConfirmada={({ id }) => {
+        if (isNovaOperacaoFinanceira(window.location.pathname)) window.history.replaceState(null, "", linkOperacaoFinanceira(id, retorno ?? undefined));
+      }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); }} />
+    </Suspense>
+  </LimiteCarregamentoArea>;
 
   const modos = cobertura ?? config;
   const mostraAvulsos = podeVerValores && (visao === "avulsos" || Object.values(modos?.modosPorPropriedade ?? {}).includes("GASTOS"));
@@ -264,7 +281,11 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     
     <PageHeader titulo="Operações" />
     {abas}
-    <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
+    <LimiteCarregamentoArea contexto="avulsos">
+      <Suspense fallback={<EsqueletoTabela label="Carregando pagamentos e recebimentos avulsos" />}>
+        <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
+      </Suspense>
+    </LimiteCarregamentoArea>
   </PaginaFinanceira>;
 
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button className="fin-acao-criar" aria-label={iniciandoNova ? "Iniciando…" : "Nova operação"} disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : buscaCompacta ? "Nova" : "Nova operação"}</Button></div> : undefined;

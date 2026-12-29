@@ -84,9 +84,12 @@ export function AgendaMensal({
   const porDia = new Map<string, EventoAgenda[]>();
   for (const evento of eventos) {
     const data = evento.data.slice(0, 10);
-    porDia.set(data, [...(porDia.get(data) ?? []), evento]);
+    const doDia = porDia.get(data);
+    if (doDia) doDia.push(evento);
+    else porDia.set(data, [evento]);
   }
-  const doMes = eventos.filter(e => e.data.startsWith(mes)).sort((a, b) => a.data.localeCompare(b.data));
+  const mostrarListaCelular = telaPequena && listaNoCelular && !resumo;
+  const doMes = eventos.filter(e => e.data.startsWith(mes));
   const mudarMes = (valor: string) => { setDiaAberto(null); onChangeMes(valor); };
   const quantidade = (n: number) => `${n} ${n === 1 ? substantivo[0] : substantivo[1]}`;
   const abrir = (evento: EventoAgenda, acionador: HTMLElement) => { setDiaAberto(null); onAbrir?.(evento, acionador); };
@@ -100,7 +103,7 @@ export function AgendaMensal({
       {evento.estado && <span className="agenda-mensal-estado">{evento.estado.rotulo}</span>}</span>
   </button>;
 
-  const grade = <div role="region" aria-label={rotuloRegiao} tabIndex={0} className="agenda-mensal-rolagem">
+  const grade = () => <div role="region" aria-label={rotuloRegiao} tabIndex={0} className="agenda-mensal-rolagem">
     <table className="agenda-mensal-grade">
       <caption className="sr-only">{maiuscula(substantivo[1])} — {nomeMes(mes)}</caption>
       <thead><tr>{SEMANA.map(dia => <th key={dia} scope="col">{dia}</th>)}</tr></thead>
@@ -118,7 +121,7 @@ export function AgendaMensal({
     </table>
   </div>;
 
-  const listaCelular = <ul aria-label={rotuloLista} className="agenda-mensal-lista">{doMes.map(e => <li key={e.id}>{botao(e, true)}</li>)}</ul>;
+  const listaCelular = () => <ul aria-label={rotuloLista} className="agenda-mensal-lista">{doMes.sort((a, b) => a.data.localeCompare(b.data)).map(e => <li key={e.id}>{botao(e, true)}</li>)}</ul>;
 
   return <div className={`agenda-mensal ${className}`} data-variante={variante}>
     <div className="agenda-mensal-cabecalho">
@@ -134,7 +137,7 @@ export function AgendaMensal({
       : legenda.length > 0 && <div className="agenda-mensal-legenda">{legenda.map(item => <span key={item.rotulo}><i style={{ background: item.cor }} aria-hidden="true" />{item.rotulo}</span>)}</div>}
     {substituto ?? <>
       {!doMes.length && <p role="status" className="agenda-mensal-vazio"><CalendarDays aria-hidden="true" size={18} />{vazio}</p>}
-      {visao === "lista" && onChangeVisao ? lista : telaPequena && listaNoCelular && !resumo ? (doMes.length > 0 && listaCelular) : grade}
+      {visao === "lista" && onChangeVisao ? lista : mostrarListaCelular ? (doMes.length > 0 && listaCelular()) : grade()}
     </>}
     {diaAberto && <ModalTerrano titulo={`${maiuscula(substantivo[1])} de ${formatBRDateISO(diaAberto)}`} icone={CalendarDays} largura="compacta" onFechar={() => setDiaAberto(null)}>
       <ul className="agenda-mensal-lista agenda-mensal-lista-dia">{(porDia.get(diaAberto) ?? []).map(e => <li key={e.id}>{botao(e)}</li>)}</ul>

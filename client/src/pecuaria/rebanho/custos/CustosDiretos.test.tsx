@@ -252,3 +252,10 @@ it("exige descartar e conferir a versão atual depois de conflito, sem reaplicar
   await waitFor(() => expect(escreverCustos).toHaveBeenCalledTimes(2));
   expect(escreverCustos).toHaveBeenLastCalledWith("/classificacao", expect.objectContaining({ versao: 3, finalidade: "ROTINA" }), 1, "PUT");
 });
+
+it("na ficha abre em Reprodução e permite conferir todas as finalidades do animal", async () => {
+  render(<CustosDiretos mediaPorTentativa animalId="a" propriedadeId={1} finalidadeInicial="REPRODUCAO" podeLancar={false} />);
+  await waitFor(() => expect(obterCustos).toHaveBeenLastCalledWith({ animalId: "a" }, 1, "2025-10-19", "2026-10-18", 1, "REPRODUCAO", 1, 1));
+  await alterarControle(screen.getByLabelText("Finalidade do custo"), { target: { value: "" } });
+  await waitFor(() => expect(obterCustos).toHaveBeenLastCalledWith({ animalId: "a" }, 1, "2025-10-19", "2026-10-18", 1, "", 1, 1));
+});

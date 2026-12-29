@@ -13,6 +13,7 @@ import { componentesDaFonte, aplicarParcelaPreparo, conferirParcelasPreparo, con
 import { classificacaoCustoSchema, consultaCustosSchema, vinculoPreparoSchema, type ClassificacaoCustoInput, type ConsultaCustos, type VinculoPreparoInput } from "./custos.schemas.js";
 import { mediaCustosTentativas } from "./media-tentativas.calc.js";
 import { procedimentosDosComponentes } from "./procedimentos.calc.js";
+import { alimentacaoIndividualTx } from "./alimentacao-individual.js";
 
 type Db = Prisma.TransactionClient;
 export function paginaCustos<T>(itens:T[], solicitada:number, porPagina:number) {
@@ -23,7 +24,10 @@ const dia = (v: Date) => v.toISOString().slice(0,10);
 const campoFonte = (tipo: TipoFonteCusto) => ({ TENTATIVA: "tentativaId", APLICACAO: "aplicacaoId", EXAME: "exameId", PARTICIPACAO: "participacaoId", NUTRICAO: "participacaoConsumoId", MANEJO: "manejoId" } as const)[tipo];
 const classificacao = (c: ClassificacaoCustoPecuaria | null): ClassificacaoCusto | null => c ? { finalidade: c.finalidade as ClassificacaoCusto["finalidade"], materialNaoAplicavel: c.materialNaoAplicavel, servicoNaoAplicavel: c.servicoNaoAplicavel, coberturaServico: c.coberturaServico as ClassificacaoCusto["coberturaServico"], valorMaterialDocumentado: c.valorMaterialDocumentado } : null;
 const tarefa = { select: { execucaoId: true } } as const;
-const relacoes = { classificacaoCusto: true, tarefa, vinculosProtocolo: { where: { estado: "ATUAL" }, select: { tarefa: { select: { execucaoId: true } } } } } as const;
+const baseCusto = { id: true, animalId: true, operacaoServicoId: true, valorServicoAtribuido: true, classificacaoCusto: true } as const;
+const fatoCusto = { ...baseCusto, data: true, status: true } as const;
+const consumoCusto = { ...fatoCusto, consumoMantido: true, movimentoEstoqueId: true, valorProdutoAtribuido: true } as const;
+const relacoes = { tarefa, vinculosProtocolo: { where: { estado: "ATUAL" }, select: { tarefa: { select: { execucaoId: true } } } } } as const;
 const relacoesTentativa = { ...relacoes, participacoesExplicitas: { where: { revogadoEm: null }, select: { participacaoId: true } } } as const;
 const chaveFonte = (f: Pick<FonteCusto,"tipo"|"id">) => `${f.tipo}:${f.id}`;
 function traduzirCalculo<T>(executar: () => T): T { try { return executar(); } catch(e) { throw new RebanhoError("CONFLITO", e instanceof Error ? e.message : "Composição incompatível"); } }
@@ -36,6 +40,8 @@ export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtr
   /** Leite avalia também períodos parcialmente cobertos. A central usa a data final do fechamento. */
   fechamentosSobrepostos?: boolean;
   incluirDiariasDoGrupo?: boolean;
+  /** Só para agregados por animalIds que não exibem os fatos nem seus vínculos. */
+  omitirVinculosProtocolo?: boolean;
 } = {}): Promise<FonteCusto[]> {
   // A data que sai em cada FonteCusto usa dia() em UTC. A participação tem hora,
   // então o fim exclusivo precisa incluir o último dia inteiro.
@@ -48,14 +54,65 @@ export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtr
   const fato = periodo ? { ...base, data: periodo } : base;
   const vinculo = participacoes ? { OR: [{ tarefa: { execucaoId: { in: participacoes } } }, { vinculosProtocolo: { some: { estado: "ATUAL", tarefa: { execucaoId: { in: participacoes } } } } }] } : {};
   const porId = (tipo: TipoFonteCusto) => filtro.ids ? { id: { in: filtro.ids[tipo] ?? [] } } : {};
+  // O resumo mantém o fato, a classificação e o valor. As relações abaixo
+  // servem apenas para identificar o protocolo na ficha e no detalhamento.
+  const detalhar = !(filtro.omitirVinculosProtocolo && filtro.animalIds && !filtro.animalId && !participacoes && !filtro.ids);
+  const ondeTentativa: Prisma.TentativaReprodutivaWhereInput = {
+    ...fato, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, participacoes ? tentativaDoProtocolo(participacoes) : {}],
+    ...porId("TENTATIVA"),
+  };
+  const ondeAplicacao: Prisma.AplicacaoProdutoWhereInput = {
+    ...fato, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, vinculo], ...porId("APLICACAO"),
+  };
+  const ondeExame: Prisma.ExameAnimalWhereInput = {
+    ...fato, status: "VALIDO", realizacao: { not: "NAO_REALIZADO" },
+    ...(participacoes ? exameDoProtocolo(participacoes) : {}), ...porId("EXAME"),
+  };
+  const ondeParticipacao: Prisma.ParticipacaoProtocoloWhereInput = {
+    ...base, ...(periodo ? { inicio: periodo } : {}), ...(participacoes ? { id: { in: participacoes } } : {}), ...porId("PARTICIPACAO"),
+    ...(filtro.ids?.PARTICIPACAO?.length ? {} : { OR: [{ operacaoServicoId: { not: null } }, { classificacaoCusto: { isNot: null } }] }),
+  };
+  const ondeManejo: Prisma.ManejoAnimalWhereInput = {
+    ...fato, tarefaId: { not: null }, AND: [{ OR: [{ status: "VALIDO" }, { realizacaoMantida: true }] },
+      ...(participacoes ? [{ OR: [{ tarefa: { execucaoId: { in: participacoes } } }, { vinculosTarefa: { some: { estado: "ATUAL", tarefa: { execucaoId: { in: participacoes } } } } }] }] : [])],
+    ...porId("MANEJO"),
+  };
+  const camposTentativa = { ...consumoCusto, tipo: true, ciclo: true, ordem: true, origemMaterial: true } as const;
+  const camposAplicacao = { ...consumoCusto, nomeProdutoAplicado: true, origemInsumo: true } as const;
+  const camposParticipacao = { ...baseCusto, inicio: true, canceladaEm: true } as const;
+  const camposManejo = { ...fatoCusto, tipo: true, realizacaoMantida: true } as const;
+  const semVinculos = { tarefa: null, vinculosProtocolo: [] };
   const [tentativas, aplicacoes, exames, protocolos, manejos] = await Promise.all([
-    tx.tentativaReprodutiva.findMany({ where: { ...fato, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, participacoes ? tentativaDoProtocolo(participacoes) : {}], ...porId("TENTATIVA") }, include: relacoesTentativa }),
-    tx.aplicacaoProduto.findMany({ where: { ...fato, AND: [{ OR: [{ status: "VALIDO" }, { consumoMantido: true }] }, vinculo], ...porId("APLICACAO") }, include: relacoes }),
-    tx.exameAnimal.findMany({ where: { ...fato, status: "VALIDO", realizacao: { not: "NAO_REALIZADO" }, ...(participacoes ? exameDoProtocolo(participacoes) : {}), ...porId("EXAME") }, include: { ...relacoes, interpretacao: { select: { TentativaReprodutiva: { select: relacoesTentativa }, GestacaoAnimal: { select: { TentativaReprodutiva: { select: relacoesTentativa } } } } }, demandaAcompanhamento: { select: { tarefa: { select: { execucaoId: true } } } } } }),
-    tx.participacaoProtocolo.findMany({ where: { ...base, ...(periodo ? { inicio: periodo } : {}), ...(participacoes ? { id: { in: participacoes } } : {}), ...porId("PARTICIPACAO"), ...(filtro.ids?.PARTICIPACAO?.length ? {} : { OR: [{ operacaoServicoId: { not: null } }, { classificacaoCusto: { isNot: null } }] }) }, include: { classificacaoCusto: true, protocolo: { select: { nome: true } } } }),
-    tx.manejoAnimal.findMany({ where: { ...fato, tarefaId: { not: null }, AND: [{ OR: [{ status: "VALIDO" }, { realizacaoMantida: true }] }, ...(participacoes ? [{ OR: [{ tarefa: { execucaoId: { in: participacoes } } }, { vinculosTarefa: { some: { estado: "ATUAL", tarefa: { execucaoId: { in: participacoes } } } } }] }] : [])], ...porId("MANEJO") }, include: { classificacaoCusto: true, vinculosTarefa: relacoes.vinculosProtocolo, tarefa: { select: { execucaoId: true, nomeSnapshot: true } } } }),
+    detalhar
+      ? tx.tentativaReprodutiva.findMany({ where: ondeTentativa, select: { ...camposTentativa, ...relacoesTentativa } })
+      : tx.tentativaReprodutiva.findMany({ where: ondeTentativa, select: camposTentativa })
+          .then(linhas => linhas.map(f => ({ ...f, ...semVinculos }))),
+    detalhar
+      ? tx.aplicacaoProduto.findMany({ where: ondeAplicacao, select: { ...camposAplicacao, ...relacoes } })
+      : tx.aplicacaoProduto.findMany({ where: ondeAplicacao, select: camposAplicacao })
+          .then(linhas => linhas.map(f => ({ ...f, ...semVinculos }))),
+    detalhar
+      ? tx.exameAnimal.findMany({ where: ondeExame, select: { ...fatoCusto, ...relacoes,
+          interpretacao: { select: {
+            TentativaReprodutiva: { select: relacoesTentativa },
+            GestacaoAnimal: { select: { TentativaReprodutiva: { select: relacoesTentativa } } },
+          } },
+          demandaAcompanhamento: { select: { tarefa } },
+        } })
+      : tx.exameAnimal.findMany({ where: ondeExame, select: fatoCusto })
+          .then(linhas => linhas.map(f => ({ ...f, ...semVinculos, interpretacao: null, demandaAcompanhamento: null }))),
+    detalhar
+      ? tx.participacaoProtocolo.findMany({ where: ondeParticipacao, select: { ...camposParticipacao, protocolo: { select: { nome: true } } } })
+      : tx.participacaoProtocolo.findMany({ where: ondeParticipacao, select: camposParticipacao })
+          .then(linhas => linhas.map(f => ({ ...f, protocolo: null }))),
+    detalhar
+      ? tx.manejoAnimal.findMany({ where: ondeManejo, select: { ...camposManejo,
+          vinculosTarefa: relacoes.vinculosProtocolo, tarefa: { select: { execucaoId: true, nomeSnapshot: true } } } })
+      : tx.manejoAnimal.findMany({ where: ondeManejo, select: camposManejo })
+          .then(linhas => linhas.map(f => ({ ...f, tarefa: null, vinculosTarefa: [] }))),
   ]);
-  const participacao = (f: { tarefa: { execucaoId: string } | null; vinculosProtocolo: Array<{ tarefa: { execucaoId: string } }>; participacoesExplicitas?: Array<{participacaoId:string}> }) => f.tarefa?.execucaoId ?? f.vinculosProtocolo[0]?.tarefa.execucaoId ?? f.participacoesExplicitas?.[0]?.participacaoId ?? null;
+  const participacao = (f: { tarefa: { execucaoId: string } | null; vinculosProtocolo: Array<{ tarefa: { execucaoId: string } }>; participacoesExplicitas?: Array<{participacaoId:string}> }) =>
+    f.tarefa?.execucaoId ?? f.vinculosProtocolo[0]?.tarefa.execucaoId ?? f.participacoesExplicitas?.[0]?.participacaoId ?? null;
   const nutricao:FonteCusto[]=[];
   const animais = filtro.animalIds && new Set(filtro.animalIds);
   const grupoDiario = filtro.incluirDiariasDoGrupo && filtro.animalIds?.length ? filtro.animalIds : undefined;
@@ -96,7 +153,7 @@ export async function carregarFontesCustoTx(tx: Db, propriedadeId: number, filtr
     ...aplicacoes.map(f => ({ id:f.id,tipo:"APLICACAO" as const,animalId:f.animalId,propriedadeId,data:dia(f.data),descricao:f.nomeProdutoAplicado,estadoFato:f.status+(f.consumoMantido ? " · consumo mantido" : ""),participacaoId:participacao(f),origemMaterial:f.origemInsumo==="SEM_ORIGEM_JUSTIFICADA"?"DOCUMENTADA":f.origemInsumo,movimentoEstoqueId:f.movimentoEstoqueId,operacaoServicoId:f.operacaoServicoId,valorMaterial:f.valorProdutoAtribuido,valorServico:f.valorServicoAtribuido,documentoMaterial:f.classificacaoCusto?.documentoMaterial??null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
     ...exames.map(f => ({ id:f.id,tipo:"EXAME" as const,animalId:f.animalId,propriedadeId,data:dia(f.data),descricao:"Exame realizado",estadoFato:f.status,participacaoId:participacao(f) ?? f.demandaAcompanhamento?.tarefa?.execucaoId ?? (f.interpretacao?.TentativaReprodutiva ? participacao(f.interpretacao.TentativaReprodutiva) : f.interpretacao?.GestacaoAnimal?.TentativaReprodutiva ? participacao(f.interpretacao.GestacaoAnimal.TentativaReprodutiva) : null),origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:f.classificacaoCusto?.documentoMaterial??null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
     ...manejos.map(f => ({ id:f.id,tipo:"MANEJO" as const,animalId:f.animalId,propriedadeId,data:dia(f.data),descricao:f.tarefa?.nomeSnapshot ?? (f.tipo === "RETIRADA_DISPOSITIVO" ? "Retirada de dispositivo" : "Manejo protocolar"),estadoFato:f.status+(f.realizacaoMantida ? " · realização mantida" : ""),participacaoId:participacao({ ...f, vinculosProtocolo: f.vinculosTarefa }),origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
-    ...protocolos.map(f => ({ id:f.id,tipo:"PARTICIPACAO" as const,animalId:f.animalId,propriedadeId,data:dia(f.inicio),descricao:`Participação · ${f.protocolo.nome}`,estadoFato:f.canceladaEm ? "INTERROMPIDA · custos preservados" : "ATIVA",participacaoId:f.id,origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:f.classificacaoCusto?.documentoMaterial??null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
+    ...protocolos.map(f => ({ id:f.id,tipo:"PARTICIPACAO" as const,animalId:f.animalId,propriedadeId,data:dia(f.inicio),descricao:f.protocolo ? `Participação · ${f.protocolo.nome}` : "Participação",estadoFato:f.canceladaEm ? "INTERROMPIDA · custos preservados" : "ATIVA",participacaoId:f.id,origemMaterial:"NAO_APLICAVEL",movimentoEstoqueId:null,operacaoServicoId:f.operacaoServicoId,valorMaterial:null,valorServico:f.valorServicoAtribuido,documentoMaterial:f.classificacaoCusto?.documentoMaterial??null,versaoClassificacao:f.classificacaoCusto?.versao??0,classificacao:classificacao(f.classificacaoCusto) })),
     ...diariasDoGrupo,
   ];
 }
@@ -147,9 +204,16 @@ export async function consultarCustosTx(tx: Db, propriedadeId: number, filtro: C
       }
     }
   }
-  const totalIntegral=consolidarCustos(componentes,verValores);
+  if (filtro.animalId && (!filtro.finalidade || filtro.finalidade === "SEM_CLASSIFICACAO")) {
+    // A consulta individual inclui o leite recebido. A lista de edição só
+    // aceita participações classificáveis, e o Bezerreiro já faz seu recorte.
+    const alimentacao = await alimentacaoIndividualTx(tx, propriedadeId, filtro.animalId, filtro);
+    for (const fonte of alimentacao) componentes.push(...componentesDaFonte(fonte));
+  }
+  const totalIntegral=filtro.animalId?null:consolidarCustos(componentes,verValores);
   const recorte=componentes.filter(c=>(!filtro.inicio||c.data>=filtro.inicio)&&(!filtro.fim||c.data<=filtro.fim)&&(!filtro.finalidade||(filtro.finalidade==="SEM_CLASSIFICACAO" ? c.finalidade==null : c.finalidade===filtro.finalidade)));
   const consolidado=consolidarCustos(recorte,verValores);
+  if (filtro.animalId) consolidado.limitacoes.push("O preço de compra do animal fica separado do custo direto.");
   const mediaPorTentativa = filtro.animalId ? mediaCustosTentativas(fontes, vinculos.map(v=>({...v,modo:v.modo as "INTEGRAL"|"PARCELA"})), filtro, verValores) : null;
   const porNatureza = (natureza: "MATERIAL"|"SERVICO") => consolidarCustos(recorte.filter(c=>c.natureza===natureza),verValores).totalConhecido;
   const procedimentos=paginaCustos(procedimentosDosComponentes(recorte,verValores),filtro.pagina,10);
@@ -172,7 +236,7 @@ export async function consultarCustosTx(tx: Db, propriedadeId: number, filtro: C
   const apresentarFonte=(f:FonteCusto)=>({id:f.id,tipo:f.tipo,descricao:f.descricao,data:f.data,periodoConsumo:f.periodoConsumo,origemMaterial:f.origemMaterial,documentoMaterial:verDocumentos?f.documentoMaterial??null:null,versaoClassificacao:f.versaoClassificacao??0,classificacao:f.classificacao?{...f.classificacao,valorMaterialDocumentado:verValores?f.classificacao.valorMaterialDocumentado?.toString()??null:null}:null});
   return {...consolidado,escopo:filtro.tentativaId?"TENTATIVA":filtro.participacaoId?"PARTICIPACAO":filtro.programacaoId?"PROGRAMACAO":filtro.aplicacaoId?"APLICACAO":filtro.exameId?"EXAME":filtro.manejoId?"MANEJO":"ANIMAL_PERIODO",propriedadeId,
     mediaPorTentativa, procedimentos, totaisNatureza: { material: porNatureza("MATERIAL"), servico: porNatureza("SERVICO") },
-    periodo:{inicio:filtro.inicio??null,fim:filtro.fim??null,referencia:"DATA_DO_FATO"},totalIntegral:filtro.animalId?null:{rotulo:"Protocolo ou tentativa inteira, sem recorte",cobertura:totalIntegral.cobertura,situacao:totalIntegral.situacao,totalConhecido:totalIntegral.totalConhecido,componentesPendentes:totalIntegral.componentesPendentes},
+    periodo:{inicio:filtro.inicio??null,fim:filtro.fim??null,referencia:"DATA_DO_FATO"},totalIntegral:totalIntegral?{rotulo:"Protocolo ou tentativa inteira, sem recorte",cobertura:totalIntegral.cobertura,situacao:totalIntegral.situacao,totalConhecido:totalIntegral.totalConhecido,componentesPendentes:totalIntegral.componentesPendentes}:null,
     componentes:paginada.itens,itens:paginada.itens,total:paginada.total,totalComponentes:paginada.total,pagina:paginada.pagina,porPagina:paginada.porPagina,limite:paginada.porPagina,
     fontes:fontesPaginadas.itens.map(apresentarFonte),fontesPaginadas:{...fontesPaginadas,itens:fontesPaginadas.itens.map(apresentarFonte)},atribuicoesPreparos:atribuicoesPaginadas.itens,atribuicoesPaginadas};
 }

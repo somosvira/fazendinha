@@ -2,9 +2,11 @@ import { getHoje, getHojeISO } from "../../lib/hoje";
 
 // A barra lateral exibe o rascunho sem carregar as tabelas e os formulários do Financeiro.
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const precoUnitario = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
 const dataCivil = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 
 export const brl = (valor: string | number | null | undefined) => valor == null ? "—" : moeda.format(Number(valor));
+export const brlUnitario = (valor: string | number | null | undefined) => valor == null ? "—" : precoUnitario.format(Number(valor));
 export const dataBR = (valor: string) => dataCivil.format(new Date(valor));
 export const hoje = getHojeISO;
 export const emDias = (dias: number) => { const d = getHoje(); d.setDate(d.getDate() + dias); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

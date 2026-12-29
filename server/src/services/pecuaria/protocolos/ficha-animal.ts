@@ -4,7 +4,7 @@ import { prisma } from "../../../db.js";
 import { participacaoNoEscopoOperacao, sqlTarefaNoEscopoOperacao } from "./operacao.escopo.js";
 import { sqlSituacaoOperacional } from "./situacao.js";
 import { sqlDemandaPendenteTarefa } from "../reproducao/acompanhamento.js";
-import { dataOperacionalDemanda } from "../reproducao/agenda-demanda.calc.js";
+import { dataOperacionalDemanda, demandaDispensada } from "../reproducao/agenda-demanda.calc.js";
 import { diaIatf } from "../reproducao/horarios.calc.js";
 
 export const consultaProtocolosAnimalSchema = z.object({
@@ -33,7 +33,7 @@ const camposTarefa = {
   id: true, previstaPara: true, previsaoPendente: true, precisaoTemporal: true,
   realizadaEm: true, precisaoRealizacao: true, momentoSnapshot: true,
   etapa: { select: { momento: { select: { fusoHorario: true } } } },
-  demandaAcompanhamento: { select: { propriedadeOrigemId: true, previstaPara: true, decisaoOperacional: true } },
+  demandaAcompanhamento: { select: { propriedadeOrigemId: true, finalidade: true, estado: true, previstaPara: true, decisaoOperacional: true } },
   aplicacoes: { select: camposFato }, exames: { select: camposExame },
   tentativas: { select: camposFato }, manejos: { select: camposFato },
   vinculos: { where: { estado: "ATUAL" }, select: {
@@ -52,9 +52,13 @@ type EtapaRealizadaFicha = {
 function previsaoEtapaFicha(etapa: EtapaFicha, tarefa: TarefaFicha, propriedadeId: number | null, escopoCompleto: boolean) {
   if (etapa.acompanhamentoPendente && etapa.situacao !== "ADIADO") {
     const demanda = tarefa.demandaAcompanhamento;
-    if (!demanda || (propriedadeId != null && demanda.propriedadeOrigemId !== propriedadeId)) return null;
+    if (!demanda || demandaDispensada(demanda) || (propriedadeId != null && demanda.propriedadeOrigemId !== propriedadeId)) return null;
     const data = dataOperacionalDemanda(demanda);
-    return data ? diaIatf(data, "DIA") : null;
+    if (data) return diaIatf(data, "DIA");
+    // O diagnóstico pode ter prazo só na etapa do protocolo. Uma coleta já
+    // atendida, por exemplo, não dá prazo para a chegada do resultado.
+    if (demanda.finalidade !== "DIAGNOSTICO" || demanda.estado !== "PENDENTE" || demanda.decisaoOperacional ||
+      !["PREVISTO", "SEM_REGISTRO"].includes(etapa.situacao)) return null;
   }
   if (!escopoCompleto || tarefa.previsaoPendente || etapa.situacao === "REGULARIZACAO_PENDENTE") return null;
   const momento = tarefa.momentoSnapshot;

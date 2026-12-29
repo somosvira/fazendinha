@@ -193,21 +193,54 @@ export async function ativarRastreio(produtoId: string, usuarioId: number | null
 }
 
 export async function listarPartidas(produtoId: string, propriedadeId: number | null, data?: Date) {
-  const partidas = await prisma.partidaProduto.findMany({ where: { produtoId }, orderBy: [{ validade: "asc" }, { codigo: "asc" }] });
+  const porProduto = await listarPartidasPorProduto([produtoId], propriedadeId, data);
+  return porProduto[produtoId];
+}
+
+/** Aplica o mesmo recorte de estoque e de data a todos os ingredientes da consulta. */
+export async function listarPartidasPorProduto(produtoIds: string[], propriedadeId: number | null, data?: Date) {
   const escopo = await filtroMovimentoEstoque(prisma, propriedadeId);
-  const alocacoes = await prisma.alocacaoPartidaEstoque.findMany({ where: {
-    partidaId: { in: partidas.map((p) => p.id) }, movimentoEstoque: { status: statusSaldoEstoque, ...(data ? { data: { lte: data } } : {}),
-      ...escopo },
-  }, select: { partidaId: true, quantidade: true, movimentoEstoque: { select: { tipo: true } } } });
+  const partidas = await prisma.partidaProduto.findMany({
+    where: { produtoId: { in: produtoIds } },
+    orderBy: [{ validade: "asc" }, { codigo: "asc" }],
+    select: {
+      id: true, codigo: true, nome: true, validade: true, fabricante: true, origemRastreio: true,
+      lotePrincipalId: true, produtoId: true, produto: { select: { nome: true } },
+      alocacoes: {
+        where: { movimentoEstoque: { status: statusSaldoEstoque, ...(data ? { data: { lte: data } } : {}), ...escopo } },
+        select: { quantidade: true, movimentoEstoque: { select: { tipo: true } } },
+      },
+    },
+  });
   const saldos = new Map<string, Prisma.Decimal>();
-  const raizes = new Map(partidas.map((p) => [p.id, p.lotePrincipalId ?? p.id]));
-  for (const a of alocacoes) { const id = raizes.get(a.partidaId)!; saldos.set(id, (saldos.get(id) ?? decimal(0)).plus(a.movimentoEstoque.tipo === "SAIDA" ? a.quantidade.negated() : a.quantidade)); }
-  const produto = await prisma.produto.findUnique({ where: { id: produtoId }, select: { nome: true } });
-  return partidas.filter((p) => !p.lotePrincipalId && alocacoes.some((a) => raizes.get(a.partidaId) === p.id)).map((partida) => ({
-    id: partida.id, codigo: partida.codigo, nome: partida.nome ?? nomeLotePadrao(produto?.nome ?? "Produto", partida.validade), validade: partida.validade, fabricante: partida.fabricante,
-    lotePrincipalId: null, aliases: partidas.filter((p) => p.lotePrincipalId === partida.id).map((p) => ({ id: p.id, codigo: p.codigo })),
-    origemRastreio: partida.origemRastreio, saldo: (saldos.get(partida.id) ?? decimal(0)).toString(),
-  }));
+  const aliases = new Map<string, { id: string; codigo: string }[]>();
+  for (const p of partidas) {
+    const raiz = p.lotePrincipalId ?? p.id;
+    if (p.lotePrincipalId) {
+      const grupo = aliases.get(raiz) ?? [];
+      grupo.push({ id: p.id, codigo: p.codigo });
+      aliases.set(raiz, grupo);
+    }
+    for (const a of p.alocacoes) {
+      const quantidade = a.movimentoEstoque.tipo === "SAIDA" ? a.quantidade.negated() : a.quantidade;
+      saldos.set(raiz, (saldos.get(raiz) ?? decimal(0)).plus(quantidade));
+    }
+  }
+
+  function apresentar(p: (typeof partidas)[number], saldo: Prisma.Decimal) {
+    return {
+      id: p.id, codigo: p.codigo, nome: p.nome ?? nomeLotePadrao(p.produto.nome, p.validade),
+      validade: p.validade, fabricante: p.fabricante, lotePrincipalId: null, aliases: aliases.get(p.id) ?? [],
+      origemRastreio: p.origemRastreio, saldo: saldo.toString(),
+    };
+  }
+  const listas = new Map(produtoIds.map(id => [id, [] as ReturnType<typeof apresentar>[]]));
+  for (const p of partidas) {
+    // Um saldo zerado com movimentos ainda precisa aparecer no histórico.
+    const saldo = saldos.get(p.id);
+    if (!p.lotePrincipalId && saldo != null) listas.get(p.produtoId)!.push(apresentar(p, saldo));
+  }
+  return Object.fromEntries(listas);
 }
 
 export async function identificarLegado(input: { chave: string; produtoId: string; propriedadeId: number; codigo?: string; nome?: string; validade?: string | null; quantidade: string; motivo: string; data: string }, usuarioId: number | null) {

@@ -69,6 +69,21 @@ describe("balanço do razão e exportação preservada", () => {
     expect(csv).not.toContain("PERIODO_FINALIDADE_SEM_RATEIO");
     expect(csvSnapshotLeite(mascararEmissaoLeite(emissao, true))).toContain('"900.00";"1.50";"PARCIAL";"PERIODO_FINALIDADE_SEM_RATEIO"');
   });
+  it("exporta cada retirada para casa e funcionários uma vez e mantém o consumo por animal", () => {
+    const data = "2025-07-07";
+    const csv = csvSnapshotLeite({ snapshot: { valores: null, dados: { destinos: [
+      { data, id: "r1", fonte: "RETIRADA_INTERNA", natureza: "CASA", quantidadeLitros: "1.25", parcelas: [] },
+      { data, id: "r2", fonte: "RETIRADA_INTERNA", natureza: "FUNCIONARIOS", quantidadeLitros: "2.5", parcelas: [] },
+      { data, id: "d1", fonte: "DESTINO_INTERNO", natureza: "LEITE_COMUM", quantidadeLitros: "6", parcelas: [
+        { animal: { brinco: "F01", nome: "Aurora" }, quantidadeLitros: "6" },
+      ] },
+    ] } } });
+    expect(csv.split("\r\n").filter(linha => linha.startsWith('"2025-07-07";'))).toEqual([
+      '"2025-07-07";"CASA";"";"";"1.25";"r1";"Retirada interna"',
+      '"2025-07-07";"FUNCIONARIOS";"";"";"2.5";"r2";"Retirada interna"',
+      '"2025-07-07";"LEITE_COMUM";"F01";"Aurora";"6";"d1";"Conforme destino"',
+    ]);
+  });
   it("escapa células de texto e não permite fórmula de planilha no CSV", () => {
     const csv = csvSnapshotLeite({ propriedade: { nome: '=IMPORTXML("ataque")' } });
     expect(csv).toContain("'=IMPORTXML"); expect(csv).toContain('""ataque""');

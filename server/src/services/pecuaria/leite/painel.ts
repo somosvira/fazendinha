@@ -102,7 +102,7 @@ export function consultarPainelLeite(
       // A fonte diária define o agregado; controles individuais nunca se somam aos tanques.
       for (const id of ids) {
         const diasGerais = await tx.diaProducaoLeite.findMany({ where: { propriedadeId: id, dataOperacional: { gte: new Date(inicio), lte: new Date(fim) }, configuracao: { fonteProducao: "GERAL" } }, include: { configuracao: true, sessoes: true } });
-        const gerais = await linhasProducaoGeralTx(tx, diasGerais);
+        const gerais = await linhasProducaoGeralTx(tx, diasGerais, true);
         for (const d of diasGerais) {
           const medidas = gerais.filter(l => l.data === d.dataOperacional.toISOString().slice(0,10));
           const conhecidas = medidas.filter(l => l.litros !== null);

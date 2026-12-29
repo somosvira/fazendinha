@@ -59,6 +59,25 @@ export async function listarModosFinanceiros(propriedadeId: number | null, db: D
   return Object.fromEntries(sitios.map(sitio => [sitio.id, sitio.modoFinanceiro]));
 }
 
+// O histórico pode incluir sítios inativos. Eles nunca habilitam contas,
+// balanço, lançamentos nem entram na cobertura usada pelos totais operacionais.
+export async function coberturaComHistorico(propriedadeId: number | null, verSalarios: boolean, db: DbPropriedade = prisma) {
+  const sitios = await db.propriedade.findMany({
+    where: {
+      ...(propriedadeId != null ? { id: propriedadeId } : {}),
+      OR: [{ ativo: true }, { relatoriosFinanceiros: { some: verSalarios ? {} : { contemDadosSalariais: false } } }],
+    },
+    select: { id: true, ativo: true, modoFinanceiro: true },
+  });
+  const modosPorPropriedade: Record<number, ModoFinanceiro> = {};
+  const modosHistoricos: Record<number, ModoFinanceiro> = {};
+  for (const sitio of sitios) {
+    const modos = sitio.ativo ? modosPorPropriedade : modosHistoricos;
+    modos[sitio.id] = sitio.modoFinanceiro;
+  }
+  return { modosPorPropriedade, modosHistoricos };
+}
+
 export async function temPropriedadeComContas(propriedadeId?: number | null) {
   return (await prisma.propriedade.count({
     where: { ...propriedadeComContas, ...(propriedadeId != null ? { id: propriedadeId } : { ativo: true }) },

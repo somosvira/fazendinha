@@ -2,7 +2,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { DialogFinanceiro } from "./DialogFinanceiro";
 import { SkeletonGraficoFinanceiro } from "./CarregamentoFinanceiro";
 import { useState } from "react";
-import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
+import { ChartTypeControl, GraficoFluxo, type ChartType } from "../components/GraficoFluxo";
 import type { MovimentoConta } from "./novo-api";
 import { brl, Button, dataBR, Empty, Panel, TabelaFinanceira } from "./financeiro-ui";
 import { fluxoPeriodo } from "./lib/fluxo-contas";
@@ -40,7 +40,7 @@ export function FluxoContasFinanceiras({ movimentos, consolidado = false, visive
     {intervaloInvalido ? <p role="alert" className="p-4 text-sm">A data final deve ser igual ou posterior à data inicial.</p> : carregando ? <SkeletonGraficoFinanceiro /> : erro ? <p className="p-5 text-sm text-destructive">Não foi possível carregar os dados do gráfico.</p> : entradas === 0 && saidas === 0 ? <Empty>Sem movimentações no período selecionado para este escopo.</Empty> : <>
       <div className="grid gap-4 p-4 sm:grid-cols-2"><div className="rounded-lg bg-[var(--fin-positive-bg)] p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[var(--fin-entrada)]"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--fin-chart-entrada)]" />Entradas no período</div><strong className="mt-2 block tabular-nums font-sans text-2xl text-[var(--fin-entrada)]">{brl(entradas)}</strong></div><div className="rounded-lg bg-muted p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[var(--fin-saida)]"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--fin-chart-saida)]" />Saídas no período</div><strong className="mt-2 block tabular-nums font-sans text-2xl text-[var(--fin-saida)]">{brl(saidas)}</strong></div></div>
 
-      <div role="region" aria-label="Gráfico de entradas e saídas" tabIndex={0} className="px-2 sm:px-3"><EntradaSaidaChart vocabulario="entradas-saidas" compacto data={dados} tipo={tipoGrafico} /></div>
+      <div role="region" aria-label="Gráfico de entradas e saídas" tabIndex={0} className="px-2 sm:px-3"><GraficoFluxo vocabulario="entradas-saidas" compacto data={dados} tipo={tipoGrafico} /></div>
       <div className="m-4"><Button secondary className="max-sm:w-full" onClick={() => setValoresAbertos(true)}>Ver valores por {diario ? "dia" : "mês"}</Button></div>
       {valoresAbertos && <DialogFinanceiro icon={ArrowLeftRight} titulo={`Valores por ${diario ? "dia" : "mês"}`} onClose={() => setValoresAbertos(false)}><TabelaFinanceira icone={ICONES_TABELA.analise} compacta rotulo={`Valores de entradas e saídas por ${diario ? "dia" : "mês"}`} itens={dados} chaveDe={dia => dia.data} colunas={[
         { chave: "data", titulo: diario ? "Dia" : "Mês", principal: true, celula: dia => dia.rotulo ?? dataBR(dia.data) },

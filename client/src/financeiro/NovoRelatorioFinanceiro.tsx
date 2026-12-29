@@ -17,7 +17,7 @@ import { getUsuario } from "../lib/auth";
 import { podeAcessarTab } from "../navegacaoAuth";
 import { descartarRascunhoRelatorioFinanceiro, gerarRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type ConfiguracaoRelatorioFinanceiro, type ConfiguracoesFinanceiras, type RascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
 import { Button, ErrorBox, TIPO_OPERACAO } from "./financeiro-ui";
-import { concluirEdicaoRascunhoRelatorio, contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, guardarEdicaoRascunhoRelatorio, limparRascunhoRelatorioAtivo, marcarEdicaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
+import { concluirEdicaoRascunhoRelatorio, contextoEdicaoRascunhoRelatorio, enfileirarSalvamentoRascunhoRelatorio, estadoRascunhoRelatorioAtivo, guardarEdicaoRascunhoRelatorio, marcarEdicaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import { SEM_VINCULO } from "../lib/ids";
 import { REGIMES_RELATORIO, SEM_CATEGORIA, SEM_CENTRO, SEM_GRUPO, STATUS_RELATORIO, TIPOS_RELATORIO, configuracaoPadrao, erroPeriodo, isoLocal, mesclarRascunho, podeGerar, resumoConfiguracao, secoesDoRelatorio } from "./lib/relatorios";
 
@@ -130,7 +130,6 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
       await filaRef.current;
       await enfileirarSalvamentoRascunhoRelatorio(descartarNoContexto);
       if (!mesmoContexto()) return;
-      limparRascunhoRelatorioAtivo();
       const padrao = configuracaoPadrao();
       versaoRef.current = undefined; pendenteRef.current = false; baseRef.current = JSON.stringify(padrao);
       setTemRascunho(false); setErroRascunho(null); setEstado("ALTERADO"); setConfig(padrao);
@@ -167,7 +166,8 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
       pausadoRef.current = true;
       const relatorio = await gerarRelatorioFinanceiro(configRef.current, versaoRef.current);
       if (!mesmoContexto()) return;
-      limparRascunhoRelatorioAtivo();
+      // A API já publicou a ausência do rascunho consumido. Voltar ao estado
+      // desconhecido aqui desmontaria o editor e cancelaria o download em curso.
       let aviso: string | null = null;
       try { await salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)); }
       catch { aviso = `O relatório “${relatorio.nome}” foi gerado, mas o download não começou. Use “Baixar PDF” no histórico.`; }

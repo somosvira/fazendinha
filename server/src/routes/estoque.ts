@@ -253,8 +253,7 @@ export const estoqueRouter = new Hono()
     try {
       const { produtoIds, propriedadeId: informado } = c.req.valid("query");
       const propriedadeId = informado ?? await resolverEscopoLeitura(c);
-      const listas = await Promise.all(produtoIds.map((id) => partidasSvc.listarPartidas(id, propriedadeId)));
-      return c.json(Object.fromEntries(produtoIds.map((id, i) => [id, listas[i]])));
+      return c.json(await partidasSvc.listarPartidasPorProduto(produtoIds, propriedadeId));
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
   })
   .get("/estoque/produtos/:id/valorizacao", zValidator("query", consultaValorizacaoSchema), async c => {

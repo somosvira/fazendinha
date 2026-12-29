@@ -145,3 +145,34 @@ it("confere a ordenha pelo horário quando a lactação termina nesse dia", asyn
     await expect(conferir(hora)).rejects.toMatchObject({ campo: "declaracaoDireta" });
   }
 });
+
+it("confere a população de cada turno sem repetir lactações, preservando secagem e abertura com horário", async () => {
+  const animal = { sexo: "F", nome: null, dataNascimento: new Date("2020-01-01"), dataEntrada: new Date("2020-01-01"),
+    destinos: [{ id: id(8), aptidao: "LEITE", desde: new Date("2020-01-01"), ate: null }],
+    localizacoes: [{ id: id(9), propriedadeId: 1, desde: new Date("2020-01-01"), ate: null }], baixas: [] };
+  const nascimento = new Date("2026-10-01");
+  mocks.animal.findMany.mockResolvedValue([
+    { ...animal, id: id(2), brinco: "M01" },
+    { ...animal, id: id(4), brinco: "M02" },
+    { ...animal, id: id(5), brinco: "F01", dataNascimento: nascimento, dataEntrada: nascimento, nascimentoEstimado: false, partosAntesDaEntrada: 0 },
+  ]);
+  mocks.lactacaoAnimal.findMany.mockResolvedValue([
+    { ...lactacao, inicioHorario: "14:00" },
+    { ...lactacao, animalId: id(4), partoId: null, inicio: new Date("2026-02-01"), encerradaEm: data, encerramentoHorario: "14:00" },
+  ]);
+  f.carencia.mockImplementation(async (_tx, { animalIds }: { animalIds: string[] }) => ({
+    animais: animalIds.map(animalId => ({ animalId, estado: "SEM_RESTRICAO_REGISTRADA", evidencias: [] })),
+  }));
+  const db = {
+    ...mocks,
+    $queryRaw: vi.fn().mockResolvedValue([{ animalId: id(5), nascimento, primeiroParto: null, primeiraDeclaracao: null }]),
+    categoriaAnimal: { findMany: vi.fn().mockResolvedValue([{ id: "cria", chavePadrao: "F_EM_CRESCIMENTO", nome: "Cria",
+      sexo: "F", automatica: true, ativo: true, ordem: 20, idadeMinMeses: null, idadeMaxMeses: 6, partos: "SEM" }]) },
+  };
+  const resultado = await consultarContextoParcelasTx(db as unknown as Prisma.TransactionClient, 1, data, {
+    ordenhas: [{ posicaoId: "manha", horario: "07:00" }, { posicaoId: "tarde", horario: "17:00" }],
+  });
+  expect(resultado.carencias.map(c => c.animais.map(a => a.brinco))).toEqual([["M02"], ["M01"]]);
+  expect(mocks.lactacaoAnimal.findMany).toHaveBeenCalledTimes(1);
+  expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+});

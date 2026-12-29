@@ -196,11 +196,24 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(screen.getByText("Total dos itens").parentElement?.textContent?.replace(/\s/g, " ")).toContain("R$ 0,30");
     expect(screen.getByRole("link", { name: /Cooperativa/ }).getAttribute("href")).toContain(`parceiro=${uid(1)}`);
   });
+  it("preserva o preço efetivo do litro com quatro casas e o total em centavos", async () => {
+    obterOperacao.mockResolvedValue({
+      ...operacao, tipo: "VENDA", descricao: "Leite de julho", valorTotal: "239.97",
+      itens: [{ id: uid(3), ordem: 1, descricao: "Leite", quantidade: "92.125", unidade: "L", valorUnitario: "2.6048", valorTotal: "239.97", estocavel: false, produtoId: null }],
+      transacoes: [], movimentosEstoque: [],
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const tabela = await screen.findByRole("table", { name: "Itens da operação" });
+    const linha = within(tabela).getByText("92,125 L").closest("tr")!;
+    expect(within(linha).getByText("R$ 2,6048")).toBeTruthy();
+    expect(within(linha).getByText("R$ 239,97")).toBeTruthy();
+  });
   it("leva o produto ao Estoque, integra o total à tabela e mostra o histórico financeiro em tabela", async () => {
     obterOperacao.mockResolvedValue(operacao);
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
     const itens = await screen.findByRole("table", { name: "Itens da operação" });
     expect(within(itens).getByRole("link", { name: "Ração" }).getAttribute("href")).toBe(`/estoque/produtos/${uid(1)}`);
+    expect(within(itens).getByText("R$ 12,00")).toBeTruthy();
     expect(within(itens).getByText("Total dos itens")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Cooperativa" }).querySelector("svg")).toBeNull();
     const historico = screen.getByRole("table", { name: "Transações da operação" });

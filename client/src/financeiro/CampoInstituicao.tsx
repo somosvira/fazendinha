@@ -1,7 +1,8 @@
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { buscarInstituicoes, InstituicaoFinanceira } from "./InstituicaoFinanceira";
+import { buscarInstituicoes } from "./lib/buscarInstituicoes";
+import { InstituicaoFinanceira } from "./InstituicaoFinanceira";
 import { classeInput } from "./PainelCadastro";
 
 type OpcaoInstituicao = ReturnType<typeof buscarInstituicoes>[number];

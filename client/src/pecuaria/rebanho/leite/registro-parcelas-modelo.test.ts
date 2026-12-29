@@ -4,7 +4,8 @@ import type { ContextoParcelas, ParcelaOrdenha } from "./parcelas-types";
 const contexto: ContextoParcelas = {
   configuracao: { id: "c", propriedadeId: 1, vigenteDesde: "2026-10-01", inicial: false, fonteProducao: "GERAL", ordenhas: [] },
   sessoes: [], medicoes: [], tanques: [{ id: "t1v2", identidadeId: "t1", versao: 2, propriedadeId: 1, nome: "Principal", fabricante: null, modelo: null, numeroSerie: null, capacidadeLitros: 100, vigenteDesde: "2026-10-01", ativo: true, referenciaTabela: null, tabelaConversao: [{ mm: 10, litros: 20 }] }], animais: [], origensAutomaticas: [],
-  contexto: { carencias: [{ posicaoId: "m", horario: null, animais: [{ animalId: "a", estado: "EM_CARENCIA", evidencias: [] }] }], partos: [], origensColostro: [], criterioColostro: null },
+  contexto: { carencias: [{ posicaoId: "m", horario: null, animais: [{ animalId: "a", estado: "EM_CARENCIA", evidencias: [] },
+    { animalId: "b", estado: "SEM_RESTRICAO_REGISTRADA", evidencias: [] }, { animalId: "a1", estado: "SEM_RESTRICAO_REGISTRADA", evidencias: [] }] }], partos: [], origensColostro: [], criterioColostro: null },
 };
 const parcela = () => ({ ...novaParcela("COMERCIAL", ["b"]), tanqueId: "t1v2", responsavel: "Maria", litros: "0", regua: "10" });
 it("preserva zero explícito e régua sem conversão ou soma", () => {
@@ -60,4 +61,11 @@ it("associa respostas existentes por ID e novas por ordem sem absorver a parcela
   expect(resultado[0]).toBe(antiga);
   expect(resultado[1]).toMatchObject({ id: "m-nova", chave: nova.chave, produto: "p3", motivo: "Natureza nova" });
   expect(resultado[2]).toMatchObject({ id: "m2", chave: alterada.chave, litros: "7", versao: 2, produto: "p2", motivo: "Correção medida" });
+});
+
+it("não permite confirmar uma origem antiga fora da população do turno, inclusive com justificativa direta", () => {
+  for (const natureza of ["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO"] as const) {
+    const p = { ...parcela(), natureza, animais: ["F01"], direta: true, justificativa: "Origem declarada" };
+    expect(() => prepararParcelas([p], contexto, "m", true)).toThrow(/fora do contexto/);
+  }
 });

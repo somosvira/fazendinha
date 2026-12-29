@@ -1,6 +1,8 @@
 import { isListaAnimaisRebanho } from "../../../router";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, type ReactNode } from "react";
+import { EsqueletoFormulario } from "@/components/Esqueleto";
+import { LimiteCarregamentoArea } from "@/components/LimiteCarregamentoArea";
 import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { OrdenarConsulta, type ControleOrdenacao } from "@/financeiro/OrdenarConsulta";
 import { Settings2 } from "lucide-react";
@@ -22,7 +24,7 @@ import { MultiSelect } from "../../../components/MultiSelect";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
-import { FormColetivoSanitario, type AcaoSanitariaColetiva } from "../sanidade/FormColetivoSanitario";
+import type { AcaoSanitariaColetiva } from "../sanidade/FormColetivoSanitario";
 import { PesagemColetiva } from "../manejo/ManejoAnimal";
 import { ArrowRightLeft, ChevronRight, Pencil, Plus, Search } from "lucide-react";
 import { listarAnimais, buscarFichaAnimal, listarCategorias, obterCatalogos, RebanhoApiError } from "../api";
@@ -42,6 +44,10 @@ import "./rotinas-aprovadas.css";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 import type { CatalogoColunas } from "../../../components/colunas/aplicarColunas";
 import { useColunasConfiguradas } from "../../../components/colunas/useColunasConfiguradas";
+
+// A lista também aparece fora de Sanidade. Só a operação coletiva usa
+// os formulários de aplicação, coleta e protocolo.
+const FormColetivoSanitario = lazy(() => import("../sanidade/FormColetivoSanitario").then(m => ({ default: m.FormColetivoSanitario })));
 
 const ITENS_POR_PAGINA = 20;
 
@@ -546,15 +552,26 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, cabecalhoSanidade, o
       if (animais.length) setColetivoSanitario({ ...coletivoSanitario, animais });
       else voltarDoColetivo();
     };
-    return <PaginaFinanceira><FormColetivoSanitario {...coletivoSanitario} onRetirar={retirar} onFechar={voltarDoColetivo} onSalvo={() => {
-      const total = coletivoSanitario.animais.length;
-      const acao = { aplicacao: "Aplicação registrada", exame: "Coleta registrada", protocolo: "Ciclo iniciado" }[coletivoSanitario.tipo];
-      toast.success(acao + " para " + total + (total === 1 ? " animal" : " animais"));
-      setColetivoSanitario(null);
-      setSelecionados(new Map());
-      onSalvoSanidade?.();
-      void recarregar();
-    }} /></PaginaFinanceira>;
+    return <PaginaFinanceira>
+      <LimiteCarregamentoArea contexto={coletivoSanitario.tipo} aviso={
+        <div className="grid justify-items-start gap-3">
+          <p role="alert">Não foi possível abrir o formulário. Recarregue a página para tentar novamente.</p>
+          <Button secondary onClick={voltarDoColetivo}>Voltar aos animais</Button>
+        </div>
+      }>
+        <Suspense fallback={<EsqueletoFormulario label="Carregando formulário de Sanidade" />}>
+          <FormColetivoSanitario {...coletivoSanitario} onRetirar={retirar} onFechar={voltarDoColetivo} onSalvo={() => {
+            const total = coletivoSanitario.animais.length;
+            const acao = { aplicacao: "Aplicação registrada", exame: "Coleta registrada", protocolo: "Ciclo iniciado" }[coletivoSanitario.tipo];
+            toast.success(acao + " para " + total + (total === 1 ? " animal" : " animais"));
+            setColetivoSanitario(null);
+            setSelecionados(new Map());
+            onSalvoSanidade?.();
+            void recarregar();
+          }} />
+        </Suspense>
+      </LimiteCarregamentoArea>
+    </PaginaFinanceira>;
   }
   return <PaginaFinanceira><div className={sanidade ? "sanidade-pagina animais-pagina-refinada" : pesagem ? undefined : "animais-pagina-refinada"}>
     {sanidade

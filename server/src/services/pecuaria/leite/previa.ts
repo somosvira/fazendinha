@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
+import { carregarCriasLeiteTx } from "./populacao-crias.js";
 import { contextoAnimalLeite } from "./populacao.calc.js";
 import { configuracaoDTO } from "./configuracoes.js";
 import { hojeFazendaDate, RebanhoError } from "../rebanho/regras.js";
@@ -35,9 +37,11 @@ export async function preverHistoricoLeiteTx(
     where: { brinco: { in: [...new Set(input.linhas.map((l) => l.brinco))] } },
     include: { destinos: true, localizacoes: true, baixas: { where: { estornadaEm: null } } },
   });
-  const lactacoes = await tx.lactacaoAnimal.findMany({
-    where: { animalId: { in: animais.map((a) => a.id) } },
-  });
+  const lactacoes = agruparPorAnimal(await tx.lactacaoAnimal.findMany({
+    where: { animalId: { in: animais.map((a) => a.id) }, inicio: { lte: new Date(input.fim) } },
+    select: { id: true, animalId: true, inicio: true, encerradaEm: true },
+  }));
+  const crias = await carregarCriasLeiteTx(tx, animais, lactacoes, new Date(input.inicio), new Date(input.fim));
   const configuracoes = await tx.configuracaoOrdenha.findMany({
     where: { propriedadeId, vigenteDesde: { lte: new Date(input.fim) } },
     include: { ordenhas: { orderBy: { ordem: "asc" } } },
@@ -133,7 +137,7 @@ export async function preverHistoricoLeiteTx(
       data = new Date(linha.data);
     let contexto: ReturnType<typeof contextoAnimalLeite>;
     try {
-      contexto = contextoAnimalLeite(animal, lactacoes, propriedadeId, data);
+      contexto = contextoAnimalLeite(animal, lactacoes.get(animal.id) ?? [], propriedadeId, data, undefined, crias.get(animal.id));
     } catch (e) {
       return problema(
         "CONTEXTO_INCOMPATIVEL",

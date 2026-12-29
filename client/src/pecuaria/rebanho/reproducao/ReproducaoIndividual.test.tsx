@@ -191,6 +191,31 @@ it.each([0,1,2,3])("conserva %s tentativas factuais sem completar lacunas", asyn
 });
 const paginaDemandas = <T extends { estado: string },>(itens: T[]) => ({ itens, total: itens.length, pagina: 1, porPagina: 10, resumo: { total: itens.length, pendentes: itens.filter(d => d.estado === "PENDENTE").length, resolvidas: itens.filter(d => d.estado === "RESOLVIDA").length, encerradas: 0, semData: 0 } });
 const demandaPendente: DemandaAcompanhamento = { id:"d", finalidade:"DIAGNOSTICO",ocorrencia:1,tentativaId:"t0",gestacaoId:null,previstaPara:"2020-10-01",estado:"PENDENTE",motivoEncerramento:null,regraSnapshot:{politicaVersao:1},exameResolucaoId:null };
+it.each([
+ ["tarefa vinculada", "dg", null, "15/12/2026"],
+ ["prazo próprio do acompanhamento", "dg", "2026-12-19", "19/12/2026"],
+ ["etapa de outra tarefa", "outra", null, null],
+] as const)("confere o prazo do diagnóstico no próximo manejo · %s", async (_, tarefaId, previstaPara, esperada) => {
+ const dados = painel();
+ Object.assign(dados.animais[0], { situacao: "AGUARDANDO_DIAGNOSTICO", propriedadeId: 1, ultimaTentativa: dados.tentativas.at(-1) });
+ dados.animais[0].resumoAcompanhamento!.dataReferencia = "2026-11-11";
+ vi.mocked(obterReproducao).mockResolvedValue(dados);
+ vi.mocked(reqV4).mockImplementation(async url => url.startsWith("/reproducao/acompanhamento?")
+   ? paginaDemandas([{ ...demandaPendente, tentativaId: "t11", tarefaId, previstaPara }]) : []);
+ listarProtocolosAnimal.mockResolvedValue({ itens: [{
+   id: "p", animalId: "a", propriedadeId: 1, protocolo: { id: "m", nome: "IATF", versao: 1 },
+   inicioEfetivo: "2026-11-01", inicioReferencia: "2026-11-01", encerradoEm: null,
+   fase: { situacao: "EM_ANDAMENTO", total: 4, atendidas: 3, atual: { tarefaId: "dg", etapaId: "e",
+     nome: "Diagnóstico", numero: 4, situacao: "ACOMPANHAMENTO_PENDENTE", previstaPara: "2026-12-15" } },
+ }], total: 1, pagina: 1, porPagina: 10 });
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ const fase = within(await screen.findByRole("region", { name: "Situação atual" }));
+ await fase.findByRole("button", { name: "Ver acompanhamento" });
+ await fase.findByText("Em protocolo");
+ if (esperada) expect(await fase.findByLabelText(esperada)).toBeTruthy();
+ else expect(fase.queryByLabelText("15/12/2026")).toBeNull();
+});
+
 it("bloqueia avaliação quando a evidência de origem foi invalidada", async () => {
  vi.mocked(obterReproducao).mockResolvedValue(painel());
  vi.mocked(reqV4).mockImplementation(url => Promise.resolve(url.startsWith("/reproducao/acompanhamento?") ? paginaDemandas([{...demandaPendente,pendencias:["EXAME_ORIGEM_INVALIDO"]}]) : []));
@@ -424,6 +449,14 @@ it.each([true, false])("consulta a previsão ultrapassada e sua origem em modo d
  expect(dialogo.getByText("01/12/2026 · Ana")).toBeTruthy();
  expect(dialogo.queryByRole("button", { name: "Revisar previsão" })).toBeNull();
  expect(reqV4).toHaveBeenCalledWith("/reproducao/animais/a/previsao-parto?data=2026-12-12&propriedadeId=1", undefined, "GET", 1, expect.any(AbortSignal));
+});
+
+it("identifica a data de confirmação da gestação na fase atual", async () => {
+ painelGestante("2026-12-12");
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ const fase = within(await screen.findByRole("region", { name: "Situação atual" }));
+ expect(await fase.findByText("Confirmada em 08/04/2026")).toBeTruthy();
+ expect(fase.queryByText("Desde 08/04/2026")).toBeNull();
 });
 
 it.each([true, false])("mantém os desfechos juntos na gestação e respeita a permissão de lançamento (%s)", async podeLancar => {

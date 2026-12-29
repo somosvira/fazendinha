@@ -13,12 +13,30 @@ import { criarRodadaSchema, adicionarParticipantesSchema, associarExecucoesSchem
 const dia = (s: string) => new Date(`${s}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const animal = { select: { id: true, brinco: true, nome: true, localizacoes: { where: { ate: null }, select: { propriedadeId: true, propriedade: { select: { id: true, nome: true } } } }, baixas: { where: { estornadaEm: null }, select: { localizacaoFechada: { select: { propriedadeId: true } } } } } } as const;
-const includeTarefa = { vinculos: vinculoRegularizacaoSelect, execucao: { include: { animal, protocolo: { select: { nome: true, versao: true } } } }, aplicacoes: { select: { id: true, status: true, data: true, aplicadaEm: true, dose: true, unidadeDose: true, nomeProdutoAplicado: true, propriedadeId: true } }, exames: { select: { id: true, status: true, data: true, propriedadeId: true, formatoSnapshot: true } } } as const;
+const includeTarefa = { vinculos: vinculoRegularizacaoSelect, execucao: { include: { animal, protocolo: { select: { nome: true, versao: true } } } }, aplicacoes: { select: { id: true, status: true, data: true, aplicadaEm: true, dose: true, unidadeDose: true, nomeProdutoAplicado: true, propriedadeId: true } }, exames: { select: { id: true, status: true, realizacao: true, data: true, propriedadeId: true, formatoSnapshot: true } } } as const;
 type Tarefa = Prisma.TarefaProtocoloGetPayload<{ include: typeof includeTarefa }>;
 export const situacaoTarefa = situacaoTarefaComum;
 
-function contar(ts: Tarefa[]) {
-  return { total: ts.length, regularizacoes: ts.filter(t => situacaoTarefa(t) === "REGULARIZACAO_PENDENTE").length, encerradasSemSubstituicao: ts.filter(t => situacaoTarefa(t) === "ENCERRADA_SEM_SUBSTITUICAO").length, pendentes: ts.filter(t => situacaoTarefa(t) === "PENDENTE").length, atrasadas: ts.filter(t => situacaoTarefa(t) === "PENDENTE" && iso(t.previstaPara) < hojeFazenda()).length, realizadas: ts.filter(t => situacaoTarefa(t) === "REALIZADA").length, dispensadas: ts.filter(t => situacaoTarefa(t) === "DISPENSADA").length, canceladas: ts.filter(t => situacaoTarefa(t) === "EXECUCAO_CANCELADA").length };
+type TarefaContagem = Parameters<typeof situacaoTarefa>[0] & { previstaPara: Date };
+
+function contar(ts: TarefaContagem[]) {
+  const hoje = hojeFazenda();
+  const resumo = { total: ts.length, regularizacoes: 0, encerradasSemSubstituicao: 0, pendentes: 0,
+    atrasadas: 0, realizadas: 0, dispensadas: 0, canceladas: 0 };
+  for (const t of ts) {
+    switch (situacaoTarefa(t)) {
+      case "REGULARIZACAO_PENDENTE": resumo.regularizacoes++; break;
+      case "ENCERRADA_SEM_SUBSTITUICAO": resumo.encerradasSemSubstituicao++; break;
+      case "REALIZADA": resumo.realizadas++; break;
+      case "DISPENSADA": resumo.dispensadas++; break;
+      case "EXECUCAO_CANCELADA": resumo.canceladas++; break;
+      case "PENDENTE":
+        resumo.pendentes++;
+        if (iso(t.previstaPara) < hoje) resumo.atrasadas++;
+        break;
+    }
+  }
+  return resumo;
 }
 function whereParticipante(sitio: number | null, f?: ConsultaSanitaria): Prisma.ParticipacaoProtocoloWhereInput {
   const local = { ...(sitio == null ? {} : { propriedadeId: sitio }), ...(f?.loteId ? { loteId: f.loteId } : {}) };
@@ -145,8 +163,33 @@ export async function obterRodada(id:string,sitio:number|null){
 }
 export async function listarRodadas(sitio:number|null,f:ConsultaSanitaria){
   const where:Prisma.ProgramacaoProtocoloWhereInput={protocolo:{tipo:"SANITARIO"},...(f.animalId||f.buscaAnimal||f.loteId||f.de||f.ate||f.situacao?{execucoes:{some:{...whereParticipante(sitio,f),...(f.de||f.ate||f.situacao?{tarefas:{some:{...(f.de||f.ate?{previstaPara:intervalo(f)}:{}),AND:[estadoTarefa(f)]}}}:{})}}}:sitio==null?{}:{OR:[{propriedadeId:sitio},{execucoes:{some:whereParticipante(sitio)}}]})};
-  const [rs,total]=await Promise.all([prisma.programacaoProtocolo.findMany({where,orderBy:[{inicioReferencia:"desc"},{id:"asc"}],...limites(f)}),prisma.programacaoProtocolo.count({where})]);
-  return {itens:await Promise.all(rs.map(r=>obterRodada(r.id,sitio))),total,pagina:f.pagina,porPagina:f.porPagina};
+  const [rodadas, total] = await Promise.all([
+    prisma.programacaoProtocolo.findMany({
+      where, orderBy: [{ inicioReferencia: "desc" }, { id: "asc" }], ...limites(f),
+      include: {
+        protocolo: { select: { id: true, nome: true, versao: true } },
+        // O filtro escolhe as rodadas. O resumo cobre todos os participantes visíveis no sítio.
+        execucoes: {
+          where: whereParticipante(sitio),
+          select: {
+            canceladaEm: true,
+            tarefas: { select: {
+              previstaPara: true, realizadaEm: true, dispensadaEm: true,
+              regularizacaoPendente: true, historicoRegularizacao: true,
+              vinculos: vinculoRegularizacaoSelect,
+              aplicacoes: { select: { status: true } }, exames: { select: { status: true, realizacao: true } },
+            } },
+          },
+        },
+      },
+    }),
+    prisma.programacaoProtocolo.count({ where }),
+  ]);
+  const itens = rodadas.map(({ execucoes, ...rodada }) => {
+    const tarefas = execucoes.flatMap(({ canceladaEm, tarefas }) => tarefas.map(t => ({ ...t, execucao: { canceladaEm } })));
+    return { ...rodada, participantes: execucoes.length, contagens: contar(tarefas) };
+  });
+  return { itens, total, pagina: f.pagina, porPagina: f.porPagina };
 }
 export async function listarParticipantes(id:string,sitio:number|null,f:ConsultaSanitaria){
   await buscarRodada(prisma,id,sitio);const where={rodadaId:id,...whereParticipante(sitio,f)};

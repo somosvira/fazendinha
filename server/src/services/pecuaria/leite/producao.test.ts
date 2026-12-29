@@ -18,6 +18,7 @@ const { estado, db } = vi.hoisted(() => {
     $executeRaw: vi.fn().mockResolvedValue(0),
     $queryRaw: vi.fn().mockResolvedValue([]),
     propriedade: { findUnique: vi.fn().mockResolvedValue({ id: 1, ativo: true }) },
+    categoriaAnimal: { findMany: vi.fn() },
     animal: { findMany: vi.fn() }, lactacaoAnimal: { findMany: vi.fn() }, envioAplicacoesTablet: { findMany: vi.fn(async () => []) },
     requisicaoPecuaria: {
       findUnique: vi.fn(async ({ where }: { where: { chave: string } }) => estado.requisicoes.get(where.chave) ?? null),
@@ -297,5 +298,37 @@ describe("regressões de revisão: baixa e conciliação explícita", () => {
     expect(r.versao).toBe(3);
     expect(r.sessoes.map(s => s.versao)).toEqual([3, 3, 3]);
     expect(db.auditoriaPecuaria.create.mock.calls.some(([p]) => JSON.stringify(p.data).includes("CONCILIACAO_REINCLUSAO") && JSON.stringify(p.data).includes(uid(951)))).toBe(true);
+  });
+});
+
+describe("origem de leite com cria comprovada", () => {
+  const nascimento = data("2026-09-01");
+  const cria = { ...animais[0], dataNascimento: nascimento, dataEntrada: nascimento, nascimentoEstimado: false, partosAntesDaEntrada: 0 };
+  beforeEach(() => {
+    db.animal.findMany.mockResolvedValue([cria]);
+    db.lactacaoAnimal.findMany.mockResolvedValue([]);
+    db.$queryRaw.mockImplementation(async (sql: Prisma.Sql) => sql.sql?.includes('"CriaParto"') ?
+      [{ animalId: cria.id, nascimento, primeiroParto: null, primeiraDeclaracao: null }] : []);
+    db.categoriaAnimal.findMany.mockResolvedValue([{ id: "cria", chavePadrao: "F_EM_CRESCIMENTO", nome: "Cria", sexo: "F",
+      automatica: true, ativo: true, ordem: 20, idadeMinMeses: null, idadeMaxMeses: 9, partos: "SEM" }]);
+  });
+  it("informa o impedimento e recusa a origem explícita nas parcelas e na inclusão individual", async () => {
+    const candidatos = await listarCandidatos(1, "2026-10-01");
+    expect(candidatos).toMatchObject({ total: 0, impedimentos: [{ animalId: cria.id, motivo: expect.stringContaining("em crescimento") }] });
+    await expect(conferirAnimaisOrigemGeralTx(db as unknown as Prisma.TransactionClient, 1, data("2026-10-01"), [cria.id]))
+      .rejects.toThrow(/em crescimento/);
+    await expect(salvarFolha({ ...entrada(1, 0), animaisAdicionar: [cria.id] }, 7)).rejects.toThrow(/em crescimento/);
+    expect(db.participanteProducaoLeite.createManyAndReturn).not.toHaveBeenCalled();
+  });
+  it("preserva a folha anterior e impede medir litros, inclusive zero, após identificar a cria", async () => {
+    const carregar = db.$queryRaw.getMockImplementation()!;
+    db.$queryRaw.mockResolvedValue([]);
+    const salva = await salvarFolha({ ...entrada(1, 0, [medicoes()[0]]), animaisAdicionar: [cria.id] }, 7);
+    db.$queryRaw.mockImplementation(carregar);
+    expect(salva.totais.litros).toBe(12);
+    await expect(salvarFolha(entrada(2, 1, [{ ...medicoes()[1], litros: 0 }]), 7)).rejects.toThrow(/em crescimento/);
+    const consulta = await consultarFolha(1, "2026-10-01");
+    expect(consulta.totais).toMatchObject({ litros: 12, pendentes: 2 });
+    expect(db.medicaoLeite.update).toHaveBeenCalledTimes(1);
   });
 });

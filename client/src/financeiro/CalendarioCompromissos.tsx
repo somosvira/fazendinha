@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { diasDoCalendario } from "@/lib/calendario";
 import type { Compromisso } from "./novo-api";
 import { brl } from "./financeiro-ui";
 import { tituloCompromisso } from "./lib/compromissos";
@@ -19,18 +20,25 @@ export function CalendarioCompromissos({ itens, mes, onChangeMes, onLiquidar, co
 }) {
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const selecionado = itens.find(c => c.id === selecionadoId);
-  const eventos: EventoAgenda[] = itens.map(c => {
-    const natureza = c.tipo === "PAGAR" ? "A pagar" : "A receber";
-    return {
-      id: c.id,
-      data: c.dataVencimento,
-      titulo: tituloCompromisso(c),
-      detalhe: `${natureza} · ${brl(c.saldoPendente)}`,
-      cor: COR[c.tipo === "PAGAR" ? "PAGAR" : "RECEBER"],
-      estado: c.vencido ? { tipo: "atraso", rotulo: "Vencido" } : c.status === "LIQUIDADO" ? { tipo: "concluido", rotulo: "Liquidado" } : undefined,
-      rotuloAcessivel: `${tituloCompromisso(c)}, ${natureza.toLocaleLowerCase("pt-BR")}, ${brl(c.saldoPendente)}${c.vencido ? ", vencido" : ""}`,
-    };
-  });
+  const eventos = useMemo<EventoAgenda[]>(() => {
+    // As semanas das pontas também podem exibir vencimentos dos meses vizinhos.
+    const grade = diasDoCalendario(mes);
+    const inicio = grade[0].data, fim = grade[grade.length - 1].data;
+    return itens.filter(c => {
+      const data = c.dataVencimento.slice(0, 10);
+      return data >= inicio && data <= fim;
+    }).map(c => {
+      const natureza = c.tipo === "PAGAR" ? "A pagar" : "A receber";
+      const titulo = tituloCompromisso(c), saldo = brl(c.saldoPendente);
+      return {
+        id: c.id, data: c.dataVencimento, titulo,
+        detalhe: `${natureza} · ${saldo}`,
+        cor: COR[c.tipo === "PAGAR" ? "PAGAR" : "RECEBER"],
+        estado: c.vencido ? { tipo: "atraso", rotulo: "Vencido" } : c.status === "LIQUIDADO" ? { tipo: "concluido", rotulo: "Liquidado" } : undefined,
+        rotuloAcessivel: `${titulo}, ${natureza.toLocaleLowerCase("pt-BR")}, ${saldo}${c.vencido ? ", vencido" : ""}`,
+      };
+    });
+  }, [itens, mes]);
   return <>
     <AgendaMensal className="agenda-compromissos" abreviarMesNoCelular mes={mes} onChangeMes={valor => { setSelecionadoId(null); onChangeMes(valor); }} eventos={eventos} legenda={LEGENDA}
       variante={resumo ? "resumo" : compacto ? "compacta" : "completa"} substantivo={["compromisso", "compromissos"]} vazio="Nenhum compromisso neste mês."

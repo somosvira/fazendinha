@@ -10,6 +10,7 @@ vi.mock("./lancamentos-realizados.js", () => ({ consultarLancamentosRealizados: 
 vi.mock("./configuracao-gastos.js", async importar => ({ ...await importar<typeof import("./configuracao-gastos.js")>(), temPropriedadeComContas: vi.fn().mockResolvedValue(true) }));
 vi.mock("./contas.js", () => ({ resumoSaldos: mocks.saldos }));
 import { obterDashboard, obterResumoDashboard } from "./dashboard.js";
+import { operacaoSemFolha } from "./folha.regras.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { uid } from "../../lib/uid.fixture.js";
 const dinheiro = (valor: string) => new Prisma.Decimal(valor);
@@ -29,7 +30,14 @@ describe("dashboard no período global", () => {
     const resumo = await obterResumoDashboard(7, inicio, fim, false);
     expect(resumo).toEqual(completo);
     expect(resumo.gastosContratados.toString()).toBe("120");
-    expect(mocks.saldos).toHaveBeenCalledWith(7, false);
+    expect(mocks.saldos).toHaveBeenCalledWith(7, false, false);
+    expect(mocks.compromissos).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        operacao: { ...operacaoSemFolha, propriedadeId: 7 }, itensFolha: { none: {} },
+        status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: { gte: inicio, lte: fim },
+      },
+      include: expect.objectContaining({ liquidacoes: expect.objectContaining({ where: { itemFolhaId: null } }) }),
+    }));
     expect(mocks.operacoes).toHaveBeenCalledOnce();
     expect(mocks.operacoes).toHaveBeenCalledWith(expect.objectContaining({ by: ["tipo"] }));
     expect(mocks.count).not.toHaveBeenCalled();
@@ -42,7 +50,7 @@ describe("dashboard no período global", () => {
     expect(mocks.compromissos).toHaveBeenCalledWith(expect.objectContaining({ where: { operacao: { propriedadeId: 7 }, dataVencimento: { gte: inicio, lte: fim } } }));
     expect(mocks.operacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ propriedadeId: 7, data: { gte: inicio, lte: fim } }, { tipo: { not: "PAGAMENTO_FOLHA_SALARIAL" } }], status: "CONFIRMADA" } }));
     expect(mocks.transacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 7, data: { gte: inicio, lte: fim } } }));
-    expect(mocks.saldos).toHaveBeenCalledWith(7, true);
+    expect(mocks.saldos).toHaveBeenCalledWith(7, true, true);
     expect(dashboard.saldoGeral?.toString()).toBe("1234.56");
     expect(dashboard.despesasPorCategoria).toEqual([]);
     expect(dashboard.base.porTipo).toEqual([]);

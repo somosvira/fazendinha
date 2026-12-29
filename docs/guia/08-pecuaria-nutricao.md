@@ -53,6 +53,14 @@ Não comercial é natureza operacional; descarte físico é eliminação. Leite 
 
 O custo produtivo acompanha a apuração das origens. Enquanto alguma parcela não tiver valor comprovado, o fornecimento permanece não apurado, mesmo que litros sejam conhecidos.
 
+### Conferir o custo na ficha do animal
+
+Na ficha da fêmea, abra **Reprodução → Custos diretos** e selecione **Todas as finalidades**. Confira o material recebido na data do fornecimento. Destinos individuais de leite, ofertas do Bezerreiro e fornecimentos de colostro entram na ficha do animal que recebeu o alimento. Para uma saída de 6 L com custo apurado de R$ 12, a cria que recebeu 2 L fica com R$ 4. As outras parcelas participam da divisão mesmo quando a consulta mostra uma única cria.
+
+Quando o destino de colostro está ligado ao registro da cria, os dois representam um único fornecimento. Um registro válido sem custo de origem permanece pendente. Esses fornecimentos individuais ficam fora do editor de classificação das participações em fechamentos. O preço de compra do animal permanece no Financeiro, separado do custo direto da ficha.
+
+Em **Bezerreiro → Custos**, o volume atribuído inclui o leite e o colostro fornecidos durante a permanência da cria. Confira o período e o perfil ao comparar com a ficha. Em **Alimentação**, a previsão de aleitamento continua separada do colostro. O valor **A apurar** indica que falta documentar o custo. Um valor **parcial** soma a parte conhecida e ainda tem pendências.
+
 ## Referência comercial não é custo produtivo
 
 O preço comercial de referência é uma medida gerencial do leite usado internamente. Pode vir de um fechamento comercial vigente comprovado; ausência ou multiplicidade deixa pendência. Revisões explícitas preservam fonte, versão, motivo e autoria, sem alterar litros ou dinheiro.

@@ -5,7 +5,7 @@ import { ValorizacaoError } from "../services/estoque/valorizacao.calc.js";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
-import { propriedadeAtivaPadraoId, resolverEscopoLeitura, resolverEscopoEscrita, resolverEscopoSidebar } from "../services/propriedade.js";
+import { escopoInformado, exigirSitioDocumentoFinanceiro, sitioLeituraRascunho, propriedadeAtivaPadraoId, resolverEscopoLeitura, resolverEscopoEscrita, resolverEscopoSidebar } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
 import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
@@ -17,7 +17,7 @@ import { analisarCategorias, analiseCategoriasSchema } from "../services/finance
 import { consultarPaginaBalanco, listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco } from "../services/financeiro/lancamentos-realizados.js";
 import { obterDashboard, obterResumoDashboard } from "../services/financeiro/dashboard.js";
 import { grupoCategoriaSchema, patchGrupoCategoriaSchema, categoriaCadastroSchema, centroCustoSchema, configuracaoGastosSchema, contaSchema, estornoSchema, liquidacaoSchema, operacaoSchema, parceiroSchema, patchCategoriaCadastroSchema, patchCentroCustoSchema, patchContaSchema, patchParceiroSchema, rascunhoOperacaoSchema, simulacaoParcelasSchema, tipoDocumentoFinanceiroSchema, transacaoAvulsaSchema, transferenciaSchema } from "../services/financeiro/schemas.js";
-import { alterarConfiguracaoGastos, listarModosFinanceiros, obterConfiguracaoGastos } from "../services/financeiro/configuracao-gastos.js";
+import { alterarConfiguracaoGastos, coberturaComHistorico, listarModosFinanceiros, obterConfiguracaoGastos } from "../services/financeiro/configuracao-gastos.js";
 import { patchProdutoSchema, produtoSchema } from "../services/estoque/produtos.schemas.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 import { EstoqueError } from "../services/estoque/estoque.js";
@@ -36,8 +36,10 @@ const filtroAvulsosSchema = filtroPeriodoSchema.and(z.object({
   transacao: z.string().uuid().optional(),
 }));
 const validarAvulsos = zValidator("query", filtroAvulsosSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
-const validarProdutosConfiguracao = zValidator("query", z.object({ produtos: z.enum(["nenhum", "cadastro"]).optional() }),
-  (resultado, c) => { if (!resultado.success) return c.json({ error: "Selecione um recorte válido de produtos" }, 422); });
+const validarConfiguracao = zValidator("query", z.object({
+  produtos: z.enum(["nenhum", "cadastro"]).optional(), visao: z.literal("geral").optional(),
+}).refine(filtro => !filtro.visao || filtro.produtos !== "cadastro"),
+  (resultado, c) => { if (!resultado.success) return c.json({ error: "Selecione um recorte válido da configuração financeira" }, 422); });
 const validarDashboard = zValidator("query", filtroPeriodoSchema.and(z.object({ base: z.enum(["0", "1"]).optional() })),
   (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
@@ -159,8 +161,14 @@ export const financeiroRouter = new Hono()
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/configuracao-gastos/cobertura", async (c) => {
-    try { return c.json({ modosPorPropriedade: await listarModosFinanceiros(await resolverEscopoLeitura(c)) }); }
-    catch (e) { return falha(c, e); }
+    try {
+      const usuario = getUsuario(c);
+      const escopo = escopoInformado(c);
+      if (podeVerValores(c) && (usuario?.dono || usuario?.abas.includes("relatorio"))) {
+        return c.json(await coberturaComHistorico(escopo, podeVerSalarios(c)));
+      }
+      return c.json({ modosPorPropriedade: await listarModosFinanceiros(escopo) });
+    } catch (e) { return falha(c, e); }
   })
   .patch("/financeiro/configuracao-gastos", exigePermissao("gerenciarAcessos"), validarCadastro(configuracaoGastosSchema), async (c) => {
     try {
@@ -169,9 +177,15 @@ export const financeiroRouter = new Hono()
       return c.json(await alterarConfiguracaoGastos(propriedadeId, c.req.valid("json"), usuarioId(c)));
     } catch (e) { return falha(c, e); }
   })
-  .get("/financeiro/configuracoes", validarProdutosConfiguracao, async (c) => {
-    const recorteProdutos = c.req.valid("query").produtos;
+  .get("/financeiro/configuracoes", validarConfiguracao, async (c) => {
+    const { produtos: recorteProdutos, visao } = c.req.valid("query");
     const propriedadeId = await resolverEscopoLeitura(c);
+    if (visao === "geral") {
+      const [categorias, modosPorPropriedade] = await Promise.all([
+        cadastros.listarCategoriasVisaoGeral(), listarModosFinanceiros(propriedadeId),
+      ]);
+      return c.json({ categorias, modosPorPropriedade });
+    }
     const [contasFinanceiras, parceirosLista, gerenciais, produtosCadastro, modosPorPropriedade] = await Promise.all([
       contas.listarContas(propriedadeId, true, podeVerSalarios(c)), parceiros.listarParceiros(true),
       cadastros.listarCadastrosGerenciais(),
@@ -310,8 +324,11 @@ export const financeiroRouter = new Hono()
     return c.json(dados.map((operacao) => apresentarOperacao(c, operacao)));
   })
   .get("/financeiro/operacoes/rascunho", async (c) => {
-    try { return c.json(await rascunhos.obterRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c))); }
-    catch (e) { return falha(c, e); }
+    try {
+      const usuarioId = exigirUsuarioId(c);
+      const sitio = await sitioLeituraRascunho(c);
+      return c.json(sitio == null ? null : await rascunhos.obterRascunho(sitio, usuarioId));
+    } catch (e) { return falha(c, e); }
   })
   .put("/financeiro/operacoes/rascunho", exigePermissao("lancar"), validarCadastro(rascunhoOperacaoSchema), async (c) => {
     try {
@@ -321,7 +338,7 @@ export const financeiroRouter = new Hono()
     } catch (e) { return falha(c, e); }
   })
   .delete("/financeiro/operacoes/rascunho", exigePermissao("lancar"), async (c) => {
-    try { await rascunhos.descartarRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c)); return c.body(null, 204); }
+    try { await rascunhos.descartarRascunho(await exigirSitioDocumentoFinanceiro(c), exigirUsuarioId(c)); return c.body(null, 204); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/operacoes/rascunho/confirmacao", exigePermissao("lancar"), validarCadastro(z.object({ versao: z.number().int().positive().optional(), chave: z.string().uuid().optional(), cienciaSaldoNegativo: z.string().max(128).optional() })), async (c) => {
@@ -353,7 +370,7 @@ export const financeiroRouter = new Hono()
   })
   .delete("/financeiro/operacoes/rascunho/documentos/:id", exigePermissao("lancar"), async (c) => {
     try {
-      const propriedadeId = await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"); const uid = exigirUsuarioId(c);
+      const propriedadeId = await exigirSitioDocumentoFinanceiro(c); const uid = exigirUsuarioId(c);
       const rascunho = await rascunhos.obterRascunho(propriedadeId, uid);
       if (!rascunho) throw new FinanceiroError("NAO_ENCONTRADO", "Rascunho não encontrado");
       await documentos.removerDocumentoRascunho(c.req.param("id"), rascunho.id, propriedadeId, uid);

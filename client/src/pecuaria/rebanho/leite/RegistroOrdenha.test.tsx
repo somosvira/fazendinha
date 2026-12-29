@@ -272,3 +272,17 @@ it("mantém tanque versionado, régua ausente e alerta sanitário na consulta da
   expect(salvarParcelas).not.toHaveBeenCalled();
   expect(confirmarParcelas).not.toHaveBeenCalled();
 });
+
+it("um vínculo antigo da folha não torna a cria elegível no turno e a adulta permanece disponível", async () => {
+  const base = contexto([]);
+  const adulta = { animalId: "m", brinco: "M02", nome: "Aurora" };
+  const cria = { animalId: "f", brinco: "F01", nome: "Cria" };
+  vi.mocked(contextoParcelas).mockResolvedValue({ ...base, animais: [adulta, cria],
+    contexto: { ...base.contexto, carencias: [{ posicaoId: "manha", horario: null,
+      animais: [{ animalId: adulta.animalId, estado: "SEM_RESTRICAO_REGISTRADA", evidencias: [] }] }] } });
+  armazenar([{ ...novaParcela("NAO_COMERCIAL"), recipiente: "Balde", litros: "8", responsavel: "Maria" }], true, "novo");
+  abrir("novo");
+  fireEvent.click(await screen.findByRole("button", { name: "Conferir animais" }));
+  expect(screen.queryByRole("checkbox", { name: /F01/ })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: /M02/ })).toHaveProperty("disabled", false);
+});

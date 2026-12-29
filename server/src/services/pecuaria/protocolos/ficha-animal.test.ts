@@ -75,3 +75,33 @@ it("lê as tarefas da página em lote e exige execução comprovada no animal e 
       vinculo: { tipo: "TENTATIVA", id: "tentativa-vigente" } }] });
   expect(resultado.itens[1]).toMatchObject({ fase: { escopoCompleto: false }, etapasRealizadas: [] });
 });
+
+it.each([
+  ["diagnóstico sem data própria", "PREVISTO", {}, false, "2026-12-15"],
+  ["tarefa vencida", "SEM_REGISTRO", {}, false, "2026-12-15"],
+  ["adiamento da tarefa", "ADIADO", { previstaPara: new Date("2026-12-10") }, false, "2026-12-15"],
+  ["regra com data", "PREVISTO", { previstaPara: new Date("2026-12-16") }, false, "2026-12-16"],
+  ["decisão de reagendar", "PREVISTO", { decisaoOperacional: { tipo: "REAGENDAR", data: new Date("2026-12-17") } }, false, "2026-12-17"],
+  ["dispensa", "PREVISTO", { decisaoOperacional: { tipo: "DISPENSAR" } }, false, null],
+  ["demanda de outro sítio", "PREVISTO", { propriedadeOrigemId: 8 }, false, null],
+  ["prazo incerto", "PREVISTO", {}, true, null],
+  ["pendência de regularização", "REGULARIZACAO_PENDENTE", {}, false, null],
+  ["coleta já executada", "ATENDIDO", {}, false, null],
+  ["outra finalidade", "PREVISTO", { finalidade: "RECONFIRMACAO" }, false, null],
+] as const)("respeita o prazo do acompanhamento na ficha · %s", async (_, situacao, ajuste, previsaoPendente, esperada) => {
+  const animalId = "11111111-1111-4111-8111-111111111111";
+  banco.participacaoProtocolo.count.mockResolvedValue(1);
+  banco.participacaoProtocolo.findMany.mockResolvedValue([{
+    id: "p", animalId, propriedadeId: 7, inicio: new Date("2026-11-01"), precisaoTemporal: "DIA",
+    inicioEfetivo: new Date("2026-11-01"), protocolo: { id: "modelo", nome: "IATF", versao: 1 }, rodada: null,
+  }]);
+  banco.$queryRaw.mockResolvedValue([{ ...etapa("dg", 1, situacao), participacaoId: "p", acompanhamentoPendente: true }]);
+  banco.tarefaProtocolo.findMany.mockResolvedValue([{
+    id: "dg", previstaPara: new Date("2026-12-15"), previsaoPendente, precisaoTemporal: "DIA", etapa: { momento: null },
+    demandaAcompanhamento: { propriedadeOrigemId: 7, finalidade: "DIAGNOSTICO", estado: "PENDENTE",
+      previstaPara: null, decisaoOperacional: null, ...ajuste },
+    aplicacoes: [], tentativas: [], exames: [], manejos: [], vinculos: [], _count: { vinculos: 0 },
+  }]);
+  const resultado = await listarProtocolosAnimal(7, consultaProtocolosAnimalSchema.parse({ animalId }));
+  expect(resultado.itens[0].fase.atual?.previstaPara).toBe(esperada);
+});

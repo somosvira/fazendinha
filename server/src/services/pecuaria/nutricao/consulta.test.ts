@@ -3,6 +3,10 @@ import { Prisma } from "@prisma/client";
 import { apresentarFechamento, consumoAnimal, detalheFechamento, listarFechamentos } from "./consumo.js";
 import { listarVigencias } from "./dietas.js";
 import { prisma } from "../../../db.js";
+import { env } from "../../../env.js";
+vi.mock("../../../env.js", async original => ({
+  env: { ...(await original<typeof import("../../../env.js")>()).env, NUTRICAO_MENSAL_ENABLED: false },
+}));
 vi.mock("../../../db.js", () => ({ prisma: { fornecimentoNutricionalLeite: { findMany: vi.fn().mockResolvedValue([]) }, $transaction: vi.fn(), fechamentoConsumo: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() }, vigenciaDietaLote: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() }, animal: { findFirst: vi.fn() } } }));
 const d = (s: string) => new Prisma.Decimal(s);
 const detalhe = { id: "fechamento", loteId: "lote", propriedadeId: 1, vigenciaId: "vigencia", inicio: new Date("2026-09-01"), fim: new Date("2026-09-10"), animalDias: 3,
@@ -13,6 +17,7 @@ const detalhe = { id: "fechamento", loteId: "lote", propriedadeId: 1, vigenciaId
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  env.NUTRICAO_MENSAL_ENABLED = false;
   vi.mocked(prisma.$transaction).mockImplementation(async (fn) => {
     // O mock executa o mesmo callback de leitura sobre os delegates locais.
     return (fn as unknown as (tx: typeof prisma) => Promise<unknown>)(prisma);
@@ -83,5 +88,114 @@ describe("consultas nutricionais", () => {
       await listarVigencias("lote", 1);
       expect(prisma.vigenciaDietaLote.findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ desde: { lte: new Date(data) }, OR: [{ ate: null }, { ate: { gt: new Date(data) } }] }) }));
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("consumo por animal com nutrição mensal habilitada", () => {
+  // Delegates separados fazem o teste falhar se alguma parte da página for lida fora da transação.
+  function prepararPagina(linhas: { id: string; origem: "LEGADO" | "DIARIO"; total: bigint }[]) {
+    env.NUTRICAO_MENSAL_ENABLED = true;
+    vi.mocked(prisma.animal.findFirst).mockResolvedValue({ id: "a" } as Awaited<ReturnType<typeof prisma.animal.findFirst>>);
+    const leitura = {
+      animal: prisma.animal,
+      $queryRaw: vi.fn().mockResolvedValue(linhas),
+      fechamentoConsumo: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn(), count: vi.fn() },
+      consumoDiario: { findMany: vi.fn().mockResolvedValue([]), count: vi.fn() },
+      fornecimentoNutricionalLeite: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    vi.mocked(prisma.$transaction).mockImplementation(async fn =>
+      (fn as unknown as (tx: typeof leitura) => Promise<unknown>)(leitura));
+    return leitura;
+  }
+
+  it("lê 100 fechamentos em uma transação e devolve o rateio de cada um na ordem da página", async () => {
+    const ids = Array.from({ length: 100 }, (_, i) => "f-" + (i + 1));
+    const tx = prepararPagina(ids.map(id => ({ id, origem: "LEGADO" as const, total: 121n })));
+    const fechamentos = ids.map((id, i) => ({
+      ...detalhe, id,
+      participacoes: detalhe.participacoes.map(p => ({ ...p, id: id + "-" + p.animalId, fechamentoId: id })),
+      itens: detalhe.itens.map(item => ({
+        ...item, id: "item-" + id, fechamentoId: id,
+        movimentoEstoque: { ...item.movimentoEstoque, valorTotal: d(String((i + 1) * 3)) },
+      })),
+    }));
+    tx.fechamentoConsumo.findMany.mockResolvedValue([...fechamentos].reverse());
+
+    const resposta = await consumoAnimal("a", 1, { pagina: 1, limite: 100 }, true);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    }));
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.consumoDiario.findMany).not.toHaveBeenCalled();
+    expect(tx.fechamentoConsumo.findFirst).not.toHaveBeenCalled();
+    expect(prisma.fechamentoConsumo.findFirst).not.toHaveBeenCalled();
+    expect(tx.fechamentoConsumo.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.fechamentoConsumo.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { propriedadeId: 1, participacoes: { some: { animalId: "a" } }, id: { in: ids } },
+    }));
+    expect(tx.fornecimentoNutricionalLeite.findMany).toHaveBeenCalledTimes(1);
+    const itens = tx.fornecimentoNutricionalLeite.findMany.mock.calls[0][0].where.itemId.in;
+    expect(new Set(itens)).toEqual(new Set(ids.map(id => "item-" + id)));
+    expect(resposta).toMatchObject({ total: 121, pagina: 1, limite: 100, animalId: "a" });
+    expect(resposta.itens).toMatchObject(ids.map((id, i) => ({
+      id, participacaoId: id + "-a", custoConhecido: (i + 1).toFixed(2),
+      itens: [{ nome: "Ração", quantidadeAtribuida: "0.334", custoConhecido: (i + 1).toFixed(2) }],
+    })));
+  });
+
+  it("intercala dias e legados sem expor os custos e preserva as quantidades e a versão da dieta", async () => {
+    const tx = prepararPagina([
+      { id: "d2", origem: "DIARIO", total: 3n },
+      { id: detalhe.id, origem: "LEGADO", total: 3n },
+      { id: "d1", origem: "DIARIO", total: 3n },
+    ]);
+    tx.fechamentoConsumo.findMany.mockResolvedValue([detalhe]);
+    tx.consumoDiario.findMany.mockResolvedValue(["d1", "d2"].map((id, i) => ({
+      id, data: new Date(i === 0 ? "2026-08-31" : "2026-09-11"), dietaNome: "Milho v7", mesId: "mes-" + id,
+      mes: { lote: detalhe.lote, propriedadeId: 1 },
+      participantes: [{ id: "p-" + id, animalId: "a", animal: { brinco: "a" } }],
+      itens: [{ produtoId: "milho", nome: "Milho", unidade: "KG", confirmada: d("2"), custoLiquido: d("17") }],
+    })));
+
+    const resposta = await consumoAnimal("a", 1, { pagina: 1, limite: 25 }, false);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.consumoDiario.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.consumoDiario.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ["d2", "d1"] } }),
+    }));
+    expect(tx.fechamentoConsumo.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: [detalhe.id] } }),
+    }));
+    expect(resposta).toMatchObject({ total: 3, verValores: false, verReferenciasComerciais: false });
+    expect(resposta.itens).toMatchObject([
+      { id: "d2", origem: "DIARIO", participacaoId: "p-d2", dieta: { versao: 7 }, itens: [{ quantidadeAtribuida: "2.000" }] },
+      { id: detalhe.id, participacaoId: "a", itens: [{ quantidadeAtribuida: "0.334" }] },
+      { id: "d1", origem: "DIARIO", participacaoId: "p-d1", itens: [{ quantidadeAtribuida: "2.000" }] },
+    ]);
+    for (const item of resposta.itens) {
+      expect(item.custoConhecido).toBeNull();
+      expect(item.custoConhecidoPorDia).toBeNull();
+      expect(item.itens[0].custoConhecido).toBeNull();
+    }
+  });
+
+  it("mantém o total misto em página excedente sem buscar detalhes de dias, fechamentos ou leite", async () => {
+    const tx = prepararPagina([]);
+    tx.fechamentoConsumo.count.mockResolvedValue(100);
+    tx.consumoDiario.count.mockResolvedValue(21);
+    const resposta = await consumoAnimal("a", 1, { pagina: 3, limite: 100 }, true);
+    expect(resposta).toMatchObject({ total: 121, pagina: 3, itens: [] });
+    expect(tx.fechamentoConsumo.count).toHaveBeenCalledWith({ where: {
+      propriedadeId: 1, participacoes: { some: { animalId: "a" } },
+    } });
+    expect(tx.consumoDiario.count).toHaveBeenCalledWith({ where: {
+      situacao: "EFETIVADO", mes: { propriedadeId: 1 }, participantes: { some: { animalId: "a" } },
+    } });
+    expect(tx.fechamentoConsumo.findMany).not.toHaveBeenCalled();
+    expect(tx.consumoDiario.findMany).not.toHaveBeenCalled();
+    expect(tx.fornecimentoNutricionalLeite.findMany).not.toHaveBeenCalled();
   });
 });

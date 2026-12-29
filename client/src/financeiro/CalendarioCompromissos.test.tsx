@@ -32,6 +32,18 @@ describe("calendário de compromissos", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("inclui as pontas da grade e não calcula o saldo de meses fora da tela", () => {
+    const fora = vi.fn(() => "10");
+    const { container } = render(<CalendarioCompromissos mes="2026-09" onChangeMes={vi.fn()} itens={[
+      { ...itens[0], dataVencimento: "2026-08-30" },
+      { ...itens[1], dataVencimento: "2026-10-03T00:00:00Z" },
+      { ...itens[1], id: uid(3), dataVencimento: "2026-10-04", get saldoPendente() { return fora(); } },
+    ]} />);
+    expect(container.querySelector('[data-dia="2026-08-30"] button')).toBeTruthy();
+    expect(container.querySelector('[data-dia="2026-10-03"] button')).toBeTruthy();
+    expect(fora).not.toHaveBeenCalled();
+  });
+
   it("navega entre meses e apresenta meses vazios", () => {
     render(<Calendario />);
     fireEvent.click(screen.getByRole("button", { name: "Próximo mês" }));

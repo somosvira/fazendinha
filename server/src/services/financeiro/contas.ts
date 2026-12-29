@@ -42,7 +42,7 @@ async function ultimasPorConta(tx: Prisma.TransactionClient, contaIds: string[],
   return ultimas;
 }
 
-export async function listarContas(propriedadeId?: number | null, incluirInativas = false, verSalarios = true) {
+export async function listarContas(propriedadeId?: number | null, incluirInativas = false, verSalarios = true, incluirUltimaOperacao = true) {
   return prisma.$transaction(async tx => {
     const contas = await tx.contaFinanceira.findMany({
       where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
@@ -50,16 +50,16 @@ export async function listarContas(propriedadeId?: number | null, incluirInativa
     });
     const ids = contas.map(c => c.id);
     const variacoes = await variacoesPorConta(tx, ids);
-    const ultimas = await ultimasPorConta(tx, ids, verSalarios);
+    const ultimas = incluirUltimaOperacao ? await ultimasPorConta(tx, ids, verSalarios) : null;
     return contas.map(conta => ({
       ...comResumo(conta, variacoes.get(conta.id)),
-      ultimaOperacao: ultimas.get(conta.id) ?? null,
+      ...(ultimas && { ultimaOperacao: ultimas.get(conta.id) ?? null }),
     }));
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
-export async function resumoSaldos(propriedadeId?: number | null, verSalarios = true) {
-  const contas = await listarContas(propriedadeId, false, verSalarios);
+export async function resumoSaldos(propriedadeId?: number | null, verSalarios = true, incluirUltimaOperacao = true) {
+  const contas = await listarContas(propriedadeId, false, verSalarios, incluirUltimaOperacao);
   const consideradas = contas.filter((conta) => conta.incluirNoSaldoGeral);
   return {
     saldoGeral: consideradas.reduce((total, conta) => total.plus(conta.saldoAtual), new Prisma.Decimal(0)),

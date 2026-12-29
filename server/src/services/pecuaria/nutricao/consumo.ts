@@ -1,4 +1,4 @@
-import { paginaConsumoAnimal, apresentarConsumoDiario } from "./mensal.animal.js";
+import { paginaConsumoAnimalTx, apresentarConsumoDiario } from "./mensal.animal.js";
 import { env } from "../../../env.js";
 import crypto from "node:crypto";
 import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
@@ -329,23 +329,49 @@ export async function detalheFechamento(id: string, propriedadeId: number | null
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
+function consumoDoFechamento(f: ReturnType<typeof apresentarFechamento>, animalId: string) {
+  const participacao = f.participacoes.find(p => p.animalId === animalId);
+  if (!participacao) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado neste fechamento");
+  const produtos = new Map(f.itens.map(i => [i.produtoId, i]));
+  return {
+    ...participacao, id: f.id, participacaoId: participacao.id, inicio: f.inicio, fim: f.fim,
+    status: f.status, lote: f.lote, dieta: f.vigencia.dieta, propriedadeId: f.propriedadeId,
+    itens: participacao.itens.map(i => {
+      const item = produtos.get(i.produtoId)!;
+      return { ...i, nome: item.produto.nome, leite: item.leite };
+    }),
+  };
+}
+
 export async function consumoAnimal(animalId: string, propriedadeId: number | null, pagina: PaginaNutricao, verValores: boolean, verReferenciasComerciais = verValores) {
   const animal = await prisma.animal.findFirst({ where: { id: animalId, ...(propriedadeId == null ? {} : { localizacoes: { some: { propriedadeId } } }) }, select: { id: true } });
   if (!animal) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado neste sítio");
-  if(env.NUTRICAO_MENSAL_ENABLED){
-    const misto=await paginaConsumoAnimal(animalId,propriedadeId,pagina.pagina,pagina.limite);
-    const itens=await Promise.all(misto.linhas.map(async linha=>{
-      if(linha.origem==="DIARIO")return apresentarConsumoDiario(misto.dias.find(d=>d.id===linha.id)!,animalId,verValores);
-      const f=await detalheFechamento(linha.id,propriedadeId,verValores,verReferenciasComerciais),p=f.participacoes.find(p=>p.animalId===animalId)!;
-      return {...p,id:f.id,participacaoId:p.id,inicio:f.inicio,fim:f.fim,status:f.status,lote:f.lote,dieta:f.vigencia.dieta,propriedadeId:f.propriedadeId,itens:p.itens.map(i=>({...i,nome:f.itens.find(item=>item.produtoId===i.produtoId)!.produto.nome,leite:f.itens.find(item=>item.produtoId===i.produtoId)!.leite}))};
-    }));
-    return {...pagina,total:misto.total,animalId,verValores,verReferenciasComerciais,itens};
+  if (env.NUTRICAO_MENSAL_ENABLED) {
+    // A página e seus detalhes precisam do mesmo retrato. Uma transação por
+    // fechamento esgotava as conexões em páginas com muitos registros antigos.
+    const { linhas, dias, total, fechamentos, leites } = await prisma.$transaction(async tx => {
+      const misto = await paginaConsumoAnimalTx(tx, animalId, propriedadeId, pagina.pagina, pagina.limite);
+      const ids = misto.linhas.filter(l => l.origem === "LEGADO").map(l => l.id);
+      const fechamentos = !ids.length ? [] : await tx.fechamentoConsumo.findMany({
+        where: { ...filtrarFechamentos(propriedadeId, {}, animalId), id: { in: ids } },
+        include: detalheInclude,
+      });
+      const leites = await consultarFornecimentosNutricionaisTx(tx, fechamentos.flatMap(f => f.itens.map(i => i.id)), verValores, verReferenciasComerciais);
+      return { ...misto, fechamentos, leites };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    // Faça o rateio só depois de liberar a conexão e preserve a ordem da página mista.
+    const porDia = new Map(dias.map(d => [d.id, d]));
+    const porFechamento = new Map(fechamentos.map(f => [f.id, f]));
+    const itens = linhas.map(linha => {
+      if (linha.origem === "DIARIO") return apresentarConsumoDiario(porDia.get(linha.id)!, animalId, verValores);
+      const f = porFechamento.get(linha.id);
+      if (!f) throw new RebanhoError("NAO_ENCONTRADO", "Fechamento não encontrado neste sítio");
+      return consumoDoFechamento(apresentarFechamento(f, verValores, leites, verReferenciasComerciais), animalId);
+    });
+    return { ...pagina, total, animalId, verValores, verReferenciasComerciais, itens };
   }
   const lista = await listarFechamentos(undefined, propriedadeId, pagina, verValores, animalId, undefined, {}, verReferenciasComerciais);
-  return { ...lista, animalId, verValores, verReferenciasComerciais, itens: lista.itens.map((f) => ({ inicio: f.inicio, fim: f.fim, status: f.status, lote: f.lote,
-    dieta: f.vigencia.dieta, propriedadeId: f.propriedadeId, ...f.participacoes.find((p) => p.animalId === animalId)!, participacaoId: f.participacoes.find((p) => p.animalId === animalId)!.id, id: f.id,
-    itens: f.participacoes.find((p) => p.animalId === animalId)!.itens.map((i) => ({ ...i, nome: f.itens.find((item) => item.produtoId === i.produtoId)!.produto.nome, leite: f.itens.find(item => item.produtoId === i.produtoId)!.leite })),
-  })) };
+  return { ...lista, animalId, verValores, verReferenciasComerciais, itens: lista.itens.map(f => consumoDoFechamento(f, animalId)) };
 }
 
 /** Último dia fechado (fechamentos confirmados) de cada lote do escopo, numa consulta só. */

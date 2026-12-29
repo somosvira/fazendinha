@@ -110,3 +110,128 @@ describe('Seletor de bezerreiro',()=>{
     expect(screen.getByRole('combobox',{name:'Bezerreiro'})).toBeTruthy();
   });
 });
+
+describe('Sugestão de entrega por coleira', () => {
+  const tarde = '00000000-0000-4000-8000-000000000004';
+  const versaoTarde = '00000000-0000-4000-8000-000000000005';
+
+  async function abrirComEntrega(fornecido: string, restante: string) {
+    const dados: Previsao = {
+      ...previsao, totalFornecidoLitros: fornecido, ofertasRealizadas: [],
+      grupos: previsao.grupos.map(g => ({
+        ...g, fornecidoLitros: fornecido, restanteLitros: restante,
+        participantes: g.participantes.map(p => ({ ...p, ofertas: [
+          { id: versaoId, identidadeId: identidade, ordem: 1, percentual: '25' },
+          { id: versaoTarde, identidadeId: tarde, ordem: 2, percentual: '75' },
+        ] })),
+      })),
+    };
+    vi.mocked(consultarBezerreiro).mockImplementation(async (path, _sitio, body) =>
+      body ? {} : path.startsWith('/previsao') ? dados : { itens: [], total: 0, pagina: 1 });
+    const dialog = await abrir();
+    const campo = () => within(dialog).getAllByLabelText('Litros coletivos Vermelha')[0] as HTMLInputElement;
+    const trocar = (value: string) => alterarControle(within(dialog).getByLabelText('Oferta prevista'), { target: { value } });
+    return { dialog, campo, trocar };
+  }
+
+  it('limita a sugestão ao saldo sem descontar o volume diário do turno nem alterar a referência de justificativa', async () => {
+    const { dialog, campo, trocar } = await abrirComEntrega('2.500', '1.500');
+    expect(campo().value).toBe('1');
+    expect(within(dialog).getAllByText(/Já fornecido no dia 2,5 L · Restante 1,5 L/).length).toBeGreaterThan(0);
+    await trocar(tarde);
+    expect(campo().value).toBe('1.5');
+    await responsavelDeFora(dialog, 'Operadora');
+    fireEvent.submit(dialog.querySelector('form')!);
+    await screen.findByText('Informe o motivo das diferenças em relação à oferta prevista.');
+    fireEvent.change(within(dialog).getByLabelText('Observação / motivo das diferenças'), { target: { value: 'Entrega parcial conferida' } });
+    fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() => expect(consultarBezerreiro).toHaveBeenCalledWith('/ofertas', 1, expect.objectContaining({
+      ofertaProgramadaId: versaoTarde, grupos: [{ coleiraId: 'vermelha', quantidadeLitros: '1.5', justificativa: 'Entrega parcial conferida' }],
+    })));
+  });
+
+  it('abre com zero se o saldo acabou e permite declarar nova entrega sem inferir o turno anterior', async () => {
+    const { dialog, campo } = await abrirComEntrega('4', '0');
+    expect(campo().value).toBe('0');
+    await responsavelDeFora(dialog, 'Operadora');
+    fireEvent.submit(dialog.querySelector('form')!);
+    await screen.findByText('Informe uma quantidade positiva para pelo menos uma coleira.');
+    fireEvent.change(campo(), { target: { value: '1' } });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Este é um consumo adicional/ }));
+    fireEvent.submit(dialog.querySelector('form')!);
+    await screen.findByText('Justifique o consumo adicional explicitamente conferido.');
+    fireEvent.change(within(dialog).getByLabelText('Observação / motivo das diferenças'), { target: { value: 'Nova entrega confirmada' } });
+    fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() => expect(consultarBezerreiro).toHaveBeenCalledWith('/ofertas', 1, expect.objectContaining({
+      ofertaProgramadaId: versaoId, grupos: [{ coleiraId: 'vermelha', quantidadeLitros: '1', consumoAdicional: true, justificativa: 'Nova entrega confirmada' }],
+    })));
+  });
+
+  it('mantém a oferta avulsa sem turno, permite digitar o volume real e exige justificativa', async () => {
+    const { dialog, campo, trocar } = await abrirComEntrega('3.750', '0.250');
+    expect(campo().value).toBe('0.25');
+    await trocar('');
+    expect(campo().value).toBe('0.25');
+    await responsavelDeFora(dialog, 'Operadora');
+    fireEvent.change(campo(), { target: { value: '0.5' } });
+    fireEvent.submit(dialog.querySelector('form')!);
+    await screen.findByText('Informe um motivo de pelo menos cinco caracteres para o fornecimento avulso.');
+    fireEvent.change(within(dialog).getByLabelText('Observação / motivo das diferenças'), { target: { value: 'Avulsa conferida' } });
+    fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() => expect(consultarBezerreiro).toHaveBeenCalledWith('/ofertas', 1, expect.objectContaining({
+      ofertaProgramadaId: null, grupos: [{ coleiraId: 'vermelha', quantidadeLitros: '0.5', justificativa: 'Avulsa conferida' }],
+    })));
+  });
+});
+
+
+describe('Precisão e justificativa do fornecimento', () => {
+  async function abrirDuasColeiras() {
+    const dados: Previsao = {
+      ...previsao,
+      totalPrevistoLitros: '3.300',
+      origens: [{ ...previsao.origens[0], quantidadeDisponivelLitros: '3.300' }],
+      grupos: [['Vermelha', '1.100'], ['Azul', '2.200']].map(([nome, litrosDia]) => ({
+        ...previsao.grupos[0], nome, coleiraId: nome.toLowerCase(), litrosDia, restanteLitros: litrosDia,
+        participantes: [{ ...previsao.grupos[0].participantes[0], litrosDia, animalId: nome, participacaoId: nome }],
+      })),
+    };
+    vi.mocked(consultarBezerreiro).mockImplementation(async (path, _sitio, body) =>
+      body ? {} : path.startsWith('/previsao') ? dados : { itens: [], total: 0, pagina: 1 });
+    const dialog = await abrir();
+    await responsavelDeFora(dialog, 'Operadora');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Conferi as quantidades fornecidas por coleira.' }));
+    const azul = within(dialog).getAllByLabelText('Litros coletivos Azul')[0];
+    const motivo = within(dialog).getByLabelText('Observação / motivo das diferenças') as HTMLTextAreaElement;
+    const confirmar = within(dialog).getByRole('button', { name: 'Confirmar fornecimento' });
+    return { azul, motivo, confirmar };
+  }
+
+  it('aceita 1,1 + 2,2 L com saldo exato de 3,300 L e bloqueia até 1 mL a mais', async () => {
+    const { azul, motivo, confirmar } = await abrirDuasColeiras();
+    expect(motivo.required).toBe(false);
+    fireEvent.change(azul, { target: { value: '2.201' } });
+    expect(motivo.required).toBe(true);
+    fireEvent.change(motivo, { target: { value: 'Volume conferido' } });
+    fireEvent.click(confirmar);
+    await screen.findByText(/O volume fornecido excede o leite disponível/);
+    expect(consultarBezerreiro).not.toHaveBeenCalledWith('/ofertas', 1, expect.anything());
+    fireEvent.change(azul, { target: { value: '2.2' } });
+    fireEvent.change(motivo, { target: { value: '' } });
+    expect(motivo.required).toBe(false);
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(consultarBezerreiro).toHaveBeenCalledWith('/ofertas', 1, expect.objectContaining({
+      grupos: [{ coleiraId: 'vermelha', quantidadeLitros: '1.1' }, { coleiraId: 'azul', quantidadeLitros: '2.2' }],
+    })));
+  });
+
+  it('não exige justificativa para coleira sem entrega que não vai ao servidor', async () => {
+    const { azul, motivo, confirmar } = await abrirDuasColeiras();
+    fireEvent.change(azul, { target: { value: '0' } });
+    expect(motivo.required).toBe(false);
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(consultarBezerreiro).toHaveBeenCalledWith('/ofertas', 1, expect.objectContaining({
+      grupos: [{ coleiraId: 'vermelha', quantidadeLitros: '1.1' }],
+    })));
+  });
+});

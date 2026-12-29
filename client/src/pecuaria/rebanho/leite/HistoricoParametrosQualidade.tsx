@@ -2,17 +2,20 @@ import { FlaskConical } from "lucide-react";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { DatePicker } from "@/components/DatePicker";
-import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip } from "recharts";
+import { GraficoSobDemanda } from "@/components/GraficoSobDemanda";
 import { pontosSerieQualidade } from "./visuais-leite";
 import { Paginacao } from "../../../financeiro/financeiro-ui";
 import { DialogConsultaLeite } from "./DialogConsultaLeite";
 import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { consultarLeite } from "./operacoes-api";
 import { DatasQualidade } from "./DatasQualidade";
 import type { FormatoQualidade } from "./qualidade-types";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
+
+const LinhaParametroQualidade = lazy(() => import("./LinhaParametroQualidade"));
+
 interface Linha {
   tipo?: string;
   amostraId: string; dataAmostra: string; registradoEm: string; dataResultadoLaboratorial: string | null; dataRecebimentoLaudo: string | null;
@@ -74,7 +77,11 @@ export function HistoricoParametrosQualidade({ sitio, formatos, data, revisao }:
       {dados.serieCompleta === false && <div role="status" className="p-4">Refine o período ou o tipo de amostra para visualizar a evolução. A tabela continua disponível com todos os resultados paginados.</div>}
       {dados.serieCompleta && series.length > 0 && <figure className="leite-parametro-grafico">
         <figcaption><h3>Evolução de {serie?.rotulo}</h3><label>Série comparável<SelectCampo aria-label="Série comparável" value={serie?.serie??""} onValueChange={setSerieEscolhida}>{series.map(r=><option key={r.serie} value={r.serie}>{r.sitio ? `${r.sitio} · ` : ""}{r.sujeito.tipo === "COLETIVO" ? r.sujeito.origem : r.animal?.brinco??"Sem brinco"} · {r.formato.nome} v{r.formato.versao} · {r.unidade??"Unidade não informada"}</option>)}</SelectCampo></label></figcaption>
-        {pontos.length > 0 ? <><div className="leite-parametro-area" role="img" aria-label={`${pontos.length} resultados de ${serie?.rotulo}, unidade ${serie?.unidade??"não informada"}, no recorte completo. Valores na tabela de resultados.`}><ResponsiveContainer width="100%" height="100%"><LineChart data={pontos} margin={{top:15,right:25,bottom:10,left:15}}><CartesianGrid vertical={false} stroke="var(--border)"/><XAxis dataKey="dataAmostra" tickFormatter={v=>String(v).split("-").reverse().slice(0,2).join("/")} tick={{fontSize:11}} minTickGap={32}/><YAxis domain={['auto','auto']} tick={{fontSize:11}} tickFormatter={v=>Number(v).toLocaleString('pt-BR')}/><Tooltip labelFormatter={v=>String(v).split("-").reverse().join("/")} formatter={v=>[`${Number(v).toLocaleString('pt-BR',{maximumFractionDigits:12})} ${serie?.unidade??''}`,serie?.rotulo??'Resultado']}/><Line type="linear" dataKey="valor" stroke="var(--primary)" strokeWidth={2} dot={{r:4}} connectNulls={false} isAnimationActive={false}/></LineChart></ResponsiveContainer></div><span className="text-xs text-muted-foreground">{pontos.length} {pontos.length===1?'amostra · sem tendência comparativa':'amostras na série'}</span></> : <p>Este parâmetro não tem valores numéricos comparáveis. Consulte os resultados abaixo.</p>}
+        {pontos.length > 0 ? <><div className="leite-parametro-area" role="img" aria-label={`${pontos.length} resultados de ${serie?.rotulo}, unidade ${serie?.unidade??"não informada"}, no recorte completo. Valores na tabela de resultados.`}>
+          <GraficoSobDemanda altura={260}>
+            <LinhaParametroQualidade pontos={pontos} unidade={serie?.unidade ?? null} rotulo={serie?.rotulo ?? "Resultado"} />
+          </GraficoSobDemanda>
+        </div><span className="text-xs text-muted-foreground">{pontos.length} {pontos.length===1?'amostra · sem tendência comparativa':'amostras na série'}</span></> : <p>Este parâmetro não tem valores numéricos comparáveis. Consulte os resultados abaixo.</p>}
       </figure>}
 
       <p>{dados.total} resultado(s). </p>

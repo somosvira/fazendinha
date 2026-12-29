@@ -174,6 +174,9 @@ function ComposicaoCustos({ listaComposicao, edicaoPorModal = false, identificac
     setFontesPagina(1);
     aoAlterarRascunho?.(false);
   }
+  const filtroFinalidade = <label className="min-w-48 text-sm">Finalidade do custo<SelectCampo className={classeInput} value={finalidade} onValueChange={valorSelecionado => { setFinalidade(valorSelecionado); setPagina(1); setFontesPagina(1); setPreparosPagina(1); }}>
+        <option value="">Todas as finalidades</option><option value="REPRODUCAO">Reprodução</option><option value="SANIDADE">Sanidade</option><option value="ROTINA">Rotina/manutenção</option><option value="SEM_CLASSIFICACAO">Sem classificação</option>
+      </SelectCampo></label>;
   return <section ref={secao} tabIndex={-1} className={mostrarTitulo ? "custos-diretos space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5" : "custos-diretos space-y-4"} aria-label="Composição dos custos diretos">
     {mostrarTitulo && <h3 className="text-lg font-semibold">Custos diretos</h3>}
     {!somenteClassificacao && !mediaPorTentativa && !tentativaId && <div className="custos-diretos-filtros">
@@ -184,12 +187,10 @@ function ComposicaoCustos({ listaComposicao, edicaoPorModal = false, identificac
       }}>
         <option value="12m">Últimos 12 meses</option><option value="todos">Todo o período</option><option value="personalizado" disabled>Personalizado</option>
       </SelectCampo></label>
-      <label className="min-w-48 text-sm">Finalidade do custo<SelectCampo className={classeInput} value={finalidade} onValueChange={valorSelecionado => { setFinalidade(valorSelecionado); setPagina(1); }}>
-        <option value="">Todas as finalidades</option><option value="REPRODUCAO">Reprodução</option><option value="SANIDADE">Sanidade</option><option value="ROTINA">Rotina/manutenção</option><option value="SEM_CLASSIFICACAO">Sem classificação</option>
-      </SelectCampo></label>
+      {filtroFinalidade}
       <DateRangePicker value={periodo} onChange={mudarPeriodo} showPresets={false} triggerAriaLabel="Personalizar período dos custos" triggerLabel={<>Personalizar período{periodo.start && periodo.end ? ` · ${formatRangeLabel(periodo)}` : ""}</>} />
     </div>}
-    {mediaPorTentativa && !somenteClassificacao && <div className="custos-ficha-controles"><DateRangePicker value={periodo} onChange={range=>{if(!range.start&&!range.end){setPeriodo(range);setAtalho("todos");setPagina(1);setErroPeriodo("");}else mudarPeriodo(range);}} allowAll showIcon triggerAriaLabel="Período dos custos" triggerLabel={atalho==="12m"?"Últimos 12 meses":"Período dos custos"}/>{portalAjuste && abrirAjuste ? createPortal(abrirAjuste, portalAjuste) : abrirAjuste}</div>}
+    {mediaPorTentativa && !somenteClassificacao && <div className="custos-ficha-controles">{animalId && filtroFinalidade}<DateRangePicker value={periodo} onChange={range=>{if(!range.start&&!range.end){setPeriodo(range);setAtalho("todos");setPagina(1);setErroPeriodo("");}else mudarPeriodo(range);}} allowAll showIcon triggerAriaLabel="Período dos custos" triggerLabel={atalho==="12m"?"Últimos 12 meses":"Período dos custos"}/>{portalAjuste && abrirAjuste ? createPortal(abrirAjuste, portalAjuste) : abrirAjuste}</div>}
     {mediaPorTentativa && podeEditar && visivel && !temFontes && !ajustando && <p className="text-sm text-ink-3">Nenhum registro disponível para classificação.</p>}
     {erroPeriodo && <p role="alert" className="text-destructive">{erroPeriodo}</p>}
     {carregando && !ajustando && <p role="status">Consultando custos…</p>}

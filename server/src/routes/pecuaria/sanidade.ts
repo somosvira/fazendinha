@@ -23,6 +23,7 @@ import { temArea, temPermissao } from "../../services/auth/papeis.js";
 import { podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
 import { RebanhoError } from "../../services/pecuaria/rebanho/regras.js";
 import { FinanceiroError } from "../../services/financeiro/regras.js";
+import { listarComprasDiretas } from "../../services/pecuaria/sanidade/origem-financeira.js";
 import * as aplicacoes from "../../services/pecuaria/sanidade/aplicacoes.js";
 import * as ocorrencias from "../../services/pecuaria/sanidade/ocorrencias.js";
 import * as protocolos from "../../services/pecuaria/sanidade/protocolos.js";
@@ -244,13 +245,7 @@ export const sanidadeRouter = new Hono()
       const solicitado = c.req.query("propriedadeId");
       if (solicitado && (!Number.isInteger(Number(solicitado)) || Number(solicitado) < 1 || Number(solicitado) > 2147483647)) return c.json({ error: "Sítio inválido", code: "VALIDACAO" }, 422);
       const propriedadeId = solicitado ? await resolverEscopoEscrita(c, Number(solicitado)) : await resolverEscopoLeitura(c);
-      const itens = await prisma.itemOperacao.findMany({ where: { estocavel: false, produtoId: { not: null }, operacao: { tipo: "COMPRA_CONSUMO_DIRETO", status: "CONFIRMADA", ...(propriedadeId == null ? {} : { propriedadeId }) } },
-        select: { id: true, produtoId: true, quantidade: true, unidade: true, produto: { select: { nome: true } }, operacao: { select: { numero: true, data: true } } }, take: 100 });
-      const resposta = await Promise.all(itens.map(async (item) => {
-        const soma = await prisma.aplicacaoProduto.aggregate({ where: { itemCompraDiretaId: item.id, status: "VALIDO" }, _sum: { quantidadeCompraDireta: true } });
-        return { ...item, disponivel: item.quantidade.minus(soma._sum.quantidadeCompraDireta ?? 0).toString() };
-      }));
-      return c.json(resposta.filter((i) => new Prisma.Decimal(i.disponivel).gt(0)));
+      return c.json(await listarComprasDiretas(propriedadeId));
     } catch (e) { return falha(c, e); }
   })
   .get("/tipos-aplicacao", async (c) => { try { return c.json(await tipos.listarTiposAplicacao()); } catch (e) { return falha(c, e); } })

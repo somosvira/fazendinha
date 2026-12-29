@@ -663,7 +663,7 @@ it.each([false, true])("preserva acesso de manejo para animal baixado com podeLa
   render(<DetalheAnimal id={base.id} onVoltar={vi.fn()} podeLancar={podeLancar} />, { wrapper: Wrapper });
   fireEvent.click(await screen.findByRole("button", { name: "Desmama e castração" }));
   expect(await screen.findByRole("dialog", { name: "Desmama e castração" })).toBeTruthy();
-  await waitFor(() => expect(vi.mocked(ManejoAnimal).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ animalId: base.id, propriedadeId: 1, baixaData: "2026-01-10", podeLancar })));
+  await waitFor(() => expect(vi.mocked(ManejoAnimal).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({ animalId: base.id, sexo: base.sexo, propriedadeId: 1, baixaData: "2026-01-10", podeLancar })));
 });
 it("preserva consulta de manejo de animal ativo para leitor", async () => {
   vi.mocked(buscarFichaAnimal).mockResolvedValue(base);

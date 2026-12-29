@@ -2,6 +2,7 @@ import { guardarPropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
 import { alterarControle, alterarFiltroAdicional, opcoesDoCampo } from "../lib/controles.fixture";
 // @vitest-environment jsdom
+import { dimensionarGraficos } from "../lib/graficos.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { ContasFinanceiras } from "./ContasFinanceiras";
@@ -18,6 +19,7 @@ vi.mock("./novo-api", async (importOriginal) => ({
   transferir: vi.fn(),
 }));
 
+beforeEach(dimensionarGraficos);
 beforeEach(() => {
   window.history.replaceState(null, "", "/financeiro/contas");
   vi.clearAllMocks();
