@@ -1,8 +1,8 @@
 import { EsqueletoPainel } from "../components/Esqueleto";
 import { DatePicker } from "../components/DatePicker";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarDays, CircleAlert, LockKeyhole, RefreshCw, LayoutDashboard, Wallet, ClipboardList, TrendingUp, Layers, Leaf, Scale, Package, Milk } from "lucide-react";
-import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine } from "recharts";
+import { GraficoSobDemanda } from "../components/GraficoSobDemanda";
 import { Button, ErrorBox, PaginaFinanceira, brl, dataBR, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { Button as Botao } from "../components/ui/button";
 import { ModalTerrano } from "@/components/ModalTerrano";
@@ -11,6 +11,8 @@ import "../financeiro/financeiro-theme.css";
 import "./painel-gerencial.css";
 import { ResumoLeitePainel } from "../pecuaria/rebanho/leite/ResumoLeitePainel";
 import { Empty } from "@/financeiro/financeiro-ui";
+
+const GraficoCaixaMensal = lazy(() => import("./GraficoCaixaMensal"));
 
 const dinheiro = (v: string | null) => v == null ? "Não apurado" : brl(v);
 const dinheiroDiario = (v: string | null) => v == null ? "Não apurado" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v));
@@ -32,8 +34,8 @@ function LinkOrigem({ href, children }: { href: string; children: ReactNode }) {
   return <a className="ger-link" href={href}>{children}<ArrowRight size={16} aria-hidden="true" /></a>;
 }
 
-const mesBR = (mes: string) => new Intl.DateTimeFormat("pt-BR", {month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(`${mes.slice(0,7)}-01T12:00:00Z`));
-const eixoMonetario = (valor: number) => new Intl.NumberFormat("pt-BR", {style:"currency",currency:"BRL",notation:"compact",maximumFractionDigits:1}).format(valor);
+const formatoMes = new Intl.DateTimeFormat("pt-BR", { month: "short", year: "numeric", timeZone: "UTC" });
+const mesBR = (mes: string) => formatoMes.format(new Date(`${mes.slice(0,7)}-01T12:00:00Z`));
 function BarrasHorizontais({titulo,itens,vazio}:{titulo:string;itens:{chave:string;rotulo:string;valor:string;alerta?:boolean}[];vazio:string}) {
   const limite = Math.max(1, ...itens.map(i => Math.abs(Number(i.valor))));
   const temNegativo = itens.some(i => Number(i.valor) < 0);
@@ -91,7 +93,15 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
         {dados.caixa.estado === "DISPONIVEL" && dados.caixa.dados.mensal.length > 1 && <BlocoPainel titulo="Recebido e pago por mês" bloco={dados.caixa} className="ger-mensal">{c => <>
           
           {c.mensal.length && c.fontes.length ? <>
-            {c.mensal.some(m => Number(m.entradas) !== 0 || Number(m.saidas) !== 0) ? <div className="ger-grafico" aria-hidden="true"><ResponsiveContainer width="100%" height="100%"><BarChart accessibilityLayer={false} data={c.mensal.map(m => ({...m, nome: `${mesBR(m.mes)}${m.incompleto ? "*" : ""}`, Recebido:Number(m.entradas), Pago:Number(m.saidas)}))} margin={{top:12,right:8,left:0,bottom:5}}><CartesianGrid vertical={false} stroke="var(--ger-borda)" /><XAxis dataKey="nome" tick={{fontSize:12}} interval="preserveStartEnd" /><YAxis width={76} tickFormatter={eixoMonetario} tick={{fontSize:12}} /><ReferenceLine y={0} stroke="var(--ger-suave)" /><Legend /><Bar dataKey="Recebido" fill="var(--ger-verde)" isAnimationActive={false} /><Bar dataKey="Pago" fill="var(--ger-saida)" isAnimationActive={false} /></BarChart></ResponsiveContainer></div> : <p className="ger-caixa-zerado">Entradas e saídas líquidas zeradas neste período.</p>}
+            {c.mensal.some(m => Number(m.entradas) !== 0 || Number(m.saidas) !== 0) ? <div className="ger-grafico" aria-hidden="true">
+              <GraficoSobDemanda altura={220}>
+                <GraficoCaixaMensal dados={c.mensal.map(m => ({
+                  nome: `${mesBR(m.mes)}${m.incompleto ? "*" : ""}`,
+                  Recebido: Number(m.entradas),
+                  Pago: Number(m.saidas),
+                }))} />
+              </GraficoSobDemanda>
+            </div> : <p className="ger-caixa-zerado">Entradas e saídas líquidas zeradas neste período.</p>}
             <div className="ger-tabela"><TabelaFinanceira compacta rotulo="Caixa por mês · * mês parcial" itens={c.mensal} chaveDe={m => m.mes} colunas={[{ chave: "mes", titulo: "Mês", principal: true, celula: m => <>{mesBR(m.mes)}{m.incompleto ? " · parcial" : ""}</> }, { chave: "recebido", titulo: "Recebido", alinhamento: "direita", valor: false, celula: m => brl(m.entradas) }, { chave: "pago", titulo: "Pago", alinhamento: "direita", valor: false, celula: m => brl(m.saidas) }]} /></div>
           </> : <Empty>Sem recebimentos ou pagamentos registrados neste período.</Empty>}
         </>}</BlocoPainel>}

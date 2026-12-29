@@ -5,7 +5,7 @@ import { ValorizacaoError } from "../services/estoque/valorizacao.calc.js";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
-import { propriedadeAtivaPadraoId, resolverEscopoLeitura, resolverEscopoEscrita, resolverEscopoSidebar } from "../services/propriedade.js";
+import { escopoInformado, exigirSitioDocumentoFinanceiro, sitioLeituraRascunho, propriedadeAtivaPadraoId, resolverEscopoLeitura, resolverEscopoEscrita, resolverEscopoSidebar } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
 import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
@@ -159,7 +159,7 @@ export const financeiroRouter = new Hono()
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/configuracao-gastos/cobertura", async (c) => {
-    try { return c.json({ modosPorPropriedade: await listarModosFinanceiros(await resolverEscopoLeitura(c)) }); }
+    try { return c.json({ modosPorPropriedade: await listarModosFinanceiros(escopoInformado(c)) }); }
     catch (e) { return falha(c, e); }
   })
   .patch("/financeiro/configuracao-gastos", exigePermissao("gerenciarAcessos"), validarCadastro(configuracaoGastosSchema), async (c) => {
@@ -310,8 +310,11 @@ export const financeiroRouter = new Hono()
     return c.json(dados.map((operacao) => apresentarOperacao(c, operacao)));
   })
   .get("/financeiro/operacoes/rascunho", async (c) => {
-    try { return c.json(await rascunhos.obterRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c))); }
-    catch (e) { return falha(c, e); }
+    try {
+      const usuarioId = exigirUsuarioId(c);
+      const sitio = await sitioLeituraRascunho(c);
+      return c.json(sitio == null ? null : await rascunhos.obterRascunho(sitio, usuarioId));
+    } catch (e) { return falha(c, e); }
   })
   .put("/financeiro/operacoes/rascunho", exigePermissao("lancar"), validarCadastro(rascunhoOperacaoSchema), async (c) => {
     try {
@@ -321,7 +324,7 @@ export const financeiroRouter = new Hono()
     } catch (e) { return falha(c, e); }
   })
   .delete("/financeiro/operacoes/rascunho", exigePermissao("lancar"), async (c) => {
-    try { await rascunhos.descartarRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c)); return c.body(null, 204); }
+    try { await rascunhos.descartarRascunho(await exigirSitioDocumentoFinanceiro(c), exigirUsuarioId(c)); return c.body(null, 204); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/operacoes/rascunho/confirmacao", exigePermissao("lancar"), validarCadastro(z.object({ versao: z.number().int().positive().optional(), chave: z.string().uuid().optional(), cienciaSaldoNegativo: z.string().max(128).optional() })), async (c) => {
@@ -353,7 +356,7 @@ export const financeiroRouter = new Hono()
   })
   .delete("/financeiro/operacoes/rascunho/documentos/:id", exigePermissao("lancar"), async (c) => {
     try {
-      const propriedadeId = await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"); const uid = exigirUsuarioId(c);
+      const propriedadeId = await exigirSitioDocumentoFinanceiro(c); const uid = exigirUsuarioId(c);
       const rascunho = await rascunhos.obterRascunho(propriedadeId, uid);
       if (!rascunho) throw new FinanceiroError("NAO_ENCONTRADO", "Rascunho não encontrado");
       await documentos.removerDocumentoRascunho(c.req.param("id"), rascunho.id, propriedadeId, uid);

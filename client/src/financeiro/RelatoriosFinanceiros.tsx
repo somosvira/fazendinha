@@ -165,7 +165,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)).catch((falha) => setErro(mensagem(falha)));
   const abrir = (relatorio: RelatorioFinanceiro) => navegarPara(`/financeiro/relatorios/${relatorio.id}`);
 
-  if (vista.tipo === "detalhe") return <RelatorioFinanceiroDetalhe id={vista.id} podeExportar={podeExportar} onVoltar={voltar} />;
+  if (vista.tipo === "detalhe") return <RelatorioFinanceiroDetalhe key={vista.id} id={vista.id} podeExportar={podeExportar} onVoltar={voltar} />;
   if (vista.tipo === "novo" && podePreparar) {
     if (!cadastros || rascunho === undefined) return <PaginaSemDados titulo="Novo relatório" descricao={DESCRICAO} label="Preparando relatório" erro={erroPreparacao} onTentarNovamente={erroPreparacao ? () => repetir(n => n + 1) : undefined} />;
     return <NovoRelatorioFinanceiro cadastros={cadastros} rascunho={rascunho} onVoltar={voltar} onGerado={aoGerar} />;

@@ -3,7 +3,7 @@ import { chaveNomeBanco } from "./lib/bancoReferencia";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Landmark, List, Receipt } from "lucide-react";
 import { BuscaLista } from "../components/BuscaLista";
-import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
+import { ChartTypeControl, GraficoFluxo, type ChartType } from "../components/GraficoFluxo";
 import { Button } from "../components/ui/button";
 import { getHoje } from "../lib/hoje";
 import { listarPropriedades } from "../api/propriedades";
@@ -325,7 +325,7 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
             <h2>{grafico === "line" ? "Entradas e saídas acumuladas" : `Entradas e saídas por ${periodoEmDias(inicio, fim) ? "dia" : "mês"}`}</h2>
             <ChartTypeControl value={grafico} onChange={tipoGrafico => editar({ grafico: tipoGrafico === "line" ? null : tipoGrafico })} label="Tipo de gráfico" />
           </div>
-          <EntradaSaidaChart compacto data={serie} tipo={grafico} vocabulario="entradas-saidas" />
+          <GraficoFluxo compacto data={serie} tipo={grafico} vocabulario="entradas-saidas" />
         </Panel>}
         {!dados && <span className="sr-only" role="status">Atualizando lançamentos do balanço…</span>}
         <div ref={tabela} aria-busy={!dados || undefined}>

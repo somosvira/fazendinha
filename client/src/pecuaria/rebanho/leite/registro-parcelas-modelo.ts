@@ -46,6 +46,23 @@ export function reconciliarParcelas(parcelas: RascunhoParcela[], salvas: Parcela
 export function carenciasSessao(contexto: ContextoParcelas, posicao: string) {
   return contexto.contexto?.carencias.find(c => c.posicaoId === posicao)?.animais ?? [];
 }
+/** A folha é um retrato salvo. O contexto da ordenha é que comprova quem ainda pode ser origem. */
+export function origensDoTurno(contexto: ContextoParcelas, posicao: string) {
+  const turno = contexto.contexto?.carencias.find(c => c.posicaoId === posicao);
+  const carencias = new Map(turno?.animais.map(a => [a.animalId, a]));
+  const colostro = contexto.contexto?.origensColostro ?? [];
+  const animais = new Map([...contexto.animais, ...contexto.origensAutomaticas, ...colostro].map(a => [a.animalId, a]));
+  const elegivel = (id: string) => !turno || carencias.has(id);
+  return {
+    carencias,
+    animais: [...animais.values()].filter(a => elegivel(a.animalId)),
+    sugestoes: {
+      COMERCIAL: contexto.origensAutomaticas.filter(a => carencias.get(a.animalId)?.estado === "SEM_RESTRICAO_REGISTRADA").map(a => a.animalId),
+      NAO_COMERCIAL: turno?.animais.filter(a => a.estado !== "SEM_RESTRICAO_REGISTRADA").map(a => a.animalId) ?? [],
+      COLOSTRO: colostro.filter(a => elegivel(a.animalId)).map(a => a.animalId),
+    },
+  };
+}
 export function possuiContexto(p: RascunhoParcela, contexto: ContextoParcelas, posicao: string) {
   if (p.natureza === "COMERCIAL") return true;
   if (!p.animais.length) return false;
@@ -72,6 +89,8 @@ export function prepararParcelas(parcelas: RascunhoParcela[], contexto: Contexto
   const preenchidas = parcelas.filter(p => p.id || p.litros.trim() || p.regua.trim());
   if (!preenchidas.length) throw new Error("Informe os litros de pelo menos uma parcela.");
   const fisicas = new Map<string, NaturezaParcela>();
+  const turno = contexto.contexto?.carencias.find(c => c.posicaoId === posicao);
+  const carencias = new Map(turno?.animais.map(a => [a.animalId, a.estado]));
   return preenchidas.filter(p => !p.entradaId && !p.classificacaoPendente).map(p => {
     const litros = decimal(p.litros, "os litros");
     const tanque = contexto.tanques.find(t => t.id === p.tanqueId) ?? contexto.medicoes.find(m => m.tanque?.id === p.tanqueId)?.tanque;
@@ -80,9 +99,10 @@ export function prepararParcelas(parcelas: RascunhoParcela[], contexto: Contexto
     if (tanque && litros > tanque.capacidadeLitros) throw new Error(`O volume excede a capacidade de ${tanque.nome}: ${tanque.capacidadeLitros} L.`);
     if (!p.responsavel.trim() && podeEscolherResponsavel()) throw new Error("Informe o responsável de cada parcela.");
     const pessoa = pessoaDaParcela(p);
+    if (turno && p.animais.some(id => !carencias.has(id))) throw new Error("Há animais fora do contexto desta ordenha. Confira os animais de origem e retire os incompatíveis.");
     const direta = p.natureza !== "COMERCIAL" && (p.direta || !possuiContexto(p, contexto, posicao));
     if (direta && p.justificativa.trim().length < 5) throw new Error(`Justifique o registro direto de ${nomesNatureza[p.natureza]}.`);
-    if (p.natureza === "COMERCIAL" && p.animais.some(id => carenciasSessao(contexto, posicao).some(a => a.animalId === id && a.estado !== "SEM_RESTRICAO_REGISTRADA"))) throw new Error("Há origem comercial com carência ou contexto sanitário pendente. Confira os animais.");
+    if (p.natureza === "COMERCIAL" && p.animais.some(id => carencias.has(id) && carencias.get(id) !== "SEM_RESTRICAO_REGISTRADA")) throw new Error("Há origem comercial com carência ou contexto sanitário pendente. Confira os animais.");
     if (confirmar && litros > 0) {
       if (!p.animais.length && !direta) throw new Error("Confira os animais de origem antes de confirmar.");
       const fisica = tanque ? `tanque:${tanque.identidadeId}` : `recipiente:${p.recipiente.trim().toLocaleLowerCase("pt-BR")}`;

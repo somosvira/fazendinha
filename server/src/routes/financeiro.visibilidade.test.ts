@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), criar: vi.fn(), transacao: vi.fn(), transferencia: vi.fn(), estornar: vi.fn(), modos: vi.fn(), configuracoes: vi.fn(), parceiros: vi.fn(), gerenciais: vi.fn(), produtos: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), rascunho: vi.fn() }));
+const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), criar: vi.fn(), transacao: vi.fn(), transferencia: vi.fn(), estornar: vi.fn(), modos: vi.fn(), configuracoes: vi.fn(), parceiros: vi.fn(), gerenciais: vi.fn(), produtos: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), rascunho: vi.fn(), descartar: vi.fn() }));
 vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, obterOperacao: mocks.obter, listarOperacoes: mocks.listar, criarOperacao: mocks.criar, criarTransacaoAvulsa: mocks.transacao, transferir: mocks.transferencia, estornarTransacao: mocks.estornar }));
 vi.mock("../services/financeiro/configuracao-gastos.js", async (importOriginal) => ({
   ...await importOriginal<typeof import("../services/financeiro/configuracao-gastos.js")>(), listarModosFinanceiros: mocks.modos,
@@ -9,8 +9,8 @@ vi.mock("../services/financeiro/contas.js", () => ({ listarContas: mocks.configu
 vi.mock("../services/financeiro/parceiros.js", () => ({ listarParceiros: mocks.parceiros }));
 vi.mock("../services/financeiro/cadastros-gerenciais.js", () => ({ listarCadastrosGerenciais: mocks.gerenciais }));
 vi.mock("../services/estoque/produtos.js", () => ({ listarProdutosCadastro: mocks.produtos }));
-vi.mock("../services/financeiro/rascunhos.js", () => ({ lerPreviaRascunho: async () => ({ envolveAnimais: false, animais: 0 }), obterRascunho: mocks.rascunho }));
-vi.mock("../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
+vi.mock("../services/financeiro/rascunhos.js", () => ({ lerPreviaRascunho: async () => ({ envolveAnimais: false, animais: 0 }), obterRascunho: mocks.rascunho, descartarRascunho: mocks.descartar }));
+vi.mock("../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita, exigirSitioDocumentoFinanceiro: mocks.escrita, sitioLeituraRascunho: mocks.leitura, escopoInformado: () => null }));
 import { SaldoNegativoError } from "../services/financeiro/saldo-negativo.js";
 import { financeiroRouter } from "./financeiro.js";
 import { uid } from "../lib/uid.fixture.js";
@@ -18,6 +18,33 @@ const op = { id: uid(1), tipo: "COMPRA_ESTOQUE", valorTotal: "987.65", itens: [{
 function app(flags: string[] = [], dono = false, areas = ["financeiro"]) { return new Hono().use("*", async (c, next) => { c.set("usuario" as never, { id: 7, dono, areas, flags, abas: ["relatorio"], status: "ATIVO" } as never); await next(); }).route("/", financeiroRouter); }
 beforeEach(() => { vi.clearAllMocks(); mocks.obter.mockResolvedValue(op); mocks.listar.mockResolvedValue([op]); mocks.leitura.mockResolvedValue(3); mocks.modos.mockResolvedValue({ 3: "CONTAS" }); mocks.escrita.mockResolvedValue(3); mocks.configuracoes.mockResolvedValue([{ id: "conta", saldoAbertura: "987.65", saldoAtual: "987.65", temMovimentos: true }]); mocks.parceiros.mockResolvedValue([]); mocks.gerenciais.mockResolvedValue({}); mocks.produtos.mockResolvedValue([]); mocks.criar.mockResolvedValue(op); });
 describe("perfis e escopo dos DTOs financeiros", () => {
+  it("retorna cobertura vazia e nenhum rascunho antes do primeiro sítio", async () => {
+    mocks.leitura.mockResolvedValueOnce(null);
+    mocks.modos.mockResolvedValueOnce({});
+    const api = app(["verValores"]);
+    const cobertura = await api.request("/financeiro/configuracao-gastos/cobertura");
+    expect(cobertura.status).toBe(200);
+    expect(await cobertura.json()).toEqual({ modosPorPropriedade: {} });
+    const r = await api.request("/financeiro/operacoes/rascunho");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toBeNull();
+    expect(mocks.rascunho).not.toHaveBeenCalled();
+    expect(mocks.escrita).not.toHaveBeenCalled();
+  });
+  it("consulta o rascunho no sítio resolvido para o próprio usuário", async () => {
+    mocks.rascunho.mockResolvedValueOnce(null);
+    const r = await app(["verValores"]).request("/financeiro/operacoes/rascunho");
+    expect(r.status).toBe(200);
+    expect(mocks.rascunho).toHaveBeenCalledWith(3, 7);
+  });
+  it.each(["", `/documentos/${uid(11)}`])("orienta o cadastro sem descartar o rascunho ou anexo sem sítio em %s", async sufixo => {
+    mocks.escrita.mockRejectedValueOnce(Object.assign(new Error("Cadastre um sítio antes de continuar."), { code: "ESCOPO_INVALIDO" }));
+    const resposta = await app(["verValores", "lancar"]).request(`/financeiro/operacoes/rascunho${sufixo}`, { method: "DELETE" });
+    expect(resposta.status).toBe(422);
+    expect(await resposta.json()).toMatchObject({ code: "ESCOPO_INVALIDO", error: expect.stringContaining("Cadastre um sítio") });
+    expect(mocks.rascunho).not.toHaveBeenCalled();
+    expect(mocks.descartar).not.toHaveBeenCalled();
+  });
   it.each([{ flags: [], dono: false, areas: ["financeiro"], visivel: false }, { flags: ["verValores"], dono: false, areas: ["pecuaria"], visivel: false }, { flags: ["verValores"], dono: false, areas: ["financeiro"], visivel: true }, { flags: [], dono: true, areas: [], visivel: true }])("lista/detalhe respeitam perfil $visivel e sítio", async ({ flags, dono, areas, visivel }) => {
     const api = app(flags, dono, areas);
     const detalhe = await (await api.request(`/financeiro/operacoes/${uid(1)}`)).json();

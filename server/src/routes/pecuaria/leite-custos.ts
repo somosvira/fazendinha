@@ -25,9 +25,10 @@ async function consultar(c: Context) {
     // continuam recebendo a memória de cálculo completa.
     const resumo = formato === "resumo" && !c.req.path.endsWith("/exportacao");
     if (resumo && !verValores) return c.json({ consolidado: { situacao: "OCULTO" } });
+    const consulta = resumo ? validacao.data : filtro;
     const resultado = propriedadeId === null
-      ? await consultarCustosLeiteConsolidado(filtro, verValores)
-      : await consultarCustosLeite(propriedadeId, filtro, verValores);
+      ? await consultarCustosLeiteConsolidado(consulta, verValores)
+      : await consultarCustosLeite(propriedadeId, consulta, verValores);
     if (!resumo) return c.json(resultado);
 
     const { situacao, custoPorLitro, motivos, custos } = resultado.consolidado;

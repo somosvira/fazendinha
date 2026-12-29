@@ -50,6 +50,7 @@ describe("emissões persistidas de leite", () => {
   });
   it("emissão operacional não exige acesso a dinheiro nem inclui custos no snapshot", async () => {
     const resposta = await emitirRelatorioLeite({ ...input, incluirValores: false }, 5, false);
+    expect(m.custos).toHaveBeenCalledWith(m.tx, 7, expect.anything(), false, "SOMENTE_PRODUCAO");
     expect(resposta.snapshot.valores).toBeNull(); expect(JSON.stringify(resposta)).not.toContain("24.00"); expect(m.tx.versaoComercialVendaLeite.findMany).not.toHaveBeenCalled();
     await expect(emitirRelatorioLeite({ ...input, chave: id(3) }, 5, false)).rejects.toBeInstanceOf(RelatorioLeiteAcessoError);
     await expect(obterRelatorioLeite(resposta.id, 8, true)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });

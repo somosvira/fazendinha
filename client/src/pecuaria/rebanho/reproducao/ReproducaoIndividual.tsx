@@ -381,7 +381,14 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const cuidado = gestacao ? fatosDemandas.find(f => f.previsto && f.demanda?.finalidade === "RECONFIRMACAO"
     && (!f.demanda.gestacaoId || f.demanda.gestacaoId === gestacao.id)) : proximoRetorno;
   const retorno = cuidado?.demanda;
-  const avulso = retornoPrioritario(retornosAvulsos, retorno ? retorno.previstaPara : previsao);
+  // O prazo pode estar apenas na etapa do protocolo vinculada ao diagnóstico.
+  const etapaDiagnostico = aguardando && retorno?.finalidade === "DIAGNOSTICO" && retorno.tarefaId
+    && !retorno.previstaPara && !retorno.pendencias?.length && !retorno.decisaoOperacional
+    ? protocolos.participacoes.find(p => p.animalId === animalId && p.propriedadeId === sitioDemandas
+      && !p.encerradoEm && p.fase.situacao === "EM_ANDAMENTO" && p.fase.atual?.tarefaId === retorno.tarefaId)?.fase.atual
+    : null;
+  const dataRetorno = retorno?.previstaPara ?? etapaDiagnostico?.previstaPara;
+  const avulso = retornoPrioritario(retornosAvulsos, retorno ? dataRetorno : previsao);
   const mostrarPrevisao = !!gestacao && !retorno && !avulso;
   const emProtocolo = !!protocoloAtual && !gestacao;
   const aposParto = vazia && !apta && !emProtocolo && !restrita && referencia?.tipo === "PARTO"
@@ -394,7 +401,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const proximo = avulso
     ? { manejo: nomeRetorno(avulso), data: avulso.previstaPara, acao: "Ver retornos", onAcao: () => abrirConsulta("aptidao", "retornos") }
     : retorno && cuidado
-    ? { manejo: nomeAvaliacao(retorno), data: retorno.previstaPara, acao: "Ver acompanhamento", onAcao: () => abrirFato(cuidado, document.activeElement as HTMLElement) }
+    ? { manejo: nomeAvaliacao(retorno), data: dataRetorno, acao: "Ver acompanhamento", onAcao: () => abrirFato(cuidado, document.activeElement as HTMLElement) }
     : mostrarPrevisao
     ? { manejo: "Previsão de parto", data: previsao, acao: "Ver gestação", onAcao: () => abrirConsulta("gestacao") }
     : restrita
@@ -469,7 +476,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
       <div className="repro-visao">
         {animal ? <FaseAtual animal={identificacaoAnimal ?? [animal.brinco, animal.nome].filter(Boolean).join(" · ")}
           situacao={rotulosReprodutivos[animal.situacao] ?? animal.situacao}
-          contexto={gestacao?.confirmadaEm ? "Desde " + formatBRDateISO(gestacao.confirmadaEm) : restrita ? "Com restrição" : emProtocolo ? "Em protocolo" : aposParto ? "Após o parto" : apta ? "Apta" : undefined}
+          contexto={gestacao?.confirmadaEm ? "Confirmada em " + formatBRDateISO(gestacao.confirmadaEm) : restrita ? "Com restrição" : emProtocolo ? "Em protocolo" : aposParto ? "Após o parto" : apta ? "Apta" : undefined}
           fase={gestacao ? 2 : aguardando ? 1 : aposParto ? 3 : vazia ? 0 : null}
           tentativas={resumo && (referencia || resumo.tentativas) ? resumo.tentativas : "—"}
           partos={totalPartos ?? "—"} hoje={hoje} {...proximo} previsaoParto={mostrarPrevisao}

@@ -31,3 +31,30 @@ it("preserva total líquido e identifica estornos sem percentuais negativos", ()
   expect(within(modal).getByText(/Estorno/, { selector: "span" })).toBeTruthy();
   expect(within(modal).getByText("Frete")).toBeTruthy();
 });
+
+it("monta o filtro só ao abrir o diálogo e conserva categorias históricas e sem vínculo", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const rolar = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const nome = vi.fn(() => "Nome atual");
+  try {
+    render(<RankingCategorias
+      categorias={[{ id: "c1", get nome() { return nome(); } }]}
+      despesas={[
+        { categoriaId: "c1", categoria: "Nome antigo", valor: "25" },
+        { categoriaId: "c2", categoria: "Histórica", valor: "5" },
+        { categoriaId: null, categoria: "Sem categoria", valor: "10" },
+      ]}
+    />);
+    expect(nome).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Categorias" }));
+    expect(screen.getAllByRole("option", { name: "Nome atual" })).toHaveLength(1);
+    expect(screen.getAllByRole("option", { name: "Sem categoria" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("option", { name: "Histórica" }));
+    expect(screen.getByText(/Total do filtro/).textContent).toMatch(/R\$\s*5,00/);
+  } finally {
+    HTMLElement.prototype.scrollIntoView = rolar;
+    vi.unstubAllGlobals();
+  }
+});

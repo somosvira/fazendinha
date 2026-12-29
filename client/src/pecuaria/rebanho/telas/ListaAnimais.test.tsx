@@ -653,6 +653,14 @@ describe("rascunho dos filtros de animais", () => {
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.
 beforeEach(preferirTabelas);
 
+async function abrirProtocoloColetivo() {
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  // Aguarda a importação real antes de conferir o formulário e a seleção.
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  return screen.getByRole("table", { name: "Participantes do ciclo" });
+}
+
 it("na Sanidade mostra só as três ações sanitárias após selecionar e abre a planilha na ordem da lista", async () => {
   const itens = [criarAnimal({}), criarAnimal({ id: "a2", brinco: "0002" })];
   vi.mocked(listarAnimais).mockResolvedValue({ itens, total: itens.length, painel: painelVazio });
@@ -667,13 +675,11 @@ it("na Sanidade mostra só as três ações sanitárias após selecionar e abre 
   expect(screen.queryByText("2 animais")).toBeNull();
   expect(screen.getByRole("button", { name: "Coleta" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Aplicação" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  const tabela = screen.getByRole("table", { name: "Participantes do ciclo" });
+  const tabela = await abrirProtocoloColetivo();
   expect([...tabela.querySelectorAll("tbody")].map(t => t.getAttribute("aria-label"))).toEqual(["0001", "0002"]);
   fireEvent.click(screen.getByRole("button", { name: "Voltar aos animais" }));
   expect(await screen.findByText("2 selecionados")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
+  await abrirProtocoloColetivo();
   fireEvent.click(screen.getByRole("button", { name: "Retirar 0001 da seleção" }));
   expect(screen.queryByRole("rowgroup", { name: "0001" })).toBeNull();
   expect(screen.getByRole("rowgroup", { name: "0002" })).toBeTruthy();
@@ -689,9 +695,7 @@ it("abre os protocolos em Sanidade e conserva a busca de animais na volta", asyn
   montar({ variante: "sanidade" });
   await screen.findAllByText("0001");
   fireEvent.click(primeiro("checkbox", "Selecionar 0001"));
-  fireEvent.click(screen.getByRole("button", { name: "Iniciar protocolo" }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("table", { name: "Participantes do ciclo" })).toBeTruthy();
+  await abrirProtocoloColetivo();
   fireEvent.click(screen.getByRole("button", { name: "Voltar aos animais" }));
   expect(await screen.findByLabelText("Buscar por brinco ou nome")).toHaveProperty("value", "0001");
 });

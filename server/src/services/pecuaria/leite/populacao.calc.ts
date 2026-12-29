@@ -1,4 +1,5 @@
 import { exigirFinalidadeLeite, type FinalidadeContextoLeite, type BaixaFinalidadeContextoLeite } from "./finalidade.calc.js";
+import { regraCasa, type RegraCategoria } from "../rebanho/categoria.calc.js";
 import { RebanhoError } from "../rebanho/regras.js";
 
 export interface AnimalContextoLeite {
@@ -11,6 +12,22 @@ export interface AnimalContextoLeite {
 export interface LactacaoContextoLeite {
   id: string; animalId: string; inicio: Date; encerradaEm: Date | null; inicioHorario?: string | null; encerramentoHorario?: string | null;
 }
+export interface EvidenciaCriaLeite {
+  primeiroParto: Date | null;
+  primeiraDeclaracao: string | null;
+  categoriasManuais: { categoriaId: string; desde: Date; ate: Date | null }[];
+  categoriaCrescimentoId: string;
+  regras: RegraCategoria[];
+}
+
+/** A categoria só restringe a exceção de histórico desconhecido, nunca uma lactação comprovada. */
+export function criaEmCrescimentoLeite(cria: EvidenciaCriaLeite | undefined, dataNascimento: Date, data: Date) {
+  if (!cria || (cria.primeiroParto && cria.primeiroParto <= data) ||
+      (cria.primeiraDeclaracao !== null && cria.primeiraDeclaracao <= data.toISOString().slice(0, 10))) return false;
+  const manual = cria.categoriasManuais.find(c => c.desde <= data && (!c.ate || data < c.ate));
+  const categoriaId = manual?.categoriaId ?? cria.regras.find(r => regraCasa(r, { sexo: "F", dataNascimento, partos: 0 }, data))?.id;
+  return categoriaId === cria.categoriaCrescimentoId;
+}
 /** Limite físico da ordenha. O meio-dia só é usado na média do plantel. */
 export function lactacaoVigenteLeite(lactacao: LactacaoContextoLeite, data: Date, horario?: string | null): boolean {
   if (data < lactacao.inicio) return false;
@@ -19,7 +36,7 @@ export function lactacaoVigenteLeite(lactacao: LactacaoContextoLeite, data: Date
   return !fim || data < fim || (+data === +fim && Boolean(horario && lactacao.encerramentoHorario && horario < lactacao.encerramentoHorario));
 }
 /** Ausência simples admite conciliação explícita; secagem comprovada exige corrigir a origem. */
-export function contextoAnimalLeite(animal: AnimalContextoLeite, lactacoes: readonly LactacaoContextoLeite[], propriedadeId: number, data: Date, horario?: string | null) {
+export function contextoAnimalLeite(animal: AnimalContextoLeite, lactacoes: readonly LactacaoContextoLeite[], propriedadeId: number, data: Date, horario?: string | null, cria?: EvidenciaCriaLeite) {
   if (animal.sexo !== "F") throw new RebanhoError("VALIDACAO", "A produção individual exige uma fêmea", "animalId");
   if (animal.dataNascimento > data || animal.dataEntrada > data)
     throw new RebanhoError("VALIDACAO", "A produção não pode anteceder o nascimento ou a entrada", "dataOperacional");
@@ -37,6 +54,8 @@ export function contextoAnimalLeite(animal: AnimalContextoLeite, lactacoes: read
   if (vigentes.length > 1) throw new RebanhoError("CONFLITO", "Há lactações sobrepostas; concilie o histórico antes de medir");
   if (!vigentes.length && proprias.some(l => l.encerradaEm !== null && l.encerradaEm <= data))
     throw new RebanhoError("CONFLITO", "Há lactação explicitamente encerrada nesta data; concilie a lactação antes de medir");
+  if (!vigentes.length && criaEmCrescimentoLeite(cria, animal.dataNascimento, data))
+    throw new RebanhoError("CONFLITO", "Esta cria ainda está em crescimento e não tem parto ou lactação próprios na data da ordenha.", "animalId");
   return { ...finalidade, animalId: animal.id, brinco: animal.brinco, nome: animal.nome, localizacaoId: locais[0].id,
     lactacaoId: vigentes[0]?.id ?? null, pendencias: vigentes.length ? [] : ["LACTACAO_NAO_INFORMADA"] };
 }

@@ -1,4 +1,4 @@
-import { agruparPorAnimal } from "../agrupar-por-animal.js";
+import { agruparPor, agruparPorAnimal } from "../agrupar-por-animal.js";
 import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -20,16 +20,21 @@ export async function consultarCustosLeiteTx(
   propriedadeId: number,
   input: ConsultaCustosLeite,
   verValores: boolean,
+  modo: "COMPLETO" | "SOMENTE_PRODUCAO" = "COMPLETO",
 ) {
-  const resultado = await apurarCustosSitioTx(tx, propriedadeId, input, verValores);
+  const resultado = await apurarCustosSitioTx(tx, propriedadeId, input, verValores, modo);
   if (!resultado) throw semParticipacao();
   return resultado;
 }
 
 const semParticipacao = () => new RebanhoError("NAO_ENCONTRADO", "Animal sem participação nas folhas deste sítio e período");
 
-async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: number, input: ConsultaCustosLeite, verValores: boolean) {
+async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: number, input: ConsultaCustosLeite, verValores: boolean, modo: "COMPLETO" | "SOMENTE_PRODUCAO" = "COMPLETO") {
   const filtro = consultaCustosLeiteSchema.parse(input);
+  // A emissão operacional só lê volumes e cobertura. Permissão de leitura,
+  // por si só, não dispensa calcular as pendências das consultas de custo.
+  const apurarValores = modo === "COMPLETO";
+  const detalharNatureza = Boolean(filtro.natureza) || (apurarValores && filtro.formato !== "resumo");
   const recorte = {
     propriedadeId,
     dataOperacional: {
@@ -47,25 +52,31 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       "VALIDACAO",
       "O recorte contém muitas medições. Consulte um período menor",
     );
-  const dias = await tx.diaProducaoLeite.findMany({
+  const consulta = {
     where: recorte,
     include: {
       configuracao: { include: { ordenhas: { orderBy: { ordem: "asc" } } } },
       sessoes: { orderBy: { ordem: "asc" } },
       participantes: {
         where: participante,
-        include: { medicoes: { include: { origensEstoque: {
-          where: { ativo: true },
-          select: { entrada: { select: {
-            status: true,
-            classificacoes: { orderBy: { versao: "desc" }, take: 1, select: { natureza: true } },
-          } } },
-        } } } },
+        include: { medicoes: true },
         orderBy: [{ brinco: "asc" }, { animalId: "asc" }],
       },
     },
     orderBy: { dataOperacional: "asc" },
-  });
+  } satisfies Prisma.DiaProducaoLeiteFindManyArgs;
+  const origensEstoque = {
+    where: { ativo: true },
+    select: { entrada: { select: {
+      status: true,
+      classificacoes: { orderBy: { versao: "desc" }, take: 1, select: { natureza: true } },
+    } } },
+  } as const;
+  const dias = detalharNatureza
+    ? await tx.diaProducaoLeite.findMany({ ...consulta, include: { ...consulta.include,
+        participantes: { ...consulta.include.participantes, include: { medicoes: { include: { origensEstoque } } } },
+      } })
+    : await tx.diaProducaoLeite.findMany(consulta);
   // Só o quadro por natureza usa a classificação da entrada. A folha de custos
   // não precisa de snapshots, movimentos financeiros ou dados do produto.
   const folhas = dias.map((dia) =>
@@ -84,9 +95,12 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       })),
     }),
   );
-  const linhasGerais = filtro.animalId ? [] : (await linhasProducaoGeralTx(tx, dias)).filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId);
+  const linhasGerais = filtro.animalId ? [] : (await linhasProducaoGeralTx(tx, dias, !detalharNatureza)).filter(l => !filtro.posicaoId || l.posicaoId === filtro.posicaoId);
+  const geraisPorDia = agruparPor(linhasGerais, l => l.data);
   const diasGerais = new Set(dias.filter(d => d.configuracao?.fonteProducao === "GERAL").map(d => d.dataOperacional.toISOString().slice(0,10)));
-  const populacaoPeriodo = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId);
+  const turnosGerais = new Map(dias.filter(d => d.configuracao.fonteProducao === "GERAL")
+    .map(d => [d.dataOperacional.getTime(), d.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId)]));
+  const populacaoPeriodo = await consultarPopulacaoPeriodoLeiteTx(tx, propriedadeId, filtro.inicio, filtro.fim, filtro.animalId, turnosGerais);
   const todosAnimais = [
     ...new Set([...folhas.flatMap((f) => f.animais.map((a) => a.animalId)), ...populacaoPeriodo.flatMap(d => d.elegiveis)]),
   ];
@@ -98,9 +112,10 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       "Reduza o período ou filtre um animal para consultar os custos",
     );
   const periodo = { inicio: filtro.inicio, fim: filtro.fim };
-  const fontes = animalIds.length
+  const fontes = apurarValores && animalIds.length
     ? await carregarFontesCustoTx(tx, propriedadeId, {
       animalIds, periodoFatos: periodo, incluirDiariasDoGrupo: true, fechamentosSobrepostos: true,
+      ...(filtro.formato === "resumo" && { omitirVinculosProtocolo: true }),
     })
     : [];
   const porAnimal = agruparPorAnimal(folhas.flatMap(f => f.animais));
@@ -121,10 +136,10 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId));
     return { animalId, producao: resumirProducao(medicoes, medicoes.length + (faltantesPorAnimal.get(animalId) ?? 0)) };
   });
-  const finalidades = animalIds.length ? await tx.finalidadeAnimal.findMany({
+  const finalidades = apurarValores && animalIds.length ? await tx.finalidadeAnimal.findMany({
     where: { animalId: { in: animalIds } }, select: { id: true, animalId: true, aptidao: true, desde: true, ate: true },
   }) : [];
-  const baixas = animalIds.length ? await tx.baixaAnimal.findMany({
+  const baixas = apurarValores && animalIds.length ? await tx.baixaAnimal.findMany({
     where: { animalId: { in: animalIds }, estornadaEm: null }, select: { id: true, animalId: true, data: true, destinoFechadoId: true },
   }) : [];
   const animaisFinalidadePendente = [...new Set(folhas.flatMap(f => f.animais.filter(a => a.finalidade.estado !== "COMPROVADA").map(a => a.animalId)))];
@@ -176,7 +191,7 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       continue;
     }
     const geral = !filtro.animalId && diasGerais.has(data);
-    const medicoes = geral ? linhasGerais.filter(l => l.data === data) : folha.animais
+    const medicoes = geral ? geraisPorDia.get(data) ?? [] : folha.animais
       .filter(a => !filtro.animalId || a.animalId === filtro.animalId)
       .flatMap(a => a.medicoes.filter(m => !filtro.posicaoId || m.posicaoId === filtro.posicaoId));
     const resumo = resumirProducao(medicoes, medicoes.length + (faltantesPorDia.get(data) ?? 0));
@@ -237,31 +252,32 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
       if (dia.configuracao.fonteProducao !== "GERAL") return true;
       const populacao = populacoes.get(dia.dataOperacional.toISOString().slice(0, 10));
       if (!populacao || populacao.pendentes.length || populacao.potenciais.length) return false;
-      const esperados = populacao.elegiveis;
       const sessoes = dia.sessoes.filter(s => !filtro.posicaoId || s.posicaoId === filtro.posicaoId);
-      return esperados.length > 0 && sessoes.every(s => {
+      return sessoes.length > 0 && sessoes.every(s => {
+        const esperados = populacao.porSessao?.get(s.id) ?? populacao.elegiveis;
         const parcelas = porSessao.get(s.id) ?? [];
         if (parcelas.some(p => (p.litros ?? 0) > 0 && !p.animaisOrigem.length)) return false;
         const origens = new Set(parcelas.flatMap(p => p.animaisOrigem));
         return origens.size === esperados.length && esperados.every(id => origens.has(id));
       });
     });
-    const motivos: ResumoCustosLeite["motivos"] = resultado.consolidado.motivos.filter(m => m !== "PRODUCAO_PARCIAL" && m !== "SEM_VOLUME_POSITIVO");
+    const motivos: ResumoCustosLeite["motivos"] = consolidado.motivos.filter(m => m !== "PRODUCAO_PARCIAL" && m !== "SEM_VOLUME_POSITIVO");
     if (!producao.completa || !coberturaPeriodo.completa) motivos.push("PRODUCAO_PARCIAL");
     if (producao.litros == null || producao.litros <= 0) motivos.push("SEM_VOLUME_POSITIVO");
     if (!populacaoConferida) motivos.push("POPULACAO_GERAL_NAO_CONCILIADA");
     consolidado = { ...resultado.consolidado, producao, motivos, custoPorLitro: verValores && !motivos.length && resultado.consolidado.custos.totalConhecido != null && producao.litros != null && producao.litros > 0 ? new Prisma.Decimal(resultado.consolidado.custos.totalConhecido).div(producao.litros).toFixed(2) : null, situacao: !verValores ? "OCULTO" : motivos.length ? "NAO_APURADO" : "APURADO" };
   }
   const naturezas = ["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO", "A_CLASSIFICAR"] as const;
-  const medidasIndividuais = dias.filter(d => filtro.animalId || filtro.natureza || d.configuracao.fonteProducao !== "GERAL").flatMap(d =>
+  const medidasIndividuais = !detalharNatureza ? [] : dias.filter(d => filtro.animalId || filtro.natureza || d.configuracao.fonteProducao !== "GERAL").flatMap(d =>
     d.participantes.filter(a => !a.excluidoEm && (!filtro.animalId || a.animalId === filtro.animalId)).flatMap(a =>
       a.medicoes.filter(m => !filtro.posicaoId || d.sessoes.some(s => s.id === m.sessaoId && s.posicaoId === filtro.posicaoId)).map(m => {
-        const declaradas = new Set((m.origensEstoque ?? []).filter(o => o.entrada.status === "CONFIRMADA").map(o => o.entrada.classificacoes[0]?.natureza ?? "NAO_INFORMADA"));
+        const declaradas = new Set(("origensEstoque" in m ? m.origensEstoque ?? [] : []).filter(o => o.entrada.status === "CONFIRMADA").map(o => o.entrada.classificacoes[0]?.natureza ?? "NAO_INFORMADA"));
         const natureza = declaradas.size === 1 ? [...declaradas][0] : "NAO_INFORMADA";
         return { animalId: a.animalId, data: d.dataOperacional.toISOString().slice(0, 10), estado: m.estado, litros: m.litros?.toNumber() ?? null, natureza: natureza === "NAO_INFORMADA" ? "A_CLASSIFICAR" : natureza };
       })));
   const medidasDaNatureza = agruparPorAnimal(medidasIndividuais.filter(m => m.natureza === filtro.natureza));
-  const producaoClassificada = [...medidasIndividuais.filter(m => filtro.animalId || !diasGerais.has(m.data)), ...linhasGerais];
+  const producaoClassificada = !detalharNatureza ? [] : [...medidasIndividuais.filter(m => filtro.animalId || !diasGerais.has(m.data)), ...linhasGerais];
+  const naturezaPorDia = agruparPor(producaoClassificada.filter(l => l.natureza === filtro.natureza), l => l.data);
   const porNatureza = naturezas.filter(n => !filtro.natureza || filtro.natureza === n).map(natureza => ({
     natureza, producao: resumirProducao(producaoClassificada.filter(l => l.natureza === natureza)),
     custoTotal: null, custoPorLitro: null, situacao: verValores ? "NAO_APURADO" as const : "OCULTO" as const,
@@ -295,9 +311,9 @@ async function apurarCustosSitioTx(tx: Prisma.TransactionClient, propriedadeId: 
     porNatureza, porClassificacao,
     coberturaPeriodo,
     ritmo: filtro.natureza ? ritmo.map(d => {
-      const resumo = resumirProducao(producaoClassificada.filter(l => l.data === d.data && l.natureza === filtro.natureza));
+      const resumo = resumirProducao(naturezaPorDia.get(d.data) ?? []);
       return { ...d, litros: resumo.litros, esperadas: resumo.esperadas, resolvidas: resumo.resolvidas, pendentes: resumo.pendentes,
-        estado: d.estado === "SEM_FOLHA" ? d.estado : !resumo.esperadas ? "SEM_PARTICIPANTES" as const : resumo.completa ? "COMPLETA" as const : "PARCIAL" as const };
+        estado: d.estado === "SEM_FOLHA" || d.estado === "SEM_ANIMAIS_ELEGIVEIS" || d.estado === "FINALIDADE_PENDENTE" ? d.estado : !resumo.esperadas ? "SEM_PARTICIPANTES" as const : resumo.completa ? "COMPLETA" as const : "PARCIAL" as const };
     }) : ritmo,
     animais: resultado.animais.map((a) => {
       const identificacao = porAnimal.get(a.animalId)?.[0];
@@ -368,14 +384,14 @@ export function combinarCustosSitios(todos: Array<{ sitio: { id: number; nome: s
   // "sem volume" dele não pode travar o custo por litro da fazenda. Continua listado em porSitio.
   const comAtividade = todos.filter(({ r: { consolidado: c } }) => c.producao.esperadas > 0 || (c.producao.litros ?? 0) > 0
     || c.animaisSemComponentes.length > 0 || c.motivos.includes("FINALIDADE_PRODUCAO_PENDENTE")
-    || c.custos.totalConhecido !== null || c.custos.componentes.length > 0 || c.custos.componentesPendentes > 0);
+    || c.motivos.includes("DIAS_SEM_FOLHA") || c.custos.totalConhecido !== null || c.custos.componentes.length > 0 || c.custos.componentesPendentes > 0);
   const resultados = comAtividade.length ? comAtividade : todos;
   const resumos = resultados.map(x => x.r.consolidado);
   const producao = resumos.reduce((s, r) => ({
     litros: r.producao.litros === null ? s.litros : D(s.litros ?? 0).plus(r.producao.litros).toNumber(),
     esperadas: s.esperadas + r.producao.esperadas, medidas: s.medidas + r.producao.medidas, naoOrdenhadas: s.naoOrdenhadas + r.producao.naoOrdenhadas,
     resolvidas: s.resolvidas + r.producao.resolvidas, pendentes: s.pendentes + r.producao.pendentes,
-    completa: s.completa && (r.producao.completa || r.producao.esperadas === 0),
+    completa: s.completa && !r.motivos.includes("DIAS_SEM_FOLHA") && (r.producao.completa || r.producao.esperadas === 0),
   }), { litros: null as number | null, esperadas: 0, medidas: 0, naoOrdenhadas: 0, resolvidas: 0, pendentes: 0, completa: true });
   const custos = somarCustos(resumos.map(r => r.custos), verValores);
   const motivos = [...new Set(resumos.flatMap(r => r.motivos))];

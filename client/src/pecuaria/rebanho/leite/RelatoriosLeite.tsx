@@ -1,3 +1,4 @@
+import { explicarCustoLeite } from "./motivosCusto";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { useBuscaUrl } from "../../../lib/useBuscaUrl";
@@ -175,6 +176,7 @@ interface Emissao {
       custos: {
         consolidado: {
           custoPorLitro: string | null;
+          motivos?: string[];
           custos: { totalConhecido: string | null };
         };
       };
@@ -456,7 +458,7 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
       <div className="leite-tabela-scroll">
         <TabelaFinanceira compacta rotulo="Balanço do razão de estoque" itens={s.dados.balanco} chaveDe={b => b.produtoId} colunas={[
           { chave: "produto", titulo: "Produto", principal: true, larguraMinima: 160, celula: b => <>{b.produtoNome}{!b.confiavel && <small className="block">Há pendências no lastro.</small>}</> },
-          ...([["abertura", "Abertura"], ["producaoConfirmada", "Produção confirmada"], ["vendas", "Vendas"], ["interno", "Alimentação"], ["descarte", "Descarte"], ["outrosMovimentos", "Outros movimentos"], ["encerramentoRazao", "Encerramento calculado"]] as const).map(([campo, titulo]) => ({
+          ...([["abertura", "Abertura"], ["producaoConfirmada", "Produção confirmada"], ["vendas", "Vendas"], ["interno", "Consumo interno"], ["descarte", "Descarte"], ["outrosMovimentos", "Outros movimentos"], ["encerramentoRazao", "Encerramento calculado"]] as const).map(([campo, titulo]) => ({
             chave: campo, titulo, alinhamento: "direita" as const, larguraMinima: 110,
             celula: (b: (typeof s.dados.balanco)[number]) => formatarLitros(b[campo] === null ? null : Number(b[campo])),
           })),
@@ -575,7 +577,9 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
               <dd>{dinheiro(s.valores.custos.consolidado.custoPorLitro)}</dd>
             </div>
           </dl>
-
+          {s.valores.custos.consolidado.custoPorLitro === null && !!s.valores.custos.consolidado.motivos?.length && (
+            <p>{explicarCustoLeite(s.valores.custos.consolidado.motivos)}</p>
+          )}
         </>
       ) : (
         <p>

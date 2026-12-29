@@ -1,7 +1,7 @@
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { CampoResponsavel, nomeResponsavel } from "../components/CampoResponsavel";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, TriangleAlert, RefreshCw, Milk, ClipboardCheck } from "lucide-react";
 import { ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
 import { getUsuario } from "../../../lib/auth";
 import { contextoParcelas, salvarParcelas, confirmarParcelas } from "./parcelas-api";
 import type { ContextoParcelas, NaturezaParcela } from "./parcelas-types";
-import { aplicarParcelasSalvas, carenciasSessao, nomesNatureza, novaParcela, possuiContexto, prepararParcelas, reconciliarParcelas, selecionarParcelasAlteradas, type RascunhoParcela, pessoaDaParcela } from "./registro-parcelas-modelo";
+import { aplicarParcelasSalvas, origensDoTurno, nomesNatureza, novaParcela, possuiContexto, prepararParcelas, reconciliarParcelas, selecionarParcelasAlteradas, type RascunhoParcela, pessoaDaParcela } from "./registro-parcelas-modelo";
 import { dataValida, formatarLitros, hojeOperacional } from "./modelo";
 import { formatarDataBR } from "../lib/rotulos";
 import "./registro-ordenha.css";
@@ -37,6 +37,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
   const chave = chaveRascunhoOrdenha(sitio, registroId || rascunhoId);
   const [rascunho, setRascunho] = useState<Rascunho>(() => lerRascunhoOrdenha(chave) ?? { data: new URLSearchParams(location.search).get("dataOperacional") || hojeOperacional(), posicao: new URLSearchParams(location.search).get("ordenha") ?? "", parcelas: [], alterado: false, registroId: registroId || undefined, contextoData: "" });
   const [contexto, setContexto] = useState<ContextoParcelas | null>(null);
+  const turno = useMemo(() => contexto && origensDoTurno(contexto, rascunho.posicao), [contexto, rascunho.posicao]);
   const [erro, setErro] = useState("");
   const [erroContexto, setErroContexto] = useState("");
   const [revisao, setRevisao] = useState(0);
@@ -72,7 +73,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
         const salvas = d.medicoes.filter(m => m.sessaoId === sessao?.id);
         const reconciliadas = reconciliarParcelas(r.parcelas, salvas, r.alterado);
         if (r.alterado) return { ...r, ...reconciliadas, posicao: r.posicao || sessao?.posicaoId || "" };
-        const comerciais = d.origensAutomaticas.filter(a => carenciasSessao(d, sessao?.posicaoId ?? "").some(c => c.animalId === a.animalId && c.estado === "SEM_RESTRICAO_REGISTRADA")).map(a => a.animalId);
+        const comerciais = origensDoTurno(d, sessao?.posicaoId ?? "").sugestoes.COMERCIAL;
         return { ...r, ...reconciliadas, registroId: idEsperado || (salvas.length ? sessao?.id ?? undefined : undefined), posicao: sessao?.posicaoId ?? "", parcelas: salvas.length || idEsperado ? reconciliadas.parcelas : [novaParcela("COMERCIAL", comerciais)], contextoData: r.data };
       });
     }).catch(e => { if (ativo) setErroContexto(e instanceof Error ? e.message : "Não foi possível consultar a ordenha."); });
@@ -103,7 +104,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
   }
   function adicionar(natureza: NaturezaParcela, direta = false) {
     if (!contexto) return;
-    const ids = direta ? [] : natureza === "COLOSTRO" ? contexto.contexto?.origensColostro.map(a => a.animalId) ?? [] : natureza === "NAO_COMERCIAL" ? carenciasSessao(contexto, rascunho.posicao).filter(a => a.estado !== "SEM_RESTRICAO_REGISTRADA").map(a => a.animalId) : contexto.origensAutomaticas.filter(a => carenciasSessao(contexto, rascunho.posicao).some(c => c.animalId === a.animalId && c.estado === "SEM_RESTRICAO_REGISTRADA")).map(a => a.animalId);
+    const ids = direta ? [] : turno?.sugestoes[natureza] ?? [];
     setRascunho(r => ({ ...r, alterado: true, parcelas: [...r.parcelas, novaParcela(natureza, ids, direta)] }));
   }
   async function salvar(confirmar = false) {
@@ -146,7 +147,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
     catch (e) { setErro(e instanceof Error ? e.message : "Confira as parcelas."); }
   }
   const parcelaOrigens = rascunho.parcelas.find(p => p.chave === origens);
-  const animaisAtuais = contexto ? [...new Map([...contexto.animais, ...contexto.origensAutomaticas, ...(contexto.contexto?.origensColostro ?? [])].map(a => [a.animalId, a])).values()] : [];
+  const animaisAtuais = turno?.animais ?? [];
   const idsAtuais = new Set(animaisAtuais.map(a => a.animalId));
   const animais: { animalId: string; brinco: string; nome: string | null; ausente?: boolean }[] = [...animaisAtuais, ...[...new Set(rascunho.parcelas.flatMap(p => p.animais))].filter(id => !idsAtuais.has(id)).map(id => ({ animalId: id, brinco: id, nome: null, ausente: true }))];
   const soma = rascunho.parcelas.filter(p => p.litros.trim());
@@ -169,7 +170,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
         <div className="leite-registro-layout"><div className="leite-registro-parcelas">
         {(["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO"] as const).map(natureza => {
           const grupo = rascunho.parcelas.filter(p => !p.classificacaoPendente && p.natureza === natureza);
-          const sugestao = natureza === "NAO_COMERCIAL" ? carenciasSessao(contexto, rascunho.posicao).some(a => a.estado !== "SEM_RESTRICAO_REGISTRADA") : natureza === "COLOSTRO" && !!contexto.contexto?.origensColostro.length;
+          const sugestao = !!turno?.sugestoes[natureza].length;
           if (!grupo.length) return (sugestao || natureza === "COMERCIAL") && !travado ? <div className="leite-registro-sugestao" key={natureza}>{natureza !== "COMERCIAL" && <span>{natureza === "COLOSTRO" ? "Há partos compatíveis com o critério de colostro." : "Há animais com carência ou contexto sanitário pendente."}</span>}<Button variant="outline" onClick={() => adicionar(natureza)}>Incluir {nomesNatureza[natureza]}</Button></div> : null;
           return <section className="leite-registro-natureza" key={natureza} aria-label={`Parcelas de ${nomesNatureza[natureza]}`}><div className="leite-registro-linha"><h3>{nomesNatureza[natureza]}</h3>{!travado && <Button variant="outline" onClick={() => adicionar(natureza, natureza !== "COMERCIAL" && !sugestao)}><Plus size={16} aria-hidden />Incluir outra origem</Button>}</div>
             {grupo.map((p, indice) => {
@@ -178,7 +179,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
               const tanques = [...new Map([...contexto.tanques, ...contexto.medicoes.flatMap(m => m.tanque ? [m.tanque] : [])].map(t => [t.id, t])).values()];
               if (p.entradaId) {
                 const tanque = tanques.find(t => t.id === p.tanqueId);
-                const alertaSanitario = p.animais.some(id => carenciasSessao(contexto, rascunho.posicao).some(a => a.animalId === id && a.estado !== "SEM_RESTRICAO_REGISTRADA"));
+                const alertaSanitario = p.animais.some(id => turno?.carencias.has(id) && turno.carencias.get(id)?.estado !== "SEM_RESTRICAO_REGISTRADA");
                 return <article key={p.chave} className="leite-registro-origem-confirmada" aria-label={`Origem ${indice + 1} confirmada de ${nomesNatureza[natureza]}`}>
                   <h4>{grupo.length > 1 ? `Origem ${indice + 1}` : "Origem"} <Pill tone="green">Confirmada</Pill></h4>
                   <dl>
@@ -225,7 +226,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoF
     <ModalTerrano aberto={substituindoRascunho} titulo="Usar versão do servidor?" icone={RefreshCw} largura="compacta" onFechar={() => setSubstituindoRascunho(false)} rodape={<><Button onClick={usarVersaoServidor}>Usar versão do servidor</Button></>}><p>Os campos locais deste registro serão substituídos pelos dados atuais do servidor. Nenhuma alteração será salva automaticamente.</p></ModalTerrano>
     <ModalTerrano aberto={!!parcelaOrigens} titulo={<>Animais de origem · {parcelaOrigens ? nomesNatureza[parcelaOrigens.natureza] : ""}</>} icone={Milk} onFechar={() => setOrigens(null)} rodape={<Button onClick={() => setOrigens(null)}>Concluir conferência</Button>}>{parcelaOrigens && <div className="leite-registro-origens">
       {animais.map(a => {
-        const carencia = contexto && carenciasSessao(contexto, rascunho.posicao).find(c => c.animalId === a.animalId);
+        const carencia = turno?.carencias.get(a.animalId);
         const bloqueado = a.ausente || (parcelaOrigens.natureza === "COMERCIAL" && (!carencia || carencia.estado !== "SEM_RESTRICAO_REGISTRADA"));
         return <label key={a.animalId}><input type="checkbox" disabled={travado || !!parcelaOrigens.entradaId || (!!bloqueado && !parcelaOrigens.animais.includes(a.animalId))} checked={parcelaOrigens.animais.includes(a.animalId)} onChange={e => { if (e.target.checked && bloqueado) return; mudarParcela(parcelaOrigens.chave, { animais: e.target.checked ? [...parcelaOrigens.animais, a.animalId] : parcelaOrigens.animais.filter(id => id !== a.animalId) }); }} /><span>{a.brinco}{a.nome ? ` · ${a.nome}` : ""}{a.ausente ? " · Origem fora do contexto atual; apenas remoção" : carencia && carencia.estado !== "SEM_RESTRICAO_REGISTRADA" ? " · Carência / revisão sanitária" : ""}</span></label>;
       })}

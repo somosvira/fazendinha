@@ -85,7 +85,17 @@ export function csvSnapshotLeite(emissao: unknown): string {
     for (const r of resultados) { const campo = lista(f.campos).find(c => c.codigo === r.campo); linhas.push([a.data, nome, f.nome, f.versao, campo?.rotulo ?? r.campo, r.valor, r.unidade, a.id, a.dataResultadoLaboratorial, a.dataRecebimentoLaudo, a.criadoEm]); }
   }
   linhas.push([], ["Fornecimento interno confirmado"], ["Data", "Natureza", "Brinco", "Nome", "Litros servidos (L)", "Referência", "Base da quantidade"]);
-  for (const d of lista(dados.destinos)) for (const p of lista(d.parcelas)) { const a = objeto(p.animal); linhas.push([d.data, d.natureza, a.brinco, a.nome, p.quantidadeLitros, d.id, p.baseQuantidade ?? "Conforme destino"]); }
+  for (const d of lista(dados.destinos)) {
+    // Casa e funcionários têm uma retirada por registro, sem parcelas por animal.
+    if (d.fonte === "RETIRADA_INTERNA") {
+      linhas.push([d.data, d.natureza, null, null, d.quantidadeLitros, d.id, "Retirada interna"]);
+      continue;
+    }
+    for (const p of lista(d.parcelas)) {
+      const a = objeto(p.animal);
+      linhas.push([d.data, d.natureza, a.brinco, a.nome, p.quantidadeLitros, d.id, p.baseQuantidade ?? "Conforme destino"]);
+    }
+  }
   linhas.push([], ["Descarte físico confirmado"], ["Data", "Litros (L)", "Motivo", "Referência"]);
   for (const d of lista(dados.descartes)) linhas.push([d.data, d.quantidadeLitros, d.motivo, d.id]);
   linhas.push([], ["Balanço do razão por produto — não é medição de campo"], ["Produto", "Abertura do razão (L)", "Observação anterior em", "Abertura observada (L)", "Produção confirmada (L)", "Retiradas comerciais líquidas (L)", "Interno líquido (L)", "Descarte líquido (L)", "Outros movimentos (L)", "Encerramento do razão (L)", "Encerramento observado (L)", "Diferença observado menos razão (L)", "Conferência", "Pendências"]);

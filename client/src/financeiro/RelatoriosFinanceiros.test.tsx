@@ -74,6 +74,7 @@ describe("central de relatórios financeiros", () => {
     fireEvent.click(tabela.querySelectorAll("tbody tr")[0]);
     expect(window.location.pathname).toBe(`/financeiro/relatorios/${uid(12)}`);
     expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12));
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledTimes(1);
   });
 
   it("novo relatório descarta o rascunho anterior; continuar o preserva", async () => {
@@ -106,7 +107,8 @@ describe("central de relatórios financeiros", () => {
   it("consulta o PDF salvo pelo link sem carregar lista, rascunho ou cadastros", async () => {
     window.history.replaceState(null, "", `/financeiro/relatorios/${uid(12)}`);
     render(<RelatoriosFinanceiros />);
-    await waitFor(() => expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12)));
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12));
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledTimes(1);
     expect(listarRelatoriosFinanceiros).not.toHaveBeenCalled();
     expect(obterRascunhoRelatorioFinanceiro).not.toHaveBeenCalled();
     expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { destinosIndividuaisTx } from './destinos-individuais.js';
 import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../db.js';
@@ -10,7 +11,7 @@ import { aplicarReferenciaProvisoriaTx } from '../leite/referencias.js';
 import { estornarBaixaLeiteTx, valoresMovimentosLeiteTx } from '../../estoque/leite.js';
 import { normalizarDetalhesParto } from '../reproducao/partos.js';
 import { conferirAnimalNoFato } from '../fatos.js';
-import { distribuirQuantidade, quantidadePorOferta } from './aleitamento.calc.js';
+import { distribuirQuantidade, quantidadePorOferta, saldoDiarioGrupo } from './aleitamento.calc.js';
 import { configuracaoTx, dataFato, dia, obterPerfilTx, participantesNaDataTx, textoDia, travarPerfil } from './gestao.js';
 import { confirmarOfertaSchema, type ConsultaBezerreiro } from './schemas.js';
 import type { z } from 'zod';
@@ -52,15 +53,25 @@ export async function previsaoTx(tx: Prisma.TransactionClient, propriedadeId: nu
   }
   const realizadas = await tx.ofertaBezerreiro.findMany({ where: { propriedadeId, data, status: 'CONFIRMADO', ...(perfilId ? { perfilId } : {}) },
     include: { grupos: { include: { itemConsumo: { include: { FornecimentoNutricionalLeite: { include: { parcelas: true } } } } } } }, orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }] });
+  const idsPresentes = new Set(encontrados.filter(p => p.localizacaoComprovada).map(p => p.animalId));
+  const destinos = await destinosIndividuaisTx(tx, propriedadeId, [...idsPresentes], data, data);
+  const individuais = new Map<string, Prisma.Decimal>();
+  for (const destino of destinos) {
+    for (const p of destino.parcelas) {
+      if (idsPresentes.has(p.animalId)) individuais.set(p.animalId, (individuais.get(p.animalId) ?? D(0)).plus(p.quantidadeLitros));
+    }
+  }
   const possuiRecorte = !!(recorte.animalId || recorte.coleiraId || recorte.faseVersaoId || busca);
+  // Um destino direto é um fato do dia mesmo sem programação. O recorte já foi
+  // aplicado aos pendentes e o mapa de individuais só contém lotação comprovada.
+  const fornecidoSemFase = [...new Set(pendentes)].reduce((s, id) => s.plus(individuais.get(id) ?? 0), D(0));
+  const coletivas = realizadas.flatMap(o => o.grupos);
   const conhecidos = [...grupos.values()].map(g => {
-    const ids = new Set(g.participantes.map(p => p.animalId));
-    const fornecido = realizadas.flatMap(o => o.grupos).filter(x => x.coleiraId === g.coleiraId).reduce((n, x) => {
-      if (!possuiRecorte) return n.plus(x.quantidadeLitros);
-      const parcelas = x.itemConsumo?.FornecimentoNutricionalLeite?.parcelas ?? [];
-      return n.plus(parcelas.filter(p => ids.has(p.animalId)).reduce((s, p) => s.plus(p.quantidadeLitros), D(0)));
-    }, D(0));
-    return { ...g, litrosDia: g.litrosDia.toFixed(3), fornecidoLitros: fornecido.toFixed(3), restanteLitros: Prisma.Decimal.max(0, g.litrosDia.minus(fornecido)).toFixed(3) };
+    const ofertas = coletivas.filter(x => x.coleiraId === g.coleiraId).map(x => ({
+      quantidadeLitros: x.quantidadeLitros,
+      parcelas: x.itemConsumo?.FornecimentoNutricionalLeite?.parcelas ?? [],
+    }));
+    return { ...g, litrosDia: g.litrosDia.toFixed(3), ...saldoDiarioGrupo(g.participantes, individuais, ofertas, possuiRecorte) };
   });
   const origens = await origensNutricionaisLeiteTx(tx, propriedadeId, data);
   const idsRecorte = new Set(participantes.map(p => p.animalId));
@@ -73,9 +84,10 @@ export async function previsaoTx(tx: Prisma.TransactionClient, propriedadeId: nu
       fases: [...p.fases].sort((a, b) => a.faseVersao.id.localeCompare(b.faseVersao.id)).map(f => ({ id: f.id, desde: f.desde, ate: f.ate,
         fase: { id: f.faseVersao.id, versao: f.faseVersao.versao, publicada: f.faseVersao.publicada, coleira: coleiraHistorica(f.faseVersao), litrosDia: f.faseVersao.litrosDia.toFixed(3),
           ofertas: [...f.faseVersao.ofertas].sort((a, b) => a.id.localeCompare(b.id)).map(o => ({ id: o.id, identidadeId: o.identidadeId, ordem: o.ordem, percentual: o.percentual.toFixed(4), horarioPrevisto: o.horarioPrevisto })) } })) })),
+    ...(destinos.length ? { destinos: destinos.map(d => ({ id: d.id, versao: d.versao })) } : {}),
     realizadas: realizadas.map(o => ({ id: o.id, versao: o.versao })).sort((a, b) => a.id.localeCompare(b.id)) });
   return { contextoToken, data: textoDia(data), grupos: conhecidos, pendentes, previsaoCompleta: !pendentes.length,
-    totalPrevistoLitros: conhecidos.reduce((n, g) => n.plus(g.litrosDia), D(0)).toFixed(3), totalFornecidoLitros: conhecidos.reduce((n, g) => n.plus(g.fornecidoLitros), D(0)).toFixed(3),
+    totalPrevistoLitros: conhecidos.reduce((n, g) => n.plus(g.litrosDia), D(0)).toFixed(3), totalFornecidoLitros: conhecidos.reduce((n, g) => n.plus(g.fornecidoLitros), fornecidoSemFase).toFixed(3),
     ofertasRealizadas: ofertasDoRecorte.map(o => ({ id: o.id, data: textoDia(o.data), ocorridoEm: o.ocorridoEm, ofertaProgramadaId: o.ofertaProgramadaId, versao: o.versao })),
     origens: origens.map(o => ({ entradaId: o.entradaId, produtoId: o.produtoId, produtoNome: o.produtoNome, natureza: o.natureza, quantidadeDisponivelLitros: o.quantidade.toFixed(3) })) };
 }

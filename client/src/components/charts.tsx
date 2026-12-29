@@ -12,10 +12,12 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "./ui/button";
-import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
 import { ChartContainer, ChartLegend, ChartTooltip, type ChartConfig } from "./ui/chart";
 
 import { fmtMoneyExact } from "../lib/moeda";
+import { FluxoComLista, type DesenhoFluxoProps, type OpcoesFluxo } from "./serieFluxo";
+
+export { pontosEntradaSaida, serieEhMensal, serieEntradaSaida, type ChartType, type EntradaSaidaPoint } from "./serieFluxo";
 
 /** Rótulos da escala em reais, com abreviações para milhares e milhões. */
 export function fmtBRL(n: number, opts: { compact?: boolean; decimals?: number } = {}): string {
@@ -37,62 +39,20 @@ export function fmtBRL(n: number, opts: { compact?: boolean; decimals?: number }
   })}`;
 }
 
-export type ChartType = "line" | "bar";
-
-export function ChartTypeControl({ value, onChange, label = "Tipo do gráfico" }: {
-  value: ChartType;
-  onChange: (value: ChartType) => void;
-  label?: string;
-}) {
-  return <ToggleGroup type="single" value={value} onValueChange={next => { if (next === "line" || next === "bar") onChange(next); }} aria-label={label} className="rounded-md border border-border bg-card p-0.5">
-    <ToggleGroupItem value="line" className="h-8 px-3 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Linhas</ToggleGroupItem>
-    <ToggleGroupItem value="bar" className="h-8 px-3 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Barras</ToggleGroupItem>
-  </ToggleGroup>;
-}
-
 const tooltipMoney = (value: number | string | readonly (number | string)[] | undefined, name: string | number | undefined): [string, string] => [fmtMoneyExact(Number(value ?? 0)), String(name ?? "Valor")];
 const axisProps = { tick: { fill: "var(--ink-2)", fontSize: 12 }, tickLine: false, axisLine: false } as const;
 const fluxoConfig = {
   receitas: { label: "Receitas", color: "var(--fin-chart-entrada, var(--pos))" },
   despesas: { label: "Despesas", color: "var(--fin-chart-saida, var(--neg))" },
 } satisfies ChartConfig;
-export type EntradaSaidaPoint = { data: string; rotulo?: string; entradas: number; saidas: number };
-
-/** Linhas mostram a evolução do total; barras preservam o movimento de cada período. */
-export function serieEntradaSaida(data: EntradaSaidaPoint[], tipo: ChartType): EntradaSaidaPoint[] {
-  if (tipo === "bar") return data;
-  let entradas = 0;
-  let saidas = 0;
-  return data.map((ponto) => {
-    entradas += ponto.entradas;
-    saidas += ponto.saidas;
-    return { ...ponto, entradas, saidas };
-  });
+/** Versão síncrona para renderização com a biblioteca já carregada. */
+export function EntradaSaidaChart(props: OpcoesFluxo) {
+  return <FluxoComLista {...props} Desenho={DesenhoFluxo} />;
 }
 
-/** A API devolve um ponto por mês (sempre no dia 1) quando o período cruza meses, e um por dia dentro de um mês. */
-export function serieEhMensal(data: EntradaSaidaPoint[]) {
-  return data.length > 1 && data.every((ponto) => ponto.data.endsWith("-01")) && new Set(data.map((ponto) => ponto.data.slice(0, 7))).size === data.length;
-}
-
-/** Rótulos únicos por ponto: o Recharts localiza o ponto ativo pelo rótulo do eixo, então repetidos travam o tooltip no primeiro. */
-export function pontosEntradaSaida(data: EntradaSaidaPoint[], tipo: ChartType) {
-  const mensal = data.length > 31 || serieEhMensal(data);
-  const mes = (ponto: EntradaSaidaPoint) => new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(`${ponto.data.slice(0, 7)}-01T00:00:00Z`)).replace(" de ", "/");
-  return serieEntradaSaida(data, tipo).map((ponto) => ({
-    ...ponto,
-    rotuloEixo: ponto.rotulo ?? (mensal ? mes(ponto) : String(Number(ponto.data.slice(8, 10)))),
-    rotuloTooltip: ponto.rotulo ?? (mensal ? mes(ponto) : ponto.data.slice(0, 10).split("-").reverse().join("/")),
-  }));
-}
-
-/** Receitas e despesas em reais, com valores exatos no tooltip. */
-export function EntradaSaidaChart({ data, tipo = "line", compacto = false, vocabulario = "receitas-despesas" }: { data: EntradaSaidaPoint[]; tipo?: ChartType; compacto?: boolean; vocabulario?: "receitas-despesas" | "entradas-saidas" }) {
-  const entradas = vocabulario === "entradas-saidas" ? "Entradas" : "Receitas";
-  const saidas = vocabulario === "entradas-saidas" ? "Saídas" : "Despesas";
+export function DesenhoFluxo({ pontos, tipo, compacto, vocabulario, entradas, saidas }: DesenhoFluxoProps) {
   const config = { receitas: { ...fluxoConfig.receitas, label: entradas }, despesas: { ...fluxoConfig.despesas, label: saidas } };
-  const pontos = pontosEntradaSaida(data, tipo);
-  return <>
+  return (
     <ChartContainer config={config} className={`${compacto ? "h-[210px]" : "h-[300px]"} w-full aspect-auto overflow-hidden`} role="img" aria-label={vocabulario === "entradas-saidas" ? (tipo === "line" ? "Totais acumulados de entradas e saídas por dia ou mês" : "Entradas e saídas por dia ou mês em reais") : (tipo === "line" ? "Totais acumulados de receitas e despesas por dia ou mês" : "Entradas e saídas por dia ou mês, apresentadas como receitas e despesas em reais")}>
       <ComposedChart data={pontos} margin={{ top: 18, right: 18, bottom: 8, left: 24 }} accessibilityLayer>
         <CartesianGrid vertical={false} stroke="var(--rule-soft)" />
@@ -109,8 +69,7 @@ export function EntradaSaidaChart({ data, tipo = "line", compacto = false, vocab
         </>}
       </ComposedChart>
     </ChartContainer>
-    <ul className="sr-only" aria-label={tipo === "line" ? "Totais acumulados do gráfico" : "Valores do gráfico"}>{pontos.map((ponto) => <li key={ponto.data}>{ponto.rotuloTooltip} — {entradas}: {fmtMoneyExact(ponto.entradas)}; {saidas}: {fmtMoneyExact(ponto.saidas)}</li>)}</ul>
-  </>;
+  );
 }
 
 /** Distribuição monetária com legenda textual acessível e sem fatias zeradas. */

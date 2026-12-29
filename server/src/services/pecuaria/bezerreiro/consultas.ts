@@ -1,3 +1,5 @@
+import { agruparPorAnimal } from '../agrupar-por-animal.js';
+import { custosPorAnimal, destinosIndividuaisTx, somarDestinosIndividuaisTx } from './destinos-individuais.js';
 import { nomeExameApresentacao } from '../sanidade/nome-exame.js';
 import { acompanharColostragemTx } from './acompanhamento.js';
 import { listarPartidas } from '../../estoque/partidas.js';
@@ -13,8 +15,7 @@ import { carregarFontesCustoTx } from '../custos/custos.js';
 import { componentesDaFonte, consolidarCustos } from '../custos/custos.calc.js';
 import { recortarFontesCustosBezerreiroTx } from './custos.js';
 import { valoresMovimentosLeiteTx } from '../../estoque/leite.js';
-import { consultarCustosColostroTx, brixOrigem } from './colostro.js';
-import { distribuirQuantidade } from './aleitamento.calc.js';
+import { custosFornecimentosColostroTx, brixOrigem } from './colostro.js';
 import { dia, textoDia, configuracaoTx } from './gestao.js';
 import type { ConsultaBezerreiro } from './schemas.js';
 const D=(v:Prisma.Decimal.Value)=>new Prisma.Decimal(v);
@@ -34,11 +35,42 @@ export async function consultarContexto(propriedadeId:number,q:ConsultaBezerreir
 function escopoParticipacao(propriedadeId:number|{in:number[]},q:ConsultaBezerreiro):Prisma.ParticipacaoBezerreiroWhereInput{return{perfil:{propriedadeId,...(q.perfilId?{id:q.perfilId}:{})},...(q.animalId?{animalId:q.animalId}:{}),...(q.ate?{desde:{lte:dia(q.ate)}}:{}),...(q.de?{OR:[{ate:null},{ate:{gt:dia(q.de)}}]}:{})};}
 /** `propriedadeId` com `{ in }` = Consolidado: fatos sanitários dos bezerros de todos os sítios informados. */
 export async function consultarSanidade(propriedadeId:number|{in:number[]},q:ConsultaBezerreiro){return prisma.$transaction(async tx=>{
- const ps=await tx.participacaoBezerreiro.findMany({where:escopoParticipacao(propriedadeId,q),include:{animal:{select:{brinco:true,nome:true}},perfil:{select:{propriedade:{select:{id:true,nome:true}}}}}}),ids=[...new Set(ps.map(p=>p.animalId))];const datas={...(q.de?{gte:dia(q.de)}:{}),...(q.ate?{lte:dia(q.ate)}:{})};
- const [exames,aplicacoes,ocorrencias]=await Promise.all([tx.exameAnimal.findMany({where:{propriedadeId,animalId:{in:ids},data:datas},select:{id:true,animalId:true,data:true,status:true,tipoExameId:true,tipoExame:{select:{nome:true}}}}),tx.aplicacaoProduto.findMany({where:{propriedadeId,animalId:{in:ids},data:datas},select:{id:true,animalId:true,data:true,status:true,produto:{select:{nome:true}}}}),tx.ocorrenciaSanitaria.findMany({where:{propriedadeId,animalId:{in:ids},inicio:datas},select:{id:true,animalId:true,inicio:true,status:true}})]);
- const linhas=[...exames.map(e=>({id:e.id,animalId:e.animalId,data:e.data,status:e.status,tipo:'EXAME',descricao:nomeExameApresentacao(e.tipoExameId,e.tipoExame.nome)})),...aplicacoes.map(a=>({id:a.id,animalId:a.animalId,data:a.data,status:a.status,tipo:'APLICACAO',descricao:a.produto?.nome??'Aplicação sanitária'})),...ocorrencias.map(o=>({id:o.id,animalId:o.animalId,data:o.inicio,status:o.status,tipo:'OCORRENCIA',descricao:'Ocorrência sanitária'}))].filter(f=>ps.some(p=>p.animalId===f.animalId&&p.desde<=f.data&&(!p.ate||p.ate>f.data))).filter(f=>{const termo=q.busca?.trim().toLocaleLowerCase('pt-BR');if(!termo)return true;const an=ps.find(p=>p.animalId===f.animalId)!.animal;return [an.brinco,an.nome,f.descricao].some(t=>t?.toLocaleLowerCase('pt-BR').includes(termo));}).sort((a,b)=>b.data.getTime()-a.data.getTime()||a.id.localeCompare(b.id));
- return{itens:linhas.slice((q.pagina-1)*q.porPagina,q.pagina*q.porPagina).map(f=>({...f,data:textoDia(f.data),brinco:ps.find(p=>p.animalId===f.animalId)!.animal.brinco,nome:ps.find(p=>p.animalId===f.animalId)!.animal.nome,...(()=>{const s=(ps.find(p=>p.animalId===f.animalId&&p.desde<=f.data&&(!p.ate||p.ate>f.data))??ps.find(p=>p.animalId===f.animalId))!.perfil.propriedade;return{propriedadeId:s.id,sitio:s.nome};})()})),total:linhas.length,pagina:q.pagina,porPagina:q.porPagina};
- });}
+  const ps = await tx.participacaoBezerreiro.findMany({
+    where: escopoParticipacao(propriedadeId, q),
+    select: {
+      animalId: true, desde: true, ate: true, animal: { select: { brinco: true, nome: true } },
+      perfil: { select: { propriedade: { select: { id: true, nome: true } } } },
+    },
+  });
+  const porAnimal = agruparPorAnimal(ps);
+  if (!ps.length) return { itens: [], total: 0, pagina: q.pagina, porPagina: q.porPagina };
+  const escopo = { propriedadeId, animalId: { in: [...porAnimal.keys()] } };
+  const datas = { ...(q.de ? { gte: dia(q.de) } : {}), ...(q.ate ? { lte: dia(q.ate) } : {}) };
+  const campos = { id: true, propriedadeId: true, animalId: true, status: true } as const;
+  const [exames, aplicacoes, ocorrencias] = await Promise.all([
+    tx.exameAnimal.findMany({ where: { ...escopo, data: datas }, select: {
+      ...campos, data: true, tipoExameId: true, tipoExame: { select: { nome: true } },
+    } }),
+    tx.aplicacaoProduto.findMany({ where: { ...escopo, data: datas }, select: {
+      ...campos, data: true, produto: { select: { nome: true } },
+    } }),
+    tx.ocorrenciaSanitaria.findMany({ where: { ...escopo, inicio: datas }, select: { ...campos, inicio: true } }),
+  ]);
+  const termo = q.busca?.trim().toLocaleLowerCase('pt-BR');
+  const linhas = [
+    ...exames.map(({ tipoExameId, tipoExame, ...e }) => ({ ...e, tipo: 'EXAME', descricao: nomeExameApresentacao(tipoExameId, tipoExame.nome) })),
+    ...aplicacoes.map(({ produto, ...a }) => ({ ...a, tipo: 'APLICACAO', descricao: produto?.nome ?? 'Aplicação sanitária' })),
+    ...ocorrencias.map(({ inicio, ...o }) => ({ ...o, data: inicio, tipo: 'OCORRENCIA', descricao: 'Ocorrência sanitária' })),
+  ].flatMap(f => {
+    // Um fato do sítio anterior não pertence à permanência no sítio de destino.
+    const p = porAnimal.get(f.animalId)?.find(p => p.perfil.propriedade.id === f.propriedadeId &&
+      p.desde <= f.data && (!p.ate || p.ate > f.data));
+    if (!p || (termo && ![p.animal.brinco, p.animal.nome, f.descricao].some(t => t?.toLocaleLowerCase('pt-BR').includes(termo)))) return [];
+    return [{ ...f, ...p.animal, sitio: p.perfil.propriedade.nome }];
+  }).sort((a,b) => b.data.getTime() - a.data.getTime() || a.id.localeCompare(b.id));
+  const itens = linhas.slice((q.pagina - 1) * q.porPagina, q.pagina * q.porPagina).map(f => ({ ...f, data: textoDia(f.data) }));
+  return { itens, total: linhas.length, pagina: q.pagina, porPagina: q.porPagina };
+});}
 export async function consultarAcompanhamento(animalId:string,propriedadeId:number){return prisma.$transaction(async tx=>{
  const ps=await tx.participacaoBezerreiro.findMany({where:{animalId,perfil:{propriedadeId}},include:{perfil:{include:{lote:true}},fases:{orderBy:{desde:'desc'},include:{faseVersao:{include:{coleira:true}}}}},orderBy:{desde:'desc'}});
  const acompanhamento=await tx.acompanhamentoColostragem.findFirst({where:{animalId,propriedadeId},include:{exames:{include:{exame:{select:{id:true,data:true,status:true,resultadoTexto:true,resultadoNumero:true,resultadoOpcao:true,resultados:true,formatoSnapshot:true,tipoExame:{select:{id:true,nome:true,unidade:true}}}}}},fornecimentos:{include:{fornecimento:{select:{id:true,data:true,quantidadeLitros:true,qualidadeBrix:true,ocorridoEm:true,status:true}}}}}});
@@ -54,24 +86,124 @@ export async function vincularExame(input:{chave:string;propriedadeId:number;ani
  const v=await tx.exameImunidadeColostragem.create({data:{acompanhamentoId:acompanhamento.id,exameId:exame.id,metodo:input.metodo,material:input.material,instrumento:input.instrumento,laboratorio:input.laboratorio,ocorridoEm:input.ocorridoEm?new Date(input.ocorridoEm):null,politicaSnapshot:JSONseguro({configuracao:config?.imunidade??null,formato:exame.formatoSnapshot}),criadoPorId:usuarioId}});await auditar(tx,{entidade:'ExameImunidadeColostragem',entidadeId:v.id,animalId:input.animalId,propriedadeId:input.propriedadeId,usuarioId,acao:'VINCULO_EXAME',depois:v});return{id:v.id,exameId:v.exameId};
 }));}
 export async function consultarCustosBezerreiro(propriedadeId:number,q:ConsultaBezerreiro,verValores:boolean){return prisma.$transaction(async tx=>{
- const ps=await tx.participacaoBezerreiro.findMany({where:escopoParticipacao(propriedadeId,q),include:{animal:{select:{brinco:true,nome:true}}}}),ids=[...new Set(ps.map(p=>p.animalId))],dados=new Map(ids.map(id=>[id,{animalId:id,brinco:ps.find(p=>p.animalId===id)!.animal.brinco,nome:ps.find(p=>p.animalId===id)!.animal.nome,litros:D(0),custo:D(0),referencia:D(0),pendencias:0,pendenciasR07:0,sanitario:D(0),pendenciasSanidade:0}]));
- const ofertas=await tx.ofertaBezerreiro.findMany({where:{propriedadeId,status:'CONFIRMADO',...(q.perfilId?{perfilId:q.perfilId}:{}),data:{...(q.de?{gte:dia(q.de)}:{}),...(q.ate?{lte:dia(q.ate)}:{})}},include:{grupos:{include:{itemConsumo:{include:{FornecimentoNutricionalLeite:{include:{movimentos:true,parcelas:true,referencias:{orderBy:{versao:'desc'},take:1}}}}}}}}});
- const grupos=ofertas.flatMap(o=>o.grupos),valores=await valoresMovimentosLeiteTx(tx,grupos.flatMap(g=>g.itemConsumo?.FornecimentoNutricionalLeite?.movimentos.map(m=>m.movimentoId)??[]));
- for(const g of grupos){const f=g.itemConsumo?.FornecimentoNutricionalLeite;if(!f)continue;const custos=f.movimentos.map(m=>valores.get(m.movimentoId)?.valorTotal??null),total=custos.length&&custos.every(v=>v!=null)?custos.reduce((n,v)=>n.plus(v!),D(0)):null,pesos=f.parcelas.map(p=>({id:p.animalId,peso:p.quantidadeLitros})),atribuidos=total==null?[]:distribuirQuantidade(total,pesos,2),ref=f.referencias[0],refs=ref?distribuirQuantidade(ref.valorTotal,pesos,2):[];for(const p of f.parcelas){const a=dados.get(p.animalId);if(!a)continue;a.litros=a.litros.plus(p.quantidadeLitros);if(total==null)a.pendencias++;else a.custo=a.custo.plus(atribuidos.find(x=>x.id===p.animalId)?.quantidade??0);if(ref)a.referencia=a.referencia.plus(refs.find(x=>x.id===p.animalId)?.quantidade??0);else a.pendenciasR07++;}}
- const colostros=await consultarCustosColostroTx(tx,propriedadeId,{de:q.de,ate:q.ate,animalIds:ids});for(const c of colostros){const a=dados.get(c.animalId);if(!a||!ps.some(p=>p.animalId===c.animalId&&textoDia(p.desde)<=c.data&&(!p.ate||textoDia(p.ate)>c.data)))continue;if(c.valorTotal==null)a.pendencias++;else a.custo=a.custo.plus(c.valorTotal);}
+ const ps = await tx.participacaoBezerreiro.findMany({
+   where: escopoParticipacao(propriedadeId, q),
+   select: {
+     animalId: true, desde: true, ate: true, perfil: { select: { loteId: true } },
+     animal: { select: { brinco: true, nome: true } },
+   },
+ });
+ const permanencias = agruparPorAnimal(ps);
+ const ids = [...permanencias.keys()];
+ const dados = new Map(ids.map(id => [id, {
+   animalId: id, ...permanencias.get(id)![0].animal,
+   litros: D(0), custo: D(0), referencia: D(0), pendencias: 0, pendenciasR07: 0,
+   sanitario: D(0), pendenciasSanidade: 0,
+ }]));
+ const ofertas = ids.length ? await tx.ofertaBezerreiro.findMany({
+   where: { propriedadeId, status: 'CONFIRMADO', ...(q.perfilId ? { perfilId: q.perfilId } : {}),
+     data: { ...(q.de ? { gte: dia(q.de) } : {}), ...(q.ate ? { lte: dia(q.ate) } : {}) },
+     grupos: { some: { itemConsumo: { FornecimentoNutricionalLeite: {
+       status: 'CONFIRMADO', parcelas: { some: { animalId: { in: ids } } },
+     } } } },
+   },
+   select: { grupos: { select: { itemConsumo: { select: { FornecimentoNutricionalLeite: { select: {
+     status: true, data: true, quantidadeLitros: true,
+     movimentos: { select: { movimentoId: true, quantidadeLitros: true } },
+     parcelas: { select: { animalId: true, quantidadeLitros: true } },
+     referencias: { orderBy: { versao: 'desc' }, take: 1, select: { valorTotal: true } },
+   } } } } } } },
+ }) : [];
+ const grupos = ofertas.flatMap(o => o.grupos);
+ const destinos = await destinosIndividuaisTx(tx, propriedadeId, ids, q.de ? dia(q.de) : undefined, q.ate ? dia(q.ate) : undefined, { incluirColostro: true });
+ const valores = await valoresMovimentosLeiteTx(tx, [
+   ...grupos.flatMap(g => g.itemConsumo?.FornecimentoNutricionalLeite?.movimentos.map(m => m.movimentoId) ?? []),
+   ...destinos.map(d => d.movimentoId),
+ ]);
+ const temDestinos = await somarDestinosIndividuaisTx(tx, propriedadeId, destinos, ps, valores, dados);
+ const constaNaData = (id: string, data: Date) => permanencias.get(id)?.some(p => p.desde <= data && (!p.ate || p.ate > data));
+ for (const g of grupos) {
+   const f = g.itemConsumo?.FornecimentoNutricionalLeite;
+   if (!f || f.status !== 'CONFIRMADO') continue;
+   const custos = f.movimentos.map(m => valores.get(m.movimentoId)?.valorTotal ?? null);
+   const saldo = f.movimentos.reduce((s, m) => s.minus(m.quantidadeLitros), f.quantidadeLitros);
+   const total = saldo.isZero() && custos.length && custos.every(v => v != null)
+     ? custos.reduce((n, v) => n.plus(v!), D(0)) : null;
+   const atribuidos = custosPorAnimal(f, total);
+   const refs = custosPorAnimal(f, f.referencias[0]?.valorTotal);
+   for (const p of f.parcelas) {
+     const a = dados.get(p.animalId);
+     if (!a || !p.quantidadeLitros.gt(0) || !constaNaData(p.animalId, f.data)) continue;
+     a.litros = a.litros.plus(p.quantidadeLitros);
+     const custo = atribuidos.get(p.animalId), ref = refs.get(p.animalId);
+     if (custo == null) a.pendencias++;
+     else a.custo = a.custo.plus(custo);
+     if (ref == null) a.pendenciasR07++;
+     else a.referencia = a.referencia.plus(ref);
+   }
+ }
+ // O fornecimento ligado a um destino ativo já entrou pelos movimentos de leite.
+ const colostros = ids.length ? await custosFornecimentosColostroTx(tx, propriedadeId, { de: q.de, ate: q.ate, animalIds: ids }) : [];
+ for (const c of colostros) {
+   const a = dados.get(c.animalId);
+   if (!a || !constaNaData(c.animalId, dia(c.data))) continue;
+   a.litros = a.litros.plus(c.quantidadeLitros ?? 0);
+   a.pendenciasR07++;
+   if (c.pendente) a.pendencias++;
+   if (c.valorTotal != null) a.custo = a.custo.plus(c.valorTotal);
+ }
  const fontes = ids.length ? await carregarFontesCustoTx(tx, propriedadeId, {
-   animalIds: ids, incluirDiariasDoGrupo: true,
+   animalIds: ids, incluirDiariasDoGrupo: true, omitirVinculosProtocolo: true,
    // Um fechamento pode acabar depois da consulta e ainda cobrir dias da permanência.
    ...(q.de && q.ate ? { periodoFatos: { inicio: q.de, fim: q.ate }, fechamentosSobrepostos: true } : {}),
  }) : [];
  const recorte=await recortarFontesCustosBezerreiroTx(tx,propriedadeId,fontes,ps,q),aplicaveis=recorte.fontes;
  // SANIDADE prevalece; cada ingrediente conserva a chave do componente no consolidador comum.
- const sanitarias=aplicaveis.filter(f=>f.classificacao?.finalidade==='SANIDADE');const outrosAlimentos=aplicaveis.filter(f=>f.tipo==='NUTRICAO'&&f.classificacao?.finalidade!=='SANIDADE');
- for(const id of ids){const a=dados.get(id)!;const s=consolidarCustos(sanitarias.filter(f=>f.animalId===id).flatMap(componentesDaFonte),true),n=consolidarCustos(outrosAlimentos.filter(f=>f.animalId===id).flatMap(componentesDaFonte),true);a.sanitario=D(s.totalConhecido??0);a.pendenciasSanidade=s.componentesPendentes;a.custo=a.custo.plus(n.totalConhecido??0);a.pendencias+=n.componentesPendentes;}
- const porAnimal=[...dados.values()];const qtd=porAnimal.reduce((n,a)=>n.plus(a.litros),D(0)),alim=porAnimal.reduce((n,a)=>n.plus(a.custo),D(0)),san=porAnimal.reduce((n,a)=>n.plus(a.sanitario),D(0)),refs=porAnimal.reduce((n,a)=>n.plus(a.referencia),D(0)),pend=porAnimal.reduce((n,a)=>n+a.pendencias,0),pendSan=porAnimal.reduce((n,a)=>n+a.pendenciasSanidade,0);
- // Colostro/insumos, fatos sem classificação e períodos sem registros continuam lacunas explícitas.
- const lacunas=['Origens consumidas ainda sem custo ficam a apurar','Ausência de registro não comprova custo zero','Procedimentos sem classificação sanitária não são rateados',...(recorte.recortePendente?['Há custo nutricional com período parcialmente coberto ou sem dias comprovados; o valor do recorte permanece pendente, sem rateio por dia presumido']:[])];
- return{alimentacao:{quantidadeLitros:qtd.toFixed(3),custoConhecido:verValores?alim.toFixed(2):null,custoCompleto:null,pendencias:pend,referenciaR07:verValores&&!porAnimal.some(a=>a.pendenciasR07)?refs.toFixed(2):null},sanidade:{custoConhecido:verValores?san.toFixed(2):null,pendencias:pendSan},totalConhecido:verValores?alim.plus(san).toFixed(2):null,custoCompleto:null,cobertura:verValores?'PARCIAL':'OCULTO',lacunas,porAnimal:porAnimal.map(a=>({animalId:a.animalId,brinco:a.brinco,nome:a.nome,litrosAtribuidos:a.litros.toFixed(3),custoAlimentarAtribuido:verValores?a.custo.toFixed(2):null,custoSanitario:verValores?a.sanitario.toFixed(2):null,referenciaR07:verValores&&!a.pendenciasR07?a.referencia.toFixed(2):null,pendencias:a.pendencias+a.pendenciasSanidade}))};
+ const sanitarias = agruparPorAnimal(aplicaveis.filter(f => f.classificacao?.finalidade === 'SANIDADE'));
+ const outrosAlimentos = agruparPorAnimal(aplicaveis.filter(f => f.tipo === 'NUTRICAO' && f.classificacao?.finalidade !== 'SANIDADE'));
+ for (const [id, a] of dados) {
+   const s = consolidarCustos((sanitarias.get(id) ?? []).flatMap(componentesDaFonte), true);
+   const n = consolidarCustos((outrosAlimentos.get(id) ?? []).flatMap(componentesDaFonte), true);
+   a.sanitario = D(s.totalConhecido ?? 0);
+   a.pendenciasSanidade = s.componentesPendentes;
+   a.custo = a.custo.plus(n.totalConhecido ?? 0);
+   a.pendencias += n.componentesPendentes;
+ }
+ const porAnimal = [...dados.values()];
+ const qtd = porAnimal.reduce((n, a) => n.plus(a.litros), D(0));
+ const alim = porAnimal.reduce((n, a) => n.plus(a.custo), D(0));
+ const san = porAnimal.reduce((n, a) => n.plus(a.sanitario), D(0));
+ const refs = porAnimal.reduce((n, a) => n.plus(a.referencia), D(0));
+ const pend = porAnimal.reduce((n, a) => n + a.pendencias, 0);
+ const pendSan = porAnimal.reduce((n, a) => n + a.pendenciasSanidade, 0);
+ const lacunas = [
+   ...(temDestinos ? ['Os destinos individuais de leite não têm referência comercial vinculada'] : []),
+   'Origens consumidas ainda sem custo ficam a apurar',
+   'Ausência de registro não comprova custo zero',
+   'Procedimentos sem classificação sanitária não são rateados',
+   ...(recorte.recortePendente ? ['Há custo nutricional com período parcialmente coberto ou sem dias comprovados; o valor do recorte permanece pendente, sem rateio por dia presumido'] : []),
+ ];
+ return {
+   alimentacao: {
+     quantidadeLitros: qtd.toFixed(3), custoConhecido: verValores ? alim.toFixed(2) : null,
+     custoCompleto: null, pendencias: pend,
+     referenciaR07: verValores && !porAnimal.some(a => a.pendenciasR07) ? refs.toFixed(2) : null,
+   },
+   sanidade: { custoConhecido: verValores ? san.toFixed(2) : null, pendencias: pendSan },
+   totalConhecido: verValores ? alim.plus(san).toFixed(2) : null,
+   custoCompleto: null, cobertura: verValores ? 'PARCIAL' : 'OCULTO', lacunas,
+   porAnimal: porAnimal.map(a => ({
+     animalId: a.animalId, brinco: a.brinco, nome: a.nome, litrosAtribuidos: a.litros.toFixed(3),
+     custoAlimentarAtribuido: verValores ? a.custo.toFixed(2) : null,
+     custoSanitario: verValores ? a.sanitario.toFixed(2) : null,
+     referenciaR07: verValores && !a.pendenciasR07 ? a.referencia.toFixed(2) : null,
+     // Um subtotal sem parcelas é diferente de um lançamento documentado a custo zero.
+     temAlimentacao: a.litros.gt(0) || outrosAlimentos.has(a.animalId),
+     temSanidade: sanitarias.has(a.animalId),
+     pendenciasAlimentacao: a.pendencias, pendenciasSanidade: a.pendenciasSanidade,
+     pendencias: a.pendencias + a.pendenciasSanidade,
+   })),
+ };
  });}
 
 export async function consultarUnidadesColostro(propriedadeId:number,q:ConsultaBezerreiro){return prisma.$transaction(async tx=>{const where:Prisma.UnidadeBancoColostroWhereInput={origem:{propriedadeId,status:'CONFIRMADO'},...(q.situacao==='TODAS'?{status:{in:['CONGELADA','RETIRADA']}}:{status:q.situacao??'CONGELADA'})};const [total,itens]=await Promise.all([tx.unidadeBancoColostro.count({where}),tx.unidadeBancoColostro.findMany({where,orderBy:[{dataCongelamento:'asc'},{id:'asc'}],skip:(q.pagina-1)*q.porPagina,take:q.porPagina,include:{fornecimentos:{where:{ativo:true},select:{quantidadeLitros:true}},origensPreparo:{where:{ativo:true},select:{quantidadeLitros:true}},origem:{select:{id:true,versao:true,preparoId:true,loteColostroId:true,amostras:{where:{status:"VALIDO"},orderBy:[{data:"desc"},{criadoEm:"desc"},{id:"desc"}],include:{resultados:{where:{vigente:true}}}}}}}})]);return{itens:itens.map(u=>({id:u.id,codigo:u.codigo,origemId:u.origemId,origemVersao:u.origem.versao,brix:brixOrigem(u.origem),tipo:u.origem.preparoId?'ENRIQUECIDO':'NAO_ENRIQUECIDO',volumeLitros:u.volumeLitros.toFixed(3),saldoRestanteLitros:saldoUnidadeColostro(u.volumeLitros,u.fornecimentos.reduce((n,a)=>n.plus(a.quantidadeLitros),D(0)),u.origensPreparo.reduce((n,a)=>n.plus(a.quantidadeLitros),D(0))).toFixed(3),status:u.status,versao:u.versao,dataCongelamento:textoDia(u.dataCongelamento)})),total,pagina:q.pagina,porPagina:q.porPagina};});}

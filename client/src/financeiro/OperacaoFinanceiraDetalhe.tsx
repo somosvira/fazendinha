@@ -22,6 +22,7 @@ import { DialogFinanceiro } from "./DialogFinanceiro";
 import { Textarea } from "@/components/ui/textarea";
 import { brl, dataBR, ErrorBox, PaginaFinanceira, STATUS, TIPO_OPERACAO } from "./financeiro-ui";
 import { tituloCompromisso } from "./lib/compromissos";
+import { brlUnitario } from "./lib/formatacao";
 import { deCentavos, paraCentavos } from "./lib/parcelas";
 import { nomeMes } from "@/lib/calendario";
 import { HistoricoLiquidacoes, LinkConta } from "./HistoricoLiquidacoes";
@@ -134,7 +135,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const podeAlterarAnimal = !bloquearAlteracaoAnimal();
   const podeVerValores = podeVerValoresFinanceiros();
   const podeLancar = permiteLancar && podeVerValores;
-  const valorVisivel = (valor: Parameters<typeof brl>[0]) => brl(podeVerValores ? valor : null);
+  const valorVisivel = (valor: Parameters<typeof brl>[0], formatar = brl) => formatar(podeVerValores ? valor : null);
   const [registro, setOperacao] = useState<Operacao | null>(null);
   // Aviso do celular: `?foco=` destaca a operação, a parcela ou a transação.
   useFocoDaUrl(!!registro);
@@ -371,7 +372,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
             // Animal por cabeça: "1 cab" e valor unitário repetem o total; a linha mostra um único valor.
             ...(soAnimaisPorCabeca ? [] : [
               { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita" as const, larguraMinima: 96, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : `${Number(item.quantidade).toLocaleString("pt-BR")} ${item.unidade === UNIDADE_EMBALAGEM ? rotuloEmbalagem(item.embalagemSnapshot ? embalagemDoSnapshot(item.embalagemSnapshot) : undefined, Number(item.quantidade)) : item.unidade}` },
-              { chave: "unitario", titulo: "Valor unitário", alinhamento: "direita" as const, larguraMinima: 112, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : <>{valorVisivel(item.valorUnitario)}{podeVerValores && item.valorUnitario != null && item.embalagemSnapshot && <span className="block text-xs text-ink-3">por {rotuloEmbalagem(embalagemDoSnapshot(item.embalagemSnapshot), 1)}</span>}</> },
+              { chave: "unitario", titulo: "Valor unitário", alinhamento: "direita" as const, larguraMinima: 112, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : <>{valorVisivel(item.valorUnitario, brlUnitario)}{podeVerValores && item.valorUnitario != null && item.embalagemSnapshot && <span className="block text-xs text-ink-3">por {rotuloEmbalagem(embalagemDoSnapshot(item.embalagemSnapshot), 1)}</span>}</> },
             ]),
             { chave: "total", titulo: soAnimaisPorCabeca ? "Valor do animal" : "Total", alinhamento: "direita", larguraMinima: 104, celula: item => <strong>{valorVisivel(item.valorTotal)}</strong> },
           ]} />

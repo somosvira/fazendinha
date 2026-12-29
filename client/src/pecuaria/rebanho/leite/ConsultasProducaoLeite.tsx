@@ -28,7 +28,18 @@ function situacaoProducao(s: ProducaoSitio) {
   return s.pendentes === 1 ? "Parcial · 1 pendente" : `Parcial · ${s.pendentes} pendentes`;
 }
 interface Consulta { grupos: Grupo[]; ordenhas: { posicaoId: string; nome: string }[]; consolidado?: boolean; porSitio?: ProducaoSitio[] }
-const datasVisao = (data: string, visao: string) => ({ inicio: visao === "dia" ? data : `${data.slice(0, 7)}-01`, fim: visao === "dia" ? data : new Date(Date.UTC(Number(data.slice(0, 4)), Number(data.slice(5, 7)), 0)).toISOString().slice(0, 10) });
+const fimDoMes = (data: string) => new Date(Date.UTC(Number(data.slice(0, 4)), Number(data.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+// O atalho de mês completo não deve gerar folhas ausentes para dias ainda futuros.
+function periodoProducao(periodo: { inicio: string; fim: string }) {
+  const hoje = hojeOperacional();
+  return periodo.inicio === `${hoje.slice(0, 7)}-01` && periodo.fim === fimDoMes(hoje)
+    ? { ...periodo, fim: hoje }
+    : periodo;
+}
+const datasVisao = (data: string, visao: string) => visao === "dia"
+  ? { inicio: data, fim: data }
+  : periodoProducao({ inicio: `${data.slice(0, 7)}-01`, fim: fimDoMes(data) });
 const iniciais = () => { const q = new URLSearchParams(location.search); const hoje = hojeOperacional(); const valor = q.get("producaoData") ?? hoje; const data = /^\d{4}-\d{2}-\d{2}$/.test(valor) && Number.isFinite(Date.parse(valor)) ? valor : hoje; const visao = q.get("producaoVisao") === "mes" ? "mes" : "dia"; const periodo = datasVisao(data, q.has("producaoVisao") ? visao : "mes"); return { visao, data, natureza: q.get("natureza") ?? "", inicio: q.get("inicio") || periodo.inicio, fim: q.get("fim") || periodo.fim }; };
 
 export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: { podeExportar?: boolean }) {
@@ -75,7 +86,14 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
       <CampoFiltro rotulo="Data de produção"><DatePicker value={draft.rascunho.data} onChange={(valor) => { if(valor) { draft.editar("data", valor); const periodo = datasVisao(valor, draft.rascunho.visao); draft.editar("inicio", periodo.inicio); draft.editar("fim", periodo.fim); } }} /></CampoFiltro>
       <CampoFiltro rotulo="Natureza"><SelectCampo value={draft.rascunho.natureza === "A_CLASSIFICAR" ? "" : draft.rascunho.natureza} onValueChange={v => draft.editar("natureza", v)}><option value="">Todas</option><option value="COMERCIAL">Comercial</option><option value="NAO_COMERCIAL">Não comercial</option><option value="COLOSTRO">Colostro</option></SelectCampo></CampoFiltro>
       <CampoFiltro rotulo="Classificação"><span className="leite-checkbox"><input type="checkbox" checked={draft.rascunho.natureza === "A_CLASSIFICAR"} onChange={e => draft.editar("natureza", e.target.checked ? "A_CLASSIFICAR" : "")} />Sem classificação</span></CampoFiltro>
-    </>}><PeriodoFinanceiroControl showIcon inicio={inicio} fim={fim} label="Período da produção" onChange={v => aplicar({ ...filtros, ...v, data: v.inicio || data })} /></BarraConsulta>
+    </>}>
+      <PeriodoFinanceiroControl showIcon inicio={inicio} fim={fim} rascunho={draft.rascunho} label="Período da produção" onChange={v => {
+        const periodo = periodoProducao(v);
+        draft.editar("inicio", periodo.inicio);
+        draft.editar("fim", periodo.fim);
+        draft.editar("data", periodo.inicio || data);
+      }} />
+    </BarraConsulta>
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <Esqueleto label="Consultando produção">
       <EsqueletoGraficoCorpo />
       <EsqueletoMetricasCorpo />

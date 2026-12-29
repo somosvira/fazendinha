@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { RebanhoError } from "../rebanho/regras.js";
+import { agruparPorAnimal } from "../agrupar-por-animal.js";
+import { carregarCriasLeiteTx } from "./populacao-crias.js";
 import { contextoAnimalLeite, lactacaoVigenteLeite } from "./populacao.calc.js";
 import { conferirAnimaisOrigemGeralTx } from "./producao.js";
 import { conferirCarenciaProducaoTx } from "./carencia-producao.js";
@@ -16,14 +18,22 @@ export function lerCriterioColostro(valor: unknown): CriterioColostro | null {
   return valor == null ? null : criterioColostroSchema.parse(valor);
 }
 const dataTexto = (data: Date) => data.toISOString().slice(0, 10);
-async function partosDasOrigensTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date, propriedadeId: number, horario?: string | null) {
-  const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animalIds } } });
+function lactacoesOrigensTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date) {
+  return tx.lactacaoAnimal.findMany({
+    where: { animalId: { in: animalIds }, inicio: { lte: data } },
+    select: { id: true, animalId: true, partoId: true, inicio: true, inicioHorario: true, encerradaEm: true, encerramentoHorario: true },
+  });
+}
+async function partosDasOrigensTx(tx: Prisma.TransactionClient, lactacoes: Awaited<ReturnType<typeof lactacoesOrigensTx>>, data: Date, propriedadeId: number, horario?: string | null) {
   const vigentes = lactacoes.filter(l => lactacaoVigenteLeite(l, data, horario));
+  const porAnimal = agruparPorAnimal(vigentes);
   const partos = await tx.partoAnimal.findMany({ where: {
     id: { in: vigentes.flatMap(l => l.partoId ? [l.partoId] : []) }, status: "VALIDO", propriedadeId, data: { lte: data },
   } });
-  return partos.filter(p => vigentes.filter(l => l.animalId === p.animalId).length === 1 &&
-    vigentes.some(l => l.animalId === p.animalId && l.partoId === p.id && l.inicio.getTime() === p.data.getTime()));
+  return partos.filter(p => {
+    const proprias = porAnimal.get(p.animalId);
+    return proprias?.length === 1 && proprias[0].partoId === p.id && +proprias[0].inicio === +p.data;
+  });
 }
 async function primeirasDeclaradasTx(tx: Prisma.TransactionClient, animalIds: string[], propriaMedicaoId?: string) {
   if (!animalIds.length) return [];
@@ -40,25 +50,37 @@ async function primeirasDeclaradasTx(tx: Prisma.TransactionClient, animalIds: st
 export async function consultarContextoParcelasTx(tx: Prisma.TransactionClient, propriedadeId: number, data: Date,
   configuracao: { criterioColostro?: unknown; ordenhas: { posicaoId: string; horario?: string | null }[] }) {
   const animais = await tx.animal.findMany({ where: { sexo: "F", localizacoes: { some: {
-    propriedadeId, desde: { lte: data }, OR: [{ ate: null }, { ate: { gt: data } }],
+    propriedadeId, desde: { lte: data }, OR: [{ ate: null }, { ate: { gt: data } },
+      { baixasQueFecharam: { some: { data, estornadaEm: null } } }],
   } } }, include: { destinos: true, localizacoes: { orderBy: [{ desde: "desc" }, { criadoEm: "desc" }] }, baixas: { where: { estornadaEm: null } } }, orderBy: [{ brinco: "asc" }, { id: "asc" }] });
-  const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId: { in: animais.map(a => a.id) } } });
-  const elegiveis = animais.flatMap(a => {
-    try { contextoAnimalLeite(a, lactacoes, propriedadeId, data); return [a]; }
-    catch (e) { if (!(e instanceof RebanhoError)) throw e; return []; }
-  });
+  const lactacoes = await lactacoesOrigensTx(tx, animais.map(a => a.id), data);
+  const porAnimal = agruparPorAnimal(lactacoes);
+  const crias = await carregarCriasLeiteTx(tx, animais, porAnimal, data);
+  const porId = new Map(animais.map(a => [a.id, a]));
+  const porHorario = new Map<string | null, string[]>();
+  function elegiveis(horario: string | null = null) {
+    const anteriores = porHorario.get(horario);
+    if (anteriores) return anteriores;
+    const ids = animais.flatMap(a => {
+      try { contextoAnimalLeite(a, porAnimal.get(a.id) ?? [], propriedadeId, data, horario, crias.get(a.id)); return [a.id]; }
+      catch (e) { if (!(e instanceof RebanhoError)) throw e; return []; }
+    });
+    porHorario.set(horario, ids);
+    return ids;
+  }
   const criterio = lerCriterioColostro(configuracao.criterioColostro);
-  const partos = await partosDasOrigensTx(tx, elegiveis.map(a => a.id), data, propriedadeId);
-  const declaradas = criterio?.tipo === "PRIMEIRA_ORDENHA" ? await primeirasDeclaradasTx(tx, elegiveis.map(a => a.id)) : [];
+  const noDia = new Set(elegiveis());
+  const partos = await partosDasOrigensTx(tx, lactacoes.filter(l => noDia.has(l.animalId)), data, propriedadeId);
+  const declaradas = criterio?.tipo === "PRIMEIRA_ORDENHA" ? await primeirasDeclaradasTx(tx, partos.map(p => p.animalId)) : [];
   const origensColostro = partos.filter(p => partoCompativelColostro(data, p.data, criterio) && !declaradas.some(d => d.id === p.id && d.animalId === p.animalId)).map(p => {
-    const animal = elegiveis.find(a => a.id === p.animalId)!;
+    const animal = porId.get(p.animalId)!;
     return { animalId: animal.id, brinco: animal.brinco, nome: animal.nome, del: (data.getTime() - p.data.getTime()) / 86_400_000, partoId: p.id };
   });
   const carencias = [];
   for (const o of configuracao.ordenhas) {
-    const carencia = await conferirCarenciaProducaoTx(tx, { data, horario: o.horario, animalIds: elegiveis.map(a => a.id) });
+    const carencia = await conferirCarenciaProducaoTx(tx, { data, horario: o.horario, animalIds: elegiveis(o.horario) });
     carencias.push({ posicaoId: o.posicaoId, horario: o.horario ?? null, animais: carencia.animais.map(a => {
-      const animal = elegiveis.find(e => e.id === a.animalId)!;
+      const animal = porId.get(a.animalId)!;
       // Doses acompanham o animal. O histórico produtivo não concede leitura
       // sanitária integral fora do sítio atual, mas mantém a restrição comercial.
       return { animalId: a.animalId, estado: a.estado,
@@ -77,7 +99,7 @@ export async function conferirContextoParcelaTx(tx: Prisma.TransactionClient, pr
   const carencia = await conferirCarenciaProducaoTx(tx, { data, horario, animalIds: parcela.animaisOrigem });
   const criterio = lerCriterioColostro(configuracao.criterioColostro);
   const partos = parcela.natureza === "COLOSTRO"
-    ? await partosDasOrigensTx(tx, parcela.animaisOrigem, data, propriedadeId, horario) : [];
+    ? await partosDasOrigensTx(tx, await lactacoesOrigensTx(tx, parcela.animaisOrigem, data), data, propriedadeId, horario) : [];
   const direta = Boolean(parcela.declaracaoDireta);
   if (parcela.natureza === "COMERCIAL" && direta)
     throw new RebanhoError("VALIDACAO", "Declaração direta não libera leite comercial");

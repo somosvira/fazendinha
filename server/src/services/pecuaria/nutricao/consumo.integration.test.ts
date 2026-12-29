@@ -79,7 +79,9 @@ describeComBanco("fechamento nutricional com PostgreSQL", () => {
     await expect(prisma.localizacaoAnimal.update({ where: { id: local.id }, data: { desde: new Date("2026-09-05") } })).rejects.toThrow();
     await prisma.localizacaoAnimal.update({ where: { id: local.id }, data: { ate: new Date("2026-09-15") } });
     await prisma.localizacaoAnimal.update({ where: { id: local.id }, data: { ate: null } });
-    await expect(confirmarConsumo({ ...contexto, itens: [{ produtoId: produto.id, modoEstoque: "BAIXA_ESTOQUE" }] }, null)).rejects.toThrow();
+    await expect(confirmarConsumo({ ...contexto, itens: [{ produtoId: produto.id, modoEstoque: "BAIXA_ESTOQUE" }] }, null))
+      .rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("consumo confirmado") });
+    expect(await prisma.fechamentoConsumo.count({ where: { loteId: lote.id, status: "CONFIRMADO" } })).toBe(1);
     await estornarFechamento(fechamento.id, propriedade.id, "Revisão do consumo registrado", null);
     expect((await prisma.fechamentoConsumo.findUnique({ where: { id: fechamento.id } }))?.status).toBe("ESTORNADO");
     expect((await detalheFechamento(fechamento.id, propriedade.id, true)).custoConhecido).toBe("56.00");

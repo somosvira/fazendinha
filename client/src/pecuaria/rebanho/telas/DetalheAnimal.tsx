@@ -496,7 +496,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
 <ModalTerrano aberto={manejoDetalhe} titulo="Desmama e castração" contexto={identificacaoAnimal} icone={Scissors}
   rodape={podeLancar && localizacaoAtual?.propriedade?.id ? <div className="flex justify-end" ref={setAcoesManejo} /> : undefined}
   onFechar={() => setManejoDetalhe(false)}>
-  <Suspense fallback={<EsqueletoFicha label="Carregando manejo" />}><ManejoAnimal emConsulta portalAcao={acoesManejo} identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></Suspense></ModalTerrano>
+  <Suspense fallback={<EsqueletoFicha label="Carregando manejo" />}><ManejoAnimal emConsulta sexo={animal.sexo} portalAcao={acoesManejo} identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></Suspense></ModalTerrano>
       {animal.sexo === "F" && <section id="ficha-painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden={secaoAtiva !== "producao"}>
         {abasAbertas.has("producao") && <div id="producao-leite">
           <Suspense fallback={<EsqueletoFicha label="Carregando produção de leite" />}><HistoricoProdutivoLeite

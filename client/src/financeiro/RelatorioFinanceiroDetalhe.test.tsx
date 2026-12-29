@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
 import { RelatorioFinanceiroDetalhe } from "./RelatorioFinanceiroDetalhe";
 import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
@@ -39,6 +39,10 @@ describe("detalhe do relatório emitido", () => {
   it("mostra o recorte congelado e a composição por categoria, centro e item", async () => {
     vi.mocked(obterRelatorioFinanceiro).mockResolvedValue(detalhe);
     render(<RelatorioFinanceiroDetalhe id={uid(12)} podeExportar onVoltar={vi.fn()} />);
+    // A consulta começa sem esperar a visualização. O primeiro teste também
+    // confere o conteúdo real assim que o módulo assíncrono estiver disponível.
+    expect(obterRelatorioFinanceiro).toHaveBeenCalledWith(uid(12));
+    await act(async () => { await vi.dynamicImportSettled(); });
     await screen.findByRole("tab", { name: "Resumo" });
     fireEvent.click(screen.getByRole("button", { name: "Informações do relatório" }));
     expect(screen.getByText("Benfeitorias (nome da emissão)")).toBeTruthy();

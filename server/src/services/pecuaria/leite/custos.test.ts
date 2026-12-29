@@ -219,11 +219,13 @@ describe("consulta do custo por litro", () => {
   });
 });
 
-function prepararTanque(pendencia?: "pendentes" | "potenciais", outraParcela?: { litros: number; animaisOrigem: string[] }) {
+function prepararTanque(pendencia?: "pendentes" | "potenciais", outraParcela?: { litros: number; animaisOrigem: string[] }, diaSemFolha?: string) {
   prepararCustoNatureza();
   const folha = dia();
   vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValue([{ ...folha, configuracao: { ...folha.configuracao, fonteProducao: "GERAL" } }] as never);
-  vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([{ data: periodo.inicio, estado: "ELEGIVEIS", elegiveis: [animalId], pendentes: [], potenciais: [], ...(pendencia ? { [pendencia]: ["animal-incerto"] } : {}) }]);
+  vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([{ data: periodo.inicio, estado: "ELEGIVEIS", elegiveis: [animalId], pendentes: [], potenciais: [], ...(pendencia ? { [pendencia]: ["animal-incerto"] } : {}) },
+    ...(diaSemFolha ? [{ data: diaSemFolha, estado: "ELEGIVEIS" as const, elegiveis: [animalId], pendentes: [], potenciais: [] }] : []),
+  ]);
   const tanque: Awaited<ReturnType<typeof linhasProducaoGeralTx>>[number] = {
     animaisOrigem: [animalId], fonte: "GERAL", tanqueId: "tanque", medicaoGeralId: "medicao-geral",
     recipiente: null, sessaoId: "sessao", data: periodo.inicio, animalId: null, brinco: "Tanque", nome: "Tanque",
@@ -324,3 +326,38 @@ function prepararCustoNatureza() {
   vi.mocked(linhasProducaoGeralTx).mockResolvedValue([]);
   vi.mocked(carregarFontesCustoTx).mockResolvedValue([{ id: "nutricao", tipo: "NUTRICAO", animalId, propriedadeId: 3, data: periodo.inicio, descricao: "Alimentação", estadoFato: "CONFIRMADO", participacaoId: null, origemMaterial: "ESTOQUE", movimentoEstoqueId: "movimento", operacaoServicoId: null, valorMaterial: new Prisma.Decimal(900), valorServico: null, classificacao: null, componenteId: "alimento", periodoConsumo: periodo }]);
 }
+
+it("reproduz o volume e a cobertura operacionais sem consultar fontes de dinheiro", async () => {
+  prepararTanque();
+  vi.mocked(carregarFontesCustoTx).mockClear();
+  const r = await consultarCustosLeiteTx(prisma, 3, periodo, false, "SOMENTE_PRODUCAO");
+  expect(r.consolidado.producao).toMatchObject({ litros: 1000, completa: true });
+  expect(r.animais[0].producao.litros).toBe(600);
+  expect(r.coberturaPeriodo.completa).toBe(true);
+  expect(carregarFontesCustoTx).not.toHaveBeenCalled();
+  expect(linhasProducaoGeralTx).toHaveBeenLastCalledWith(prisma, expect.anything(), true);
+});
+
+it("preserva os motivos e os totais da produção geral no resumo, inclusive dias ausentes", async () => {
+  const intervalo = { ...periodo, fim: "2026-10-02" };
+  prepararTanque(undefined, undefined, intervalo.fim);
+  const completo = await consultarCustosLeiteTx(prisma, 3, intervalo, true);
+  prepararTanque(undefined, undefined, intervalo.fim);
+  const resumo = await consultarCustosLeiteTx(prisma, 3, { ...intervalo, formato: "resumo" }, true);
+  expect(resumo.consolidado.motivos).toContain("DIAS_SEM_FOLHA");
+  expect(resumo.consolidado.motivos).toEqual(completo.consolidado.motivos);
+  expect(resumo.consolidado.custos.totalConhecido).toEqual(completo.consolidado.custos.totalConhecido);
+  expect(resumo.consolidado.custoPorLitro).toBeNull();
+  expect(carregarFontesCustoTx).toHaveBeenLastCalledWith(prisma, 3, expect.objectContaining({ omitirVinculosProtocolo: true }));
+});
+
+it("conserva os dias sem animais e com finalidade pendente mesmo ao filtrar a natureza", async () => {
+  vi.mocked(prisma.diaProducaoLeite.findMany).mockResolvedValue([]);
+  vi.mocked(consultarPopulacaoPeriodoLeiteTx).mockResolvedValueOnce([
+    { data: periodo.inicio, estado: "SEM_ANIMAIS_ELEGIVEIS", elegiveis: [], pendentes: [], potenciais: [] },
+    { data: "2026-10-02", estado: "FINALIDADE_PENDENTE", elegiveis: [], pendentes: [animalId], potenciais: [] },
+  ]);
+  const r = await consultarCustosLeiteTx(prisma, 3, { ...periodo, fim: "2026-10-02", natureza: "COLOSTRO" }, true);
+  expect(r.ritmo.map(d => d.estado)).toEqual(["SEM_ANIMAIS_ELEGIVEIS", "FINALIDADE_PENDENTE"]);
+  expect(r.consolidado.custoPorLitro).toBeNull();
+});

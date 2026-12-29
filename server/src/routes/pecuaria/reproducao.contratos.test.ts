@@ -128,6 +128,24 @@ describe("V4: autorização e exposição de custos", () => {
     expect((await app().request(`/visitas/${uid(5)}/atividades/${uid(6)}/confirmacao`, { method: "POST", headers: json, body: JSON.stringify({ propriedadeId: 2, chave: uid(8), itens: [item] }) })).status).toBe(403);
     expect(mocks.tentativa).not.toHaveBeenCalled(); expect(mocks.confirmar).not.toHaveBeenCalled();
   });
+  it.each([
+    ["filas-manejo", "as filas de manejo"],
+    ["partos-previstos", "os partos previstos"],
+    ["regras-sanitarias", "as regras sanitárias"],
+  ])("orienta a seleção do sítio para o recorte %s", async (recorte, consulta) => {
+    mocks.leitura.mockResolvedValue(null);
+    const resposta = await app().request("/reproducao?recorte=" + recorte);
+    expect(resposta.status).toBe(422);
+    expect(await resposta.json()).toMatchObject({
+      code: "VALIDACAO", campo: "propriedadeId", error: `Selecione um sítio para consultar ${consulta}.`,
+    });
+    expect(mocks.painel).not.toHaveBeenCalled();
+  });
+  it("mantém a leitura consolidada do painel reprodutivo", async () => {
+    mocks.leitura.mockResolvedValue(null);
+    expect((await app().request("/reproducao")).status).toBe(200);
+    expect(mocks.painel).toHaveBeenCalledWith(null, undefined);
+  });
   it("transmite escopo resolvido e autoria ao serviço", async () => {
     await app().request("/reproducao/tentativas", { method: "POST", headers: json, body: JSON.stringify(payloadTentativa) });
     expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 2);

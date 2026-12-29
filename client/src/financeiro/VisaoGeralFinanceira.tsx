@@ -8,7 +8,7 @@ import "./dashboard-grid.css";
 import { useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, ArrowUpDown, CalendarDays, Plus, ClipboardCheck } from "lucide-react";
 import type { Tab } from "../components/Shell";
-import { AnaliseCategorias } from "./AnaliseCategorias";
+import { RankingCategorias } from "./RankingCategorias";
 import { descartarRascunhoOperacao, obterConfiguracoesFinanceiras, obterDashboardFinanceiro, obterRascunhoOperacao, type CoberturaModosFinanceiros, type Compromisso, type ConfiguracoesFinanceiras, type ResumoDashboardFinanceiro } from "./novo-api";
 import { brl, Empty, ErrorBox, mesAtual, PageHeader, PaginaCarregando, PaginaFinanceira } from "./financeiro-ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -20,7 +20,7 @@ import { DashboardCompromissos } from "./DashboardCompromissos";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
-import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
+import { ChartTypeControl, GraficoFluxo, type ChartType } from "../components/GraficoFluxo";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoDoAnoAtual, periodoInicial } from "./lib/periodo";
 
@@ -114,10 +114,10 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
           <div className="fin-cabecalho flex flex-wrap items-center justify-between gap-2 p-4 pb-2"><div className="flex items-center gap-3"><span className="fin-section-icon"><ArrowUpDown aria-hidden="true" /></span><div><h2 className="font-sans text-xl">Recebimentos e pagamentos</h2></div></div><div className="fin-tipo-grafico flex flex-wrap items-center gap-3" data-sem-grafico={!mostraGrafico || undefined}><ChartTypeControl value={tipoGraficoFluxo} onChange={setTipoGraficoFluxo} label="Tipo do gráfico de receitas e despesas" />          <div className="dashboard-resultado flex flex-col items-end gap-0 border-l border-border pl-3"><span className="text-xs text-muted-foreground">{incluiGastos ? "Resultado dos pagamentos e recebimentos" : "Resultado de caixa"}</span><strong className={`font-sans text-2xl tabular-nums ${Number(dadosAtuais.realizado.resultado) < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{Number(dadosAtuais.realizado.resultado) > 0 ? "+" : ""}{brl(dadosAtuais.realizado.resultado)}</strong><p className="sr-only">{incluiGastos ? "Recebimentos menos pagamentos" : "Recebimentos menos pagamentos"}</p></div></div></div>
 
           {mostraGrafico
-            ? <div className="p-3"><EntradaSaidaChart compacto tipo={tipoGraficoFluxo} data={dadosAtuais.fluxo.map(ponto => ({ data: ponto.data, entradas: Number(ponto.entradas), saidas: Number(ponto.saidas) }))} /></div>
+            ? <div className="p-3"><GraficoFluxo compacto tipo={tipoGraficoFluxo} data={dadosAtuais.fluxo.map(ponto => ({ data: ponto.data, entradas: Number(ponto.entradas), saidas: Number(ponto.saidas) }))} /></div>
             : <Empty>Nenhum recebimento ou pagamento realizado no período.</Empty>}
         </Card>);
-  const painelCategorias = dadosAtuais && (<AnaliseCategorias compacto inicio={inicioPeriodo} fim={fimPeriodo} despesas={dadosAtuais.despesasPorCategoria} categorias={config?.categorias ?? []} />);
+  const painelCategorias = dadosAtuais && (<RankingCategorias inicio={inicioPeriodo} fim={fimPeriodo} despesas={dadosAtuais.despesasPorCategoria} categorias={config?.categorias ?? []} />);
 
   return <PaginaFinanceira colorida><div className="dashboard-financeiro">
     <PageHeader titulo="Visão geral financeira" extra={<PeriodoFinanceiroControl inicio={inicioPeriodo} fim={fimPeriodo} onChange={periodo => { setInicioPeriodo(periodo.inicio); setFimPeriodo(periodo.fim); setMesCalendario(periodo.inicio.slice(0, 7)); }} />} acao={podeLancar && <Button disabled={preparando} onClick={() => { void iniciarNovaOperacao(); }}><Plus />Nova operação</Button>} />

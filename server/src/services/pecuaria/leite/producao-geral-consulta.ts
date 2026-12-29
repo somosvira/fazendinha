@@ -9,15 +9,23 @@ export async function linhasProducaoGeralTx(
     configuracao: { fonteProducao?: string };
     sessoes: { id: string; posicaoId: string; nome: string }[];
   }[],
+  apenasVolumes = false,
 ) {
   const gerais = dias.filter(d => d.configuracao?.fonteProducao === "GERAL");
   if (!gerais.length) return [];
-  const tanques = await tx.tanqueLeite.findMany({
+  const tanques = apenasVolumes ? [] : await tx.tanqueLeite.findMany({
+    select: { id: true, nome: true },
     where: { medicoes: { some: { sessao: { diaId: { in: gerais.map(d => d.id) } } } } },
   });
-  const medicoes = await tx.medicaoGeralLeite.findMany({
+  const consulta = {
     where: { sessao: { diaId: { in: gerais.map(d => d.id) } } },
-    include: {
+    select: { id: true, sessaoId: true, tanqueId: true, recipiente: true, animaisOrigem: true, litros: true, natureza: true },
+    take: 50001,
+  } satisfies Prisma.MedicaoGeralLeiteFindManyArgs;
+  const medicoes = apenasVolumes
+    ? (await tx.medicaoGeralLeite.findMany(consulta)).map(m => ({ ...m, entradasEstoque: [] }))
+    : await tx.medicaoGeralLeite.findMany({ ...consulta, select: {
+      ...consulta.select,
       entradasEstoque: {
         where: { status: "CONFIRMADA" },
         select: {
@@ -25,12 +33,10 @@ export async function linhasProducaoGeralTx(
           classificacoes: { orderBy: { versao: "desc" }, take: 1, select: { natureza: true } },
         },
       },
-    },
-    take: 50001,
-  });
+    } });
   if (medicoes.length > 50000)
     throw new RebanhoError("VALIDACAO", "Reduza o período: limite de 50 mil aferições");
-  const porSessao = new Map<string, typeof medicoes>();
+  const porSessao = new Map<string, (typeof medicoes)[number][]>();
   for (const medicao of medicoes) {
     const linhas = porSessao.get(medicao.sessaoId) ?? [];
     linhas.push(medicao);

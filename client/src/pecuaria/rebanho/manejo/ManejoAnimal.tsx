@@ -18,13 +18,14 @@ export async function reqManejo<T>(path: string, body?: object): Promise<T> {
   const d = await r.json(); if (!r.ok) throw new Error(d.error ?? "Não foi possível processar o manejo"); return d as T;
 }
 type Manejo = { id: string; propriedadeId: number | null; data: string; tipo: "DESMAMA" | "CASTRACAO"; status: "VALIDO" | "ANULADO"; pesagem: { pesoKg: string } | null };
-export function ManejoAnimal({ animalId, propriedadeId, localizacoes, baixaData, podeLancar, onSalvo, identificacaoAnimal, portalAcao, emConsulta }: { emConsulta?: boolean; portalAcao?: HTMLElement | null; identificacaoAnimal?: string; animalId: string; propriedadeId: number | null; localizacoes?: HistoricoLocalizacao[]; baixaData?: string | null; podeLancar: boolean; onSalvo: () => void }) {
+export function ManejoAnimal({ animalId, sexo, propriedadeId, localizacoes, baixaData, podeLancar, onSalvo, identificacaoAnimal, portalAcao, emConsulta }: { emConsulta?: boolean; portalAcao?: HTMLElement | null; identificacaoAnimal?: string; animalId: string; sexo: AnimalResumo["sexo"]; propriedadeId: number | null; localizacoes?: HistoricoLocalizacao[]; baixaData?: string | null; podeLancar: boolean; onSalvo: () => void }) {
   const formulario = useId();
   const [itens, setItens] = useState<Manejo[]>([]);
   const [revisao, setRevisao] = useState(0);
   const [aberto, setAberto] = useState(false);
   const [anulando, setAnulando] = useState<Manejo | null>(null);
-  const [tipo, setTipo] = useState<Manejo["tipo"]>("DESMAMA");
+  const [tipoSelecionado, setTipo] = useState<Manejo["tipo"]>("DESMAMA");
+  const tipo = sexo === "M" ? tipoSelecionado : "DESMAMA";
   const [data, setData] = useState(hoje());
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const [peso, setPeso] = useState("");
@@ -91,7 +92,8 @@ export function ManejoAnimal({ animalId, propriedadeId, localizacoes, baixaData,
           <div className="grid gap-4 sm:grid-cols-2">
             <CampoFormulario id={formulario + "-tipo"} rotulo="Tipo">{p =>
               <SelectCampo {...p} value={tipo} onValueChange={v => { setTipo(v as typeof tipo); setChave(crypto.randomUUID()); }} className={classeInput}>
-                <option value="DESMAMA">Desmama</option><option value="CASTRACAO">Castração</option>
+                <option value="DESMAMA">Desmama</option>
+                {sexo === "M" && <option value="CASTRACAO">Castração</option>}
               </SelectCampo>}
             </CampoFormulario>
             <CampoFormulario id={formulario + "-data"} rotulo="Data" obrigatorio>{p =>

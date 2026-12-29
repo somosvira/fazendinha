@@ -29,6 +29,13 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
     ? `${pendencias} ${pendencias === 1 ? 'pendência' : 'pendências'}`
     : '';
 
+  function valorAtribuido(custo: string | null, pendencias = 0, temRegistro = true) {
+    if (!oculto && !temRegistro && !pendencias) return 'Sem registro';
+    if (oculto || !pendencias) return valor(custo);
+    return custo == null || Number(custo) === 0 ? 'A apurar' : `${dinheiro(custo)} · parcial`;
+  }
+  const temAlimentacao = dados?.porAnimal.some(a => a.temAlimentacao !== false) ?? false;
+  const temSanidade = dados?.porAnimal.some(a => a.temSanidade !== false) ?? false;
   const totalPendencias = dados ? dados.alimentacao.pendencias + dados.sanidade.pendencias : 0;
   return <div className="bez-painel-operacional">
     <header className="bez-painel-cabecalho">
@@ -44,8 +51,8 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
     <EstadoConsulta {...consulta} carregando={!dados}>
       {dados && <>
         <div className="dashboard-indicadores bez-cards">
-          <IndicadorFinanceiro label="Custo completo" valorFormatado={valor(dados.custoCompleto)} icon={Wallet} tom="saida" />
-          <IndicadorFinanceiro label="Referência comercial do leite" valorFormatado={valor(dados.alimentacao.referenciaR07)} icon={Tag} tom="neutro" />
+          <IndicadorFinanceiro label="Total conhecido" valorFormatado={valorAtribuido(dados.totalConhecido, totalPendencias, temAlimentacao || temSanidade)} icon={Wallet} tom="saida" />
+          <IndicadorFinanceiro label="Referência comercial do leite" valorFormatado={valor(Number(dados.alimentacao.quantidadeLitros) > 0 ? dados.alimentacao.referenciaR07 : null)} icon={Tag} tom="neutro" />
         </div>
         <section>
           <h3>Componentes de custo</h3>
@@ -57,21 +64,21 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
           ]} chaveDe={c => c.id} colunas={[
             { chave: 'componente', titulo: 'Componente', principal: true, celula: c => c.nome },
             { chave: 'base', titulo: 'Base', celula: c => c.base },
-            { chave: 'custo', titulo: 'Custo conhecido', alinhamento: 'direita', celula: c => valor(c.custo) },
+            { chave: 'custo', titulo: 'Custo conhecido', alinhamento: 'direita', celula: c => valorAtribuido(c.custo, c.pendencias, c.id === 'alimentacao' ? temAlimentacao : temSanidade) },
           ]} />
         </section>
         <section className="bez-painel-secao">
           <h3>Alimentação por animal</h3>
           <ListaBezerreiro icone={ICONES_TABELA.animal} rotulo="Custos atribuídos por animal"
-            itens={dados.porAnimal} chaveDe={a => a.animalId} colunas={[
+            itens={dados.porAnimal} chaveDe={a => `${a.propriedadeId ?? sitio}-${a.animalId}`} colunas={[
               { chave: 'animal', titulo: 'Animal', principal: true, celula: a =>
                 <button className="bez-link" onClick={() => abrirBezerro(a.animalId, a.propriedadeId, sitio == null ? aoSelecionarSitio : undefined)}>
                   {`${a.brinco} · ${a.nome ?? 'Sem nome'}`}
                 </button> },
               ...(sitio == null ? [{ chave: 'sitio', titulo: 'Sítio', celula: (a: CustoBezerreiro['porAnimal'][number]) => a.sitio ?? '—' }] : []),
               { chave: 'volume', titulo: 'Volume atribuído', celula: a => litros(a.litrosAtribuidos) },
-              { chave: 'custo', titulo: 'Custo alimentar atribuído', alinhamento: 'direita', celula: a => valor(a.custoAlimentarAtribuido) },
-              { chave: 'sanidade', titulo: 'Sanidade', alinhamento: 'direita', celula: a => valor(a.custoSanitario) },
+              { chave: 'custo', titulo: 'Custo alimentar atribuído', alinhamento: 'direita', celula: a => valorAtribuido(a.custoAlimentarAtribuido, a.pendenciasAlimentacao, a.temAlimentacao) },
+              { chave: 'sanidade', titulo: 'Sanidade', alinhamento: 'direita', celula: a => valorAtribuido(a.custoSanitario, a.pendenciasSanidade, a.temSanidade) },
             ]} />
           {dados.porAnimal.length === 0 && <Empty icone={Wallet}>Nenhum custo atribuído por animal neste período.</Empty>}
         </section>
