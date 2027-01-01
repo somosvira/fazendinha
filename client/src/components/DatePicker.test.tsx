@@ -121,6 +121,88 @@ describe("DatePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith("2025-05-16");
   });
 
+  it.each([
+    ["Fim", "Início", "31/12/2026", "2026-12-31"],
+    ["Início", "Fim", "02/01/2027", "2027-01-02"],
+  ])("envia o dia digitado em %s quando a correção de %s passa a permiti-lo", (primeiro, segundo, texto, iso) => {
+    const enviar = vi.fn();
+    function Periodo() {
+      const [inicio, setInicio] = useState("2027-01-01");
+      const [fim, setFim] = useState("2027-01-01");
+      return <form onSubmit={e => { e.preventDefault(); enviar({ inicio, fim }); }}>
+        <DatePicker aria-label="Início" value={inicio} max={fim} onChange={setInicio} />
+        <DatePicker aria-label="Fim" value={fim} min={inicio} onChange={setFim} />
+        <button type="submit">Aplicar</button>
+      </form>;
+    }
+    render(<Periodo />);
+    const campo = screen.getByLabelText(primeiro) as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: texto } });
+    expect(campo.checkValidity()).toBe(false);
+    fireEvent.change(screen.getByLabelText(segundo), { target: { value: texto } });
+    expect(campo.checkValidity()).toBe(true);
+    fireEvent.click(screen.getByText("Aplicar"));
+    expect(enviar).toHaveBeenCalledWith({ inicio: iso, fim: iso });
+  });
+
+  it("descarta a data pendente se o valor externo mudar junto com o limite, inclusive ao voltar ao inicial", () => {
+    const onChange = vi.fn();
+    const seletor = (value: string, min?: string) => <DatePicker aria-label="Fim" value={value} min={min} onChange={onChange} />;
+    const { rerender } = render(seletor("2027-01-01", "2027-01-01"));
+    const campo = screen.getByLabelText("Fim") as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: "31/12/2026" } });
+    rerender(seletor("2027-01-02"));
+    expect(campo.value).toBe("02/01/2027");
+    rerender(seletor("2027-01-01"));
+    expect(campo.value).toBe("01/01/2027");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("não reaplica a data fora do limite após o usuário redigitar o valor inicial", () => {
+    const onChange = vi.fn();
+    const props = { value: "2027-01-01", onChange, "aria-label": "Fim" };
+    const { rerender } = render(<DatePicker {...props} min="2027-01-01" />);
+    const campo = screen.getByLabelText("Fim") as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: "31/12/2026" } });
+    fireEvent.change(campo, { target: { value: "01/01/2027" } });
+    rerender(<DatePicker {...props} />);
+    expect(campo.value).toBe("01/01/2027");
+    expect(onChange.mock.calls).toEqual([["2027-01-01"]]);
+  });
+
+  it.each(["31/02/2026", "31/12/20"])("não emite %s nem recupera uma data pendente após limpar por fora", texto => {
+    const onChange = vi.fn();
+    const seletor = (value: string, min?: string) => <DatePicker aria-label="Fim" value={value} min={min} onChange={onChange} />;
+    const { rerender } = render(seletor("2027-01-01", "2027-01-01"));
+    const campo = screen.getByLabelText("Fim") as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: "31/12/2026" } });
+    fireEvent.change(campo, { target: { value: texto } });
+    rerender(seletor("2027-01-01"));
+    expect(campo.checkValidity()).toBe(false);
+    expect(campo.value).toBe(texto);
+    rerender(seletor(""));
+    expect(campo.value).toBe("");
+    expect(campo.checkValidity()).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("na grade preserva o rascunho ao limpar o valor controlado e emite a correção uma só vez", () => {
+    const onChange = vi.fn();
+    function Grade({ min }: { min?: string }) {
+      const [data, setData] = useState("2027-01-01");
+      return <DatePicker abrirNoCampo aria-label="Fim" value={data} min={min} onChange={iso => { setData(iso); onChange(iso); }} />;
+    }
+    const { rerender } = render(<Grade min="2027-01-01" />);
+    const campo = screen.getByLabelText("Fim") as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: "31/12/2026" } });
+    expect(campo.value).toBe("31/12/2026");
+    expect(onChange.mock.calls).toEqual([[""]]);
+    rerender(<Grade min="2026-12-31" />);
+    rerender(<Grade />);
+    expect(onChange.mock.calls).toEqual([[""], ["2026-12-31"]]);
+    expect(campo.checkValidity()).toBe(true);
+  });
+
   it("escolher um dia no calendário preenche o campo", async () => {
     const onChange = vi.fn();
     render(<Controlado inicial="2025-05-01" onChange={onChange} />);

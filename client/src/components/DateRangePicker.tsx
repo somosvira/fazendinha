@@ -217,6 +217,7 @@ export function DateRangePicker({ value, onChange, somenteMes = false, anchor = 
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const painelRef = useRef<HTMLDivElement>(null);
   const [custom, setCustom] = useState(!showPresets);
   const [draft, setDraft] = useState<DateRange>(value);
   const [step, setStep] = useState<"start" | "end">("start");
@@ -280,7 +281,9 @@ export function DateRangePicker({ value, onChange, somenteMes = false, anchor = 
     <PopoverTrigger asChild><button ref={triggerRef} data-slot="date-range-trigger" type="button" aria-label={nomeAcessivel} title={iconOnly ? nomeAcessivel : undefined} className={cn("inline-flex min-h-10 max-w-full items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-mast", iconOnly && "size-10 min-w-10 shrink-0 justify-center p-0 max-[900px]:size-11 max-[900px]:min-w-11", triggerClassName)}>
       {iconOnly ? <CalendarDays size={18} strokeWidth={1.8} aria-hidden="true" /> : <>{showIcon && <CalendarDays size={18} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />}<span className="truncate">{rotulo}</span><span aria-hidden="true">▾</span></>}
     </button></PopoverTrigger>
-    <PopoverContent onCloseAutoFocus={event => { event.preventDefault(); triggerRef.current?.focus(); }} align={anchor === "right" ? "end" : "start"} className={cn("max-h-[min(680px,85vh)] overflow-y-auto bg-popover p-4", custom ? "w-[min(540px,calc(100vw-24px))]" : "w-[min(280px,calc(100vw-24px))]")}>
+    <PopoverContent ref={painelRef} collisionPadding={12} align={anchor === "right" ? "end" : "start"}
+      onCloseAutoFocus={event => { event.preventDefault(); triggerRef.current?.focus(); }}
+      className={cn("max-h-[min(680px,85vh,var(--radix-popover-content-available-height))] overflow-y-auto overscroll-contain bg-popover p-4", custom ? "w-[min(540px,calc(100vw-24px))]" : "w-[min(280px,calc(100vw-24px))]")}>
       {somenteMes ? <>
         <div className="mb-2 flex items-center justify-between">
           <Button type="button" variant="ghost" size="icon" aria-label="Ano anterior" disabled={leftView.getFullYear() <= 1900} onClick={() => setLeftView(addMonths(leftView, -12))}><ChevronLeft size={16} /></Button>
@@ -301,7 +304,11 @@ export function DateRangePicker({ value, onChange, somenteMes = false, anchor = 
       </> : !custom ? <div className="flex flex-col gap-1" role="group" aria-label="Períodos predefinidos">
         {allowAll && <Button type="button" variant="ghost" aria-pressed={todoPeriodo} className={classePeriodo} onClick={() => { onChange({ start: null, end: null }); setOpen(false); }}>Todo o período{todoPeriodo && <Check size={16} aria-hidden="true" />}</Button>}
         {presets.map(p => <Button type="button" variant="ghost" key={p.id} aria-pressed={matched?.id === p.id} className={classePeriodo} onClick={() => { onChange(p.range); setOpen(false); }}>{p.label}{matched?.id === p.id && <Check size={16} aria-hidden="true" />}</Button>)}
-        <Button type="button" variant="outline" aria-pressed={personalizadoSelecionado} className={classePeriodo} onClick={() => { setCustom(true); setDraft(value); setStep("start"); }}>Período personalizado{personalizadoSelecionado && <Check size={16} aria-hidden="true" />}</Button>
+        <Button type="button" variant="outline" aria-pressed={personalizadoSelecionado} className={classePeriodo} onClick={() => {
+          // A última opção pode exigir rolagem. O calendário começa pelos campos de data.
+          if (painelRef.current) painelRef.current.scrollTop = 0;
+          setCustom(true); setDraft(value); setStep("start");
+        }}>Período personalizado{personalizadoSelecionado && <Check size={16} aria-hidden="true" />}</Button>
       </div> : <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-sans text-xl">Período personalizado</h3>

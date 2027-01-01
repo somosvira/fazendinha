@@ -63,6 +63,7 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
 }) {
   const ficha = useContext(ContextoModaisFicha);
   const [texto, setTexto] = useState(() => formatarDataDigitada(value));
+  const rascunho = useRef<{ iso: string | null; limpouNaGrade: boolean } | null>(null);
   const [aberto, setAberto] = useState<false | "icone" | "campo" | "teclado">(false);
   const diasRef = useRef<HTMLDivElement>(null);
   const selecionada = dateFromIso(value);
@@ -97,20 +98,34 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
   const minDate = min ? dateFromIso(min) ?? undefined : undefined;
   const maxDate = max ? dateFromIso(max) ?? undefined : undefined;
 
-  // valor mudou por fora (ex.: entrada = nascimento): reflete no campo, sem atropelar o que
-  // está sendo digitado e já corresponde ao mesmo valor
+  // Uma alteração externa substitui a edição. Só a limpeza emitida pela própria
+  // grade mantém o texto incompleto ou fora dos limites para o usuário corrigir.
   useEffect(() => {
-    if (abrirNoCampo && !value && erro) return;
-    if (interpretarDataDigitada(texto) !== (value || null)) setTexto(formatarDataDigitada(value));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!value && rascunho.current?.limpouNaGrade) {
+      rascunho.current.limpouNaGrade = false;
+      return;
+    }
+    rascunho.current = null;
+    setTexto(formatarDataDigitada(value));
   }, [value]);
+
+  // Corrigir a outra ponta do período pode liberar a data digitada antes.
+  // O formulário precisa receber o mesmo dia que passou a exibir como válido.
+  useEffect(() => {
+    const iso = rascunho.current?.iso;
+    if (!iso || erro || disabled || somenteIcone) return;
+    rascunho.current = null;
+    if (iso !== value) onChange(iso);
+  }, [erro, disabled, somenteIcone, value, onChange]);
 
   const digitar = (bruto: string) => {
     if (abrirNoCampo) setAberto(false);
     const mascarado = mascarar(bruto);
     const iso = interpretarDataDigitada(mascarado);
+    const invalido = !!validar(mascarado);
+    rascunho.current = invalido ? { iso, limpouNaGrade: abrirNoCampo && !!value } : null;
     setTexto(iso && /^\d{4}-/.test(mascarado) ? formatarDataDigitada(iso) : mascarado);
-    if (iso && !validar(mascarado)) onChange(iso);
+    if (iso && !invalido) onChange(iso);
     // Na grade a linha precisa perder o estado de pronta já na primeira
     // alteração incompleta, mesmo ao sobrescrever a data sem apagá-la antes.
     else if (!mascarado || (abrirNoCampo && value)) onChange("");
@@ -118,6 +133,7 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
 
   const escolher = (dia: Date) => {
     const iso = isoDate(dia);
+    rascunho.current = null;
     setTexto(formatarDataDigitada(iso));
     onChange(iso);
     setAberto(false);
@@ -188,7 +204,7 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
           />
         </div>
         <div className="mt-3 flex justify-between gap-2 border-t border-border pt-3">
-          <Button type="button" variant="ghost" disabled={!value || required} onClick={() => { setTexto(""); onChange(""); setAberto(false); if (abrirNoCampo) inputRef.current?.focus(); }}>Limpar</Button>
+          <Button type="button" variant="ghost" disabled={!value || required} onClick={() => { digitar(""); setAberto(false); if (abrirNoCampo) inputRef.current?.focus(); }}>Limpar</Button>
           <Button type="button" variant="outline" disabled={!hojePermitido} onClick={() => escolher(hoje)}>Hoje</Button>
         </div>
       </PopoverContent>;

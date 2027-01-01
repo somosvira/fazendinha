@@ -19,6 +19,15 @@ describe("DateRangePicker", () => {
     const expectedYear = new Date().getFullYear() - 1;
     expect(change.mock.calls[0][0].start.getFullYear()).toBe(expectedYear);
   });
+  it("mostra o início do calendário depois de rolar até o último atalho", () => {
+    render(<DateRangePicker value={range} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Período:/ }));
+    const painel = screen.getByRole("dialog");
+    painel.scrollTop = 160;
+    fireEvent.click(screen.getByRole("button", { name: "Período personalizado" }));
+    expect(painel.scrollTop).toBe(0);
+    expect(screen.getByLabelText("Data inicial")).toBeTruthy();
+  });
   it.each([2027, 2028])("presets acompanham o ano %s, sem atalhos históricos fixos", year => {
     const presets = buildPresets(new Date(year, 0, 2));
     for (const preset of presets) expect(preset.range.start.getTime()).toBeLessThanOrEqual(preset.range.end.getTime());

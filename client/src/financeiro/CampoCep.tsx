@@ -47,7 +47,7 @@ export function CampoCep({ valor, onChange, onEscolher, ...props }: {
         onChange(e.target.value);
         setAberto(true);
       }} onKeyDown={teclado} /></PopoverAnchor>
-    <PopoverContent align="start" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => { if (e.target === campo.current) e.preventDefault(); }} className="z-[1300] max-h-64 w-[var(--radix-popover-trigger-width)] overflow-auto rounded-lg p-0 text-sm font-normal">
+    <PopoverContent align="start" collisionPadding={12} onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => { if (e.target === campo.current) e.preventDefault(); }} className="z-[1300] max-h-[min(16rem,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] overflow-auto rounded-lg p-0 text-sm font-normal">
       {digitos.length < 5 && <p className="px-3 py-2 text-ink-3">Digite ao menos 5 números para buscar nos parceiros cadastrados.</p>}
       {digitos.length >= 5 && digitos.length < 8 && <p className="px-3 py-2 text-xs text-ink-3">Endereços de parceiros cadastrados. Complete o CEP para consultar no ViaCEP.</p>}
       {estado.fase === "carregando" && <p role="status" className="px-3 py-2 text-ink-3">Buscando CEP…</p>}
