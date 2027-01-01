@@ -117,6 +117,15 @@ async function abrir(page, base, rota, amostras) {
       assert.ok(await nome.evaluate(el => el.clientWidth >= 120), "Nome do ingrediente espremido pelo cartão");
     }
   }
+  // O shell recorta o excesso horizontal. A largura do documento sozinha
+  // não detecta a seta de próxima página ou o segundo valor fora do cartão.
+  const cortes = await main.locator(".repro-vg-rodape nav, .ger-indicador dd, .ger-valor, .ger-barras-diretas").evaluateAll(elementos =>
+    elementos.filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName));
+  assert.deepEqual(cortes, [], "Controle ou indicador cortado em " + rota);
+  if (esperado.pathname === "/estoque" && esperado.searchParams.has("conferir")) {
+    const campos = main.locator(".conferencia-estoque :is(.conferencia-tabela, .conferencia-cartoes) input[inputmode]");
+    assert.ok(await campos.count() <= 15, "A conferência deve renderizar somente a página atual");
+  }
   const medidas = await page.evaluate(() => {
     const busca = document.querySelector(".app-header-busca span");
     return {
