@@ -95,16 +95,56 @@ async function abrir(page, base, rota, amostras) {
     assert.equal(destino.searchParams.get("aba"), esperado.searchParams.get("aba"));
   }
   if (esperado.searchParams.get("leiteSecao") === "producao") {
-    // Os rótulos podem ser desenhados em outra camada SVG pelo Recharts.
-    const eixo = page.locator(".leite-grafico-area svg text").filter({ hasText: /^\d{2}\/\d{2}(?:\/\d{2})?$/ });
-    await eixo.first().waitFor();
-    assert.ok(await eixo.count() >= 2, "O gráfico deve indicar o início e o fim do período");
-    const cortes = await eixo.evaluateAll(datas => datas.filter(data => {
-      const limite = data.closest("svg").getBoundingClientRect();
-      const caixa = data.getBoundingClientRect();
-      return caixa.left < limite.left - 1 || caixa.right > limite.right + 1;
-    }).length);
-    assert.equal(cortes, 0, "Data cortada no eixo de produção do leite");
+    async function conferirDatas(inicio, fim) {
+      // Os rótulos podem ser desenhados em outra camada SVG pelo Recharts.
+      const eixo = main.locator(".leite-grafico-area svg text").filter({ hasText: /^\d{2}\/\d{2}(?:\/\d{2})?$/ });
+      await eixo.first().waitFor();
+      const rotulos = await eixo.allTextContents();
+      const mesmoAno = inicio.slice(0, 4) === fim.slice(0, 4);
+      const rotulo = dia => dia.slice(8) + "/" + dia.slice(5, 7) + (mesmoAno ? "" : "/" + dia.slice(2, 4));
+      assert.equal(rotulos[0], rotulo(inicio), "Início do período no eixo de produção");
+      assert.equal(rotulos.at(-1), rotulo(fim), "Fim do período no eixo de produção");
+      if (inicio === fim) assert.equal(rotulos.length, 1, "Um dia deve ter um único rótulo");
+      const cortes = await eixo.evaluateAll(datas => datas.filter(data => {
+        const limite = data.closest("svg").getBoundingClientRect();
+        const caixa = data.getBoundingClientRect();
+        return caixa.left < limite.left - 1 || caixa.right > limite.right + 1;
+      }).length);
+      assert.equal(cortes, 0, "Data cortada no eixo de produção do leite");
+    }
+    await page.waitForURL(url => url.searchParams.has("inicio") && url.searchParams.has("fim"));
+    const periodo = new URL(page.url()).searchParams;
+    const inicio = periodo.get("inicio");
+    const fim = periodo.get("fim");
+    assert.ok(inicio && fim && inicio <= fim, "Período da produção ausente ou inválido");
+    await conferirDatas(inicio, fim);
+    // No dia 1 o link da busca cobre apenas hoje. Conferir também uma semana
+    // com as duas extremidades, inclusive na virada do mês e do ano.
+    if (inicio === fim) {
+      const desde = new Date(Date.parse(fim) - 6 * 86_400_000).toISOString().slice(0, 10);
+      const semana = new URL(esperado);
+      semana.searchParams.set("inicio", desde);
+      semana.searchParams.set("fim", fim);
+      await page.goto(semana.href, { waitUntil: "networkidle" });
+      await conferirDatas(desde, fim);
+    }
+    if (page.viewportSize().width < 600) {
+      await main.getByRole("button", { name: "Filtros", exact: true }).click();
+      const filtros = page.getByRole("dialog", { name: "Filtros", exact: true });
+      await filtros.getByRole("button", { name: /^Período da produção:/ }).click();
+      const opcoes = page.getByRole("group", { name: "Períodos predefinidos" });
+      await opcoes.getByRole("button", { name: "Período personalizado" }).click();
+      const calendario = page.getByRole("button", { name: "Aplicar período", exact: true });
+      await calendario.waitFor();
+      const cabe = await calendario.evaluate(botao => {
+        const painel = botao.closest('[data-slot="popover-content"]');
+        const caixa = painel.getBoundingClientRect();
+        return caixa.top >= -1 && caixa.bottom <= window.innerHeight + 1;
+      });
+      assert.ok(cabe, "Calendário fora da área visível no filtro de produção");
+      await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await filtros.getByRole("button", { name: "Fechar", exact: true }).click();
+    }
   }
   if (page.viewportSize().width === 390) {
     if (esperado.searchParams.get("leiteSecao") === "coletas") {
