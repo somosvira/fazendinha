@@ -52,3 +52,37 @@ describe("Worker fetch e scheduled",()=>{
    expect(folha.mock.calls.map(c=>c[0])).toEqual(manha);expect(mock.radar.mock.calls.map(c=>c[0])).toEqual(manha);
  });
 });
+
+describe("Carga do compilador do Prisma no Worker", () => {
+  async function carregarWorker(conectar: () => Promise<void>) {
+    vi.resetModules();
+    vi.doMock("./lib/runtime.js", () => ({ isCloudflareWorkers: () => true }));
+    mock.criar.mockReturnValue({ $connect: conectar, $disconnect: mock.disconnect });
+    try {
+      return await import("./worker.js");
+    } finally {
+      vi.doUnmock("./lib/runtime.js");
+    }
+  }
+
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it("carrega uma vez antes do primeiro fetch e libera o cliente de inicialização", async () => {
+    const conectar = vi.fn().mockResolvedValue(undefined);
+    const { default: modulo } = await carregarWorker(conectar);
+    expect(conectar).toHaveBeenCalledOnce();
+    expect(mock.disconnect).toHaveBeenCalledOnce();
+    expect(mock.fetch).not.toHaveBeenCalled();
+
+    await Promise.all([1, 2].map(() => modulo.fetch(new Request("https://teste.invalid/api/health"))));
+    expect(mock.criar).toHaveBeenCalledOnce();
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("não aceita tráfego com compilador inutilizável e ainda libera o cliente", async () => {
+    await expect(carregarWorker(async () => { throw new Error("compilador indisponível"); }))
+      .rejects.toThrow("compilador indisponível");
+    expect(mock.disconnect).toHaveBeenCalledOnce();
+    expect(mock.fetch).not.toHaveBeenCalled();
+  });
+});

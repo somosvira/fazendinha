@@ -5,6 +5,7 @@ import { app } from "./app.js";
 import { criarPrismaClient, comPrismaPorRequisicao } from "./db.js";
 import { processarNotificacoes } from "./services/notificacoes/vigia.js";
 import { env } from "./env.js";
+import { isCloudflareWorkers } from "./lib/runtime.js";
 import { avaliarAlertasTemporais } from "./services/pecuaria/sanidade/alertas/avaliador.js";
 import { processarPendentes } from "./services/pecuaria/nutricao/mensal.js";
 import { processarRecorrenciaFolha } from "./services/financeiro/folha-recorrencia.js";
@@ -17,6 +18,20 @@ import { sincronizarPrograma } from "./services/pecuaria/leiloes/sincronizacao.j
 
 import { sincronizarAmostraErural } from "./services/pecuaria/leiloes/erural.js";
 
+
+// O Prisma guarda a promessa de carga do compilador WASM por isolate. Se a
+// primeira requisição for cancelada durante o import, as próximas podem
+// herdar a rejeição antes mesmo de ler a sessão. Inicialize fora de fetch.
+// No adapter Neon, $connect monta o pool local sem realizar consulta nem I/O.
+// Apenas o compilador é reutilizado. Cada requisição continua com seu cliente.
+if (isCloudflareWorkers()) {
+  const inicial = criarPrismaClient();
+  try {
+    await inicial.$connect();
+  } finally {
+    await inicial.$disconnect();
+  }
+}
 
 export default {
   fetch: app.fetch.bind(app),
