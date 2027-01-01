@@ -759,6 +759,162 @@ it.each(['financeiro', 'pecuaria'])('usuário de %s com lancar recebe cadastro d
   expect(screen.getByRole('button', { name: 'Cadastrar produto' })).toBeTruthy();
 });
 
+describe("EstoqueContent — falhas na abertura", () => {
+  function interromper(caminho: string, dados: Dados) {
+    const consulta = mockFetch(dados);
+    let falha = true;
+    const api = vi.fn((url: string, init?: RequestInit) => falha && url === caminho
+      ? Promise.resolve(new Response("Internal Server Error", { status: 500 }))
+      : consulta(url, init));
+    vi.stubGlobal("fetch", api);
+    return () => {
+      falha = false;
+      api.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+      expect(api.mock.calls.map(([url]) => url)).toEqual([caminho]);
+    };
+  }
+
+  it.each([1366, 390])("distingue erro de saldo de estoque zerado e permite recarregar em %i px", async largura => {
+    vi.stubGlobal("innerWidth", largura);
+    const recuperar = interromper("/api/estoque/saldos", { saldos: [] });
+    render(<EstoqueContent />);
+    await screen.findByText(/Não foi possível consultar os saldos/);
+    expect(resumoEstoque().getAllByText("Indisponível")).toHaveLength(3);
+    expect(resumoEstoque().queryByText(/0|Nenhum produto no limite/)).toBeNull();
+    recuperar();
+    await screen.findByText("Nenhum produto cadastrado.");
+    expect(resumoEstoque().queryByText("Indisponível")).toBeNull();
+    expect(resumoEstoque().getByText(/R\$.*0,00/)).toBeTruthy();
+  });
+
+  it("não usa os avisos nem as contagens do último saldo após falha na revalidação", async () => {
+    vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({ nome: "Sal mineral", minimoEstoque: 20, abaixoMinimo: true })] }));
+    const primeira = render(<EstoqueContent />);
+    await screen.findByRole("button", { name: "Ver abaixo do mínimo" });
+    primeira.unmount();
+    const recuperar = interromper("/api/estoque/saldos", { saldos: [saldo({})] });
+    render(<EstoqueContent />);
+    await screen.findByText(/Não foi possível consultar os saldos/);
+    expect(resumoEstoque().queryByText(/Sal mineral/)).toBeNull();
+    expect(resumoEstoque().queryByRole("button")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Produtos" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Catálogo" })).toBeTruthy();
+    recuperar();
+    expect(screen.queryByText(/Sal mineral/)).toBeNull();
+    await screen.findByText("Ração");
+  });
+
+  it.each([
+    ["/api/propriedades?incluirInativos=true", /carregar os sítios/i],
+    ["/api/estoque/configuracao", /modo de estoque/i],
+  ] as const)("explica a falta de transferência e recupera apenas %s", async (caminho, mensagem) => {
+    sessao(["financeiro"], ["lancar"]);
+    const recuperar = interromper(caminho, { saldos: [saldo({})], propriedades: [
+      { id: 1, nome: "Sede", ativo: true }, { id: 2, nome: "Serra", ativo: true },
+    ] });
+    render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    expect((await screen.findByRole("alert")).textContent).toMatch(mensagem);
+    const abrir = () => fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    abrir();
+    await screen.findByRole("menuitem", { name: "Ajustar quantidade" });
+    expect(screen.queryByRole("menuitem", { name: "Transferir estoque" })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    recuperar();
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    abrir();
+    expect(await screen.findByRole("menuitem", { name: "Transferir estoque" })).toBeTruthy();
+  });
+
+  it("espera a confirmação do modo mesmo ao reabrir com a configuração em cache", async () => {
+    sessao(["financeiro"], ["lancar"]);
+    const dados = mockFetch({ saldos: [saldo({})] });
+    vi.stubGlobal("fetch", dados);
+    const abrir = () => fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    const primeira = render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    abrir();
+    expect(await screen.findByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();
+    primeira.unmount();
+
+    let resolver!: (r: Response) => void;
+    const pendente = new Promise<Response>(resolve => { resolver = resolve; });
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url === "/api/estoque/configuracao" ? pendente : dados(url, init)));
+    render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    abrir();
+    await screen.findByRole("menuitem", { name: "Ajustar quantidade" });
+    expect(screen.queryByRole("menuitem", { name: "Registrar perda" })).toBeNull();
+    await act(async () => resolver(Response.json({ modo: "POR_SITIO", versao: "2", impedimentos: [] })));
+    expect(await screen.findByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();
+  });
+
+  it("impede exportar a reposição sem identificar os sítios e recupera a consulta", async () => {
+    window.history.replaceState(null, "", "/estoque?aba=reposicao");
+    const recuperar = interromper("/api/propriedades?incluirInativos=true", {
+      propriedades: [{ id: 1, nome: "Sede", ativo: true }],
+      saldos: [saldo({ minimoEstoque: 20, temMovimentacao: true })],
+    });
+    render(<EstoqueContent />);
+    await screen.findByText(/Não foi possível consultar a reposição/);
+    const pdf = screen.getByRole("button", { name: "Baixar PDF" }) as HTMLButtonElement;
+    expect(pdf.disabled).toBe(true);
+    recuperar();
+    await waitFor(() => expect(pdf.disabled).toBe(false));
+    expect(screen.getByText("Sede")).toBeTruthy();
+  });
+
+  it("mantém a reposição do estoque único mesmo sem a lista auxiliar de sítios", async () => {
+    window.history.replaceState(null, "", "/estoque?aba=reposicao");
+    interromper("/api/propriedades?incluirInativos=true", {
+      modo: "UNICO", saldos: [saldo({ minimoEstoque: 20, temMovimentacao: true })],
+    });
+    render(<EstoqueContent />);
+    await screen.findByText("Estoque único da fazenda");
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Baixar PDF" }).disabled).toBe(false));
+    expect(screen.queryByText(/Não foi possível consultar a reposição/)).toBeNull();
+  });
+
+  it.each(["UNICO", "POR_SITIO"])("não aceita contagem consolidada antes de confirmar o modo %s", async modo => {
+    sessao(["financeiro"], ["lancar"]);
+    const dados = mockFetch({ modo: "UNICO", saldos: [saldo({})] });
+    vi.stubGlobal("fetch", dados);
+    const primeira = render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    primeira.unmount();
+
+    let resolver!: (r: Response) => void;
+    const pendente = new Promise<Response>(resolve => { resolver = resolve; });
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url === "/api/estoque/configuracao" ? pendente : dados(url, init)));
+    window.history.replaceState(null, "", "/estoque?conferir=1");
+    render(<EstoqueContent />);
+    await screen.findByLabelText("Buscar produto");
+    expect(screen.queryByLabelText("Somar ou retirar de Ração")).toBeNull();
+    expect(screen.getByText("Carregando saldos…")).toBeTruthy();
+
+    await act(async () => resolver(Response.json({ modo, versao: "2", impedimentos: [] })));
+    if (modo === "UNICO") {
+      expect(await screen.findByLabelText("Somar ou retirar de Ração")).toBeTruthy();
+    } else {
+      expect(await screen.findByText(/Escolha um sítio no topo/)).toBeTruthy();
+      expect(screen.queryByLabelText("Somar ou retirar de Ração")).toBeNull();
+    }
+  });
+
+  it("na conferência, não confunde a consulta indisponível com estoque vazio", async () => {
+    sessao(["financeiro"], ["lancar"]);
+    setPropriedadeAtiva(1);
+    window.history.replaceState(null, "", "/estoque?conferir=1");
+    const recuperar = interromper("/api/estoque/saldos", { saldos: [saldo({})] });
+    render(<EstoqueContent />);
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Nenhum produto no estoque deste sítio.")).toBeNull();
+    recuperar();
+    expect(await screen.findByRole("table", { name: "Produtos para conferir" })).toBeTruthy();
+  });
+});
+
 describe("transferência entre sítios", () => {
   it.each([false, true])("só abre transferência se há destino ativo e usa os sítios já carregados (destino ativo: %s)", async destinoAtivo => {
     sessao(["financeiro"], ["lancar"]);

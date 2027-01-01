@@ -17,12 +17,12 @@
 .ger-atencao svg { flex-shrink: 0; }
 .painel-gerencial .ger-atencao .ger-link { color: var(--warn); }
 .painel-gerencial .ger-grade { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 16px; grid-template-areas: 'caixa compromissos' 'nutricao custos' 'mensal vencimentos' 'centros clinico' 'estoque estoque'; align-items: start; }
-.painel-gerencial .ger-card { min-width: 0; border: 1px solid var(--ger-borda); border-radius: 12px; background: var(--ger-papel); padding: 20px; }
+.painel-gerencial .ger-card { container: card-gerencial / inline-size; min-width: 0; border: 1px solid var(--ger-borda); border-radius: 12px; background: var(--ger-papel); padding: 20px; }
 .ger-caixa { grid-area: caixa; }.ger-compromissos { grid-area: compromissos; }.ger-mensal { grid-area: mensal; }.ger-vencimentos { grid-area: vencimentos; }.ger-centros { grid-area: centros; }.ger-nutricao { grid-area: nutricao; }.ger-custos { grid-area: custos; }.ger-estoque { grid-area: estoque; }.ger-clinico { grid-area: clinico; }
 .painel-gerencial .ger-caixa-valores { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 20px 0 16px; }
 .painel-gerencial .ger-indicador dt { font-size:14px; color: var(--ger-suave); }
 .painel-gerencial .ger-indicador dd { font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 6px; overflow-wrap: anywhere; }
-.painel-gerencial .ger-valor { font-size: 30px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; margin: 12px 0; }
+.painel-gerencial .ger-valor { font-size: clamp(18px, 10cqi, 30px); overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; margin: 12px 0; }
 .painel-gerencial .ger-muted { font-size:14px; color: var(--ger-suave); line-height: 1.55; }
 .painel-gerencial .ger-indices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 16px 0 12px; }
 .painel-gerencial .ger-indices > div + div { border-left: 1px solid var(--ger-borda); padding-left: 16px; }
@@ -87,3 +87,14 @@
 
 /* Com um mês só, o gráfico mensal não aparece: os centros de custo ocupam o lugar dele. */
 @media(min-width:901px){.painel-gerencial .ger-grade-caixa:not(:has(.ger-mensal)){grid-template-areas:'caixa compromissos' 'centros compromissos';grid-template-rows:auto 1fr}}
+
+
+/* Um painel pode ficar estreito também na grade de duas colunas do desktop. */
+@container card-gerencial (max-width: 410px) {
+  .painel-gerencial .ger-indices { grid-template-columns: minmax(0, 1fr); }
+  .painel-gerencial .ger-indices > div + div { border-left: 0; padding-left: 0; }
+}
+@container card-gerencial (max-width: 305px) {
+  .painel-gerencial .ger-barras-diretas > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .painel-gerencial .ger-barras-diretas strong { width: auto; }
+}

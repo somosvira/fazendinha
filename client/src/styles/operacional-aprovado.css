@@ -56,7 +56,7 @@
 :root:has([data-design-operacional]) [data-slot=dialog-content] table:not(.rg-tabela)>:is(thead,tbody,tfoot)>tr>:is(th,td){border-inline:0;font-size:14px;line-height:1.5;padding:13px 16px}
 }
 :root [data-design-operacional] .painel-gerencial .ger-caixa-valores{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:20px}
-:root [data-design-operacional] .painel-gerencial .ger-indicador dd{overflow-wrap:normal;word-break:normal;white-space:nowrap;font-size:24px}
+:root [data-design-operacional] .painel-gerencial .ger-indicador dd{overflow-wrap:anywhere;word-break:normal;white-space:normal;font-size:24px}
 :root [data-design-operacional] .acessos-status-filtros button{font-size:14px;min-height:42px;padding:8px 13px;border-radius:7px}
 :root [data-design-operacional] .acessos-pessoa-nome{font-size:17px;font-weight:600}
 :root [data-design-operacional] .visitas-lista-painel{background:transparent;border:0;box-shadow:none;margin-top:24px}

@@ -50,6 +50,100 @@ describe("conferência rápida do estoque", () => {
     expect(screen.getByText("1 produto alterado")).toBeTruthy();
   });
 
+  it("preserva a edição, mas não oferece revisar com saldo indisponível", async () => {
+    const tela = (erro?: string) => <ConferenciaEstoque saldos={[saldo({})]} erro={erro} onConfirmado={vi.fn()} autoFoco={false} />;
+    const { rerender } = render(tela());
+    fireEvent.change(screen.getByLabelText("Somar ou retirar de Azium"), { target: { value: "3" } });
+    await aguardarPrevia();
+    fireEvent.click(screen.getByRole("button", { name: "Revisar e confirmar" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    rerender(tela("Consulta interrompida"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/interrompida/);
+    expect(screen.queryByRole("table", { name: "Produtos para conferir" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Revisar e confirmar" })).toBeNull();
+    rerender(tela());
+    expect(screen.getByLabelText<HTMLInputElement>("Somar ou retirar de Azium").value).toBe("3");
+  });
+
+  it("protege o sentido do ajuste e recalcula a prévia ao recuperar o saldo", async () => {
+    const itens = [saldo({ saldo: 10 })];
+    const tela = (saldos: SaldoDTO[], erro?: string, carregando = false) =>
+      <ConferenciaEstoque saldos={saldos} erro={erro} carregando={carregando} onConfirmado={vi.fn()} autoFoco={false} />;
+    const { rerender } = render(tela(itens));
+    const campo = () => screen.getByLabelText<HTMLInputElement>("Somar ou retirar de Azium");
+    const contagem = () => screen.getByLabelText<HTMLButtonElement>("Quantidade contada");
+    const revisar = () => screen.getByLabelText<HTMLButtonElement>("Revisar e confirmar");
+    fireEvent.change(campo(), { target: { value: "3" } });
+    await aguardarPrevia();
+    expect(revisar().disabled).toBe(false);
+    rerender(tela(itens, undefined, true));
+    expect(contagem().disabled).toBe(true);
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(tela([], "Falha ao carregar"));
+    fireEvent.click(contagem());
+    rerender(tela([]));
+    expect(contagem().disabled).toBe(true);
+    rerender(tela(itens));
+    expect(campo().value).toBe("3");
+    expect(revisar().disabled).toBe(true);
+    await aguardarPrevia();
+    expect(previaAjusteEstoque).toHaveBeenCalledTimes(2);
+    expect(previaAjusteEstoque).toHaveBeenLastCalledWith(
+      expect.objectContaining({ saldoEsperado: 10, diferenca: 3 }), expect.any(AbortSignal));
+    expect(revisar().disabled).toBe(false);
+    fireEvent.click(contagem());
+    expect(screen.getByDisplayValue("13")).toBeTruthy();
+  });
+
+  it("espera o último cálculo antes de abrir a revisão com Enter", async () => {
+    render(<ConferenciaEstoque saldos={[saldo({}), saldo({ produtoId: "p2", nome: "Banamine" })]} onConfirmado={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Somar ou retirar de Azium"), { target: { value: "4" } });
+    await aguardarPrevia();
+    const ultimo = screen.getByLabelText("Somar ou retirar de Banamine");
+    fireEvent.change(ultimo, { target: { value: "1" } });
+    fireEvent.keyDown(ultimo, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText<HTMLButtonElement>("Revisar e confirmar").disabled).toBe(true);
+    await aguardarPrevia();
+    fireEvent.keyDown(ultimo, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Revisar 2 ajustes" })).toBeTruthy();
+  });
+
+  it.each([390, 1440])("limita os campos e preserva a conferência entre páginas e buscas em %i px", async largura => {
+    const anterior = window.innerWidth;
+    window.innerWidth = largura;
+    try {
+      const produtos = Array.from({ length: 2853 }, (_, i) => saldo({ produtoId: String(i), nome: "Item " + String(i + 1).padStart(4, "0") }));
+      render(<ConferenciaEstoque saldos={produtos} onConfirmado={vi.fn()} autoFoco={false} />);
+      const campo = (id: string) => screen.getByLabelText("Somar ou retirar de Item " + id) as HTMLInputElement;
+      expect(screen.getAllByLabelText(/^Somar ou retirar de Item/)).toHaveLength(15);
+      expect(screen.getByRole(largura < 768 ? "list" : "table", { name: "Produtos para conferir" })).toBeTruthy();
+      fireEvent.change(campo("0015"), { target: { value: "2" } });
+      fireEvent.keyDown(campo("0015"), { key: "Enter" });
+      expect(document.activeElement).toBe(campo("0016"));
+      fireEvent.change(campo("0016"), { target: { value: "3" } });
+      fireEvent.click(screen.getByLabelText("Anterior"));
+      expect(campo("0015").value).toBe("2");
+      fireEvent.click(screen.getByLabelText("Próxima"));
+      expect(campo("0016").value).toBe("3");
+      const busca = screen.getByLabelText("Buscar produto");
+      fireEvent.change(busca, { target: { value: "2853" } });
+      expect(campo("2853")).toBeTruthy();
+      expect(screen.queryByLabelText("Paginação da conferência")).toBeNull();
+      await aguardarPrevia();
+      expect(previaAjusteEstoque).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByLabelText("Revisar e confirmar"));
+      const revisao = screen.getByRole("dialog", { name: "Revisar 2 ajustes" });
+      expect(revisao.textContent).toContain("Item 0015");
+      expect(revisao.textContent).toContain("Item 0016");
+      expect(confirmarAjusteConferencia).not.toHaveBeenCalled();
+    } finally {
+      window.innerWidth = anterior;
+    }
+  });
+
   it("consulta uma vez cada produto e recalcula só a quantidade alterada", async () => {
     const produtos = Array.from({ length: 10 }, (_, i) => saldo({ produtoId: "id-" + i, nome: "Produto " + i }));
     render(<ConferenciaEstoque saldos={produtos} onConfirmado={vi.fn()} autoFoco={false} />);

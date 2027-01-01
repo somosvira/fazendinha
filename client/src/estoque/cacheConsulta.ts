@@ -36,7 +36,10 @@ export async function consultarComCache<T>(chave: string, pedido: Promise<T>): P
     if (emCurso.get(chave) === pedido) cache.set(chave, { valor, em: Date.now() });
     return valor;
   } catch (erro) {
-    if (emCurso.get(chave) === pedido && acessoNegado(erro)) cache.delete(chave);
+    // A tela mantém as edições locais. Ao reabrir ou tentar de novo, uma
+    // consulta que falhou precisa aguardar a nova resposta antes de exibir dados.
+    const cancelada = erro != null && typeof erro === "object" && "name" in erro && erro.name === "AbortError";
+    if (emCurso.get(chave) === pedido && !cancelada) cache.delete(chave);
     throw erro;
   } finally {
     if (emCurso.get(chave) === pedido) emCurso.delete(chave);

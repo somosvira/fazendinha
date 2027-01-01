@@ -13,7 +13,7 @@ vi.mock("../pecuaria/rebanho/nutricao/api", () => ({ listarPartidasNutricionais:
 vi.mock("../propriedadeScope", () => ({ getPropriedadeAtiva: () => 3, comPropriedade: (headers: unknown) => headers }));
 const fetchMock = vi.fn();
 beforeEach(() => { vi.stubGlobal("fetch", fetchMock); fetchMock.mockResolvedValue({ ok: true, json: async () => ({ operacaoId: uid(2) }) }); });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 async function preparar() {
   const onSalvo = vi.fn();
   render(<TransferirEstoque sitios={sitios} onSalvo={onSalvo} onFechar={vi.fn()} />);
@@ -29,6 +29,8 @@ describe("transferência de estoque", () => {
     for (const rotulo of ["Sítio de origem", "Produto", "Quantidade (mL)"]) expect(data.compareDocumentPosition(screen.getByLabelText(rotulo)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("troca de origem não aplica resposta antiga e exige seleção dos lotes do novo sítio", async () => {
+    // Os dois lotes devem estar válidos na data da transferência.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T12:00:00-03:00") });
     vi.mocked(buscarPaginaProdutos).mockResolvedValueOnce({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: true }], pagina: 1, porPagina: 10, total: 1 });
     let liberar!: (dados: Awaited<ReturnType<typeof listarPartidasNutricionais>>) => void;
     vi.mocked(listarPartidasNutricionais).mockImplementationOnce(() => new Promise((resolve) => { liberar = resolve; })).mockResolvedValueOnce([{ id: uid(12), codigo: "SERRA", nome: "Lote Serra", saldo: "5", validade: "2026-12-31" }] as Awaited<ReturnType<typeof listarPartidasNutricionais>>);

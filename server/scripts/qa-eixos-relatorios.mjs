@@ -6,6 +6,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
 import { definicaoModelo, secao, textoCSV, vazio } from "../../client/src/relatorios/dados.ts";
+import { deslocar, diretorio, schemaManifesto } from "../prisma/seed/contexto.ts";
 
 const botao = (raiz, name) => raiz.getByRole("button", { name, exact: true });
 
@@ -82,12 +83,11 @@ function resumir(consultas) {
   };
 }
 
-async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token }) {
+async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token, periodo }) {
   const consultas = [];
   const projecoes = ["iep", "espera", "perdas", "concepcoes", "indicadores"];
   const isoladas = new Map();
   let reproducao;
-  const periodo = { inicio: "2026-01-01", fim: "2026-12-31", dias: undefined };
   let casosPrincipais = [];
   let lerPrincipal;
   async function consultar(local) {
@@ -198,14 +198,19 @@ async function conferirCatalogo({ page, prisma, verificar, base, sitio, usuario,
     assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { solicitacao } }), 0);
   });
 
-  await verificar("Relatórios · baixar CSV grande com três seções e repetir emissão sem duplicar", async () => {
-    const fontes = ["est-movimentos", "custos", "qualidade"];
+  await verificar("Relatórios · baixar CSV grande com quatro seções e repetir emissão sem duplicar", async () => {
+    // No início do mês há menos fechamentos de nutrição. Inclua o rebanho
+    // para exercitar o worker mesmo nesses dias, sem repetir linhas ou colunas.
+    const fontes = ["est-movimentos", "custos", "qualidade", "animais"];
     const secoes = fontes.map(f => casosPrincipais.find(c => c.id === f).definicao.secoes[0]);
     const definicao = { ...vazio(), ...periodo, nome: "Exportação completa QA", secoes };
     const solicitacao = randomUUID();
     const r = await lerPrincipal("emissoes", { definicao, solicitacao });
-    const celulas = r.tabelas.reduce((n, t, i) => n + t.total * secoes[i].colunas.length, 0);
-    assert.ok(celulas > 25_000, "A seed deve atingir o caminho de exportação em segundo plano.");
+    assert.deepEqual(r.definicao.secoes.map(s => s.fonte), fontes);
+    assert.equal(r.tabelas.length, fontes.length);
+    assert.ok(r.tabelas.every(t => t.total > 0), "Cada seção deve contribuir com dados para o CSV.");
+    const celulas = r.tabelas.reduce((n, t, i) => n + t.total * r.definicao.secoes[i].colunas.length, 0);
+    assert.ok(celulas > 25_000, `A seed deve superar 25.000 células para exportar em segundo plano. Obtidas: ${celulas}.`);
     const repetida = await lerPrincipal("emissoes", { definicao, solicitacao });
     assert.equal(repetida.id, r.id);
     assert.equal(await prisma.emissaoRelatorioCentral.count({ where: { solicitacao } }), 1);
@@ -512,13 +517,13 @@ async function comPdfEmMemoria(page, base, testar) {
   }
 }
 
-async function conferirFinanceiro({ page, prisma, base, sitio, usuario, token }) {
+async function conferirFinanceiro({ page, prisma, base, sitio, usuario, token, periodo }) {
   const api = clienteApi(page, base, token, sitio.id);
   const caminho = "financeiro/relatorios";
   const rascunho = caminho + "/rascunho";
   const nome = "Compras QA " + randomUUID().slice(0, 7);
   const tipos = ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO"];
-  const data = { gte: new Date("2026-01-01"), lt: new Date("2027-01-01") };
+  const data = { gte: new Date(periodo.inicio), lt: new Date(deslocar(periodo.fim, 1)) };
   const operacoes = await prisma.operacao.findMany({
     where: { propriedadeId: sitio.id, data, status: "CONFIRMADA", tipo: { in: tipos } },
     select: { id: true, valorTotal: true, itens: { select: { valorTotal: true } } },
@@ -533,9 +538,8 @@ async function conferirFinanceiro({ page, prisma, base, sitio, usuario, token })
   const campo = main.getByRole("textbox", { name: "Nome do relatório" });
   const lista = base + "/" + caminho;
   assert.equal(await api(rascunho), null);
-  // Período absoluto da seed em vez de depender do mês de execução.
   const inicial = await api(rascunho, { configuracao: {
-    nome: nome + " preliminar", dataInicio: "2026-01-01", dataFim: "2026-12-31", tipos, status: ["CONFIRMADA"], regime: "ambos",
+    nome: nome + " preliminar", dataInicio: periodo.inicio, dataFim: periodo.fim, tipos, status: ["CONFIRMADA"], regime: "ambos",
   } }, 200, "PUT");
   try {
     await page.goto(lista);
@@ -761,6 +765,10 @@ async function conferirValores(prisma, verificar, propriedadeId, periodo, casos,
 }
 
 export async function executar({ page, prisma, verificar, base, sitio, usuario, contexto, acompanhar, token }) {
+  // Os 365 dias até a data da seed incluem a atividade mais recente mesmo
+  // quando o CI atravessa a meia-noite ou a virada do ano.
+  const { dataBase } = schemaManifesto.parse(JSON.parse(await readFile(join(diretorio, "manifesto.json"), "utf8")));
+  const periodo = { inicio: deslocar(dataBase, -364), fim: dataBase, dias: undefined };
   const chave = "terrano:sitio-ativo:" + usuario.id;
   const tamanho = page.viewportSize();
   const anterior = await page.evaluate(chave => [sessionStorage.getItem(chave), localStorage.getItem(chave)], chave);
@@ -772,9 +780,9 @@ export async function executar({ page, prisma, verificar, base, sitio, usuario, 
   }, { chave, valores });
   try {
     await definirSitio([String(sitio.id), String(sitio.id)]);
-    await conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token });
+    await conferirCatalogo({ page, prisma, verificar, base, sitio, usuario, token, periodo });
     await verificar("Financeiro · retomar rascunho, conciliar compras e reabrir PDF com storage em memória",
-      () => conferirFinanceiro({ page, prisma, base, sitio, usuario, token }));
+      () => conferirFinanceiro({ page, prisma, base, sitio, usuario, token, periodo }));
     await conferirFluxos({ page, prisma, verificar, base, sitio, usuario, token });
     const celular = await contexto.browser().newPage({
       storageState: await contexto.storageState(),

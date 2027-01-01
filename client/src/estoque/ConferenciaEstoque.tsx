@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ModalTerrano } from "@/components/ModalTerrano";
 import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { podeVerValoresFinanceiros } from "@/financeiro/permissoes";
-import { brl, Button, ErrorBox } from "../financeiro/financeiro-ui";
+import { brl, Button, ErrorBox, Paginacao } from "../financeiro/financeiro-ui";
 import { getUsuario } from "../lib/auth";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { ApiError, type AjusteConferenciaInput, confirmarAjusteConferencia, listarPartidasProduto, previaAjusteEstoque, type LoteProdutoDTO, type PreviaAjusteDTO, type SaldoDTO } from "./api";
@@ -70,6 +70,7 @@ function custoInformado(produto: SaldoDTO, custoTexto: string) {
 
 function sinal(numero: number) { return numero > 0 ? `+${formato.format(numero)}` : formato.format(numero); }
 function valorComSinal(valor: number) { return valor > 0 ? `+${brl(valor)}` : valor < 0 ? `−${brl(-valor)}` : brl(0); }
+const ITENS_POR_PAGINA = 15;
 const hojeCurto = () => new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 
 /**
@@ -77,10 +78,11 @@ const hojeCurto = () => new Date().toLocaleDateString("pt-BR", { day: "2-digit",
  * com o novo saldo e o valor de cada ajuste à vista, e confirmar tudo de uma vez.
  * Cada produto vira um POST /estoque/ajustes próprio: um conflito não desfaz os demais.
  */
-export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConfirmado: recarregarSaldos, produtoIds, autoFoco = true }: {
+export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente, sitioNome, onConfirmado: recarregarSaldos, produtoIds, autoFoco = true }: {
   saldos: SaldoDTO[];
   carregando?: boolean;
   erro?: string | null;
+  onTentarNovamente?: () => void;
   sitioNome?: string | null;
   /** Recarrega saldos depois do envio ou da correção de uma linha com saldo divergente. */
   onConfirmado: () => void;
@@ -92,10 +94,15 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const verValores = podeVerValoresFinanceiros();
   const [modo, setModo] = useState<ModoConferencia>("DIFERENCA");
   const [busca, setBusca] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const ferramentas = useRef<HTMLDivElement>(null);
+  const focoAoAvancar = useRef<string | null>(null);
   const [entradas, setEntradas] = useState<Record<string, Entrada>>({});
   const [previas, setPrevias] = useState<Record<string, { chave: string | null; previa: PreviaAjusteDTO }>>({});
   const [resultados, setResultados] = useState<Record<string, Resultado>>({});
   const [revisando, setRevisando] = useState(false);
+  const aguardandoSaldo = !!erro || !!carregando;
+  useEffect(() => { if (aguardandoSaldo) setRevisando(false); }, [aguardandoSaldo]);
   const [justificativa, setJustificativa] = useState(() => `Conferência ${hojeCurto()}${getUsuario()?.nome ? ` · ${getUsuario()!.nome}` : ""}`);
   const [lotes, setLotes] = useState<Record<string, LotesProduto>>({});
   const [enviando, setEnviando] = useState(false);
@@ -143,6 +150,18 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       .filter(s => !termo || s.nome.toLocaleLowerCase("pt-BR").includes(termo))
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   }, [saldos, busca, produtoIds]);
+  // Só a lista visível é paginada. As quantidades, prévias e a revisão
+  // continuam vinculadas aos produtos de todas as páginas, mesmo após filtrar.
+  const totalPaginas = Math.max(1, Math.ceil(produtos.length / ITENS_POR_PAGINA));
+  const paginaAtual = Math.min(pagina, totalPaginas);
+  const inicio = (paginaAtual - 1) * ITENS_POR_PAGINA;
+  const visiveis = produtos.slice(inicio, inicio + ITENS_POR_PAGINA);
+  useEffect(() => {
+    if (focoAoAvancar.current) {
+      campos.current.get(focoAoAvancar.current)?.focus();
+      focoAoAvancar.current = null;
+    }
+  }, [paginaAtual]);
   const porId = useMemo(() => new Map(saldos.map(s => [s.produtoId, s])), [saldos]);
 
   // Linhas com diferença, na ordem da lista (a revisão e o envio seguem a mesma ordem).
@@ -185,7 +204,9 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   };
 
   // Prévia no servidor com atraso curto: o valor sai da mesma regra que grava o ajuste.
-  const consultas = alteradas.flatMap(({ produto, entrada, diferenca }) => {
+  // A recuperação precisa de uma nova prévia, mesmo se a quantidade voltou
+  // igual. Tentativas sem recibo preservam a prévia e a chave originais.
+  const consultas = aguardandoSaldo ? [] : alteradas.flatMap(({ produto, entrada, diferenca }) => {
     if (entrada.reenvio || saldoConferido(produto) + diferenca < 0) return [];
     const partidas = partidasDaLinha(produto, entrada, diferenca);
     if (produto.rastrearPartidas && !partidas) return [];
@@ -297,7 +318,16 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     const proximo = Math.round(((atual ?? inicial) + direcao) * MILESIMOS) / MILESIMOS;
     editar(produto.produtoId, { valor: modo === "CONTAGEM" && proximo < 0 ? "0" : formato.format(proximo).replace(/\./g, "") });
   };
+  const bloquearModo = aguardandoSaldo || enviando || Object.entries(entradas).some(([id, entrada]) =>
+    !entrada.reenvio && !porId.has(id) && entrada.valor.trim() !== "");
+  // Não acrescentar um produto ao diálogo depois de a pessoa iniciar a
+  // revisão. Impedimentos já calculados continuam permitindo o envio parcial.
+  const calculando = consultas.some(({ dados }) => !previaPronta(dados.produtoId))
+    || alteradas.some(({ produto, entrada }) => produto.rastrearPartidas && !entrada.reenvio
+      && (!lotes[produto.produtoId] || lotes[produto.produtoId] === "carregando"));
+  const podeRevisar = !aguardandoSaldo && !enviando && !calculando && prontas.length > 0;
   const trocarModo = (novo: string) => {
+    if (bloquearModo || novo === modo) return;
     if (novo !== "DIFERENCA" && novo !== "CONTAGEM") return;
     // Converte o que já foi digitado para não perder a conferência ao trocar o modo.
     setEntradas(atual => Object.fromEntries(Object.entries(atual).map(([id, entrada]) => {
@@ -312,13 +342,19 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const avancar = (evento: KeyboardEvent<HTMLInputElement>, indice: number) => {
     if (evento.key !== "Enter" || evento.nativeEvent.isComposing) return;
     evento.preventDefault();
-    const proximo = produtos[indice + 1];
-    if (proximo) campos.current.get(proximo.produtoId)?.focus();
-    else if (prontas.length) setRevisando(true);
+    const proximo = produtos[inicio + indice + 1];
+    if (!proximo) {
+      if (podeRevisar) setRevisando(true);
+    } else if (indice + 1 === ITENS_POR_PAGINA) {
+      focoAoAvancar.current = proximo.produtoId;
+      setPagina(paginaAtual + 1);
+    } else {
+      campos.current.get(proximo.produtoId)?.focus();
+    }
   };
 
   async function confirmar() {
-    if (emCurso.current || !prontas.length) return;
+    if (!podeRevisar || emCurso.current) return;
     if (justificativa.trim().length < 5) { setErroEnvio("Escreva uma justificativa com pelo menos 5 caracteres."); return; }
     emCurso.current = true;
     setEnviando(true); setErroEnvio(null);
@@ -463,7 +499,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
   const custoTexto = (produto: SaldoDTO) => produto.custoMedio == null ? "sem valor registrado" : `${brl(custoMedioPrincipal(produto))} por ${nomePasso(produto, 1)}`;
 
   const lista = celular
-    ? <ul className="conferencia-cartoes" aria-label="Produtos para conferir">{produtos.map((produto, i) => <li key={produto.produtoId} className={classeLinha(produto)}>
+    ? <ul className="conferencia-cartoes" aria-label="Produtos para conferir">{visiveis.map((produto, i) => <li key={produto.produtoId} className={classeLinha(produto)}>
         <div className="conferencia-nome">{produto.nome}</div>
         <div className="conferencia-meta">Saldo {quantidadePrincipal(produto, saldoConferido(produto))}{verValores && <> · {custoTexto(produto)}</>}</div>
         <div className="conferencia-controles">{controleQuantidade(produto, i)}{previaLinha(produto)}</div>
@@ -471,7 +507,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       </li>)}</ul>
     : <div className="conferencia-tabela-moldura"><table className="conferencia-tabela" aria-label="Produtos para conferir">
         <thead><tr><th>Produto</th><th className="num">Saldo atual</th>{verValores && <th className="num">Custo médio</th>}<th>{modo === "DIFERENCA" ? "Somar ou retirar" : "Quantidade contada"}</th><th className="num">Novo saldo{verValores ? " e efeito" : ""}</th></tr></thead>
-        <tbody>{produtos.map((produto, i) => <tr key={produto.produtoId} className={classeLinha(produto)}>
+        <tbody>{visiveis.map((produto, i) => <tr key={produto.produtoId} className={classeLinha(produto)}>
           <td><strong>{produto.nome}</strong>{detalhesLinha(produto)}</td>
           <td className="num">{quantidadePrincipal(produto, saldoConferido(produto))}</td>
           {verValores && <td className="num">{produto.custoMedio == null ? <span className="conferencia-sem-alteracao">sem valor</span> : brl(custoMedioPrincipal(produto))}</td>}
@@ -481,9 +517,9 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
       </table></div>;
 
   return <div className="conferencia-estoque">
-    <div className="conferencia-ferramentas">
-      {!produtoIds && <label className="conferencia-busca"><Search size={16} aria-hidden="true" /><Input aria-label="Buscar produto" placeholder="Buscar produto" value={busca} onChange={e => setBusca(e.target.value)} autoFocus={autoFoco && !celular} /></label>}
-      <ToggleGroup type="single" variant="outline" aria-label="Como informar" value={modo} onValueChange={trocarModo} className="conferencia-modo">
+    <div ref={ferramentas} className="conferencia-ferramentas">
+      {!produtoIds && <label className="conferencia-busca"><Search size={16} aria-hidden="true" /><Input aria-label="Buscar produto" placeholder="Buscar produto" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} autoFocus={autoFoco && !celular} /></label>}
+      <ToggleGroup type="single" variant="outline" aria-label="Como informar" disabled={bloquearModo} value={modo} onValueChange={trocarModo} className="conferencia-modo">
         <ToggleGroupItem value="DIFERENCA">Somar ou retirar</ToggleGroupItem>
         <ToggleGroupItem value="CONTAGEM" aria-label="Quantidade contada">{celular ? "Contagem" : "Quantidade contada"}</ToggleGroupItem>
       </ToggleGroup>
@@ -492,20 +528,28 @@ export function ConferenciaEstoque({ saldos, carregando, erro, sitioNome, onConf
     {(registrados > 0 || falhas > 0) && <p role="status" className={falhas ? "conferencia-resumo-envio com-falha" : "conferencia-resumo-envio"}>
       {registrados > 0 && `${registrados} ${registrados === 1 ? "ajuste registrado" : "ajustes registrados"}.`}{falhas > 0 && ` ${falhas} ${falhas === 1 ? "precisa" : "precisam"} de nova conferência.`}</p>}
     <ErrorBox erro={erro ?? null} />
-    {carregando && !saldos.length ? <p role="status" className="conferencia-sem-alteracao">Carregando saldos…</p>
+    {erro ? onTentarNovamente && <Button secondary onClick={onTentarNovamente}>Tentar novamente</Button>
+      : carregando && !saldos.length ? <p role="status" className="conferencia-sem-alteracao">Carregando saldos…</p>
       : !produtos.length ? <p className="conferencia-sem-alteracao">{busca ? "Nenhum produto com esse nome." : "Nenhum produto no estoque deste sítio."}</p> : lista}
 
-    <div className="conferencia-rodape" role="region" aria-label="Resumo da conferência">
+    {!erro && totalPaginas > 1 && <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas}
+      total={produtos.length} porPagina={ITENS_POR_PAGINA} rotulo="Paginação da conferência" substantivo="produtos"
+      onPagina={numero => {
+        setPagina(numero);
+        ferramentas.current?.scrollIntoView?.({ block: "start" });
+      }} />}
+
+    {!erro && <div className="conferencia-rodape" role="region" aria-label="Resumo da conferência">
       <div>
         <span className="conferencia-contagem">{alteradas.length === 0 ? "Nenhum produto alterado" : `${alteradas.length} ${alteradas.length === 1 ? "produto alterado" : "produtos alterados"}`}{semValor > 0 && ` · ${semValor} com pendência`}</span>
         {verValores && prontas.length > 0 && <strong className={totalValor >= 0 ? "conferencia-total conferencia-mais" : "conferencia-total conferencia-menos"}>{valorComSinal(totalValor)}</strong>}
       </div>
-      <Button disabled={!prontas.length} aria-label="Revisar e confirmar" onClick={() => setRevisando(true)}>{celular ? "Revisar" : "Revisar e confirmar"}</Button>
-    </div>
+      <Button disabled={!podeRevisar} aria-label="Revisar e confirmar" onClick={() => setRevisando(true)}>{celular ? "Revisar" : "Revisar e confirmar"}</Button>
+    </div>}
 
     <ModalTerrano aberto={revisando} titulo={`Revisar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`} contexto={sitioNome ? `${sitioNome} · data de hoje` : "Data de hoje"} icone={ClipboardCheck} largura="padrao"
       onFechar={() => setRevisando(false)} bloqueado={enviando}
-      rodape={<><Button secondary disabled={enviando} onClick={() => setRevisando(false)}>Voltar e corrigir</Button><Button carregando={enviando} onClick={() => void confirmar()}>{`Confirmar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`}</Button></>}>
+      rodape={<><Button secondary disabled={enviando} onClick={() => setRevisando(false)}>Voltar e corrigir</Button><Button carregando={enviando} disabled={!podeRevisar} onClick={() => void confirmar()}>{`Confirmar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`}</Button></>}>
       <table className="conferencia-revisao" aria-label="Ajustes a confirmar">
         <thead><tr><th>Produto</th><th className="num col-saldo">Saldo</th><th className="num">Ajuste</th>{verValores && <th className="num">Efeito</th>}</tr></thead>
         <tbody>{prontas.map(({ produto, diferenca, entrada }) => { const previa = previaPronta(produto.produtoId); return <tr key={produto.produtoId}>

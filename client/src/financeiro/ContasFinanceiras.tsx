@@ -36,6 +36,17 @@ import { ICONES_TABELA } from "@/components/iconesTabela";
 import { DistribuicaoSaldos } from "./DistribuicaoSaldos";
 import { modoAppAtivo, somenteConsulta } from "../lib/modoApp";
 
+// Histórico de liquidações e links antigos podem identificar o movimento
+// sem informar um intervalo. O filtro anual esconderia registros de anos anteriores.
+const ancoraMovimento = /^movimento-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function periodoDaContaNaUrl() {
+  const query = new URLSearchParams(window.location.search);
+  if (!query.has("inicio") && !query.has("fim") && ancoraMovimento.test(window.location.hash.slice(1))) {
+    return { inicio: "", fim: "" };
+  }
+  return periodoInicial(periodoDoAnoAtual(), { permitirVazio: true });
+}
+
 type AbaContas = "contas" | "extrato" | "analise";
 function abaDaUrl(): AbaContas {
   const parametros = new URLSearchParams(window.location.search);
@@ -118,7 +129,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   const carregandoExtratoVazio = consultarExtrato && !temExtrato && (carregandoExtrato || (aguardandoExtrato && !erroExtrato));
   const erroExtratoVazio = temExtrato ? null : erroExtrato;
   const [filtrosExtratoGeral, setFiltrosExtratoGeral] = useState<FiltrosExtratoGeral>(() => ({ ...FILTROS_EXTRATO_GERAL_INICIAIS, natureza: ["recebimentos", "pagamentos"].includes(new URLSearchParams(window.location.search).get("natureza") ?? "") ? new URLSearchParams(window.location.search).get("natureza")! : undefined, ...periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }) }));
-  const [periodoConta, setPeriodoConta] = useState(() => periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }));
+  const [periodoConta, setPeriodoConta] = useState(periodoDaContaNaUrl);
   const [buscaExtrato,setBuscaExtrato] = useState("");
   const consultaExtrato = useFiltrosTabelaLocal<MovimentoConta>([
     {chave:"descricao", naBarra: true,rotulo:"Descrição / parceiro",tipo:"texto",obter:m=>`${m.transacao.descricao??""} ${m.transacao.parceiro?.nome??""}`},
@@ -150,7 +161,24 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
     });
   }, [revisao]);
   useEffect(() => { void carregar(); return () => { pedidoConfig.current++; }; }, [carregar]);
-  useEffect(() => { const atualizar = () => { setAba(abaDaUrl()); setContaId(parseContaFinanceiraId(window.location.pathname)); setMovimentoAlvo(window.location.hash.slice(1)); const periodo = periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }); if (parseContaFinanceiraId(window.location.pathname)) setPeriodoConta(periodo); else setFiltrosExtratoGeral(atual => ({ ...atual, ...periodo, natureza: ["recebimentos", "pagamentos"].includes(new URLSearchParams(window.location.search).get("natureza") ?? "") ? new URLSearchParams(window.location.search).get("natureza")! : undefined })); }; window.addEventListener("popstate", atualizar); return () => window.removeEventListener("popstate", atualizar); }, []);
+  useEffect(() => {
+    const atualizar = () => {
+      const conta = parseContaFinanceiraId(window.location.pathname);
+      setAba(abaDaUrl());
+      setContaId(conta);
+      setMovimentoAlvo(window.location.hash.slice(1));
+      if (conta) {
+        setPeriodoConta(periodoDaContaNaUrl());
+      } else {
+        const periodo = periodoInicial(periodoDoAnoAtual(), { permitirVazio: true });
+        const natureza = new URLSearchParams(window.location.search).get("natureza");
+        setFiltrosExtratoGeral(atual => ({ ...atual, ...periodo,
+          natureza: natureza === "recebimentos" || natureza === "pagamentos" ? natureza : undefined }));
+      }
+    };
+    window.addEventListener("popstate", atualizar);
+    return () => window.removeEventListener("popstate", atualizar);
+  }, []);
   const urlConta = (id: string | null, movimentoId?: string) => {
     const periodo = contaId == null ? filtrosExtratoGeral : periodoConta;
     const parametros = new URLSearchParams({ inicio: periodo.inicio, fim: periodo.fim });
@@ -189,7 +217,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   useEffect(() => {
     if (carregandoExtrato || !extrato.length) return;
     const hash = movimentoAlvo;
-    if (!/^movimento-[0-9a-f-]+$/i.test(hash)) return;
+    if (!ancoraMovimento.test(hash)) return;
     const alvo = Array.from(document.querySelectorAll<HTMLElement>(`[data-ancora="${hash}"]`)).find(el => el.getClientRects().length > 0);
     if (alvo) { alvo.scrollIntoView({ behavior: "smooth", block: "center" }); alvo.tabIndex = -1; alvo.focus({ preventScroll: true }); }
   }, [extrato, carregandoExtrato, paginaAtualExtrato, movimentoAlvo, periodoConta.inicio, periodoConta.fim]);
