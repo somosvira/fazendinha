@@ -876,6 +876,32 @@ describe("EstoqueContent — falhas na abertura", () => {
     expect(screen.queryByText(/Não foi possível consultar a reposição/)).toBeNull();
   });
 
+  it.each(["UNICO", "POR_SITIO"])("não aceita contagem consolidada antes de confirmar o modo %s", async modo => {
+    sessao(["financeiro"], ["lancar"]);
+    const dados = mockFetch({ modo: "UNICO", saldos: [saldo({})] });
+    vi.stubGlobal("fetch", dados);
+    const primeira = render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    primeira.unmount();
+
+    let resolver!: (r: Response) => void;
+    const pendente = new Promise<Response>(resolve => { resolver = resolve; });
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url === "/api/estoque/configuracao" ? pendente : dados(url, init)));
+    window.history.replaceState(null, "", "/estoque?conferir=1");
+    render(<EstoqueContent />);
+    await screen.findByLabelText("Buscar produto");
+    expect(screen.queryByLabelText("Somar ou retirar de Ração")).toBeNull();
+    expect(screen.getByText("Carregando saldos…")).toBeTruthy();
+
+    await act(async () => resolver(Response.json({ modo, versao: "2", impedimentos: [] })));
+    if (modo === "UNICO") {
+      expect(await screen.findByLabelText("Somar ou retirar de Ração")).toBeTruthy();
+    } else {
+      expect(await screen.findByText(/Escolha um sítio no topo/)).toBeTruthy();
+      expect(screen.queryByLabelText("Somar ou retirar de Ração")).toBeNull();
+    }
+  });
+
   it("na conferência, não confunde a consulta indisponível com estoque vazio", async () => {
     sessao(["financeiro"], ["lancar"]);
     setPropriedadeAtiva(1);

@@ -38,11 +38,13 @@ import { modoAppAtivo, somenteConsulta } from "../lib/modoApp";
 
 // Histórico de liquidações e links antigos podem identificar o movimento
 // sem informar um intervalo. O filtro anual esconderia registros de anos anteriores.
-const ancoraMovimento = /^movimento-[0-9a-f-]+$/i;
+const ancoraMovimento = /^movimento-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function periodoDaContaNaUrl() {
-  const padrao = ancoraMovimento.test(window.location.hash.slice(1))
-    ? { inicio: "", fim: "" } : periodoDoAnoAtual();
-  return periodoInicial(padrao, { permitirVazio: true });
+  const query = new URLSearchParams(window.location.search);
+  if (!query.has("inicio") && !query.has("fim") && ancoraMovimento.test(window.location.hash.slice(1))) {
+    return { inicio: "", fim: "" };
+  }
+  return periodoInicial(periodoDoAnoAtual(), { permitirVazio: true });
 }
 
 type AbaContas = "contas" | "extrato" | "analise";

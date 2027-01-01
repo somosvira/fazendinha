@@ -505,12 +505,15 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, pode
       onClick={() => void executarComGuardaNavegacao(() => navegarPara(produtoConferido ? `/estoque/produtos/${encodeURIComponent(produtoConferido)}` : hrefSemConferencia))}>
       {celular ? <ArrowLeft aria-hidden size={18} /> : rotuloVoltar}
     </Botao>;
+    // No consolidado, o modo por sítio desmonta o formulário. Aguarde a
+    // confirmação antes de deixar a pessoa editar os saldos em cache.
+    const saldosConferencia = consolidado && carregandoModo ? SEM_SALDOS : consultaSaldo.data;
     const precisaSitio = !erroEscopo && !estoqueUnico && configuracao != null && !sitioEfetivo;
     return <PaginaFinanceira>
       <PageHeader eyebrow="" titulo={produtoConferido ? "Ajustar quantidade" : "Conferir estoque"} acao={voltar} />
       {precisaSitio
         ? <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm">Escolha um sítio no topo da tela para conferir o estoque dele.</p>
-        : <Suspense fallback={<EsqueletoTabela label="Carregando conferência" />}><ConferenciaEstoque key={`${sitioEfetivo}:${produtoConferido}`} saldos={consultaSaldo.data} carregando={saldos.loading || carregandoModo} erro={erroConsulta} onTentarNovamente={recarregarConsulta}
+        : <Suspense fallback={<EsqueletoTabela label="Carregando conferência" />}><ConferenciaEstoque key={`${sitioEfetivo}:${produtoConferido}`} saldos={saldosConferencia} carregando={saldos.loading || carregandoModo} erro={erroConsulta} onTentarNovamente={recarregarConsulta}
             sitioNome={estoqueUnico ? "Estoque da fazenda" : sitioEfetivo ? nomeSitio(sitioEfetivo) : null} onConfirmado={() => saldos.recarregar()}
             produtoIds={produtoConferido ? [produtoConferido] : undefined} /></Suspense>}
     </PaginaFinanceira>;

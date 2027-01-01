@@ -146,6 +146,12 @@ it("reabre um movimento de outro ano pelo histórico sem ignorar um período exp
   });
   navegar(alvo);
   await waitFor(() => expect(linha()).toBeTruthy());
+  navegar(`?inicio=${antigo}-01-01${alvo}`);
+  expect(linha()).toBeNull();
+  navegar(`?inicio=invalido&fim=${antigo}-09-30${alvo}`);
+  expect(linha()).toBeNull();
+  navegar("#movimento-a");
+  expect(linha()).toBeNull();
   navegar(`?inicio=${antigo}-01-01&fim=${antigo}-01-31${alvo}`);
   expect(linha()).toBeNull();
   navegar(`?inicio=&fim=${alvo}`);
