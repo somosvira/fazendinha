@@ -101,7 +101,8 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
   const [previas, setPrevias] = useState<Record<string, { chave: string | null; previa: PreviaAjusteDTO }>>({});
   const [resultados, setResultados] = useState<Record<string, Resultado>>({});
   const [revisando, setRevisando] = useState(false);
-  useEffect(() => { if (erro) setRevisando(false); }, [erro]);
+  const aguardandoSaldo = !!erro || !!carregando;
+  useEffect(() => { if (aguardandoSaldo) setRevisando(false); }, [aguardandoSaldo]);
   const [justificativa, setJustificativa] = useState(() => `Conferência ${hojeCurto()}${getUsuario()?.nome ? ` · ${getUsuario()!.nome}` : ""}`);
   const [lotes, setLotes] = useState<Record<string, LotesProduto>>({});
   const [enviando, setEnviando] = useState(false);
@@ -203,7 +204,9 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
   };
 
   // Prévia no servidor com atraso curto: o valor sai da mesma regra que grava o ajuste.
-  const consultas = alteradas.flatMap(({ produto, entrada, diferenca }) => {
+  // A recuperação precisa de uma nova prévia, mesmo se a quantidade voltou
+  // igual. Tentativas sem recibo preservam a prévia e a chave originais.
+  const consultas = aguardandoSaldo ? [] : alteradas.flatMap(({ produto, entrada, diferenca }) => {
     if (entrada.reenvio || saldoConferido(produto) + diferenca < 0) return [];
     const partidas = partidasDaLinha(produto, entrada, diferenca);
     if (produto.rastrearPartidas && !partidas) return [];
@@ -315,7 +318,16 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
     const proximo = Math.round(((atual ?? inicial) + direcao) * MILESIMOS) / MILESIMOS;
     editar(produto.produtoId, { valor: modo === "CONTAGEM" && proximo < 0 ? "0" : formato.format(proximo).replace(/\./g, "") });
   };
+  const bloquearModo = aguardandoSaldo || enviando || Object.entries(entradas).some(([id, entrada]) =>
+    !entrada.reenvio && !porId.has(id) && entrada.valor.trim() !== "");
+  // Não acrescentar um produto ao diálogo depois de a pessoa iniciar a
+  // revisão. Impedimentos já calculados continuam permitindo o envio parcial.
+  const calculando = consultas.some(({ dados }) => !previaPronta(dados.produtoId))
+    || alteradas.some(({ produto, entrada }) => produto.rastrearPartidas && !entrada.reenvio
+      && (!lotes[produto.produtoId] || lotes[produto.produtoId] === "carregando"));
+  const podeRevisar = !aguardandoSaldo && !enviando && !calculando && prontas.length > 0;
   const trocarModo = (novo: string) => {
+    if (bloquearModo || novo === modo) return;
     if (novo !== "DIFERENCA" && novo !== "CONTAGEM") return;
     // Converte o que já foi digitado para não perder a conferência ao trocar o modo.
     setEntradas(atual => Object.fromEntries(Object.entries(atual).map(([id, entrada]) => {
@@ -332,7 +344,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
     evento.preventDefault();
     const proximo = produtos[inicio + indice + 1];
     if (!proximo) {
-      if (prontas.length) setRevisando(true);
+      if (podeRevisar) setRevisando(true);
     } else if (indice + 1 === ITENS_POR_PAGINA) {
       focoAoAvancar.current = proximo.produtoId;
       setPagina(paginaAtual + 1);
@@ -342,7 +354,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
   };
 
   async function confirmar() {
-    if (erro || carregando || emCurso.current || !prontas.length) return;
+    if (!podeRevisar || emCurso.current) return;
     if (justificativa.trim().length < 5) { setErroEnvio("Escreva uma justificativa com pelo menos 5 caracteres."); return; }
     emCurso.current = true;
     setEnviando(true); setErroEnvio(null);
@@ -507,7 +519,7 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
   return <div className="conferencia-estoque">
     <div ref={ferramentas} className="conferencia-ferramentas">
       {!produtoIds && <label className="conferencia-busca"><Search size={16} aria-hidden="true" /><Input aria-label="Buscar produto" placeholder="Buscar produto" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} autoFocus={autoFoco && !celular} /></label>}
-      <ToggleGroup type="single" variant="outline" aria-label="Como informar" value={modo} onValueChange={trocarModo} className="conferencia-modo">
+      <ToggleGroup type="single" variant="outline" aria-label="Como informar" disabled={bloquearModo} value={modo} onValueChange={trocarModo} className="conferencia-modo">
         <ToggleGroupItem value="DIFERENCA">Somar ou retirar</ToggleGroupItem>
         <ToggleGroupItem value="CONTAGEM" aria-label="Quantidade contada">{celular ? "Contagem" : "Quantidade contada"}</ToggleGroupItem>
       </ToggleGroup>
@@ -532,12 +544,12 @@ export function ConferenciaEstoque({ saldos, carregando, erro, onTentarNovamente
         <span className="conferencia-contagem">{alteradas.length === 0 ? "Nenhum produto alterado" : `${alteradas.length} ${alteradas.length === 1 ? "produto alterado" : "produtos alterados"}`}{semValor > 0 && ` · ${semValor} com pendência`}</span>
         {verValores && prontas.length > 0 && <strong className={totalValor >= 0 ? "conferencia-total conferencia-mais" : "conferencia-total conferencia-menos"}>{valorComSinal(totalValor)}</strong>}
       </div>
-      <Button disabled={carregando || !prontas.length} aria-label="Revisar e confirmar" onClick={() => setRevisando(true)}>{celular ? "Revisar" : "Revisar e confirmar"}</Button>
+      <Button disabled={!podeRevisar} aria-label="Revisar e confirmar" onClick={() => setRevisando(true)}>{celular ? "Revisar" : "Revisar e confirmar"}</Button>
     </div>}
 
     <ModalTerrano aberto={revisando} titulo={`Revisar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`} contexto={sitioNome ? `${sitioNome} · data de hoje` : "Data de hoje"} icone={ClipboardCheck} largura="padrao"
       onFechar={() => setRevisando(false)} bloqueado={enviando}
-      rodape={<><Button secondary disabled={enviando} onClick={() => setRevisando(false)}>Voltar e corrigir</Button><Button carregando={enviando} onClick={() => void confirmar()}>{`Confirmar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`}</Button></>}>
+      rodape={<><Button secondary disabled={enviando} onClick={() => setRevisando(false)}>Voltar e corrigir</Button><Button carregando={enviando} disabled={!podeRevisar} onClick={() => void confirmar()}>{`Confirmar ${prontas.length} ${prontas.length === 1 ? "ajuste" : "ajustes"}`}</Button></>}>
       <table className="conferencia-revisao" aria-label="Ajustes a confirmar">
         <thead><tr><th>Produto</th><th className="num col-saldo">Saldo</th><th className="num">Ajuste</th>{verValores && <th className="num">Efeito</th>}</tr></thead>
         <tbody>{prontas.map(({ produto, diferenca, entrada }) => { const previa = previaPronta(produto.produtoId); return <tr key={produto.produtoId}>

@@ -160,7 +160,7 @@ function useMovimentos(f: FiltroMovimentos, habilitada = true) {
 export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro, podeVerAvisos = false }: { podeVerAvisos?: boolean; centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
   const celular = useTelaPequena(639);
   const { data: propriedades, loading: carregandoPropriedades, erro: erroPropriedades, recarregar: recarregarPropriedades } = usePropriedades({ incluirInativos: true });
-  const { dados: modoConsultado, carregando: carregandoModo, erro: erroModo, recarregar: recarregarModo } = useConfiguracaoEstoque();
+  const { dados: modoConsultado, carregando: carregandoModo, erro: erroModo, recarregar: recarregarModo } = useConfiguracaoEstoque(true, { exigirAtual: true });
   const configuracao = erroModo || carregandoModo ? null : modoConsultado;
   const erroEscopo = erroModo ? "Não foi possível consultar o modo de estoque." : erroPropriedades;
   const recarregarEscopo = erroModo ? recarregarModo : recarregarPropriedades;

@@ -66,6 +66,51 @@ describe("conferência rápida do estoque", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Somar ou retirar de Azium").value).toBe("3");
   });
 
+  it("protege o sentido do ajuste e recalcula a prévia ao recuperar o saldo", async () => {
+    const itens = [saldo({ saldo: 10 })];
+    const tela = (saldos: SaldoDTO[], erro?: string, carregando = false) =>
+      <ConferenciaEstoque saldos={saldos} erro={erro} carregando={carregando} onConfirmado={vi.fn()} autoFoco={false} />;
+    const { rerender } = render(tela(itens));
+    const campo = () => screen.getByLabelText<HTMLInputElement>("Somar ou retirar de Azium");
+    const contagem = () => screen.getByLabelText<HTMLButtonElement>("Quantidade contada");
+    const revisar = () => screen.getByLabelText<HTMLButtonElement>("Revisar e confirmar");
+    fireEvent.change(campo(), { target: { value: "3" } });
+    await aguardarPrevia();
+    expect(revisar().disabled).toBe(false);
+    rerender(tela(itens, undefined, true));
+    expect(contagem().disabled).toBe(true);
+    fireEvent.keyDown(campo(), { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(tela([], "Falha ao carregar"));
+    fireEvent.click(contagem());
+    rerender(tela([]));
+    expect(contagem().disabled).toBe(true);
+    rerender(tela(itens));
+    expect(campo().value).toBe("3");
+    expect(revisar().disabled).toBe(true);
+    await aguardarPrevia();
+    expect(previaAjusteEstoque).toHaveBeenCalledTimes(2);
+    expect(previaAjusteEstoque).toHaveBeenLastCalledWith(
+      expect.objectContaining({ saldoEsperado: 10, diferenca: 3 }), expect.any(AbortSignal));
+    expect(revisar().disabled).toBe(false);
+    fireEvent.click(contagem());
+    expect(screen.getByDisplayValue("13")).toBeTruthy();
+  });
+
+  it("espera o último cálculo antes de abrir a revisão com Enter", async () => {
+    render(<ConferenciaEstoque saldos={[saldo({}), saldo({ produtoId: "p2", nome: "Banamine" })]} onConfirmado={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Somar ou retirar de Azium"), { target: { value: "4" } });
+    await aguardarPrevia();
+    const ultimo = screen.getByLabelText("Somar ou retirar de Banamine");
+    fireEvent.change(ultimo, { target: { value: "1" } });
+    fireEvent.keyDown(ultimo, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText<HTMLButtonElement>("Revisar e confirmar").disabled).toBe(true);
+    await aguardarPrevia();
+    fireEvent.keyDown(ultimo, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "Revisar 2 ajustes" })).toBeTruthy();
+  });
+
   it.each([390, 1440])("limita os campos e preserva a conferência entre páginas e buscas em %i px", async largura => {
     const anterior = window.innerWidth;
     window.innerWidth = largura;

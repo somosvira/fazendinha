@@ -827,6 +827,29 @@ describe("EstoqueContent — falhas na abertura", () => {
     expect(await screen.findByRole("menuitem", { name: "Transferir estoque" })).toBeTruthy();
   });
 
+  it("espera a confirmação do modo mesmo ao reabrir com a configuração em cache", async () => {
+    sessao(["financeiro"], ["lancar"]);
+    const dados = mockFetch({ saldos: [saldo({})] });
+    vi.stubGlobal("fetch", dados);
+    const abrir = () => fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    const primeira = render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    abrir();
+    expect(await screen.findByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();
+    primeira.unmount();
+
+    let resolver!: (r: Response) => void;
+    const pendente = new Promise<Response>(resolve => { resolver = resolve; });
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => url === "/api/estoque/configuracao" ? pendente : dados(url, init)));
+    render(<EstoqueContent />);
+    await screen.findByText("Ração");
+    abrir();
+    await screen.findByRole("menuitem", { name: "Ajustar quantidade" });
+    expect(screen.queryByRole("menuitem", { name: "Registrar perda" })).toBeNull();
+    await act(async () => resolver(Response.json({ modo: "POR_SITIO", versao: "2", impedimentos: [] })));
+    expect(await screen.findByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();
+  });
+
   it("impede exportar a reposição sem identificar os sítios e recupera a consulta", async () => {
     window.history.replaceState(null, "", "/estoque?aba=reposicao");
     const recuperar = interromper("/api/propriedades?incluirInativos=true", {
