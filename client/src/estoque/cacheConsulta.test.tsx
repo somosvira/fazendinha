@@ -77,6 +77,16 @@ describe("consultas de estoque", () => {
     expect(reaberta.result.current.data[0]?.saldo).toBe(6);
   });
 
+  it("preserva a leitura ao sair da tela, mas não reaproveita um saldo cuja atualização falhou", async () => {
+    const chave = chaveConsulta("saldos");
+    await consultarComCache(chave, Promise.resolve(12));
+    const cancelamento = new DOMException("Cancelado", "AbortError");
+    await expect(consultarComCache(chave, Promise.reject(cancelamento))).rejects.toBe(cancelamento);
+    expect(lerConsulta(chave)).toBe(12);
+    await expect(consultarComCache(chave, Promise.reject(new Error("HTTP 500")))).rejects.toThrow("HTTP 500");
+    expect(lerConsulta(chave)).toBeUndefined();
+  });
+
   it("uma leitura iniciada antes de um ajuste por conferência não repõe o saldo anterior", async () => {
     const chave = chaveConsulta("saldos");
     const antiga = pendente<number>();
