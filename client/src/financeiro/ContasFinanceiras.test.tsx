@@ -9,6 +9,7 @@ import { ContasFinanceiras } from "./ContasFinanceiras";
 import { EVENTO_CONFIGURACAO_GASTOS, obterCoberturaModosFinanceiros, obterConfiguracoesFinanceiras, obterExtratoConta, obterExtratoGeral, transferir } from "./novo-api";
 import { PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./privacidadeFinanceira";
 import { uid } from "../lib/uid.fixture";
+import { periodoDoAnoAtual } from "./lib/periodo";
 
 vi.mock("./novo-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./novo-api")>()),
@@ -127,8 +128,34 @@ it("localiza o movimento do endereço depois de carregar o extrato", async () =>
   } finally { rects.mockRestore(); HTMLElement.prototype.scrollIntoView = originalScroll; }
 });
 
+it("reabre um movimento de outro ano pelo histórico sem ignorar um período explícito", async () => {
+  const base = `/financeiro/contas/${uid(1)}`;
+  const alvo = `#movimento-${uid(42)}`;
+  const antigo = Number(periodoDoAnoAtual().inicio.slice(0, 4)) - 1;
+  vi.mocked(obterExtratoConta).mockResolvedValue([{ id: uid(42), seq: 42, direcao: "ENTRADA", valor: "10",
+    transacao: { id: uid(4), seq: 4, tipo: "RECEBIMENTO", status: "CONFIRMADA", data: `${antigo}-09-13`,
+      descricao: "Recebimento histórico", formaPagamento: null, parceiro: null, operacao: null } }]);
+  window.history.replaceState(null, "", base);
+  render(<ContasFinanceiras onNav={vi.fn()} />);
+  await screen.findByText("Nenhum movimento desta conta no período selecionado.");
+  const linha = () => document.querySelector(`[data-ancora="movimento-${uid(42)}"]`);
+  expect(linha()).toBeNull();
+  const navegar = (sufixo: string) => act(() => {
+    window.history.replaceState(null, "", base + sufixo);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  navegar(alvo);
+  await waitFor(() => expect(linha()).toBeTruthy());
+  navegar(`?inicio=${antigo}-01-01&fim=${antigo}-01-31${alvo}`);
+  expect(linha()).toBeNull();
+  navegar(`?inicio=&fim=${alvo}`);
+  expect(linha()).toBeTruthy();
+  navegar("");
+  expect(linha()).toBeNull();
+});
+
 it("identifica no extrato que a reversão veio do cancelamento de uma operação e linka de volta", async () => {
-  window.history.replaceState(null, "", `/financeiro/contas/${uid(1)}`);
+  window.history.replaceState(null, "", `/financeiro/contas/${uid(1)}?inicio=2026-09-01&fim=2026-09-30`);
   vi.mocked(obterExtratoConta).mockResolvedValue([
     { id: uid(50), seq: 50, direcao: "ENTRADA", valor: "60", transacao: { id: uid(9), seq: 9, tipo: "REVERSAO", status: "CONFIRMADA", data: "2026-09-20", descricao: "Cancelamento da operação #5: fornecedor errado", formaPagamento: null, parceiro: null, operacao: { id: uid(5), numero: 5, descricao: "Compra de ração", tipo: "COMPRA_ESTOQUE" }, reversaoDe: { tipo: "PAGAMENTO" } } },
   ]);
@@ -175,7 +202,7 @@ it("pagina contas e busca em todos os registros antes de paginar", async () => {
 
 
 it("mantém fluxo consolidado independente dos filtros dentro do extrato", async () => {
-  const transacao = { id: uid(70), seq: 70, tipo: "RECEBIMENTO", status: "CONFIRMADA", data: "2026-09-13", descricao: "Recebimento no banco", formaPagamento: null, parceiro: null, operacao: null };
+  const transacao = { id: uid(70), seq: 70, tipo: "RECEBIMENTO", status: "CONFIRMADA", data: periodoDoAnoAtual().inicio, descricao: "Recebimento no banco", formaPagamento: null, parceiro: null, operacao: null };
   const config = await obterConfiguracoesFinanceiras();
   vi.mocked(obterExtratoGeral).mockResolvedValue([
     { id: uid(71), seq: 71, contaId: uid(1), conta: config.contas[0], direcao: "ENTRADA", valor: "25", transacao },
